@@ -18,8 +18,8 @@ export function MobileNavBar() {
   const tabs: Array<{ id: PlayerState['activeTab']; label: string; icon: React.ElementType }> = [
     { id: 'library', label: 'Library', icon: Music },
     { id: 'playlists', label: 'Playlists', icon: ListMusic },
+    { id: 'drives', label: 'Drives', icon: HardDrive },
     { id: 'ai_magic', label: 'AI Magic', icon: Sparkles },
-    { id: 'tagging', label: 'Tags', icon: Tag },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

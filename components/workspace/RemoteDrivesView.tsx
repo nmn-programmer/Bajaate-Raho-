@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { notify } from '@/lib/toast';
 import { RemoteDriveConfig } from '@/types/audio';
 import {
   HardDrive,
@@ -28,6 +29,8 @@ import {
   Sliders,
   Layers,
   Wifi,
+  FolderPlus,
+  Music,
 } from 'lucide-react';
 
 export function RemoteDrivesView() {
@@ -39,6 +42,17 @@ export function RemoteDrivesView() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHelpGuide, setShowHelpGuide] = useState(true);
   const [activeHelpTab, setActiveHelpTab] = useState<'webdav' | 's3' | 'local' | 'sftp'>('webdav');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const count = e.target.files.length;
+      actions.addUploadedLocalFiles(e.target.files);
+      notify.success(`Importing ${count} audio file${count > 1 ? 's' : ''}`);
+    }
+  };
 
   // Walkthrough State
   const [showWalkthroughModal, setShowWalkthroughModal] = useState(false);
@@ -205,6 +219,58 @@ export function RemoteDrivesView() {
 
   return (
     <div className="space-y-6">
+      {/* Local Files & Folder Ingestion Card */}
+      <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-500/10 via-slate-900/90 to-rose-500/10 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <FolderPlus className="h-5 w-5 text-orange-400" />
+            <h3 className="text-sm font-extrabold text-white">Local Audio Ingestion & Folder Import</h3>
+            <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-300">
+              Multi-Threaded ID3 Tagging
+            </span>
+          </div>
+          <p className="text-xs text-slate-300 max-w-xl">
+            Import local songs or complete music directories directly from your hard drive or external SSD. Parses ID3v2 cover art and metadata automatically.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <input
+            ref={folderInputRef}
+            type="file"
+            multiple
+            {...({ webkitdirectory: '', directory: '' } as any)}
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/20 active:scale-95 transition-all"
+          >
+            <Music className="h-4 w-4" />
+            <span>Import Songs</span>
+          </button>
+
+          <button
+            onClick={() => folderInputRef.current?.click()}
+            title="Select a local folder with up to 200+ songs for instant batch import"
+            className="flex items-center gap-2 rounded-xl border border-orange-500/40 bg-orange-500/20 hover:bg-orange-500/30 px-4 py-2 text-xs font-bold text-orange-200 transition-all active:scale-95"
+          >
+            <FolderPlus className="h-4 w-4 text-orange-400" />
+            <span>Import Folder</span>
+          </button>
+        </div>
+      </div>
+
       {/* Header Info */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-4">
         <div>

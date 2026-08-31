@@ -305,24 +305,21 @@ export function LibraryView() {
 
       {/* Top Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 sm:p-4">
-        {/* Left Action Buttons: Import Audio / Folders */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/20 active:scale-95 transition-all"
-          >
-            <Music className="h-4 w-4" />
-            <span>Import Songs</span>
-          </button>
+        {/* Left Action Indicator & Quick Drives Link */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-slate-300">
+            <Music className="h-4 w-4 text-orange-400" />
+            <span>{sortedTracks.length} Tracks</span>
+          </div>
 
           <button
-            onClick={() => folderInputRef.current?.click()}
-            title="Select a local folder with up to 200+ songs for instant batch import"
-            className="flex items-center gap-1.5 rounded-xl border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-3.5 py-2 text-xs font-bold text-orange-300 transition-all active:scale-95"
+            onClick={() => actions.setActiveTab('drives')}
+            title="Go to Drives & Storage to import local songs or connect WebDAV/S3 remote audio vaults"
+            className="flex items-center gap-1.5 rounded-xl border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-3 py-1.5 text-xs font-bold text-orange-300 transition-all active:scale-95"
           >
-            <FolderPlus className="h-4 w-4 text-orange-400" />
-            <span className="hidden sm:inline">Import Folder</span>
-            <span className="sm:hidden">Folder</span>
+            <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
+            <span className="hidden sm:inline">Add / Import Songs</span>
+            <span className="sm:hidden">Import</span>
           </button>
         </div>
 
@@ -605,10 +602,7 @@ export function LibraryView() {
             )}
             <div className="w-8 text-center shrink-0">#</div>
             <div className="flex-1 min-w-0 pl-2">Track & Artist</div>
-            <div className="w-36 hidden md:block truncate">Album</div>
-            <div className="w-24 hidden lg:block text-center">Format</div>
-            <div className="w-28 hidden xl:block text-center">BPM / Vibe</div>
-            <div className="w-32 sm:w-44 text-right pr-2">Actions</div>
+            <div className="w-12 text-right pr-2">Options</div>
           </div>
 
           {/* Virtualized Scroll Container */}
@@ -722,58 +716,8 @@ export function LibraryView() {
                       </div>
                     </div>
 
-                    {/* Album */}
-                    <div className="w-36 hidden md:block text-slate-400 text-xs truncate">
-                      {track.album}
-                    </div>
-
-                    {/* Format */}
-                    <div className="w-24 hidden lg:flex items-center justify-center">
-                      <span className="rounded bg-slate-800 border border-slate-700/50 px-2 py-0.5 text-[10px] font-bold text-orange-300 uppercase">
-                        {track.format} {track.bitrate ? `${track.bitrate}k` : ''}
-                      </span>
-                    </div>
-
-                    {/* Vibe & BPM */}
-                    <div className="w-28 hidden xl:flex items-center justify-center gap-1.5">
-                      {track.bpm && (
-                        <span className="text-[10px] font-mono text-slate-300">
-                          {track.bpm} BPM
-                        </span>
-                      )}
-                      {track.mood && track.mood[0] && (
-                        <span className="rounded-full bg-slate-800/90 px-2 py-0.5 text-[10px] text-slate-400 truncate max-w-[70px]">
-                          {track.mood[0]}
-                        </span>
-                      )}
-                    </div>
-
                     {/* Action Buttons */}
-                    <div className="w-32 sm:w-44 text-right pr-2 flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => {
-                          actions.playNext(track);
-                          notify.success('Set as Play Next', track.title);
-                        }}
-                        className="hidden sm:flex h-7 px-2 items-center gap-1 rounded-lg bg-slate-800/50 hover:bg-slate-800 text-amber-300 text-[10px] font-semibold transition-colors"
-                        title="Play Next"
-                      >
-                        <CornerDownRight className="h-3 w-3" />
-                        <span className="hidden md:inline">Play Next</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          actions.addToQueue(track);
-                          notify.success('Added to Queue', track.title);
-                        }}
-                        className="hidden sm:flex h-7 px-2 items-center gap-1 rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-300 hover:text-white text-[10px] font-semibold transition-colors"
-                        title="Add to End of Queue"
-                      >
-                        <ListMusic className="h-3 w-3 text-orange-400" />
-                        <span className="hidden md:inline">Queue</span>
-                      </button>
-
+                    <div className="w-12 text-right pr-2 flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => {
                           setActiveMenuTrack(track);

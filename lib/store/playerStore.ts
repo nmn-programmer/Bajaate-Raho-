@@ -23,7 +23,10 @@ import { extractArtworkColors } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 
 let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
+let autoSkipTimeoutId: ReturnType<typeof setTimeout> | null = null;
+let consecutiveErrorCount = 0;
 import { extractId3Metadata, parseLrcLyrics, writeId3v2TagsToAudio, generateProceduralCoverArt } from '@/lib/audio/tagParser';
+import { notify } from '@/lib/toast';
 
 export interface PlayerState {
   tracks: Track[];
@@ -180,6 +183,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('play', () => {
+      consecutiveErrorCount = 0;
       mediaSessionManager.updateMetadata(globalState.currentTrack, true);
       updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     });
@@ -194,6 +198,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('playing', () => {
+      consecutiveErrorCount = 0;
       updateState({ isBuffering: false, playbackError: null });
     });
 
@@ -204,6 +209,8 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('error', (e) => {
       console.warn('Audio element error:', e);
       const track = globalState.currentTrack;
+      consecutiveErrorCount++;
+
       updateState({
         isPlaying: false,
         isBuffering: false,
@@ -211,14 +218,24 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
           ? {
               trackId: track.id,
               trackTitle: track.title,
-              message: 'Audio playback failed. The audio stream could not be loaded from its source or the format is unsupported.',
+              message: `Audio playback failed for "${track.title}". Auto-skipping...`,
             }
-          : {
-              trackId: '',
-              trackTitle: 'Track',
-              message: 'Failed to load audio stream.',
-            },
+          : null,
       });
+
+      const maxErrors = Math.max(1, globalState.queue.length || globalState.tracks.length || 1);
+      if (consecutiveErrorCount <= maxErrors) {
+        if (track) {
+          notify.error(`Skipped "${track.title}"`, 'Audio stream unavailable — skipping to next song');
+        }
+        if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
+        autoSkipTimeoutId = setTimeout(() => {
+          playerStoreActions.nextTrack(true);
+        }, 700);
+      } else {
+        consecutiveErrorCount = 0;
+        notify.error('Playback Halted', 'Multiple audio streams failed to load.');
+      }
     });
   }
   return globalAudioElement;
@@ -283,6 +300,13 @@ export const playerStoreActions = {
         const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.setAttribute('data-color-mode', colorMode);
+        if (colorMode === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.remove('light');
+          document.documentElement.classList.add('dark');
+        }
       }
 
       // Restore Persisted Queue State from IndexedDB (Issue 5)
@@ -296,6 +320,14 @@ export const playerStoreActions = {
           currentTrack: activeTrack,
           currentTime: savedQueueState.currentTime || 0,
         });
+
+        const audioEl = getGlobalAudioElement();
+        if (audioEl && activeTrack && activeTrack.url) {
+          if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank') {
+            audioEl.src = activeTrack.url;
+            audioEl.currentTime = savedQueueState.currentTime || 0;
+          }
+        }
       }
 
       // Load Failover Logs
@@ -466,9 +498,18 @@ export const playerStoreActions = {
     } else {
       if (!globalState.currentTrack && globalState.tracks.length > 0) {
         playerStoreActions.playTrack(globalState.tracks[0]);
-      } else {
-        audioEl.play().catch(console.warn);
-        updateState({ isPlaying: true });
+      } else if (globalState.currentTrack) {
+        const curTrack = globalState.currentTrack;
+        const targetSrc = curTrack.url;
+        if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank' || (!audioEl.src.endsWith(targetSrc) && audioEl.src !== targetSrc)) {
+          playerStoreActions.playTrack(curTrack, globalState.queue);
+        } else {
+          audioEl.play().catch((err) => {
+            console.warn('Playback play() warning:', err);
+            playerStoreActions.playTrack(curTrack, globalState.queue);
+          });
+          updateState({ isPlaying: true });
+        }
       }
     }
   },
@@ -699,6 +740,13 @@ export const playerStoreActions = {
       }
       if (nextCustomization.colorMode) {
         document.documentElement.setAttribute('data-color-mode', nextCustomization.colorMode);
+        if (nextCustomization.colorMode === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.remove('light');
+          document.documentElement.classList.add('dark');
+        }
       }
     }
   },

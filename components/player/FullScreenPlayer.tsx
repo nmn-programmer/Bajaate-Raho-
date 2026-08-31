@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
@@ -38,8 +39,11 @@ import {
 
 export function FullScreenPlayer() {
   const [isFullPlayerOpen] = usePlayerStore((s) => s.isFullPlayerOpen);
-  if (!isFullPlayerOpen) return null;
-  return <FullScreenPlayerModal />;
+  return (
+    <AnimatePresence>
+      {isFullPlayerOpen && <FullScreenPlayerModal key="fullscreen-player-modal" />}
+    </AnimatePresence>
+  );
 }
 
 function FullScreenPlayerModal() {
@@ -89,6 +93,15 @@ function FullScreenPlayerModal() {
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
+
+  // Strict Body Scroll Lock when modal is open (Issue 4)
+  useEffect(() => {
+    const originalStyle = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalStyle;
+    };
+  }, []);
 
   if (!track) return null;
 
@@ -205,11 +218,15 @@ function FullScreenPlayerModal() {
   };
 
   return (
-    <div
+    <motion.div
       id="fullscreen-player-modal"
+      initial={{ opacity: 0, scale: 0.96, y: 20 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96, y: 20 }}
+      transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden p-4 sm:p-8 backdrop-blur-3xl text-white transition-all animate-fadeIn"
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden p-4 sm:p-8 backdrop-blur-3xl bg-slate-950/90 text-white transition-all"
       style={{
         background: dynamicColors.bgGradient,
       }}
@@ -800,6 +817,6 @@ function FullScreenPlayerModal() {
           </div>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }

@@ -38,7 +38,7 @@ export function NavigationSidebar() {
     { id: 'playlists', label: 'Playlists', icon: ListMusic, badge: playlists.length },
     { id: 'ai_magic', label: 'AI Magic & Vibes', icon: Sparkles },
     { id: 'tagging', label: 'Batch Tagging', icon: Tag, badge: tracks.filter((t) => t.tagsDirty).length || undefined },
-    { id: 'drives', label: 'Remote Drives', icon: HardDrive, badge: remoteDrives.length },
+    { id: 'drives', label: 'Drives & Storage', icon: HardDrive, badge: remoteDrives.length },
     { id: 'offline', label: 'Offline Vault', icon: Download, badge: cachedOfflineTrackIds.length || undefined },
     { id: 'settings', label: 'Settings & DSP', icon: Settings },
   ];

@@ -270,10 +270,11 @@ export function MiniPlayer() {
             id="btn-expand-fullplayer"
             onClick={() => actions.toggleFullPlayer(true)}
             className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            title="Expand Full Screen Player & Visualizer"
           >
             <ChevronUp className="h-4 w-4 md:hidden text-orange-400" />
             <Maximize2 className="h-3.5 w-3.5 hidden md:block" />
-            <span className="hidden sm:inline">Canvas</span>
+            <span className="hidden sm:inline">Expand</span>
           </button>
         </div>
       </div>

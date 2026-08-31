@@ -1,5 +1,102 @@
 @import "tailwindcss";
 
+:root {
+  --app-bg: #080c14;
+  --app-fg: #f1f5f9;
+  --glass-bg: rgba(15, 23, 42, 0.75);
+  --glass-pill-bg: rgba(30, 41, 59, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.08);
+}
+
+/* -------------------------------------------------------------------------- */
+/* DISPLAY COLOR MODE: LIGHT MODE OVERRIDES                                  */
+/* -------------------------------------------------------------------------- */
+html[data-color-mode="light"],
+html.light {
+  color-scheme: light;
+  --app-bg: #f8fafc;
+  --app-fg: #0f172a;
+
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-pill-bg: rgba(241, 245, 249, 0.9);
+  --glass-border: rgba(15, 23, 42, 0.12);
+
+  /* Overrides for Tailwind Slate palette to invert light/dark scales */
+  --color-slate-950: #f1f5f9;
+  --color-slate-900: #ffffff;
+  --color-slate-850: #f8fafc;
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #64748b;
+  --color-slate-500: #475569;
+  --color-slate-400: #334155;
+  --color-slate-300: #1e293b;
+  --color-slate-200: #0f172a;
+  --color-slate-100: #020617;
+
+  /* Text white override for high contrast light mode readability */
+  --color-white: #0f172a;
+}
+
+/* High-contrast element exceptions in light mode */
+html[data-color-mode="light"] .keep-white-text,
+html.light .keep-white-text {
+  color: #ffffff !important;
+}
+
+/* -------------------------------------------------------------------------- */
+/* ACCENT THEMES (data-theme)                                                  */
+/* -------------------------------------------------------------------------- */
+
+/* 1. Orange Flame (Bajaate Flame - Default) */
+html[data-theme="orange_flame"] {
+  --color-orange-500: #f97316;
+  --color-orange-400: #fb923c;
+  --color-orange-600: #ea580c;
+  --color-rose-500: #f43f5e;
+}
+
+/* 2. Neon Cyberpunk (Cyan & Pink) */
+html[data-theme="cyberpunk"] {
+  --color-orange-500: #06b6d4;
+  --color-orange-400: #22d3ee;
+  --color-orange-600: #0891b2;
+  --color-rose-500: #ec4899;
+  --color-rose-400: #f472b6;
+  --color-pink-500: #d946ef;
+}
+
+/* 3. Deep OLED Black (True Dark & Rose) */
+html[data-theme="oled_black"] {
+  --color-orange-500: #f43f5e;
+  --color-orange-400: #fb7185;
+  --color-orange-600: #e11d48;
+  --color-rose-500: #e11d48;
+}
+html[data-color-mode="dark"][data-theme="oled_black"],
+html.dark[data-theme="oled_black"] {
+  --app-bg: #000000;
+  --color-slate-950: #000000;
+  --color-slate-900: #09090b;
+  --color-slate-800: #18181b;
+}
+
+/* 4. Sunset Glow (Gold & Warm Orange) */
+html[data-theme="sunset_gold"] {
+  --color-orange-500: #eab308;
+  --color-orange-400: #facc15;
+  --color-orange-600: #ca8a04;
+  --color-rose-500: #f97316;
+}
+
+/* 5. Emerald Night (Emerald & Cyan) */
+html[data-theme="emerald_night"] {
+  --color-orange-500: #10b981;
+  --color-orange-400: #34d399;
+  --color-orange-600: #059669;
+  --color-rose-500: #06b6d4;
+}
+
 @layer base {
   * {
     box-sizing: border-box;
@@ -7,9 +104,10 @@
   }
 
   body {
-    background-color: #080c14;
-    color: #f1f5f9;
+    background-color: var(--app-bg);
+    color: var(--app-fg);
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 }
 
@@ -19,29 +117,29 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: var(--glass-pill-bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(71, 85, 105, 0.5);
+  background: var(--color-slate-600);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(249, 115, 22, 0.7);
+  background: var(--color-orange-500);
 }
 
 /* Glass & Neon Accents */
 .glass-panel {
-  background: rgba(15, 23, 42, 0.75);
+  background: var(--glass-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--glass-border);
 }
 
 .glass-pill {
-  background: rgba(30, 41, 59, 0.6);
+  background: var(--glass-pill-bg);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--glass-border);
 }
 
 /* Rotating vinyl keyframe animation */

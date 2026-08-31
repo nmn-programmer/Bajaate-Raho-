@@ -12,6 +12,13 @@ export const DEFAULT_EQ_PRESETS: EqualizerPreset[] = [
   { id: 'acoustic', name: 'Acoustic', gains: [3, 2, 1, 1, 2, 2, 3, 3, 2, 1] },
   { id: 'club', name: 'Club / Party', gains: [6, 5, 3, 0, 0, 0, 2, 4, 5, 5] },
   { id: 'classical', name: 'Classical', gains: [4, 3, 2, 2, -1, -1, 0, 2, 3, 3] },
+  { id: 'pop', name: 'Pop', gains: [1, 2, 3, 2, 0, -1, 1, 2, 3, 4] },
+  { id: 'jazz', name: 'Jazz', gains: [4, 3, 1, 2, -2, -2, 0, 2, 3, 4] },
+  { id: 'hiphop', name: 'Hip-Hop', gains: [6, 5, 3, 1, -1, 0, 1, 2, 4, 5] },
+  { id: 'dance', name: 'Dance', gains: [7, 6, 2, 0, -1, 2, 4, 5, 4, 3] },
+  { id: 'deep_bass', name: 'Deep Bass', gains: [9, 8, 6, 3, 1, 0, 0, 0, 0, 0] },
+  { id: 'treble_boost', name: 'Treble Boost', gains: [0, 0, 0, 0, 1, 2, 4, 6, 8, 9] },
+  { id: 'podcast', name: 'Podcast / Dialogue', gains: [-4, -2, 0, 3, 5, 4, 2, 0, -2, -4] },
 ];
 
 export class WebAudioEngine {
@@ -65,8 +72,8 @@ export class WebAudioEngine {
 
       // Analyser for real-time visualization
       this.analyserNode = this.ctx.createAnalyser();
-      this.analyserNode.fftSize = 256;
-      this.analyserNode.smoothingTimeConstant = 0.8;
+      this.analyserNode.fftSize = 512;
+      this.analyserNode.smoothingTimeConstant = 0.82;
 
       // Karaoke Center-Channel Vocal Remover Nodes
       this.karaokeSplitter = this.ctx.createChannelSplitter(2);
@@ -160,7 +167,7 @@ export class WebAudioEngine {
     if (!this.ctx || this.eqFilters.length === 0) return;
     gains.forEach((gain, i) => {
       if (this.eqFilters[i]) {
-        this.eqFilters[i].gain.setValueAtTime(gain, this.ctx!.currentTime);
+        this.eqFilters[i].gain.setTargetAtTime(gain, this.ctx!.currentTime, 0.05);
       }
     });
   }
