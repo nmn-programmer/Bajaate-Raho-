@@ -21,15 +21,25 @@ interface NavItem {
 }
 
 export function NavigationSidebar() {
-  const [state, actions] = usePlayerStore();
+  const [
+    { tracks, playlists, remoteDrives, cachedOfflineTrackIds, activeTab, audioSettings },
+    actions,
+  ] = usePlayerStore((s) => ({
+    tracks: s.tracks,
+    playlists: s.playlists,
+    remoteDrives: s.remoteDrives,
+    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
+    activeTab: s.activeTab,
+    audioSettings: s.audioSettings,
+  }));
 
   const navItems: NavItem[] = [
-    { id: 'library', label: 'Audio Library', icon: Music, badge: state.tracks.length },
-    { id: 'playlists', label: 'Playlists', icon: ListMusic, badge: state.playlists.length },
+    { id: 'library', label: 'Audio Library', icon: Music, badge: tracks.length },
+    { id: 'playlists', label: 'Playlists', icon: ListMusic, badge: playlists.length },
     { id: 'ai_magic', label: 'AI Magic & Vibes', icon: Sparkles },
-    { id: 'tagging', label: 'Batch Tagging', icon: Tag, badge: state.tracks.filter((t) => t.tagsDirty).length || undefined },
-    { id: 'drives', label: 'Remote Drives', icon: HardDrive, badge: state.remoteDrives.length },
-    { id: 'offline', label: 'Offline Vault', icon: Download, badge: state.cachedOfflineTrackIds.length || undefined },
+    { id: 'tagging', label: 'Batch Tagging', icon: Tag, badge: tracks.filter((t) => t.tagsDirty).length || undefined },
+    { id: 'drives', label: 'Remote Drives', icon: HardDrive, badge: remoteDrives.length },
+    { id: 'offline', label: 'Offline Vault', icon: Download, badge: cachedOfflineTrackIds.length || undefined },
     { id: 'settings', label: 'Settings & DSP', icon: Settings },
   ];
 
@@ -44,7 +54,7 @@ export function NavigationSidebar() {
           <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = state.activeTab === item.id;
+              const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -99,18 +109,18 @@ export function NavigationSidebar() {
           <div className="space-y-1 text-[11px]">
             <div className="flex items-center justify-between text-slate-400">
               <span>Speed</span>
-              <span className="font-mono font-bold text-white">{state.audioSettings.playbackSpeed || 1.0}x</span>
+              <span className="font-mono font-bold text-white">{audioSettings.playbackSpeed || 1.0}x</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>Equalizer</span>
               <span className="font-bold text-rose-400 capitalize">
-                {state.audioSettings.equalizerEnabled ? state.audioSettings.equalizerPreset : 'Off'}
+                {audioSettings.equalizerEnabled ? audioSettings.equalizerPreset : 'Off'}
               </span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>Sleep Timer</span>
               <span className="font-bold text-emerald-400">
-                {state.audioSettings.sleepTimerDuration ? `${Math.round(state.audioSettings.sleepTimerDuration / 60)}m` : 'Off'}
+                {audioSettings.sleepTimerDuration ? `${Math.round(audioSettings.sleepTimerDuration / 60)}m` : 'Off'}
               </span>
             </div>
           </div>
@@ -122,12 +132,16 @@ export function NavigationSidebar() {
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-slate-400 font-medium">Remote Sync</span>
           <span className="font-bold text-emerald-400">
-            {state.remoteDrives.filter((d) => d.isConnected).length} Drives
+            {remoteDrives.filter((d) => d.isConnected).length} Drives
           </span>
         </div>
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-slate-400 font-medium">Model Engine</span>
           <span className="font-bold text-pink-400">Gemini 3.5 Flash</span>
+        </div>
+        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/60">
+          <span className="text-slate-400 font-medium">Build Version</span>
+          <span className="font-mono font-bold text-orange-400">v1.0.0</span>
         </div>
       </div>
     </aside>

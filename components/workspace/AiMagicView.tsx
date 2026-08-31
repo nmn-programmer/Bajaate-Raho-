@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { notify } from '@/lib/toast';
 import {
   Sparkles,
   Search,
@@ -12,21 +13,23 @@ import {
   Play,
   CheckCircle2,
   AlertTriangle,
-  ArrowRight,
-  Flame,
-  Moon,
-  Coffee,
-  Heart,
+  Trash2,
 } from 'lucide-react';
 
 export function AiMagicView() {
-  const [state, actions] = usePlayerStore();
+  const [{ tracks, apiKeyConfig }, actions] = usePlayerStore((s) => ({
+    tracks: s.tracks,
+    apiKeyConfig: s.apiKeyConfig,
+  }));
+
   const [vibeQuery, setVibeQuery] = useState('');
   const [isSearchingVibe, setIsSearchingVibe] = useState(false);
   const [vibeResults, setVibeResults] = useState<any[]>([]);
   const [vibeExplanation, setVibeExplanation] = useState<string>('');
   const [dedupeResults, setDedupeResults] = useState<any[]>([]);
   const [isDeduping, setIsDeduping] = useState(false);
+
+  const trackMap = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
 
   const presetVibes = [
     { label: '🔥 High Energy Gym Peak', prompt: 'Fast-paced, high energy EDM and bass drops for max workout power' },
@@ -49,7 +52,7 @@ export function AiMagicView() {
         body: JSON.stringify({
           action: 'semantic_search',
           query: q,
-          tracks: state.tracks.map((t) => ({
+          tracks: tracks.map((t) => ({
             id: t.id,
             title: t.title,
             artist: t.artist,
@@ -58,7 +61,7 @@ export function AiMagicView() {
             energy: t.energy,
             mood: t.mood,
           })),
-          keyConfig: state.apiKeyConfig,
+          keyConfig: apiKeyConfig,
         }),
       });
 
@@ -66,9 +69,12 @@ export function AiMagicView() {
       if (json.success && json.results) {
         setVibeResults(json.results);
         setVibeExplanation(json.explanation || 'Matches found based on audio vibe & energy analysis.');
+        notify.success('AI semantic match complete', `Found ${json.results.length} tracks`);
+      } else {
+        notify.info('No matching vibes found', 'Try refining your query');
       }
-    } catch (err) {
-      console.error('Semantic search error:', err);
+    } catch {
+      notify.error('Semantic search failed');
     } finally {
       setIsSearchingVibe(false);
     }
@@ -82,96 +88,107 @@ export function AiMagicView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'deduplicate',
-          tracks: state.tracks.map((t) => ({
+          tracks: tracks.map((t) => ({
             id: t.id,
             title: t.title,
             artist: t.artist,
             format: t.format,
             bitrate: t.bitrate,
-            remotePath: t.remotePath,
+            duration: t.duration,
+            source: t.source,
           })),
-          keyConfig: state.apiKeyConfig,
+          keyConfig: apiKeyConfig,
         }),
       });
 
       const json = await res.json();
       if (json.success && json.duplicateGroups) {
         setDedupeResults(json.duplicateGroups);
+        notify.success('Deduplication scan complete', `Found ${json.duplicateGroups.length} groups`);
+      } else {
+        notify.info('No duplicate tracks detected');
       }
-    } catch (err) {
-      console.error('Deduplication scan error:', err);
+    } catch {
+      notify.error('Deduplication scan failed');
     } finally {
       setIsDeduping(false);
     }
   };
 
-  const handleCreateVibePlaylist = async () => {
-    if (vibeResults.length === 0) return;
-    const trackIds = vibeResults.map((r) => r.trackId);
-    const pl = await actions.createPlaylist(
-      `AI Vibe: ${vibeQuery.slice(0, 24) || 'Smart Mix'}`,
-      vibeExplanation || 'Generated dynamically by Gemini 3.5 Pro Semantic Matcher',
-      trackIds
+  const handleQueueAllVibes = () => {
+    const resultTracks = vibeResults
+      .map((r) => trackMap.get(r.trackId))
+      .filter((t): t is NonNullable<typeof t> => Boolean(t));
+    if (resultTracks.length === 0) return;
+
+    actions.addToQueue(resultTracks);
+    notify.success(`Added ${resultTracks.length} tracks to queue`);
+  };
+
+  const handleRemoveRedundant = (trackId: string) => {
+    actions.deleteTrack(trackId);
+    setDedupeResults((prev) =>
+      prev
+        .map((group) => ({
+          ...group,
+          trackIds: group.trackIds.filter((id: string) => id !== trackId),
+        }))
+        .filter((group) => group.trackIds.length > 1)
     );
-    actions.setActiveTab('playlists');
+    notify.info('Removed redundant track');
   };
 
   return (
     <div className="space-y-6">
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-orange-500/30 bg-gradient-to-br from-orange-950/40 via-slate-900/90 to-pink-950/40 p-6 sm:p-8 shadow-2xl">
-        <div className="relative z-10 max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full bg-orange-500/20 border border-orange-500/40 px-3 py-1 text-xs font-bold text-orange-400">
-            <Sparkles className="h-3.5 w-3.5" />
-            AI Audio Intelligence Suite
+      {/* Header Info */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-orange-400" />
+            <h2 className="text-base font-bold text-white">Gemini Acoustic Intelligence & AI Magic</h2>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Discover, Deduplicate & Fingerprint with Gemini
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Search your remote library using natural language vibes, find duplicate tracks across storage drives, and identify unlabeled rips in seconds.
+          <p className="text-xs text-slate-400 mt-1">
+            Semantic vibe discovery, natural language search queries, and acoustic library deduplication powered by Gemini 2.5.
           </p>
         </div>
-
-        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-orange-500/10 to-transparent pointer-events-none" />
       </div>
 
       {/* Semantic Vibe Search Section */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Radio className="h-5 w-5 text-orange-400" />
-            <h3 className="text-base font-bold text-white">Semantic Vibe & Mood Explorer</h3>
-          </div>
-          <span className="text-[11px] text-slate-400 font-mono">Gemini 3.5 Model</span>
+        <div className="flex items-center gap-2">
+          <Search className="h-5 w-5 text-orange-400" />
+          <h3 className="text-base font-bold text-white">Semantic Vibe & Mood Search</h3>
         </div>
 
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Describe the musical texture, BPM feeling, atmospheric mood, or setting in plain English. Gemini analyzes energy profiles, spectral data, and genres to find the exact sonic match.
+        </p>
+
         {/* Input Bar */}
-        <div className="flex flex-col sm:flex-row items-center gap-2">
-          <div className="relative flex-1 w-full">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
             <input
               type="text"
-              placeholder="Describe your current vibe (e.g. 'Chill sunset rooftop with warm piano chords')..."
+              placeholder="e.g. 'Chill lo-fi beats with rain ambience for deep coding'..."
               value={vibeQuery}
               onChange={(e) => setVibeQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSemanticVibeSearch()}
-              className="w-full rounded-xl bg-slate-950/80 border border-slate-800 py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
             />
           </div>
+
           <button
             onClick={() => handleSemanticVibeSearch()}
             disabled={isSearchingVibe || !vibeQuery.trim()}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md active:scale-95 transition-all disabled:opacity-50"
           >
             <Sparkles className={`h-4 w-4 ${isSearchingVibe ? 'animate-spin' : ''}`} />
-            <span>{isSearchingVibe ? 'Analyzing Vibes...' : 'Match Vibes'}</span>
+            <span>{isSearchingVibe ? 'Analyzing Audio...' : 'Discover'}</span>
           </button>
         </div>
 
-        {/* Preset Chips */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-xs text-slate-500 font-semibold">Quick Prompts:</span>
+        {/* Quick Presets */}
+        <div className="flex flex-wrap gap-2 pt-1">
           {presetVibes.map((p) => (
             <button
               key={p.label}
@@ -179,37 +196,38 @@ export function AiMagicView() {
                 setVibeQuery(p.prompt);
                 handleSemanticVibeSearch(p.prompt);
               }}
-              className="rounded-xl border border-slate-800 bg-slate-950/60 hover:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
+              className="rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-[11px] text-slate-300 hover:border-orange-500/40 hover:text-white transition-colors"
             >
               {p.label}
             </button>
           ))}
         </div>
 
-        {/* Results */}
+        {/* Results Area */}
         {vibeResults.length > 0 && (
-          <div className="mt-4 space-y-3 pt-3 border-t border-slate-800">
+          <div className="space-y-3 pt-3 border-t border-slate-800">
             <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-orange-400">
-                  Vibe Match Results ({vibeResults.length})
-                </h4>
+              <div className="text-xs font-bold text-white flex items-center gap-2">
+                <span>Top Matches ({vibeResults.length})</span>
                 {vibeExplanation && (
-                  <p className="text-xs text-slate-400 mt-0.5">{vibeExplanation}</p>
+                  <span className="text-[11px] text-slate-400 font-normal">
+                    — {vibeExplanation}
+                  </span>
                 )}
               </div>
+
               <button
-                onClick={handleCreateVibePlaylist}
-                className="flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-orange-400 border border-orange-500/30 transition-all"
+                onClick={handleQueueAllVibes}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
               >
-                <ListPlus className="h-4 w-4" />
-                Save as AI Playlist
+                <ListPlus className="h-3.5 w-3.5 text-orange-400" />
+                <span>Queue All</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {vibeResults.map((res) => {
-                const track = state.tracks.find((t) => t.id === res.trackId);
+                const track = trackMap.get(res.trackId);
                 if (!track) return null;
 
                 return (
@@ -222,6 +240,8 @@ export function AiMagicView() {
                       <img
                         src={track.coverArt}
                         alt={track.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-10 w-10 shrink-0 rounded-lg object-cover"
                       />
                       <div className="min-w-0">
@@ -285,7 +305,7 @@ export function AiMagicView() {
 
                 <div className="space-y-1.5">
                   {group.trackIds.map((tid: string) => {
-                    const t = state.tracks.find((item) => item.id === tid);
+                    const t = trackMap.get(tid);
                     if (!t) return null;
                     const isRecommended = tid === group.recommendedKeepId;
 
@@ -313,12 +333,10 @@ export function AiMagicView() {
                             </span>
                           ) : (
                             <button
-                              onClick={() => {
-                                // Keep only canonical
-                              }}
-                              className="rounded bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[10px] text-slate-300"
+                              onClick={() => handleRemoveRedundant(t.id)}
+                              className="rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 px-2 py-0.5 text-[10px] font-semibold flex items-center gap-1 transition-colors"
                             >
-                              Redundant
+                              <Trash2 className="h-3 w-3" /> Remove Duplicate
                             </button>
                           )}
                         </div>

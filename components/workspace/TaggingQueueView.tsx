@@ -1,27 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
+import { notify } from '@/lib/toast';
 import {
   Tag,
   Sparkles,
   Save,
   UploadCloud,
-  CheckCircle,
-  AlertCircle,
   FileAudio,
-  HardDrive,
-  RefreshCw,
+  Search,
 } from 'lucide-react';
 
 export function TaggingQueueView() {
-  const [state, actions] = usePlayerStore();
-  const [activeEditingTrackId, setActiveEditingTrackId] = useState<string>(
-    state.tracks[0]?.id || ''
-  );
+  const [{ tracks, isAiProcessing }, actions] = usePlayerStore((s) => ({
+    tracks: s.tracks,
+    isAiProcessing: s.isAiProcessing,
+  }));
 
-  const activeTrack = state.tracks.find((t) => t.id === activeEditingTrackId) || state.tracks[0];
+  const [activeEditingTrackId, setActiveEditingTrackId] = useState<string>(
+    tracks[0]?.id || ''
+  );
+  const [filterDirtyOnly, setFilterDirtyOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const activeTrack = useMemo(
+    () => tracks.find((t) => t.id === activeEditingTrackId) || tracks[0],
+    [tracks, activeEditingTrackId]
+  );
 
   // Local form state for active track
   const [formData, setFormData] = useState({
@@ -34,6 +41,7 @@ export function TaggingQueueView() {
     musicalKey: activeTrack?.musicalKey || '',
   });
 
+  // Keep form data synced when switching active track
   const handleSelectTrack = (track: Track) => {
     setActiveEditingTrackId(track.id);
     setFormData({
@@ -58,32 +66,55 @@ export function TaggingQueueView() {
       bpm: Number(formData.bpm),
       musicalKey: formData.musicalKey,
     });
+    notify.success('Metadata saved locally', formData.title);
   };
 
   const handleAiAutoEnrich = async () => {
     if (!activeTrack) return;
-    await actions.runAiFingerprint(activeTrack);
-    const updated = state.tracks.find((t) => t.id === activeTrack.id);
-    if (updated) {
-      setFormData({
-        title: updated.title,
-        artist: updated.artist,
-        album: updated.album,
-        year: updated.year || 2024,
-        genre: updated.genre || '',
-        bpm: updated.bpm || 120,
-        musicalKey: updated.musicalKey || '',
-      });
+    try {
+      await actions.runAiFingerprint(activeTrack);
+      const updated = tracks.find((t) => t.id === activeTrack.id);
+      if (updated) {
+        setFormData({
+          title: updated.title,
+          artist: updated.artist,
+          album: updated.album,
+          year: updated.year || 2024,
+          genre: updated.genre || '',
+          bpm: updated.bpm || 120,
+          musicalKey: updated.musicalKey || '',
+        });
+      }
+      notify.success('AI enrichment applied', activeTrack.title);
+    } catch {
+      notify.error('Failed to auto-enrich track tags');
     }
   };
 
   const handleWriteBackToRemote = async () => {
     if (!activeTrack) return;
     handleSaveLocal();
-    await actions.writeBackTagsToRemote(activeTrack.id);
+    try {
+      await actions.writeBackTagsToRemote(activeTrack.id);
+      notify.success('Tags synced to remote drive', activeTrack.title);
+    } catch {
+      notify.error('Failed to write tags to remote');
+    }
   };
 
-  const dirtyTracks = state.tracks.filter((t) => t.tagsDirty);
+  const dirtyTracks = useMemo(() => tracks.filter((t) => t.tagsDirty), [tracks]);
+
+  const displayedTracks = useMemo(() => {
+    let list = tracks;
+    if (filterDirtyOnly) {
+      list = list.filter((t) => t.tagsDirty);
+    }
+    const q = searchQuery.toLowerCase().trim();
+    if (q) {
+      list = list.filter((t) => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q));
+    }
+    return list;
+  }, [tracks, filterDirtyOnly, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -99,13 +130,18 @@ export function TaggingQueueView() {
           </p>
         </div>
 
-        {dirtyTracks.length > 0 && (
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-amber-500/20 border border-amber-500/30 px-2.5 py-1 text-xs font-bold text-amber-300">
-              {dirtyTracks.length} Unsaved to Remote
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setFilterDirtyOnly((prev) => !prev)}
+            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+              filterDirtyOnly
+                ? 'bg-amber-500 text-slate-950 shadow-md'
+                : 'bg-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            {filterDirtyOnly ? 'Showing Dirty Only' : `Show Dirty (${dirtyTracks.length})`}
+          </button>
+        </div>
       </div>
 
       {/* Main 2-Column Split Editor */}
@@ -113,13 +149,24 @@ export function TaggingQueueView() {
         {/* Left Column: Track List Selection */}
         <div className="lg:col-span-5 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider">
-            <span>Select Track ({state.tracks.length})</span>
+            <span>Select Track ({displayedTracks.length})</span>
             <span>Status</span>
           </div>
 
-          <div className="max-h-[520px] overflow-y-auto space-y-2 pr-1">
-            {state.tracks.map((track) => {
-              const isSelected = track.id === activeEditingTrackId;
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
+            <input
+              type="text"
+              placeholder="Filter tracks..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
+            />
+          </div>
+
+          <div className="max-h-[520px] overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
+            {displayedTracks.map((track) => {
+              const isSelected = track.id === (activeTrack?.id || activeEditingTrackId);
               return (
                 <div
                   key={track.id}
@@ -134,6 +181,8 @@ export function TaggingQueueView() {
                     <img
                       src={track.coverArt}
                       alt={track.title}
+                      loading="lazy"
+                      decoding="async"
                       className="h-9 w-9 rounded-lg object-cover"
                     />
                     <div className="min-w-0">
@@ -170,6 +219,8 @@ export function TaggingQueueView() {
                 <img
                   src={activeTrack.coverArt}
                   alt={activeTrack.title}
+                  loading="lazy"
+                  decoding="async"
                   className="h-12 w-12 rounded-xl object-cover border border-slate-800"
                 />
                 <div>
@@ -177,7 +228,7 @@ export function TaggingQueueView() {
                   <div className="flex items-center gap-2 text-xs text-slate-400">
                     <span>{activeTrack.source.toUpperCase()}</span>
                     <span>•</span>
-                    <span>{activeTrack.remotePath}</span>
+                    <span className="truncate max-w-[200px]">{activeTrack.remotePath || activeTrack.album}</span>
                   </div>
                 </div>
               </div>
@@ -185,10 +236,10 @@ export function TaggingQueueView() {
               {/* AI Auto-Enrich Button */}
               <button
                 onClick={handleAiAutoEnrich}
-                disabled={state.isAiProcessing}
+                disabled={isAiProcessing}
                 className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50"
               >
-                <Sparkles className={`h-4 w-4 ${state.isAiProcessing ? 'animate-spin' : ''}`} />
+                <Sparkles className={`h-4 w-4 ${isAiProcessing ? 'animate-spin' : ''}`} />
                 <span>AI Auto-Enrich</span>
               </button>
             </div>
@@ -279,7 +330,7 @@ export function TaggingQueueView() {
 
               <button
                 onClick={handleWriteBackToRemote}
-                disabled={state.isAiProcessing}
+                disabled={isAiProcessing}
                 className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all disabled:opacity-50"
               >
                 <UploadCloud className="h-4 w-4" />

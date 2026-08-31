@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo, useDeferredValue } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
+import { notify } from '@/lib/toast';
 import {
   Play,
   Sparkles,
@@ -22,22 +24,55 @@ import {
   FolderPlus,
   Info,
   ListPlus,
-  ThumbsDown,
   X,
-  Share2,
   Trash2,
   Check,
+  CornerDownRight,
+  ListMusic,
+  Flame,
+  Coffee,
+  CloudCheck,
+  Search,
 } from 'lucide-react';
 
+type SmartShelf = 'all' | 'favorites' | 'high-energy' | 'chill' | 'offline' | 'unsaved';
+
 export function LibraryView() {
-  const [state, actions] = usePlayerStore();
+  // Selector: avoids re-rendering on currentTime / duration ticks
+  const [
+    {
+      tracks,
+      currentTrack,
+      isPlaying,
+      searchQuery,
+      selectedTaggingTrackIds,
+      cachedOfflineTrackIds,
+      playlists,
+      isAiProcessing,
+      aiStatusMessage,
+    },
+    actions,
+  ] = usePlayerStore((s) => ({
+    tracks: s.tracks,
+    currentTrack: s.currentTrack,
+    isPlaying: s.isPlaying,
+    searchQuery: s.searchQuery,
+    selectedTaggingTrackIds: s.selectedTaggingTrackIds,
+    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
+    playlists: s.playlists,
+    isAiProcessing: s.isAiProcessing,
+    aiStatusMessage: s.aiStatusMessage,
+  }));
+
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [sortBy, setSortBy] = useState<'title' | 'artist' | 'bpm' | 'energy' | 'duration'>('title');
+  const [activeShelf, setActiveShelf] = useState<SmartShelf>('all');
 
   // Track Action Modal State (3-dots modal)
   const [activeMenuTrack, setActiveMenuTrack] = useState<Track | null>(null);
   const [showPlaylistSubmenu, setShowPlaylistSubmenu] = useState(false);
   const [showTrackInfoModal, setShowTrackInfoModal] = useState<Track | null>(null);
+  const [showBatchPlaylistModal, setShowBatchPlaylistModal] = useState(false);
 
   // Direct Folder/File Import Input Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -47,25 +82,58 @@ export function LibraryView() {
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isLongPressTriggeredRef = useRef<boolean>(false);
 
-  // Filter & Sort
-  const filteredTracks = state.tracks.filter((t) => {
-    return (
-      state.searchQuery.trim() === '' ||
-      t.title.toLowerCase().includes(state.searchQuery.toLowerCase()) ||
-      t.artist.toLowerCase().includes(state.searchQuery.toLowerCase()) ||
-      t.album.toLowerCase().includes(state.searchQuery.toLowerCase()) ||
-      (t.genre && t.genre.toLowerCase().includes(state.searchQuery.toLowerCase())) ||
-      (t.mood && t.mood.some((m) => m.toLowerCase().includes(state.searchQuery.toLowerCase())))
-    );
-  });
+  // Search Debounce using React 19 / 18 useDeferredValue
+  const deferredSearch = useDeferredValue(searchQuery);
 
-  const sortedTracks = [...filteredTracks].sort((a, b) => {
-    if (sortBy === 'title') return a.title.localeCompare(b.title);
-    if (sortBy === 'artist') return a.artist.localeCompare(b.artist);
-    if (sortBy === 'bpm') return (b.bpm || 0) - (a.bpm || 0);
-    if (sortBy === 'energy') return (b.energy || 0) - (a.energy || 0);
-    if (sortBy === 'duration') return b.duration - a.duration;
-    return 0;
+  // Filter & Memoize Derived Tracks
+  const filteredTracks = useMemo(() => {
+    const query = deferredSearch.trim().toLowerCase();
+
+    return tracks.filter((t) => {
+      // Smart Shelf Filtering
+      if (activeShelf === 'favorites' && !t.isFavorite) return false;
+      if (activeShelf === 'high-energy' && (t.energy || 0) < 0.7) return false;
+      if (
+        activeShelf === 'chill' &&
+        (t.bpm || 120) > 100 &&
+        !t.mood?.some((m) => ['chill', 'ambient', 'calm', 'relax', 'peaceful'].includes(m.toLowerCase()))
+      ) {
+        return false;
+      }
+      if (activeShelf === 'offline' && !cachedOfflineTrackIds.includes(t.id)) return false;
+      if (activeShelf === 'unsaved' && !t.tagsDirty) return false;
+
+      // Search Query Matching
+      if (!query) return true;
+      return (
+        t.title.toLowerCase().includes(query) ||
+        t.artist.toLowerCase().includes(query) ||
+        t.album.toLowerCase().includes(query) ||
+        (t.genre && t.genre.toLowerCase().includes(query)) ||
+        (t.mood && t.mood.some((m) => m.toLowerCase().includes(query)))
+      );
+    });
+  }, [tracks, deferredSearch, activeShelf, cachedOfflineTrackIds]);
+
+  // Sort Memoization
+  const sortedTracks = useMemo(() => {
+    return [...filteredTracks].sort((a, b) => {
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      if (sortBy === 'artist') return a.artist.localeCompare(b.artist);
+      if (sortBy === 'bpm') return (b.bpm || 0) - (a.bpm || 0);
+      if (sortBy === 'energy') return (b.energy || 0) - (a.energy || 0);
+      if (sortBy === 'duration') return b.duration - a.duration;
+      return 0;
+    });
+  }, [filteredTracks, sortBy]);
+
+  // List Virtualizer Hook
+  const listParentRef = useRef<HTMLDivElement>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: sortedTracks.length,
+    getScrollElement: () => listParentRef.current,
+    estimateSize: () => 64,
+    overscan: 10,
   });
 
   const formatDuration = (sec: number) => {
@@ -75,7 +143,7 @@ export function LibraryView() {
   };
 
   const handleSelectAll = () => {
-    if (state.selectedTaggingTrackIds.length === sortedTracks.length) {
+    if (selectedTaggingTrackIds.length === sortedTracks.length) {
       actions.setSelectedTaggingTracks([]);
     } else {
       actions.setSelectedTaggingTracks(sortedTracks.map((t) => t.id));
@@ -83,15 +151,14 @@ export function LibraryView() {
   };
 
   const handleToggleSelect = (id: string) => {
-    const cur = state.selectedTaggingTrackIds;
-    if (cur.includes(id)) {
-      actions.setSelectedTaggingTracks(cur.filter((i) => i !== id));
+    if (selectedTaggingTrackIds.includes(id)) {
+      actions.setSelectedTaggingTracks(selectedTaggingTrackIds.filter((i) => i !== id));
     } else {
-      actions.setSelectedTaggingTracks([...cur, id]);
+      actions.setSelectedTaggingTracks([...selectedTaggingTrackIds, id]);
     }
   };
 
-  // Long press handler for touch / mouse
+  // Long press handler for touch / mouse selection
   const handleTouchStart = (trackId: string) => {
     isLongPressTriggeredRef.current = false;
     longPressTimerRef.current = setTimeout(() => {
@@ -100,7 +167,7 @@ export function LibraryView() {
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(50);
       }
-    }, 600);
+    }, 550);
   };
 
   const handleTouchEnd = () => {
@@ -113,6 +180,7 @@ export function LibraryView() {
   // Download audio file to device
   const handleDownloadTrack = async (track: Track) => {
     try {
+      notify.info('Starting download...', track.title);
       const response = await fetch(track.url);
       const blob = await response.blob();
       const blobUrl = window.URL.createObjectURL(blob);
@@ -123,8 +191,9 @@ export function LibraryView() {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
+      notify.success('Download complete', track.title);
     } catch (err) {
-      console.warn('Direct fetch download failed, fallback to direct url:', err);
+      console.warn('Direct fetch download fallback:', err);
       const link = document.createElement('a');
       link.href = track.url;
       link.download = `${track.artist} - ${track.title}.${track.format || 'mp3'}`;
@@ -135,7 +204,9 @@ export function LibraryView() {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
+      const count = e.target.files.length;
       actions.addUploadedLocalFiles(e.target.files);
+      notify.success(`Importing ${count} audio file${count > 1 ? 's' : ''}`);
     }
   };
 
@@ -154,8 +225,31 @@ export function LibraryView() {
     e.preventDefault();
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const count = e.dataTransfer.files.length;
       actions.addUploadedLocalFiles(e.dataTransfer.files);
+      notify.success(`Importing ${count} file${count > 1 ? 's' : ''}`);
     }
+  };
+
+  // Bulk Operations
+  const handleBulkPlay = () => {
+    const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+    if (selected.length > 0) {
+      actions.playTrack(selected[0], selected);
+      notify.success(`Playing ${selected.length} selected tracks`);
+    }
+  };
+
+  const handleBulkAddToQueue = () => {
+    const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+    selected.forEach((t) => actions.addToQueue(t));
+    notify.success(`Added ${selected.length} tracks to queue`);
+  };
+
+  const handleBulkCacheOffline = () => {
+    const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+    selected.forEach((t) => actions.cacheTrackOffline(t.id));
+    notify.success(`Caching ${selected.length} tracks for offline playback`);
   };
 
   return (
@@ -178,15 +272,15 @@ export function LibraryView() {
         </div>
       )}
 
-      {/* Live Progress Bar for 200+ Song Batch Import */}
-      {state.isAiProcessing && state.aiStatusMessage && (
+      {/* Live Progress Bar for Batch Import / AI Processing */}
+      {isAiProcessing && aiStatusMessage && (
         <div className="rounded-2xl border border-orange-500/40 bg-orange-500/10 p-3 flex items-center justify-between gap-3 text-xs font-bold text-orange-300 animate-pulse">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-orange-400 shrink-0" />
-            <span>{state.aiStatusMessage}</span>
+            <span>{aiStatusMessage}</span>
           </div>
           <span className="text-[10px] font-mono bg-orange-500/20 px-2 py-0.5 rounded-full text-orange-200">
-            Batch Concurrent Import
+            Active Task
           </span>
         </div>
       )}
@@ -227,48 +321,15 @@ export function LibraryView() {
             className="flex items-center gap-1.5 rounded-xl border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-3.5 py-2 text-xs font-bold text-orange-300 transition-all active:scale-95"
           >
             <FolderPlus className="h-4 w-4 text-orange-400" />
-            <span>Import Folder (200+ Songs)</span>
+            <span className="hidden sm:inline">Import Folder</span>
+            <span className="sm:hidden">Folder</span>
           </button>
         </div>
 
-        {/* Right Sort & Selection Actions */}
+        {/* Right Sort & View Controls */}
         <div className="flex items-center gap-2">
-          {/* Batch Selection Banner */}
-          {state.selectedTaggingTrackIds.length > 0 ? (
-            <div className="flex items-center gap-1.5 bg-orange-500/10 border border-orange-500/30 rounded-xl px-2.5 py-1">
-              <span className="text-xs font-bold text-orange-400">
-                {state.selectedTaggingTrackIds.length} Selected
-              </span>
-              <button
-                onClick={() => actions.enrichBatchTracksWithAI(state.selectedTaggingTrackIds)}
-                disabled={state.isAiProcessing}
-                className="flex items-center gap-1 rounded-lg bg-orange-500 px-2 py-0.5 text-[11px] font-bold text-slate-950 shadow"
-              >
-                <Sparkles className="h-3 w-3" />
-                Enrich
-              </button>
-              <button
-                onClick={() => actions.setActiveTab('tagging')}
-                className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-200"
-              >
-                <Tag className="h-3 w-3" />
-                Tags
-              </button>
-              <button
-                onClick={() => actions.setSelectedTaggingTracks([])}
-                className="p-1 text-slate-400 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <span className="text-[11px] text-slate-500 hidden sm:inline">
-              Long-press any song to select
-            </span>
-          )}
-
           {/* Sort Dropdown */}
-          <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-1 text-xs text-slate-300">
+          <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300">
             <ArrowUpDown className="h-3 w-3 text-slate-400" />
             <select
               value={sortBy}
@@ -290,6 +351,7 @@ export function LibraryView() {
               className={`p-1.5 rounded-lg transition-colors ${
                 viewMode === 'list' ? 'bg-slate-800 text-orange-400' : 'text-slate-500 hover:text-white'
               }`}
+              title="List View"
             >
               <List className="h-4 w-4" />
             </button>
@@ -298,6 +360,7 @@ export function LibraryView() {
               className={`p-1.5 rounded-lg transition-colors ${
                 viewMode === 'grid' ? 'bg-slate-800 text-orange-400' : 'text-slate-500 hover:text-white'
               }`}
+              title="Grid View"
             >
               <LayoutGrid className="h-4 w-4" />
             </button>
@@ -305,182 +368,436 @@ export function LibraryView() {
         </div>
       </div>
 
-      {/* Tracks Container */}
-      {viewMode === 'list' ? (
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <tr>
-                  {state.selectedTaggingTrackIds.length > 0 && (
-                    <th className="p-3 w-10 text-center">
-                      <input
-                        type="checkbox"
-                        checked={
-                          sortedTracks.length > 0 &&
-                          state.selectedTaggingTrackIds.length === sortedTracks.length
-                        }
-                        onChange={handleSelectAll}
-                        className="cursor-pointer accent-orange-500 rounded"
-                      />
-                    </th>
-                  )}
-                  <th className="p-3 w-12 text-center">#</th>
-                  <th className="p-3">Track & Artist</th>
-                  <th className="p-3 hidden md:table-cell">Album</th>
-                  <th className="p-3 hidden lg:table-cell">Format</th>
-                  <th className="p-3 hidden xl:table-cell">Vibe & BPM</th>
-                  <th className="p-3 w-16 text-right pr-4">More</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {sortedTracks.map((track, idx) => {
-                  const isCurrent = state.currentTrack?.id === track.id;
-                  const isSelected = state.selectedTaggingTrackIds.includes(track.id);
+      {/* Smart Shelves Pills Bar */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+        <button
+          onClick={() => setActiveShelf('all')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
+            activeShelf === 'all'
+              ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
+              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <span>All Tracks</span>
+          <span className="text-[10px] opacity-75 font-mono">({tracks.length})</span>
+        </button>
 
-                  return (
-                    <tr
-                      key={track.id}
-                      onMouseDown={() => handleTouchStart(track.id)}
-                      onMouseUp={handleTouchEnd}
-                      onTouchStart={() => handleTouchStart(track.id)}
-                      onTouchEnd={handleTouchEnd}
-                      onClick={() => {
-                        if (isLongPressTriggeredRef.current) return;
-                        if (state.selectedTaggingTrackIds.length > 0) {
-                          handleToggleSelect(track.id);
-                        } else {
-                          actions.playTrack(track, sortedTracks);
-                        }
-                      }}
-                      className={`cursor-pointer transition-colors group select-none ${
-                        isSelected
-                          ? 'bg-orange-500/20 text-white font-semibold'
-                          : isCurrent
-                          ? 'bg-orange-500/10 text-white font-semibold'
-                          : 'hover:bg-slate-900/60'
-                      }`}
-                    >
-                      {/* Checkbox (Visible only when in selection mode) */}
-                      {state.selectedTaggingTrackIds.length > 0 && (
-                        <td
-                          className="p-3 text-center"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleSelect(track.id);
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => {}}
-                            className="cursor-pointer accent-orange-500 rounded"
-                          />
-                        </td>
-                      )}
+        <button
+          onClick={() => setActiveShelf('favorites')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
+            activeShelf === 'favorites'
+              ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
+              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <Heart className="h-3.5 w-3.5 fill-current text-rose-400" />
+          <span>Favorites</span>
+          <span className="text-[10px] opacity-75 font-mono">
+            ({tracks.filter((t) => t.isFavorite).length})
+          </span>
+        </button>
 
-                      {/* Index / Play Animated Indicator */}
-                      <td className="p-3 text-center font-mono text-slate-500">
-                        {isCurrent && state.isPlaying ? (
-                          <div className="flex items-end justify-center gap-0.5 h-4">
-                            <span className="w-1 bg-orange-400 animate-wave-1 rounded-full" />
-                            <span className="w-1 bg-orange-400 animate-wave-2 rounded-full" />
-                            <span className="w-1 bg-orange-400 animate-wave-3 rounded-full" />
-                          </div>
-                        ) : (
-                          <span className="group-hover:hidden">{idx + 1}</span>
-                        )}
-                        <Play className="h-4 w-4 text-orange-400 hidden group-hover:block mx-auto fill-current" />
-                      </td>
+        <button
+          onClick={() => setActiveShelf('high-energy')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
+            activeShelf === 'high-energy'
+              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <Flame className="h-3.5 w-3.5 text-amber-400" />
+          <span>High Energy</span>
+          <span className="text-[10px] opacity-75 font-mono">
+            ({tracks.filter((t) => (t.energy || 0) >= 0.7).length})
+          </span>
+        </button>
 
-                      {/* Title & Artist */}
-                      <td className="p-3">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={track.coverArt}
-                            alt={track.title}
-                            className="h-10 w-10 shrink-0 rounded-lg object-cover border border-slate-800 shadow"
-                          />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <p className={`truncate font-bold ${isCurrent ? 'text-orange-400' : 'text-slate-100'}`}>
-                                {track.title}
-                              </p>
-                              {track.aiIdentified && (
-                                <span title="AI Fingerprint Verified" className="inline-flex">
-                                  <Sparkles className="h-3 w-3 text-orange-400 shrink-0" />
-                                </span>
-                              )}
-                              {track.tagsDirty && (
-                                <span className="rounded bg-amber-500/20 px-1 text-[8px] font-bold text-amber-400">
-                                  UNSAVED
-                                </span>
-                              )}
-                            </div>
-                            <p className="truncate text-xs text-slate-400">{track.artist}</p>
-                          </div>
-                        </div>
-                      </td>
+        <button
+          onClick={() => setActiveShelf('chill')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
+            activeShelf === 'chill'
+              ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
+              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <Coffee className="h-3.5 w-3.5 text-cyan-400" />
+          <span>Chill & Ambient</span>
+        </button>
 
-                      {/* Album */}
-                      <td className="p-3 hidden md:table-cell text-slate-400 truncate max-w-[160px]">
-                        {track.album}
-                      </td>
+        <button
+          onClick={() => setActiveShelf('offline')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
+            activeShelf === 'offline'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <Download className="h-3.5 w-3.5 text-emerald-400" />
+          <span>Offline Vault</span>
+          <span className="text-[10px] opacity-75 font-mono">({cachedOfflineTrackIds.length})</span>
+        </button>
 
-                      {/* Format Badge */}
-                      <td className="p-3 hidden lg:table-cell">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-slate-800 border border-slate-700/50 px-2 py-0.5 text-[10px] font-bold text-orange-300 uppercase">
-                            {track.format} {track.bitrate ? `${track.bitrate}k` : ''}
-                          </span>
-                          <span className="text-[10px] text-slate-500 uppercase">{track.source}</span>
-                        </div>
-                      </td>
+        <button
+          onClick={() => setActiveShelf('unsaved')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
+            activeShelf === 'unsaved'
+              ? 'bg-purple-500 text-white shadow-md shadow-purple-500/20'
+              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+          }`}
+        >
+          <Tag className="h-3.5 w-3.5 text-purple-400" />
+          <span>Needs Tagging</span>
+          <span className="text-[10px] opacity-75 font-mono">
+            ({tracks.filter((t) => t.tagsDirty).length})
+          </span>
+        </button>
+      </div>
 
-                      {/* Vibe & BPM */}
-                      <td className="p-3 hidden xl:table-cell">
-                        <div className="flex items-center gap-2">
-                          {track.bpm && (
-                            <span className="text-[10px] font-mono text-slate-300">
-                              {track.bpm} BPM
-                            </span>
-                          )}
-                          {track.mood && track.mood[0] && (
-                            <span className="rounded-full bg-slate-800/90 px-2 py-0.5 text-[10px] text-slate-400">
-                              {track.mood[0]}
-                            </span>
-                          )}
-                        </div>
-                      </td>
+      {/* Bulk Operations Floating Toolbar */}
+      {selectedTaggingTrackIds.length > 0 && (
+        <div className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-orange-500/40 bg-slate-950/95 backdrop-blur-xl p-3 shadow-xl shadow-orange-500/10 animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-black text-slate-950">
+              {selectedTaggingTrackIds.length} Selected
+            </span>
+            <button
+              onClick={handleSelectAll}
+              className="text-xs text-slate-400 hover:text-white underline underline-offset-2"
+            >
+              {selectedTaggingTrackIds.length === sortedTracks.length ? 'Deselect All' : 'Select All'}
+            </button>
+          </div>
 
-                      {/* Vertical Three-Dots (⋮) Action Trigger */}
-                      <td
-                        className="p-3 text-right pr-4"
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={handleBulkPlay}
+              className="flex items-center gap-1 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Play</span>
+            </button>
+
+            <button
+              onClick={handleBulkAddToQueue}
+              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all"
+            >
+              <ListMusic className="h-3.5 w-3.5 text-orange-400" />
+              <span>Queue</span>
+            </button>
+
+            <button
+              onClick={() => setShowBatchPlaylistModal(true)}
+              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all"
+            >
+              <ListPlus className="h-3.5 w-3.5 text-rose-400" />
+              <span>Playlist</span>
+            </button>
+
+            <button
+              onClick={handleBulkCacheOffline}
+              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Save Offline</span>
+            </button>
+
+            <button
+              onClick={() => {
+                actions.enrichBatchTracksWithAI(selectedTaggingTrackIds);
+                notify.info('AI batch enrichment queued', `${selectedTaggingTrackIds.length} tracks`);
+              }}
+              disabled={isAiProcessing}
+              className="flex items-center gap-1 rounded-xl bg-purple-600 hover:bg-purple-700 px-3 py-1.5 text-xs font-bold text-white transition-all disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>AI Enrich</span>
+            </button>
+
+            <button
+              onClick={() => actions.setSelectedTaggingTracks([])}
+              className="p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-900 border border-slate-800"
+              title="Cancel Selection"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Skeletons on Loading */}
+      {tracks.length === 0 && isAiProcessing && (
+        <div className="space-y-2 rounded-2xl border border-slate-800/80 bg-slate-900/30 p-4 animate-pulse">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-800/40">
+              <div className="h-10 w-10 rounded-lg bg-slate-700/60" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3 w-1/3 rounded bg-slate-700/60" />
+                <div className="h-2 w-1/4 rounded bg-slate-700/40" />
+              </div>
+              <div className="h-6 w-16 rounded bg-slate-700/40" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {sortedTracks.length === 0 && (!isAiProcessing || tracks.length > 0) && (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/20 p-12 text-center space-y-4">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400">
+            {tracks.length === 0 ? <Music className="h-7 w-7" /> : <Search className="h-7 w-7" />}
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">
+              {tracks.length === 0 ? 'Your Audio Library is Empty' : 'No Tracks Matched Your Filters'}
+            </h3>
+            <p className="text-xs text-slate-400 mt-1 max-w-sm">
+              {tracks.length === 0
+                ? 'Import your local audio collection or connect WebDAV/S3 remote storage drives to get started.'
+                : `No results found for current shelf filter "${activeShelf}" or query "${searchQuery}".`}
+            </p>
+          </div>
+          {tracks.length === 0 ? (
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20"
+              >
+                Import Local Audio
+              </button>
+              <button
+                onClick={() => actions.setActiveTab('drives')}
+                className="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-200"
+              >
+                Connect Remote Drive
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                actions.setSearchQuery('');
+                setActiveShelf('all');
+              }}
+              className="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-orange-400"
+            >
+              Reset Filters & Search
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Track List or Grid */}
+      {sortedTracks.length > 0 && viewMode === 'list' && (
+        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 overflow-hidden flex flex-col">
+          {/* Header Row */}
+          <div className="flex items-center border-b border-slate-800 bg-slate-950/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
+            {selectedTaggingTrackIds.length > 0 && (
+              <div className="w-8 text-center shrink-0">
+                <input
+                  type="checkbox"
+                  checked={
+                    sortedTracks.length > 0 &&
+                    selectedTaggingTrackIds.length === sortedTracks.length
+                  }
+                  onChange={handleSelectAll}
+                  className="cursor-pointer accent-orange-500 rounded"
+                />
+              </div>
+            )}
+            <div className="w-8 text-center shrink-0">#</div>
+            <div className="flex-1 min-w-0 pl-2">Track & Artist</div>
+            <div className="w-36 hidden md:block truncate">Album</div>
+            <div className="w-24 hidden lg:block text-center">Format</div>
+            <div className="w-28 hidden xl:block text-center">BPM / Vibe</div>
+            <div className="w-32 sm:w-44 text-right pr-2">Actions</div>
+          </div>
+
+          {/* Virtualized Scroll Container */}
+          <div
+            ref={listParentRef}
+            className="max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-slate-800/40 relative"
+          >
+            <div
+              style={{
+                height: `${rowVirtualizer.getTotalSize()}px`,
+                width: '100%',
+                position: 'relative',
+              }}
+            >
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const track = sortedTracks[virtualRow.index];
+                const idx = virtualRow.index;
+                const isCurrent = currentTrack?.id === track.id;
+                const isSelected = selectedTaggingTrackIds.includes(track.id);
+
+                return (
+                  <div
+                    key={track.id}
+                    data-index={virtualRow.index}
+                    ref={rowVirtualizer.measureElement}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                    onMouseDown={() => handleTouchStart(track.id)}
+                    onMouseUp={handleTouchEnd}
+                    onTouchStart={() => handleTouchStart(track.id)}
+                    onTouchEnd={handleTouchEnd}
+                    onClick={() => {
+                      if (isLongPressTriggeredRef.current) return;
+                      if (selectedTaggingTrackIds.length > 0) {
+                        handleToggleSelect(track.id);
+                      } else {
+                        actions.playTrack(track, sortedTracks);
+                      }
+                    }}
+                    className={`flex items-center px-3 py-2.5 cursor-pointer transition-colors group select-none ${
+                      isSelected
+                        ? 'bg-orange-500/20 text-white font-semibold'
+                        : isCurrent
+                        ? 'bg-orange-500/10 text-white font-semibold'
+                        : 'hover:bg-slate-900/60 text-slate-300'
+                    }`}
+                  >
+                    {/* Checkbox */}
+                    {selectedTaggingTrackIds.length > 0 && (
+                      <div
+                        className="w-8 text-center shrink-0"
                         onClick={(e) => {
                           e.stopPropagation();
+                          handleToggleSelect(track.id);
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => {}}
+                          className="cursor-pointer accent-orange-500 rounded"
+                        />
+                      </div>
+                    )}
+
+                    {/* Index / Play Indicator */}
+                    <div className="w-8 text-center shrink-0 font-mono text-xs text-slate-500">
+                      {isCurrent && isPlaying ? (
+                        <div className="flex items-end justify-center gap-0.5 h-4">
+                          <span className="w-1 bg-orange-400 animate-wave-1 rounded-full" />
+                          <span className="w-1 bg-orange-400 animate-wave-2 rounded-full" />
+                          <span className="w-1 bg-orange-400 animate-wave-3 rounded-full" />
+                        </div>
+                      ) : (
+                        <span className="group-hover:hidden">{idx + 1}</span>
+                      )}
+                      <Play className="h-4 w-4 text-orange-400 hidden group-hover:block mx-auto fill-current" />
+                    </div>
+
+                    {/* Title & Artist with Lazy Cover Art */}
+                    <div className="flex-1 min-w-0 flex items-center gap-3 pl-2">
+                      <img
+                        src={track.coverArt}
+                        alt={track.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-10 w-10 shrink-0 rounded-lg object-cover border border-slate-800 shadow"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className={`truncate font-bold text-xs sm:text-sm ${isCurrent ? 'text-orange-400' : 'text-slate-100'}`}>
+                            {track.title}
+                          </p>
+                          {track.aiIdentified && (
+                            <span title="AI Fingerprint Verified" className="inline-flex">
+                              <Sparkles className="h-3 w-3 text-orange-400 shrink-0" />
+                            </span>
+                          )}
+                          {track.tagsDirty && (
+                            <span className="rounded bg-amber-500/20 px-1 text-[8px] font-bold text-amber-400">
+                              UNSAVED
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-xs text-slate-400">{track.artist}</p>
+                      </div>
+                    </div>
+
+                    {/* Album */}
+                    <div className="w-36 hidden md:block text-slate-400 text-xs truncate">
+                      {track.album}
+                    </div>
+
+                    {/* Format */}
+                    <div className="w-24 hidden lg:flex items-center justify-center">
+                      <span className="rounded bg-slate-800 border border-slate-700/50 px-2 py-0.5 text-[10px] font-bold text-orange-300 uppercase">
+                        {track.format} {track.bitrate ? `${track.bitrate}k` : ''}
+                      </span>
+                    </div>
+
+                    {/* Vibe & BPM */}
+                    <div className="w-28 hidden xl:flex items-center justify-center gap-1.5">
+                      {track.bpm && (
+                        <span className="text-[10px] font-mono text-slate-300">
+                          {track.bpm} BPM
+                        </span>
+                      )}
+                      {track.mood && track.mood[0] && (
+                        <span className="rounded-full bg-slate-800/90 px-2 py-0.5 text-[10px] text-slate-400 truncate max-w-[70px]">
+                          {track.mood[0]}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="w-32 sm:w-44 text-right pr-2 flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={() => {
+                          actions.playNext(track);
+                          notify.success('Set as Play Next', track.title);
+                        }}
+                        className="hidden sm:flex h-7 px-2 items-center gap-1 rounded-lg bg-slate-800/50 hover:bg-slate-800 text-amber-300 text-[10px] font-semibold transition-colors"
+                        title="Play Next"
+                      >
+                        <CornerDownRight className="h-3 w-3" />
+                        <span className="hidden md:inline">Play Next</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          actions.addToQueue(track);
+                          notify.success('Added to Queue', track.title);
+                        }}
+                        className="hidden sm:flex h-7 px-2 items-center gap-1 rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-300 hover:text-white text-[10px] font-semibold transition-colors"
+                        title="Add to End of Queue"
+                      >
+                        <ListMusic className="h-3 w-3 text-orange-400" />
+                        <span className="hidden md:inline">Queue</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
                           setActiveMenuTrack(track);
                           setShowPlaylistSubmenu(false);
                         }}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                        title="More Options"
                       >
-                        <button
-                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-800/50 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors ml-auto"
-                          title="Song Options"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      ) : (
-        /* Grid Mode */
+      )}
+
+      {/* Grid Mode */}
+      {sortedTracks.length > 0 && viewMode === 'grid' && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
           {sortedTracks.map((track) => {
-            const isCurrent = state.currentTrack?.id === track.id;
+            const isCurrent = currentTrack?.id === track.id;
             return (
               <div
                 key={track.id}
@@ -495,12 +812,15 @@ export function LibraryView() {
                   <img
                     src={track.coverArt}
                     alt={track.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover transition-transform group-hover:scale-105"
                   />
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       setActiveMenuTrack(track);
+                      setShowPlaylistSubmenu(false);
                     }}
                     className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/60 backdrop-blur-md text-white hover:bg-black/80"
                   >
@@ -544,6 +864,8 @@ export function LibraryView() {
                 <img
                   src={activeMenuTrack.coverArt}
                   alt={activeMenuTrack.title}
+                  loading="lazy"
+                  decoding="async"
                   className="h-12 w-12 rounded-xl object-cover border border-slate-700 shadow-md shrink-0"
                 />
                 <div className="min-w-0">
@@ -562,6 +884,32 @@ export function LibraryView() {
             {/* Main Action Items List */}
             {!showPlaylistSubmenu ? (
               <div className="space-y-1 text-xs font-semibold text-slate-200">
+                {/* Play Next action */}
+                <button
+                  onClick={() => {
+                    actions.playNext(activeMenuTrack);
+                    notify.success('Set as Play Next', activeMenuTrack.title);
+                    setActiveMenuTrack(null);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 text-amber-300 transition-colors"
+                >
+                  <CornerDownRight className="h-4 w-4" />
+                  <span>Play Next (Directly after current)</span>
+                </button>
+
+                {/* Add to Queue action */}
+                <button
+                  onClick={() => {
+                    actions.addToQueue(activeMenuTrack);
+                    notify.success('Added to Queue', activeMenuTrack.title);
+                    setActiveMenuTrack(null);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                >
+                  <ListMusic className="h-4 w-4 text-orange-400" />
+                  <span>Add to Queue</span>
+                </button>
+
                 {/* Add to Playlist Submenu Trigger */}
                 <button
                   onClick={() => setShowPlaylistSubmenu(true)}
@@ -578,6 +926,10 @@ export function LibraryView() {
                 <button
                   onClick={() => {
                     actions.toggleFavorite(activeMenuTrack.id);
+                    notify.success(
+                      activeMenuTrack.isFavorite ? 'Removed from favorites' : 'Saved to favorites',
+                      activeMenuTrack.title
+                    );
                     setActiveMenuTrack(null);
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
@@ -599,16 +951,17 @@ export function LibraryView() {
                   className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
                 >
                   <Download className="h-4 w-4 text-emerald-400" />
-                  <span>Download File to Device</span>
+                  <span>Download Audio File</span>
                 </button>
 
                 {/* AI Identify */}
                 <button
                   onClick={() => {
                     actions.identifyTrackWithAI(activeMenuTrack.id);
+                    notify.info('AI Identification started', activeMenuTrack.title);
                     setActiveMenuTrack(null);
                   }}
-                  disabled={state.isAiProcessing}
+                  disabled={isAiProcessing}
                   className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
                 >
                   <Sparkles className="h-4 w-4 text-pink-400" />
@@ -631,6 +984,7 @@ export function LibraryView() {
                 <button
                   onClick={() => {
                     actions.deleteTrack(activeMenuTrack.id);
+                    notify.success('Track removed from library', activeMenuTrack.title);
                     setActiveMenuTrack(null);
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-rose-500/10 text-rose-400 transition-colors border-t border-slate-800/80 pt-2 mt-1"
@@ -653,7 +1007,7 @@ export function LibraryView() {
                 </div>
 
                 <div className="space-y-1 max-h-48 overflow-y-auto">
-                  {state.playlists.map((pl) => {
+                  {playlists.map((pl) => {
                     const alreadyIn = pl.trackIds.includes(activeMenuTrack.id);
                     return (
                       <button
@@ -661,8 +1015,10 @@ export function LibraryView() {
                         onClick={() => {
                           if (alreadyIn) {
                             actions.removeTrackFromPlaylist(pl.id, activeMenuTrack.id);
+                            notify.info(`Removed from ${pl.name}`);
                           } else {
                             actions.addTrackToPlaylist(pl.id, activeMenuTrack.id);
+                            notify.success(`Added to ${pl.name}`);
                           }
                           setActiveMenuTrack(null);
                         }}
@@ -676,6 +1032,46 @@ export function LibraryView() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Batch Add to Playlist Modal */}
+      {showBatchPlaylistModal && (
+        <div
+          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setShowBatchPlaylistModal(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h3 className="text-sm font-bold text-white">Add Selected to Playlist</h3>
+              <button
+                onClick={() => setShowBatchPlaylistModal(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-full"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-1 max-h-56 overflow-y-auto">
+              {playlists.map((pl) => (
+                <button
+                  key={pl.id}
+                  onClick={() => {
+                    selectedTaggingTrackIds.forEach((tId) => actions.addTrackToPlaylist(pl.id, tId));
+                    notify.success(`Added ${selectedTaggingTrackIds.length} tracks to ${pl.name}`);
+                    setShowBatchPlaylistModal(false);
+                    actions.setSelectedTaggingTracks([]);
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs hover:bg-slate-800 text-slate-200 font-semibold transition-colors"
+                >
+                  <span>{pl.name}</span>
+                  <span className="text-[10px] text-slate-500 font-mono">({pl.trackIds.length})</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

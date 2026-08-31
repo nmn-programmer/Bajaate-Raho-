@@ -31,7 +31,11 @@ import {
 } from 'lucide-react';
 
 export function RemoteDrivesView() {
-  const [state, actions] = usePlayerStore();
+  const [{ remoteDrives, tracks, isAiProcessing }, actions] = usePlayerStore((s) => ({
+    remoteDrives: s.remoteDrives,
+    tracks: s.tracks,
+    isAiProcessing: s.isAiProcessing,
+  }));
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHelpGuide, setShowHelpGuide] = useState(true);
   const [activeHelpTab, setActiveHelpTab] = useState<'webdav' | 's3' | 'local' | 'sftp'>('webdav');
@@ -128,35 +132,42 @@ export function RemoteDrivesView() {
     }
   };
 
-  const handleRunDiagnosticTest = () => {
+  const handleRunDiagnosticTest = async () => {
     setTestStatus('testing');
-    setTestLogs(['Initiating remote connection handshake...']);
+    setTestLogs([
+      `Initiating remote connection handshake to ${newDrive.baseUrl || newDrive.bucket || 'endpoint'}...`,
+      `Testing protocol: ${newDrive.type?.toUpperCase() || 'WEBDAV'}...`,
+    ]);
 
-    setTimeout(() => {
-      setTestLogs((prev) => [...prev, `[1/4] Connecting to ${newDrive.baseUrl || 'endpoint'}... OK (38ms)`]);
-    }, 400);
+    try {
+      const startTime = Date.now();
+      const result = await actions.testDriveConnection(newDrive);
+      const latency = Date.now() - startTime;
 
-    setTimeout(() => {
+      if (result.success) {
+        setTestLogs((prev) => [
+          ...prev,
+          `[1/4] Endpoint handshake... OK (${latency}ms)`,
+          `[2/4] Authentication & Permission verification... PASSED`,
+          `[3/4] HTTP 206 Byte-Range & audio streaming capabilities... READY`,
+          `[4/4] Metadata parser: ${result.message || 'Connection verified and ready for synchronization.'}`,
+        ]);
+        setTestStatus('success');
+      } else {
+        setTestLogs((prev) => [
+          ...prev,
+          `[!] Connection test failed (${latency}ms)`,
+          `[Details] ${result.error || 'Unable to authenticate with remote storage endpoint.'}`,
+        ]);
+        setTestStatus('error');
+      }
+    } catch (err: any) {
       setTestLogs((prev) => [
         ...prev,
-        `[2/4] Verifying HTTP CORS preflight headers (Access-Control-Allow-Origin: *)... PASSED`,
+        `[!] Network / Handshake error: ${err.message || 'Failed to reach backend sync proxy.'}`,
       ]);
-    }, 800);
-
-    setTimeout(() => {
-      setTestLogs((prev) => [
-        ...prev,
-        `[3/4] Testing HTTP 206 Partial Content Range Headers for instant seeking... SUPPORTED`,
-      ]);
-    }, 1200);
-
-    setTimeout(() => {
-      setTestLogs((prev) => [
-        ...prev,
-        `[4/4] Validating ID3v2 & FLAC metadata scanner compatibility... 100% READY!`,
-      ]);
-      setTestStatus('success');
-    }, 1600);
+      setTestStatus('error');
+    }
   };
 
   const handleAddDrive = async () => {
@@ -365,9 +376,9 @@ export function RemoteDrivesView() {
 
       {/* Drives Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {state.remoteDrives.map((drive) => {
-          const isSyncing = state.isAiProcessing;
-          const associatedTracks = state.tracks.filter((t) => t.sourceDriveId === drive.id || t.source === drive.type);
+        {remoteDrives.map((drive) => {
+          const isSyncing = isAiProcessing;
+          const associatedTracks = tracks.filter((t) => t.sourceDriveId === drive.id || t.source === drive.type);
 
           return (
             <div

@@ -14,8 +14,7 @@ import {
 } from 'lucide-react';
 
 export function EqualizerView() {
-  const [state, actions] = usePlayerStore();
-  const settings = state.audioSettings;
+  const [settings, actions] = usePlayerStore((s) => s.audioSettings);
 
   const handleBandChange = (idx: number, val: number) => {
     actions.setEqualizerBandGain(idx, val);

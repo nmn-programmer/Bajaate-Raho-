@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
+import { notify } from '@/lib/toast';
 import {
   KeyRound,
   ShieldCheck,
@@ -28,6 +29,7 @@ import {
   HelpCircle,
   Database,
   Moon,
+  Sun,
   Gauge,
   Music2,
   ExternalLink,
@@ -40,11 +42,20 @@ import {
 } from 'lucide-react';
 
 export function SettingsView() {
-  const [state, actions] = usePlayerStore();
+  const [
+    { apiKeyConfig, customization, audioSettings, remoteDrives, isAiProcessing },
+    actions,
+  ] = usePlayerStore((s) => ({
+    apiKeyConfig: s.apiKeyConfig,
+    customization: s.customization,
+    audioSettings: s.audioSettings,
+    remoteDrives: s.remoteDrives,
+    isAiProcessing: s.isAiProcessing,
+  }));
   const [activeSection, setActiveSection] = useState<'general' | 'customization' | 'audio' | 'keys' | 'drives' | 'shortcuts' | 'roadmap'>('general');
 
   // API Key Manager State
-  const [primaryKeyInput, setPrimaryKeyInput] = useState(state.apiKeyConfig.primaryKey || '');
+  const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
   const [newFallbackLabel, setNewFallbackLabel] = useState('');
   const [newFallbackKey, setNewFallbackKey] = useState('');
   const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
@@ -53,12 +64,12 @@ export function SettingsView() {
 
   // Sleep Timer Countdown State
   const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(() => {
-    const endAt = state.audioSettings.sleepTimerEndAt;
+    const endAt = audioSettings.sleepTimerEndAt;
     return endAt ? Math.max(0, Math.round((endAt - Date.now()) / 1000)) : null;
   });
 
   useEffect(() => {
-    const endAt = state.audioSettings.sleepTimerEndAt;
+    const endAt = audioSettings.sleepTimerEndAt;
     if (!endAt) {
       return;
     }
@@ -72,15 +83,16 @@ export function SettingsView() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [state.audioSettings.sleepTimerEndAt]);
+  }, [audioSettings.sleepTimerEndAt]);
 
   const handleSavePrimaryKey = async () => {
     const nextConfig: ApiKeyConfig = {
-      ...state.apiKeyConfig,
+      ...apiKeyConfig,
       primaryKey: primaryKeyInput.trim(),
       primaryKeyStatus: 'untested',
     };
     await actions.setApiKeyConfig(nextConfig);
+    notify.success('Primary API Key saved');
   };
 
   const handleTestKey = async (keyStr: string, keyId?: string) => {
@@ -89,9 +101,14 @@ export function SettingsView() {
       const res = await actions.testKey(keyStr, keyId);
       if (keyId === undefined) {
         await actions.setApiKeyConfig({
-          ...state.apiKeyConfig,
+          ...apiKeyConfig,
           primaryKeyStatus: res.success ? 'working' : 'invalid',
         });
+      }
+      if (res.success) {
+        notify.success('Gemini Key verified successfully');
+      } else {
+        notify.error('Key test failed', res.error);
       }
     } finally {
       setTestingKeyId(null);
@@ -103,10 +120,11 @@ export function SettingsView() {
     await actions.addFallbackKey(newFallbackLabel || 'Fallback Key', newFallbackKey);
     setNewFallbackLabel('');
     setNewFallbackKey('');
+    notify.success('Added fallback key');
   };
 
   const handleMoveKey = async (idx: number, direction: 'up' | 'down') => {
-    const list = [...state.apiKeyConfig.fallbackKeys];
+    const list = [...apiKeyConfig.fallbackKeys];
     const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (targetIdx < 0 || targetIdx >= list.length) return;
 
@@ -120,8 +138,8 @@ export function SettingsView() {
   // JSON Export to downloadable file
   const handleExportToFile = () => {
     const exportObj: ApiKeyConfig = {
-      primaryKey: state.apiKeyConfig.primaryKey,
-      fallbackKeys: state.apiKeyConfig.fallbackKeys.map((k) => ({
+      primaryKey: apiKeyConfig.primaryKey,
+      fallbackKeys: apiKeyConfig.fallbackKeys.map((k) => ({
         id: k.id,
         label: k.label,
         key: k.key,
@@ -138,6 +156,7 @@ export function SettingsView() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    notify.success('API keys exported to JSON file');
   };
 
   // JSON File Reader for Drag & Drop or File Dialog
@@ -165,8 +184,9 @@ export function SettingsView() {
 
         await actions.setApiKeyConfig(importedConfig);
         setPrimaryKeyInput(importedConfig.primaryKey || '');
+        notify.success('API keys imported from JSON');
       } catch (err: any) {
-        alert(`Failed to import JSON file: ${err.message}`);
+        notify.error('Failed to import JSON file', err.message);
       }
     };
     reader.readAsText(file);
@@ -236,7 +256,12 @@ export function SettingsView() {
       {/* Settings Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
         <div>
-          <h2 className="text-lg font-bold text-white">App Settings & Audio Hub</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold text-white">App Settings & Audio Hub</h2>
+            <span className="rounded-full bg-orange-500/20 border border-orange-500/40 px-2.5 py-0.5 text-[11px] font-mono font-bold text-orange-400">
+              v1.0.0
+            </span>
+          </div>
           <p className="text-xs text-slate-400 mt-0.5">
             Configure sleep timer, playback speed, 10-band equalizer, connected drives, and AI resilience keys.
           </p>
@@ -307,8 +332,8 @@ export function SettingsView() {
               ].map((opt) => {
                 const isSelected =
                   opt.secs === null
-                    ? state.audioSettings.sleepTimerDuration === null
-                    : state.audioSettings.sleepTimerDuration === opt.secs;
+                    ? audioSettings.sleepTimerDuration === null
+                    : audioSettings.sleepTimerDuration === opt.secs;
 
                 return (
                   <button
@@ -340,13 +365,13 @@ export function SettingsView() {
                 </div>
               </div>
               <span className="text-xs font-mono font-bold text-pink-400">
-                {state.audioSettings.playbackSpeed || 1.0}x
+                {audioSettings.playbackSpeed || 1.0}x
               </span>
             </div>
 
             <div className="grid grid-cols-5 gap-2">
               {[0.75, 1.0, 1.25, 1.5, 2.0].map((speed) => {
-                const isSelected = (state.audioSettings.playbackSpeed || 1.0) === speed;
+                const isSelected = (audioSettings.playbackSpeed || 1.0) === speed;
                 return (
                   <button
                     key={speed}
@@ -373,18 +398,84 @@ export function SettingsView() {
               </div>
               <input
                 type="checkbox"
-                checked={state.audioSettings.volumeNormalization}
+                checked={audioSettings.volumeNormalization}
                 onChange={(e) => actions.toggleVolumeNormalization(e.target.checked)}
                 className="cursor-pointer accent-orange-500 h-4 w-4"
               />
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Maintains steady listening volume at broadcast standard -14.0 LUFS across high-res lossless and standard files.
+              Maintains steady listening volume at broadcast standard ({audioSettings.targetLUFS || -14.0} LUFS) across high-res lossless and standard files.
             </p>
+            {audioSettings.volumeNormalization && (
+              <div className="pt-2 border-t border-slate-800/60 space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Target Loudness:</span>
+                  <span className="font-mono font-bold text-orange-400">{audioSettings.targetLUFS || -14.0} LUFS</span>
+                </div>
+                <input
+                  type="range"
+                  min={-24}
+                  max={-8}
+                  step={0.5}
+                  value={audioSettings.targetLUFS || -14.0}
+                  onChange={(e) =>
+                    actions.setAudioSettings({ targetLUFS: parseFloat(e.target.value) })
+                  }
+                  className="w-full cursor-pointer accent-orange-500"
+                />
+                <div className="flex justify-between text-[10px] text-slate-500 font-mono">
+                  <span>-24 LUFS (Dynamic)</span>
+                  <span>-14 LUFS (Default)</span>
+                  <span>-8 LUFS (Loud)</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Gapless Playback & Pre-Buffering */}
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-emerald-400" />
+                <h3 className="text-sm font-bold text-white">Gapless Playback & Pre-Buffer</h3>
+              </div>
+              <input
+                type="checkbox"
+                checked={audioSettings.gaplessPlayback}
+                onChange={(e) =>
+                  actions.setAudioSettings({ gaplessPlayback: e.target.checked })
+                }
+                className="cursor-pointer accent-emerald-500 h-4 w-4"
+              />
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Pre-buffers next audio stream ahead of time so songs transition without silence or network hiccups.
+            </p>
+            {audioSettings.gaplessPlayback && (
+              <div className="pt-2 border-t border-slate-800/60 space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Lookahead Buffer:</span>
+                  <span className="font-mono font-bold text-emerald-400">
+                    {audioSettings.preBufferSeconds || 5}s
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={15}
+                  step={1}
+                  value={audioSettings.preBufferSeconds || 5}
+                  onChange={(e) =>
+                    actions.setAudioSettings({ preBufferSeconds: parseInt(e.target.value, 10) })
+                  }
+                  className="w-full cursor-pointer accent-emerald-500"
+                />
+              </div>
+            )}
           </div>
 
           {/* Karaoke Vocal Canceller */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3 md:col-span-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-pink-400" />
@@ -392,7 +483,7 @@ export function SettingsView() {
               </div>
               <input
                 type="checkbox"
-                checked={state.audioSettings.karaokeVocalSuppressor}
+                checked={audioSettings.karaokeVocalSuppressor}
                 onChange={(e) => actions.toggleKaraoke(e.target.checked)}
                 className="cursor-pointer accent-pink-500 h-4 w-4"
               />
@@ -407,6 +498,42 @@ export function SettingsView() {
       {/* SECTION: Customization & UI Vibe Studio */}
       {activeSection === 'customization' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Light / Dark Mode Card (Issue 7) */}
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3 md:col-span-2">
+            <div className="flex items-center gap-2">
+              <Sun className="h-5 w-5 text-amber-400" />
+              <div>
+                <h3 className="text-sm font-bold text-white">Display Color Mode</h3>
+                <p className="text-xs text-slate-400">Toggle between Dark and Light color palettes</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 max-w-sm">
+              <button
+                onClick={() => actions.setCustomization({ colorMode: 'dark' })}
+                className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all ${
+                  customization.colorMode !== 'light'
+                    ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
+                    : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Moon className="h-4 w-4 text-slate-300" />
+                <span>Dark Mode</span>
+              </button>
+              <button
+                onClick={() => actions.setCustomization({ colorMode: 'light' })}
+                className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all ${
+                  customization.colorMode === 'light'
+                    ? 'border-orange-500 bg-orange-500/15 text-orange-400 font-bold shadow-md'
+                    : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Sun className="h-4 w-4 text-amber-400" />
+                <span>Light Mode</span>
+              </button>
+            </div>
+          </div>
+
           {/* Accent Color Theme Presets */}
           <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4 md:col-span-2">
             <div className="flex items-center gap-2">
@@ -425,7 +552,7 @@ export function SettingsView() {
                 { id: 'sunset_gold', name: 'Sunset Glow', primary: '#eab308', secondary: '#f97316' },
                 { id: 'emerald_night', name: 'Emerald Night', primary: '#10b981', secondary: '#06b6d4' },
               ].map((th) => {
-                const isSelected = (state.customization.theme || 'orange_flame') === th.id;
+                const isSelected = (customization.theme || 'orange_flame') === th.id;
                 return (
                   <button
                     key={th.id}
@@ -455,7 +582,7 @@ export function SettingsView() {
                 <h3 className="text-sm font-bold text-white">Audio Crossfade</h3>
               </div>
               <span className="text-xs font-mono font-bold text-orange-400">
-                {state.customization.crossfadeDuration || 1.5}s
+                {customization.crossfadeDuration || 1.5}s
               </span>
             </div>
             <p className="text-xs text-slate-400">
@@ -466,7 +593,7 @@ export function SettingsView() {
               min={0}
               max={10}
               step={0.5}
-              value={state.customization.crossfadeDuration || 1.5}
+              value={customization.crossfadeDuration || 1.5}
               onChange={(e) => actions.setCustomization({ crossfadeDuration: parseFloat(e.target.value) })}
               className="w-full cursor-pointer accent-orange-500"
             />
@@ -481,7 +608,7 @@ export function SettingsView() {
               </div>
               <input
                 type="checkbox"
-                checked={state.customization.keepScreenAwake}
+                checked={customization.keepScreenAwake}
                 onChange={(e) => {
                   const val = e.target.checked;
                   actions.setCustomization({ keepScreenAwake: val });
@@ -506,7 +633,7 @@ export function SettingsView() {
               </div>
               <input
                 type="checkbox"
-                checked={state.customization.hapticFeedback}
+                checked={customization.hapticFeedback}
                 onChange={(e) => actions.setCustomization({ hapticFeedback: e.target.checked })}
                 className="cursor-pointer accent-pink-500 h-4 w-4"
               />
@@ -525,7 +652,7 @@ export function SettingsView() {
               </div>
               <input
                 type="checkbox"
-                checked={state.customization.autoFetchLyrics}
+                checked={customization.autoFetchLyrics}
                 onChange={(e) => actions.setCustomization({ autoFetchLyrics: e.target.checked })}
                 className="cursor-pointer accent-amber-500 h-4 w-4"
               />
@@ -583,7 +710,7 @@ export function SettingsView() {
                 <KeyRound className="h-4 w-4 text-orange-400" />
                 <h3 className="text-sm font-bold text-white">Primary Gemini API Key (Priority 1)</h3>
               </div>
-              {getStatusBadge(state.apiKeyConfig.primaryKeyStatus)}
+              {getStatusBadge(apiKeyConfig.primaryKeyStatus)}
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-2">
@@ -634,7 +761,7 @@ export function SettingsView() {
 
             {/* List */}
             <div className="space-y-2">
-              {state.apiKeyConfig.fallbackKeys.map((fb, idx) => {
+              {apiKeyConfig.fallbackKeys.map((fb, idx) => {
                 const isTesting = testingKeyId === fb.id;
                 return (
                   <div
@@ -674,7 +801,7 @@ export function SettingsView() {
                       </button>
                       <button
                         onClick={() => handleMoveKey(idx, 'down')}
-                        disabled={idx === state.apiKeyConfig.fallbackKeys.length - 1}
+                        disabled={idx === apiKeyConfig.fallbackKeys.length - 1}
                         className="rounded-lg p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
                       >
                         <ArrowDown className="h-4 w-4" />
@@ -734,7 +861,7 @@ export function SettingsView() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {state.remoteDrives.map((d) => (
+              {remoteDrives.map((d) => (
                 <div
                   key={d.id}
                   className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2"
@@ -754,7 +881,7 @@ export function SettingsView() {
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => actions.syncRemoteDrive(d.id)}
-                        disabled={state.isAiProcessing}
+                        disabled={isAiProcessing}
                         className="text-orange-400 hover:underline font-bold"
                       >
                         Sync

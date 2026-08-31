@@ -4,43 +4,49 @@ import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import {
-  Sparkles,
   Heart,
   Download,
   CheckCircle,
   Zap,
   Activity,
   Key,
-  Layers,
   HardDrive,
-  Sliders,
   ListMusic,
-  Play,
   Volume2,
+  CornerDownRight,
+  X,
 } from 'lucide-react';
 
 export function RightContextPanel() {
-  const [state, actions] = usePlayerStore();
-  const track = state.currentTrack;
+  const [
+    { currentTrack, cachedOfflineTrackIds, queue, isPlaying, visualizerMode, isLyricsOpen },
+    actions,
+  ] = usePlayerStore((s) => ({
+    currentTrack: s.currentTrack,
+    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
+    queue: s.queue,
+    isPlaying: s.isPlaying,
+    visualizerMode: s.audioSettings.visualizerMode,
+    isLyricsOpen: s.isLyricsOpen,
+  }));
 
-  if (!track) {
-    return (
-      <aside className="w-80 shrink-0 border-l border-slate-800/80 bg-slate-950/60 p-4 hidden lg:flex flex-col items-center justify-center text-center text-slate-500">
-        <p className="text-xs">No active track playing</p>
-      </aside>
-    );
-  }
+  const track = currentTrack;
 
-  const isCached = state.cachedOfflineTrackIds.includes(track.id);
-
-  return (
-    <aside className="w-84 xl:w-92 shrink-0 border-l border-slate-800/80 bg-slate-950/70 p-4 hidden lg:flex flex-col justify-between overflow-y-auto space-y-4">
+  const panelContent = !track ? (
+    <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 p-4">
+      <ListMusic className="h-10 w-10 mb-2 opacity-30" />
+      <p className="text-xs">No active track playing</p>
+    </div>
+  ) : (
+    <>
       {/* Top Track Header & Artwork */}
       <div className="space-y-3.5">
         <div className="relative group overflow-hidden rounded-2xl border border-slate-800/80 shadow-2xl">
           <img
             src={track.coverArt}
             alt={track.title}
+            loading="lazy"
+            decoding="async"
             className="w-full aspect-square object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent pointer-events-none" />
@@ -58,15 +64,27 @@ export function RightContextPanel() {
               <Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-current' : ''}`} />
             </button>
             <button
-              onClick={() => (isCached ? actions.removeTrackOffline(track.id) : actions.cacheTrackOffline(track.id))}
-              title={isCached ? 'Downloaded for offline play' : 'Cache track in IndexedDB offline vault'}
+              onClick={() =>
+                cachedOfflineTrackIds.includes(track.id)
+                  ? actions.removeTrackOffline(track.id)
+                  : actions.cacheTrackOffline(track.id)
+              }
+              title={
+                cachedOfflineTrackIds.includes(track.id)
+                  ? 'Downloaded for offline play'
+                  : 'Cache track in IndexedDB offline vault'
+              }
               className={`rounded-full p-2 backdrop-blur-md transition-all ${
-                isCached
+                cachedOfflineTrackIds.includes(track.id)
                   ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30 font-bold'
                   : 'bg-slate-900/80 text-slate-300 hover:text-white'
               }`}
             >
-              {isCached ? <CheckCircle className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+              {cachedOfflineTrackIds.includes(track.id) ? (
+                <CheckCircle className="h-4 w-4" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
             </button>
           </div>
 
@@ -89,9 +107,9 @@ export function RightContextPanel() {
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-2.5 space-y-1.5">
           <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
             <span>Spectrum Visualizer</span>
-            <span className="text-orange-400">{state.isPlaying ? 'Active Stream' : 'Paused'}</span>
+            <span className="text-orange-400">{isPlaying ? 'Active Stream' : 'Paused'}</span>
           </div>
-          <AudioVisualizer height={48} mode={state.audioSettings.visualizerMode} />
+          <AudioVisualizer height={48} mode={visualizerMode} />
         </div>
 
         {/* AI Audio Intelligence Gauges */}
@@ -101,7 +119,7 @@ export function RightContextPanel() {
               <Zap className="h-3 w-3 text-orange-400" />
               Energy
             </div>
-            <p className="text-sm font-black text-white">{track.energy || 85}%</p>
+            <p className="text-sm font-black text-white">{track.energy ? `${Math.round(track.energy * 100)}%` : '85%'}</p>
           </div>
 
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
@@ -137,18 +155,18 @@ export function RightContextPanel() {
       </div>
 
       {/* Up Next Queue Quick-Preview */}
-      <div className="flex-1 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 flex flex-col min-h-[220px] space-y-2.5 overflow-hidden">
+      <div className="flex-1 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 flex flex-col min-h-[200px] space-y-2.5 overflow-hidden">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-bold text-white">
             <ListMusic className="h-4 w-4 text-orange-400" />
-            <span>Up Next in Queue ({state.queue.length})</span>
+            <span>Up Next ({queue.length})</span>
           </div>
           <span className="text-[10px] text-slate-400 font-mono">Auto-Sync</span>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-          {state.queue.slice(0, 8).map((qTrack, idx) => {
-            const isPlayingThis = state.currentTrack?.id === qTrack.id;
+        <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
+          {queue.slice(0, 10).map((qTrack, idx) => {
+            const isPlayingThis = track.id === qTrack.id;
             return (
               <div
                 key={`${qTrack.id}-${idx}`}
@@ -160,7 +178,13 @@ export function RightContextPanel() {
                 }`}
               >
                 <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg">
-                  <img src={qTrack.coverArt} alt={qTrack.title} className="h-full w-full object-cover" />
+                  <img
+                    src={qTrack.coverArt}
+                    alt={qTrack.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                  />
                   {isPlayingThis && (
                     <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-orange-400">
                       <Volume2 className="h-3.5 w-3.5 animate-pulse" />
@@ -175,14 +199,67 @@ export function RightContextPanel() {
                   <p className="text-[10px] text-slate-400 truncate">{qTrack.artist}</p>
                 </div>
 
-                <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                  {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
-                </span>
+                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  {!isPlayingThis && (
+                    <button
+                      onClick={() => actions.playNext(qTrack)}
+                      className="hover:text-amber-300 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors"
+                      title="Play Next"
+                    >
+                      <CornerDownRight className="h-3 w-3" />
+                    </button>
+                  )}
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
+                  </span>
+                  {!isPlayingThis && (
+                    <button
+                      onClick={() => actions.removeFromQueue(qTrack.id)}
+                      className="hover:text-rose-400 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors"
+                      title="Remove from queue"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Sidebar */}
+      <aside className="w-84 xl:w-92 shrink-0 border-l border-slate-800/80 bg-slate-950/70 p-4 hidden lg:flex flex-col justify-between overflow-y-auto space-y-4">
+        {panelContent}
+      </aside>
+
+      {/* Mobile / Tablet Accessible Drawer Overlay */}
+      {isLyricsOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex justify-end lg:hidden animate-fadeIn"
+          onClick={() => actions.toggleLyrics(false)}
+        >
+          <div
+            className="w-full max-w-sm h-full bg-slate-950 border-l border-slate-800 p-4 flex flex-col justify-between overflow-y-auto space-y-4 animate-slideLeft shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h3 className="text-sm font-bold text-white">Now Playing Details</h3>
+              <button
+                onClick={() => actions.toggleLyrics(false)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {panelContent}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

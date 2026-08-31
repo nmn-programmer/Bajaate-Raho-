@@ -98,13 +98,15 @@ export interface Playlist {
 }
 
 export interface CustomizationSettings {
-  theme: 'orange_flame' | 'neon_cyber' | 'oled_black' | 'sunset_glow' | 'emerald_night';
+  theme: 'orange_flame' | 'neon_cyber' | 'cyberpunk' | 'oled_black' | 'sunset_glow' | 'sunset_gold' | 'emerald_night';
+  colorMode: 'dark' | 'light';
   compactDensity: boolean;
   hapticFeedback: boolean;
   keepScreenAwake: boolean;
   autoFetchLyrics: boolean;
   crossfadeDuration: number; // 0 - 12 seconds
   visualizerBars: number; // 32, 64, 128
+  reduceMotion: boolean; // master performance toggle, disables visualizer rAF loop, animations & heavy blur
 }
 
 export interface EqualizerPreset {
@@ -132,7 +134,7 @@ export interface AudioEngineSettings {
 export interface KeyFailoverLog {
   id: string;
   timestamp: string;
-  action: 'switch_to_fallback' | 'switch_to_server_pro' | 'key_failed' | 'key_succeeded';
+  action: 'switch_to_fallback' | 'switch_to_server_pro' | 'key_failed' | 'key_succeeded' | 'quota_exhausted';
   keyLabel: string;
   statusCode?: number;
   reason: string;

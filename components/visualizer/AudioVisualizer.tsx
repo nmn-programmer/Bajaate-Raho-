@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
 
 interface VisualizerProps {
   height?: number;
@@ -12,7 +13,9 @@ interface VisualizerProps {
 
 export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: VisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [state] = usePlayerStore();
+  // Selector: only re-render when isPlaying changes!
+  const [isPlaying] = usePlayerStore((s) => s.isPlaying);
+  const isReducedMotion = useReducedMotion();
   const animationFrameId = useRef<number | null>(null);
 
   useEffect(() => {
@@ -21,17 +24,47 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // Static display when Reduce Motion is enabled
+    if (isReducedMotion) {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+      }
+
+      const width = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, width, h);
+
+      // Draw elegant static audio bars representation
+      const barCount = 24;
+      const barWidth = (width / barCount) * 0.65;
+      const gap = (width / barCount) * 0.35;
+      const heights = [18, 30, 48, 22, 60, 42, 28, 55, 36, 68, 44, 26, 52, 70, 38, 24, 62, 45, 30, 50, 20, 35, 15, 25];
+
+      for (let i = 0; i < barCount; i++) {
+        const barHeight = isPlaying ? Math.min(h * 0.85, (heights[i % heights.length] / 80) * h) : 6;
+        const x = i * (barWidth + gap);
+        const y = h - barHeight;
+
+        ctx.fillStyle = isPlaying ? '#f97316' : '#475569';
+        ctx.beginPath();
+        ctx.roundRect(x, y, barWidth, barHeight, [3, 3, 0, 0]);
+        ctx.fill();
+      }
+      return;
+    }
+
     let isRunning = true;
+    let isVisible = typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true;
 
     const render = () => {
-      if (!isRunning) return;
+      if (!isRunning || !isVisible) return;
 
       const width = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, width, h);
 
       const { frequencyData, waveData } = audioEngine.getVisualizerData();
-      const isPlaying = state.isPlaying;
 
       if (mode === 'bars') {
         const barCount = 32;
@@ -110,15 +143,37 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
       animationFrameId.current = requestAnimationFrame(render);
     };
 
-    render();
+    // Pause loop when browser tab is hidden to save CPU/battery (Issue 6)
+    const handleVisibilityChange = () => {
+      isVisible = document.visibilityState !== 'hidden';
+      if (isVisible) {
+        if (!animationFrameId.current && isRunning) {
+          animationFrameId.current = requestAnimationFrame(render);
+        }
+      } else {
+        if (animationFrameId.current) {
+          cancelAnimationFrame(animationFrameId.current);
+          animationFrameId.current = null;
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Start render loop
+    if (isVisible) {
+      animationFrameId.current = requestAnimationFrame(render);
+    }
 
     return () => {
       isRunning = false;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
       }
     };
-  }, [mode, state.isPlaying]);
+  }, [mode, isPlaying, isReducedMotion]);
 
   return (
     <canvas

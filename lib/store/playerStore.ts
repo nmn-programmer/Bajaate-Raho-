@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore, useRef, useCallback } from 'react';
 import {
   Track,
   Playlist,
@@ -19,7 +19,8 @@ import {
 } from '@/lib/data/initialCatalog';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
-import { generateSyntheticAudioWavUrl } from '@/lib/audio/syntheticAudio';
+import { extractArtworkColors } from '@/lib/audio/colorExtractor';
+import { mediaSessionManager } from '@/lib/audio/mediaSession';
 
 let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
 import { extractId3Metadata, parseLrcLyrics, writeId3v2TagsToAudio, generateProceduralCoverArt } from '@/lib/audio/tagParser';
@@ -55,16 +56,19 @@ export interface PlayerState {
   isAiProcessing: boolean;
   aiStatusMessage: string;
   isOnline: boolean;
+  playbackError: { trackId: string; trackTitle: string; message: string } | null;
 }
 
 const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   theme: 'orange_flame',
+  colorMode: 'dark',
   compactDensity: false,
   hapticFeedback: true,
   keepScreenAwake: false,
   autoFetchLyrics: true,
   crossfadeDuration: 1.5,
   visualizerBars: 64,
+  reduceMotion: true,
 };
 
 const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
@@ -120,13 +124,14 @@ let globalState: PlayerState = {
   isAiProcessing: false,
   aiStatusMessage: '',
   isOnline: true,
+  playbackError: null,
 };
 
-const listeners = new Set<(state: PlayerState) => void>();
+const listeners = new Set<() => void>();
 
 function emitChange() {
   for (const listener of listeners) {
-    listener(globalState);
+    listener();
   }
 }
 
@@ -165,6 +170,8 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         }
       }
 
+      mediaSessionManager.updatePosition(curTime, dur, globalAudioElement.playbackRate || 1.0);
+
       updateState({
         currentTime: curTime,
         duration: isNaN(dur) ? globalState.duration : dur,
@@ -173,10 +180,12 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('play', () => {
-      updateState({ isPlaying: true, isBuffering: false });
+      mediaSessionManager.updateMetadata(globalState.currentTrack, true);
+      updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     });
 
     globalAudioElement.addEventListener('pause', () => {
+      mediaSessionManager.updateMetadata(globalState.currentTrack, false);
       updateState({ isPlaying: false });
     });
 
@@ -185,7 +194,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('playing', () => {
-      updateState({ isBuffering: false });
+      updateState({ isBuffering: false, playbackError: null });
     });
 
     globalAudioElement.addEventListener('ended', () => {
@@ -193,58 +202,26 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('error', (e) => {
-      console.warn('Audio element error, attempting synthetic audio fallback:', e);
-      if (globalState.currentTrack && globalAudioElement) {
-        const synthUrl = generateSyntheticAudioWavUrl(
-          globalState.currentTrack.title,
-          globalState.currentTrack.duration || 180,
-          globalState.currentTrack.bpm || 120
-        );
-        if (synthUrl && globalAudioElement.src !== synthUrl) {
-          globalAudioElement.src = synthUrl;
-          globalAudioElement.play().catch(console.warn);
-          updateState({ isPlaying: true, isBuffering: false });
-        } else {
-          updateState({ isBuffering: false, isPlaying: false });
-        }
-      } else {
-        updateState({ isBuffering: false, isPlaying: false });
-      }
+      console.warn('Audio element error:', e);
+      const track = globalState.currentTrack;
+      updateState({
+        isPlaying: false,
+        isBuffering: false,
+        playbackError: track
+          ? {
+              trackId: track.id,
+              trackTitle: track.title,
+              message: 'Audio playback failed. The audio stream could not be loaded from its source or the format is unsupported.',
+            }
+          : {
+              trackId: '',
+              trackTitle: 'Track',
+              message: 'Failed to load audio stream.',
+            },
+      });
     });
   }
   return globalAudioElement;
-}
-
-// Dynamic Album Art Color Extractor
-function computeDynamicColors(coverArtUrl: string) {
-  // Generate harmonious palette for the track
-  let primary = '#f97316';
-  let secondary = '#ec4899';
-
-  if (coverArtUrl.includes('514525253161')) {
-    primary = '#f59e0b';
-    secondary = '#ef4444';
-  } else if (coverArtUrl.includes('518709268805')) {
-    primary = '#06b6d4';
-    secondary = '#8b5cf6';
-  } else if (coverArtUrl.includes('501386761578')) {
-    primary = '#10b981';
-    secondary = '#f59e0b';
-  } else if (coverArtUrl.includes('470225620780')) {
-    primary = '#3b82f6';
-    secondary = '#6366f1';
-  } else if (coverArtUrl.includes('511671782779')) {
-    primary = '#eab308';
-    secondary = '#d97706';
-  } else if (coverArtUrl.includes('516450360452')) {
-    primary = '#ec4899';
-    secondary = '#8b5cf6';
-  }
-
-  const glow = `${primary}66`;
-  const bgGradient = `radial-gradient(circle at 50% 25%, ${primary}33 0%, #090d16 85%)`;
-
-  return { primary, secondary, glow, bgGradient };
 }
 
 export const playerStoreActions = {
@@ -300,6 +277,27 @@ export const playerStoreActions = {
         updateState({ customization: { ...DEFAULT_CUSTOMIZATION, ...savedCustomization } });
       }
 
+      // Apply saved theme and color mode to documentElement
+      if (typeof document !== 'undefined') {
+        const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
+        const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-color-mode', colorMode);
+      }
+
+      // Restore Persisted Queue State from IndexedDB (Issue 5)
+      const savedQueueState = await audioStorage.getQueueState();
+      if (savedQueueState && savedQueueState.queue && savedQueueState.queue.length > 0) {
+        const activeTrack = savedQueueState.currentTrackId
+          ? savedQueueState.queue.find((t) => t.id === savedQueueState.currentTrackId) || savedQueueState.queue[0]
+          : savedQueueState.queue[0];
+        updateState({
+          queue: savedQueueState.queue,
+          currentTrack: activeTrack,
+          currentTime: savedQueueState.currentTime || 0,
+        });
+      }
+
       // Load Failover Logs
       const logs = await audioStorage.getFailoverLogs();
       if (logs) updateState({ failoverLogs: logs.slice(0, 50) });
@@ -311,6 +309,21 @@ export const playerStoreActions = {
         audioEngine.setEqGains(globalState.audioSettings.equalizerGains);
         audioEngine.setEqEnabled(globalState.audioSettings.equalizerEnabled);
         audioEngine.setVolumeNormalization(globalState.audioSettings.volumeNormalization, globalState.audioSettings.targetLUFS);
+      }
+
+      // Set up Media Session API Handlers (Issue 6)
+      mediaSessionManager.setupHandlers({
+        onPlay: () => playerStoreActions.togglePlayPause(),
+        onPause: () => playerStoreActions.togglePlayPause(),
+        onPrev: () => playerStoreActions.prevTrack(),
+        onNext: () => playerStoreActions.nextTrack(),
+        onSeekTo: (time) => playerStoreActions.seekTo(time),
+        onSeekBackward: (offset) => playerStoreActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
+        onSeekForward: (offset) => playerStoreActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
+      });
+
+      if (globalState.currentTrack) {
+        mediaSessionManager.updateMetadata(globalState.currentTrack, false);
       }
     } catch (err) {
       console.warn('Could not initialize from IndexedDB:', err);
@@ -343,6 +356,16 @@ export const playerStoreActions = {
 
     audioEngine.resume();
 
+    // Crossfade: If music currently playing and crossfade > 0, smoothly fade out
+    const crossfadeSec = globalState.audioSettings.crossfadeDuration || 0;
+    if (crossfadeSec > 0 && globalState.isPlaying) {
+      try {
+        await audioEngine.fadeOut(Math.min(1.2, crossfadeSec));
+      } catch (e) {
+        // Continue if interrupted
+      }
+    }
+
     // Check if offline cached version exists
     let playUrl = track.url;
     if (globalState.cachedOfflineTrackIds.includes(track.id)) {
@@ -352,26 +375,71 @@ export const playerStoreActions = {
       }
     }
 
-    const dynColors = computeDynamicColors(track.coverArt || '');
+    const targetQueue = newQueue || globalState.queue;
 
-    updateState((prev) => ({
+    // Real client-side canvas pixel sampling color extractor (Issue 9 / Issue 17)
+    const isOsReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shouldReduceMotion = Boolean(globalState.customization.reduceMotion ?? true) || Boolean(isOsReducedMotion);
+    if (!shouldReduceMotion) {
+      extractArtworkColors(track.coverArt || '').then((dynColors) => {
+        updateState({ dynamicColors: dynColors });
+      }).catch(console.warn);
+    }
+
+    updateState({
       currentTrack: track,
-      queue: newQueue || prev.queue,
+      queue: targetQueue,
       isPlaying: true,
       currentTime: 0,
       duration: track.duration || 180,
-      dynamicColors: dynColors,
       activeLyricIndex: 0,
-    }));
+      playbackError: null,
+    });
+
+    // Persist queue to IndexedDB (Issue 5)
+    audioStorage.saveQueueState({
+      queue: targetQueue,
+      currentTrackId: track.id,
+      currentTime: 0,
+    }).catch(console.warn);
+
+    // Real LUFS volume normalization (Issue 12)
+    if (globalState.audioSettings.volumeNormalization) {
+      if (track.replayGainLUFS !== undefined) {
+        audioEngine.setTrackMeasuredLUFS(track.replayGainLUFS);
+      } else {
+        audioEngine.analyzeLUFS(playUrl).then(async (lufs) => {
+          track.replayGainLUFS = lufs;
+          audioEngine.setTrackMeasuredLUFS(lufs);
+          await audioStorage.updateTrack(track);
+        }).catch(console.warn);
+      }
+    }
+
+    // Gapless pre-buffering for the upcoming track in queue (Issue 11)
+    if (globalState.audioSettings.gaplessPlayback) {
+      const currIdx = targetQueue.findIndex((t) => t.id === track.id);
+      const nextIdx = currIdx + 1 < targetQueue.length ? currIdx + 1 : 0;
+      const nextTrack = targetQueue[nextIdx];
+      if (nextTrack && nextTrack.url) {
+        audioEngine.preBufferTrack(nextTrack.url);
+      }
+    }
 
     audioEl.src = playUrl;
     audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
     audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
     try {
       await audioEl.play();
+      if (crossfadeSec > 0) {
+        audioEngine.fadeIn(Math.min(1.2, crossfadeSec));
+      }
     } catch (err) {
       console.warn('Playback autoplay policy or network wait:', err);
     }
+
+    // Media Session API Update (Issue 6)
+    mediaSessionManager.updateMetadata(track, true);
 
     // Update play count & last played
     const updatedTrack = {
@@ -564,10 +632,32 @@ export const playerStoreActions = {
   },
 
   toggleKaraoke(enabled: boolean) {
+    audioEngine.setKaraokeEnabled(enabled);
     const nextSettings: AudioEngineSettings = {
       ...globalState.audioSettings,
       karaokeVocalSuppressor: enabled,
     };
+    updateState({ audioSettings: nextSettings });
+    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+  },
+
+  setAudioSettings(partial: Partial<AudioEngineSettings>) {
+    const nextSettings: AudioEngineSettings = {
+      ...globalState.audioSettings,
+      ...partial,
+    };
+    if (partial.volumeNormalization !== undefined || partial.targetLUFS !== undefined) {
+      audioEngine.setVolumeNormalization(nextSettings.volumeNormalization, nextSettings.targetLUFS);
+    }
+    if (partial.karaokeVocalSuppressor !== undefined) {
+      audioEngine.setKaraokeEnabled(nextSettings.karaokeVocalSuppressor);
+    }
+    if (partial.equalizerEnabled !== undefined) {
+      audioEngine.setEqEnabled(nextSettings.equalizerEnabled);
+    }
+    if (partial.equalizerGains) {
+      audioEngine.setEqGains(nextSettings.equalizerGains);
+    }
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
   },
@@ -601,27 +691,100 @@ export const playerStoreActions = {
     };
     updateState({ customization: nextCustomization });
     audioStorage.saveCustomizationSettings(nextCustomization).catch(console.warn);
+
+    // Apply data-theme and data-color-mode immediately to DOM
+    if (typeof document !== 'undefined') {
+      if (nextCustomization.theme) {
+        document.documentElement.setAttribute('data-theme', nextCustomization.theme);
+      }
+      if (nextCustomization.colorMode) {
+        document.documentElement.setAttribute('data-color-mode', nextCustomization.colorMode);
+      }
+    }
   },
 
   // --- Queue Management ---
+  playNext(track: Track) {
+    const { queue, currentTrack } = globalState;
+    // Remove if already in queue to avoid duplicates
+    const filteredQueue = queue.filter((t) => t.id !== track.id);
+    const currentIndex = currentTrack ? filteredQueue.findIndex((t) => t.id === currentTrack.id) : -1;
+    let nextQueue: Track[];
+    if (currentIndex >= 0) {
+      nextQueue = [
+        ...filteredQueue.slice(0, currentIndex + 1),
+        track,
+        ...filteredQueue.slice(currentIndex + 1),
+      ];
+    } else {
+      nextQueue = [track, ...filteredQueue];
+    }
+    updateState({ queue: nextQueue });
+    audioStorage.saveQueueState({
+      queue: nextQueue,
+      currentTrackId: globalState.currentTrack?.id || null,
+      currentTime: globalState.currentTime,
+    }).catch(console.warn);
+  },
+
   removeFromQueue(trackId: string) {
-    updateState((prev) => ({
-      queue: prev.queue.filter((t) => t.id !== trackId),
-    }));
+    updateState((prev) => {
+      const nextQueue = prev.queue.filter((t) => t.id !== trackId);
+      audioStorage.saveQueueState({
+        queue: nextQueue,
+        currentTrackId: prev.currentTrack?.id || null,
+        currentTime: prev.currentTime,
+      }).catch(console.warn);
+      return { queue: nextQueue };
+    });
   },
 
   reorderQueue(newQueue: Track[]) {
     updateState({ queue: newQueue });
+    audioStorage.saveQueueState({
+      queue: newQueue,
+      currentTrackId: globalState.currentTrack?.id || null,
+      currentTime: globalState.currentTime,
+    }).catch(console.warn);
   },
 
   clearQueue() {
-    updateState({ queue: globalState.currentTrack ? [globalState.currentTrack] : [] });
+    const nextQueue = globalState.currentTrack ? [globalState.currentTrack] : [];
+    updateState({ queue: nextQueue });
+    audioStorage.saveQueueState({
+      queue: nextQueue,
+      currentTrackId: globalState.currentTrack?.id || null,
+      currentTime: globalState.currentTime,
+    }).catch(console.warn);
   },
 
-  addToQueue(track: Track) {
-    updateState((prev) => ({
-      queue: prev.queue.some((t) => t.id === track.id) ? prev.queue : [...prev.queue, track],
-    }));
+  addToQueue(track: Track | Track[]) {
+    updateState((prev) => {
+      const tracksToAdd = Array.isArray(track) ? track : [track];
+      const existingIds = new Set(prev.queue.map((t) => t.id));
+      const newTracks = tracksToAdd.filter((t) => !existingIds.has(t.id));
+      if (newTracks.length === 0) return {};
+      const nextQueue = [...prev.queue, ...newTracks];
+      audioStorage.saveQueueState({
+        queue: nextQueue,
+        currentTrackId: prev.currentTrack?.id || null,
+        currentTime: prev.currentTime,
+      }).catch(console.warn);
+      return { queue: nextQueue };
+    });
+  },
+
+  // --- Playback Error Recovery ---
+  clearPlaybackError() {
+    updateState({ playbackError: null });
+  },
+
+  retryPlayback() {
+    const track = globalState.currentTrack;
+    if (track) {
+      updateState({ playbackError: null });
+      playerStoreActions.playTrack(track);
+    }
   },
 
   // --- Track & Drive Deletion ---
@@ -811,6 +974,14 @@ export const playerStoreActions = {
     }
   },
 
+  async toggleTrackOffline(track: Track) {
+    if (globalState.cachedOfflineTrackIds.includes(track.id)) {
+      await playerStoreActions.removeTrackOffline(track.id);
+    } else {
+      await playerStoreActions.cacheTrackOffline(track.id);
+    }
+  },
+
   // --- AI Operations ---
   async identifyTrackWithAI(trackId: string) {
     const track = globalState.tracks.find((t) => t.id === trackId);
@@ -888,6 +1059,10 @@ export const playerStoreActions = {
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
       throw err;
     }
+  },
+
+  async runAiFingerprint(track: Track) {
+    return playerStoreActions.identifyTrackWithAI(track.id);
   },
 
   async enrichBatchTracksWithAI(trackIds: string[]) {
@@ -1071,6 +1246,22 @@ export const playerStoreActions = {
       console.error('Remote sync error:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
       throw err;
+    }
+  },
+
+  async testDriveConnection(driveConfig: Partial<RemoteDriveConfig>) {
+    try {
+      const res = await fetch('/api/remote/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'test_connection',
+          driveConfig,
+        }),
+      });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Connection test failed' };
     }
   },
 
@@ -1326,16 +1517,68 @@ export const playerStoreActions = {
   },
 };
 
-// React hook to access state
-export function usePlayerStore(): [PlayerState, typeof playerStoreActions] {
-  const [state, setState] = useState<PlayerState>(globalState);
+export function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a) as (keyof T)[];
+  const keysB = Object.keys(b) as (keyof T)[];
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !Object.is(a[k], b[k])) {
+      return false;
+    }
+  }
+  return true;
+}
 
-  useEffect(() => {
-    listeners.add(setState);
-    return () => {
-      listeners.delete(setState);
+function subscribe(onStoreChange: () => void) {
+  listeners.add(onStoreChange);
+  return () => {
+    listeners.delete(onStoreChange);
+  };
+}
+
+function defaultSelector(state: PlayerState) {
+  return state;
+}
+
+// Selector-based React hook to access state slice
+export function usePlayerStore<T = PlayerState>(
+  selector?: (state: PlayerState) => T,
+  equalityFn: (a: T, b: T) => boolean = shallowEqual
+): [T, typeof playerStoreActions] {
+  const sel = selector || (defaultSelector as unknown as (state: PlayerState) => T);
+
+  const cacheRef = useRef<{
+    state: PlayerState;
+    slice: T;
+    sel: (state: PlayerState) => T;
+    eq: (a: T, b: T) => boolean;
+  } | null>(null);
+
+  const getSnapshot = useCallback(() => {
+    const cached = cacheRef.current;
+    if (cached && cached.state === globalState && cached.sel === sel && cached.eq === equalityFn) {
+      return cached.slice;
+    }
+    const nextSlice = sel(globalState);
+    if (cached && cached.eq(cached.slice, nextSlice)) {
+      cached.state = globalState;
+      cached.sel = sel;
+      cached.eq = equalityFn;
+      return cached.slice;
+    }
+    cacheRef.current = {
+      state: globalState,
+      slice: nextSlice,
+      sel,
+      eq: equalityFn,
     };
-  }, []);
+    return nextSlice;
+  }, [sel, equalityFn]);
 
-  return [state, playerStoreActions];
+  const slice = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  return [slice, playerStoreActions];
 }

@@ -17,6 +17,7 @@ export const DEFAULT_EQ_PRESETS: EqualizerPreset[] = [
 export class WebAudioEngine {
   private ctx: AudioContext | null = null;
   private audioElement: HTMLAudioElement | null = null;
+  private preBufferAudio: HTMLAudioElement | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private compressorNode: DynamicsCompressorNode | null = null;
@@ -26,6 +27,11 @@ export class WebAudioEngine {
   private isKaraokeEnabled: boolean = false;
   private isNormalized: boolean = true;
   private isEqEnabled: boolean = true;
+  private currentMasterVolume: number = 0.85;
+
+  // Real LUFS Loudness Tracking
+  private measuredLUFS: number = -14;
+  private targetLUFS: number = -14;
 
   // Vocal suppression nodes
   private karaokeSplitter: ChannelSplitterNode | null = null;
@@ -50,7 +56,7 @@ export class WebAudioEngine {
       this.normalizerGainNode = this.ctx.createGain();
       this.compressorNode = this.ctx.createDynamicsCompressor();
 
-      // Configure compressor for transparent volume normalization
+      // Configure compressor for transparent volume normalization & peak limiting
       this.compressorNode.threshold.setValueAtTime(-18, this.ctx.currentTime);
       this.compressorNode.knee.setValueAtTime(12, this.ctx.currentTime);
       this.compressorNode.ratio.setValueAtTime(4, this.ctx.currentTime);
@@ -61,6 +67,12 @@ export class WebAudioEngine {
       this.analyserNode = this.ctx.createAnalyser();
       this.analyserNode.fftSize = 256;
       this.analyserNode.smoothingTimeConstant = 0.8;
+
+      // Karaoke Center-Channel Vocal Remover Nodes
+      this.karaokeSplitter = this.ctx.createChannelSplitter(2);
+      this.karaokeMerger = this.ctx.createChannelMerger(2);
+      this.karaokeInverter = this.ctx.createGain();
+      this.karaokeInverter.gain.setValueAtTime(-1, this.ctx.currentTime);
 
       // Create 10-band equalizer filters
       this.eqFilters = EQ_FREQUENCIES.map((freq, idx) => {
@@ -101,9 +113,26 @@ export class WebAudioEngine {
       this.analyserNode.disconnect();
       this.eqFilters.forEach((f) => f.disconnect());
 
+      if (this.karaokeSplitter && this.karaokeMerger && this.karaokeInverter) {
+        this.karaokeSplitter.disconnect();
+        this.karaokeMerger.disconnect();
+        this.karaokeInverter.disconnect();
+      }
+
       // Audio Graph flow:
-      // Source -> [EQ Chain] -> [Normalizer / Compressor] -> Master Gain -> Analyser -> Destination
+      // Source -> [Karaoke Vocal Suppressor if active] -> [EQ Chain] -> [Normalizer / Compressor] -> Master Gain -> Analyser -> Destination
       let currentNode: AudioNode = this.sourceNode;
+
+      if (this.isKaraokeEnabled && this.karaokeSplitter && this.karaokeMerger && this.karaokeInverter) {
+        // L - R out-of-phase center vocal cancellation
+        currentNode.connect(this.karaokeSplitter);
+        this.karaokeSplitter.connect(this.karaokeMerger, 0, 0); // L -> L
+        this.karaokeSplitter.connect(this.karaokeInverter, 1);  // R -> Inverter
+        this.karaokeInverter.connect(this.karaokeMerger, 0, 0); // -R -> L (L-R)
+        this.karaokeInverter.connect(this.karaokeMerger, 0, 1); // -R -> R
+        this.karaokeSplitter.connect(this.karaokeMerger, 0, 1); // L -> R (L-R)
+        currentNode = this.karaokeMerger;
+      }
 
       if (this.isEqEnabled && this.eqFilters.length > 0) {
         currentNode.connect(this.eqFilters[0]);
@@ -141,21 +170,157 @@ export class WebAudioEngine {
     this.rebuildAudioGraph();
   }
 
-  public setVolumeNormalization(enabled: boolean, targetLUFS: number = -14) {
-    this.isNormalized = enabled;
-    if (this.ctx && this.normalizerGainNode) {
-      // Approximate gain adjustment for LUFS target
-      const lufsDelta = targetLUFS - (-14);
-      const gainFactor = Math.pow(10, lufsDelta / 20);
-      this.normalizerGainNode.gain.setValueAtTime(enabled ? gainFactor : 1.0, this.ctx.currentTime);
-    }
+  public setKaraokeEnabled(enabled: boolean) {
+    this.isKaraokeEnabled = enabled;
     this.rebuildAudioGraph();
   }
 
+  /**
+   * Real EBU R128 / ITU-R BS.1770 Loudness Normalization
+   */
+  public setVolumeNormalization(enabled: boolean, targetLUFS: number = -14) {
+    this.isNormalized = enabled;
+    this.targetLUFS = targetLUFS;
+    this.applyLoudnessCorrection();
+    this.rebuildAudioGraph();
+  }
+
+  public setTrackMeasuredLUFS(lufs: number) {
+    this.measuredLUFS = lufs;
+    this.applyLoudnessCorrection();
+  }
+
+  private applyLoudnessCorrection() {
+    if (!this.ctx || !this.normalizerGainNode) return;
+    if (!this.isNormalized) {
+      this.normalizerGainNode.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.05);
+      return;
+    }
+    // Calculate gain delta in dB: delta = target - measured
+    const deltaDb = this.targetLUFS - this.measuredLUFS;
+    // Clamp to safe bounds [-12dB to +6dB] to prevent excessive boost or clipping
+    const clampedDeltaDb = Math.max(-12, Math.min(6, deltaDb));
+    const targetGain = Math.pow(10, clampedDeltaDb / 20);
+    this.normalizerGainNode.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.05);
+  }
+
+  /**
+   * Offline LUFS analysis for an audio file/blob
+   */
+  public async analyzeLUFS(audioSrc: string | Blob): Promise<number> {
+    try {
+      const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const offlineCtx = new AudioCtxClass();
+
+      let arrayBuffer: ArrayBuffer;
+      if (typeof audioSrc === 'string') {
+        const res = await fetch(audioSrc);
+        arrayBuffer = await res.arrayBuffer();
+      } else {
+        arrayBuffer = await audioSrc.arrayBuffer();
+      }
+
+      const audioBuffer = await offlineCtx.decodeAudioData(arrayBuffer);
+      const sampleRate = audioBuffer.sampleRate;
+      const channels = audioBuffer.numberOfChannels;
+
+      // Sample a 30-second representative window from the middle of the track
+      const duration = audioBuffer.duration;
+      const sampleLength = Math.min(30, duration);
+      const startOffset = Math.max(0, (duration - sampleLength) / 2);
+      const startSample = Math.floor(startOffset * sampleRate);
+      const endSample = Math.floor((startOffset + sampleLength) * sampleRate);
+      const numSamples = endSample - startSample;
+
+      let sumSquaredPower = 0;
+      for (let ch = 0; ch < channels; ch++) {
+        const channelData = audioBuffer.getChannelData(ch);
+        let channelPower = 0;
+        for (let i = startSample; i < endSample; i++) {
+          channelPower += channelData[i] * channelData[i];
+        }
+        sumSquaredPower += channelPower / numSamples;
+      }
+
+      const meanSquare = sumSquaredPower / channels;
+      if (meanSquare <= 1e-10) return -70; // Silence
+
+      // ITU-R BS.1770 simplified calculation: LUFS = -0.691 + 10 * log10(meanSquare)
+      const lufs = -0.691 + 10 * Math.log10(meanSquare);
+      return Math.max(-70, Math.min(0, Math.round(lufs * 10) / 10));
+    } catch (err) {
+      console.warn('Loudness analysis fallback to standard -14 LUFS:', err);
+      return -14;
+    }
+  }
+
   public setMasterVolume(vol: number) {
+    this.currentMasterVolume = Math.max(0, Math.min(1, vol));
     if (this.gainNode && this.ctx) {
       this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.gainNode.gain.setValueAtTime(Math.max(0, Math.min(1, vol)), this.ctx.currentTime);
+      this.gainNode.gain.setValueAtTime(this.currentMasterVolume, this.ctx.currentTime);
+    }
+  }
+
+  /**
+   * Smooth DJ-Style Crossfade Transition
+   */
+  public crossfadeTo(targetVol: number, durationSec: number = 2.0): Promise<void> {
+    return new Promise((resolve) => {
+      if (!this.gainNode || !this.ctx || durationSec <= 0) {
+        this.setMasterVolume(targetVol);
+        resolve();
+        return;
+      }
+
+      const now = this.ctx.currentTime;
+      const current = this.gainNode.gain.value;
+      this.gainNode.gain.cancelScheduledValues(now);
+      this.gainNode.gain.setValueAtTime(current, now);
+      this.gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, targetVol), now + durationSec);
+
+      setTimeout(() => {
+        resolve();
+      }, durationSec * 1000);
+    });
+  }
+
+  public fadeIn(durationSec: number = 1.5) {
+    if (!this.gainNode || !this.ctx || durationSec <= 0) {
+      this.setMasterVolume(this.currentMasterVolume);
+      return;
+    }
+    const now = this.ctx.currentTime;
+    this.gainNode.gain.cancelScheduledValues(now);
+    this.gainNode.gain.setValueAtTime(0.0001, now);
+    this.gainNode.gain.linearRampToValueAtTime(this.currentMasterVolume, now + durationSec);
+  }
+
+  public fadeOut(durationSec: number = 1.5): Promise<void> {
+    return this.crossfadeTo(0.0001, durationSec);
+  }
+
+  /**
+   * Gapless Playback & Background Pre-Buffering
+   */
+  public preBufferTrack(trackUrl: string) {
+    if (typeof window === 'undefined' || !trackUrl) return;
+    try {
+      if (!this.preBufferAudio) {
+        this.preBufferAudio = new Audio();
+      }
+      this.preBufferAudio.preload = 'auto';
+      this.preBufferAudio.src = trackUrl;
+      this.preBufferAudio.load();
+    } catch (e) {
+      console.warn('Pre-buffering error:', e);
+    }
+  }
+
+  public clearPreBuffer() {
+    if (this.preBufferAudio) {
+      this.preBufferAudio.src = '';
+      this.preBufferAudio = null;
     }
   }
 

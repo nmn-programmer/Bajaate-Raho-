@@ -20,16 +20,40 @@ import {
 } from 'lucide-react';
 
 export function MiniPlayer() {
-  const [state, actions] = usePlayerStore();
-  const track = state.currentTrack;
+  const [
+    {
+      currentTrack: track,
+      currentTime,
+      duration,
+      isPlaying,
+      shuffle,
+      repeatMode,
+      volume,
+      isMuted,
+      isLyricsOpen,
+      dynamicColors,
+    },
+    actions,
+  ] = usePlayerStore((s) => ({
+    currentTrack: s.currentTrack,
+    currentTime: s.currentTime,
+    duration: s.duration,
+    isPlaying: s.isPlaying,
+    shuffle: s.shuffle,
+    repeatMode: s.repeatMode,
+    volume: s.volume,
+    isMuted: s.isMuted,
+    isLyricsOpen: s.isLyricsOpen,
+    dynamicColors: s.dynamicColors,
+  }));
 
   const [isScrubbing, setIsScrubbing] = React.useState(false);
   const [scrubTime, setScrubTime] = React.useState<number | null>(null);
 
   if (!track) return null;
 
-  const displayTime = scrubTime !== null ? scrubTime : state.currentTime;
-  const progressPercent = state.duration > 0 ? (displayTime / state.duration) * 100 : 0;
+  const displayTime = scrubTime !== null ? scrubTime : currentTime;
+  const progressPercent = duration > 0 ? (displayTime / duration) * 100 : 0;
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -44,7 +68,7 @@ export function MiniPlayer() {
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-    const target = ratio * state.duration;
+    const target = ratio * duration;
     setScrubTime(target);
   };
 
@@ -53,7 +77,7 @@ export function MiniPlayer() {
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-    const target = ratio * state.duration;
+    const target = ratio * duration;
     setScrubTime(target);
   };
 
@@ -62,7 +86,7 @@ export function MiniPlayer() {
       const rect = e.currentTarget.getBoundingClientRect();
       const clickX = e.clientX - rect.left;
       const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-      const target = ratio * state.duration;
+      const target = ratio * duration;
       actions.seekTo(target);
       setIsScrubbing(false);
       setScrubTime(null);
@@ -74,7 +98,7 @@ export function MiniPlayer() {
       id="mini-audio-player"
       className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-2xl transition-all shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
       style={{
-        boxShadow: `0 -6px 24px ${state.dynamicColors.glow}`,
+        boxShadow: `0 -6px 24px ${dynamicColors.glow}`,
       }}
     >
       {/* Precision Progress Seek Bar with Drag & Touch Scrubbing */}
@@ -103,8 +127,10 @@ export function MiniPlayer() {
             <img
               src={track.coverArt}
               alt={track.title}
+              loading="lazy"
+              decoding="async"
               className={`h-full w-full object-cover transition-transform ${
-                state.isPlaying ? 'scale-105' : ''
+                isPlaying ? 'scale-105' : ''
               }`}
             />
             <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors" />
@@ -146,7 +172,7 @@ export function MiniPlayer() {
               onClick={() => actions.toggleShuffle()}
               title="Shuffle Queue"
               className={`hidden sm:block p-1.5 transition-colors ${
-                state.shuffle ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
+                shuffle ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
               <Shuffle className="h-4 w-4" />
@@ -165,10 +191,10 @@ export function MiniPlayer() {
             <button
               id="btn-main-play-pause"
               onClick={() => actions.togglePlayPause()}
-              title={state.isPlaying ? 'Pause' : 'Play'}
+              title={isPlaying ? 'Pause' : 'Play'}
               className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/30 hover:scale-105 active:scale-95 transition-all"
             >
-              {state.isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current ml-0.5" />}
+              {isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current ml-0.5" />}
             </button>
 
             {/* Next */}
@@ -183,20 +209,20 @@ export function MiniPlayer() {
             {/* Repeat */}
             <button
               onClick={() => actions.cycleRepeatMode()}
-              title={`Repeat: ${state.repeatMode}`}
+              title={`Repeat: ${repeatMode}`}
               className={`hidden sm:block p-1.5 transition-colors ${
-                state.repeatMode !== 'off' ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
+                repeatMode !== 'off' ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
-              {state.repeatMode === 'one' ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
+              {repeatMode === 'one' ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
             </button>
           </div>
 
           {/* Time indicator */}
           <div className="hidden md:flex items-center gap-2 text-[10px] font-mono text-slate-400">
-            <span>{formatTime(state.currentTime)}</span>
+            <span>{formatTime(currentTime)}</span>
             <span>/</span>
-            <span>{formatTime(state.duration)}</span>
+            <span>{formatTime(duration)}</span>
           </div>
         </div>
 
@@ -207,7 +233,7 @@ export function MiniPlayer() {
             onClick={() => actions.toggleLyrics()}
             title="Toggle Synced Karaoke Lyrics"
             className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
-              state.isLyricsOpen
+              isLyricsOpen
                 ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
                 : 'text-slate-400 hover:text-white'
             }`}
@@ -222,7 +248,7 @@ export function MiniPlayer() {
               onClick={() => actions.toggleMute()}
               className="text-slate-400 hover:text-white transition-colors"
             >
-              {state.isMuted || state.volume === 0 ? (
+              {isMuted || volume === 0 ? (
                 <VolumeX className="h-4 w-4 text-rose-400" />
               ) : (
                 <Volume2 className="h-4 w-4" />
@@ -233,7 +259,7 @@ export function MiniPlayer() {
               min={0}
               max={1}
               step={0.01}
-              value={state.isMuted ? 0 : state.volume}
+              value={isMuted ? 0 : volume}
               onChange={(e) => actions.setVolume(parseFloat(e.target.value))}
               className="h-1.5 w-20 cursor-pointer accent-orange-500 bg-slate-800 rounded-lg"
             />

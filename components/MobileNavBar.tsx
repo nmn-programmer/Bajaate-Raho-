@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 export function MobileNavBar() {
-  const [state, actions] = usePlayerStore();
+  const [{ activeTab }, actions] = usePlayerStore((s) => ({ activeTab: s.activeTab }));
 
   const tabs: Array<{ id: PlayerState['activeTab']; label: string; icon: React.ElementType }> = [
     { id: 'library', label: 'Library', icon: Music },
@@ -27,7 +27,7 @@ export function MobileNavBar() {
     <nav className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl px-2 py-1.5 justify-around items-center">
       {tabs.map((tab) => {
         const Icon = tab.icon;
-        const isActive = state.activeTab === tab.id;
+        const isActive = activeTab === tab.id;
         return (
           <button
             key={tab.id}

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Toaster } from 'sonner';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="bg-slate-950 text-slate-100 min-h-screen antialiased overflow-x-hidden selection:bg-orange-500 selection:text-white" suppressHydrationWarning>
         {children}
+        <Toaster richColors position="bottom-right" theme="dark" closeButton />
       </body>
     </html>
   );

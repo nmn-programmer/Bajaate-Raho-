@@ -23,8 +23,11 @@ import {
 } from 'lucide-react';
 
 export function ApiKeyManagerView() {
-  const [state, actions] = usePlayerStore();
-  const [primaryKeyInput, setPrimaryKeyInput] = useState(state.apiKeyConfig.primaryKey || '');
+  const [{ apiKeyConfig, failoverLogs }, actions] = usePlayerStore((s) => ({
+    apiKeyConfig: s.apiKeyConfig,
+    failoverLogs: s.failoverLogs,
+  }));
+  const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
   const [newFallbackLabel, setNewFallbackLabel] = useState('');
   const [newFallbackKey, setNewFallbackKey] = useState('');
   const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
@@ -36,7 +39,7 @@ export function ApiKeyManagerView() {
 
   const handleSavePrimaryKey = async () => {
     const nextConfig: ApiKeyConfig = {
-      ...state.apiKeyConfig,
+      ...apiKeyConfig,
       primaryKey: primaryKeyInput.trim(),
     };
     await actions.setApiKeyConfig(nextConfig);
@@ -49,7 +52,7 @@ export function ApiKeyManagerView() {
       if (keyId === undefined) {
         // Tested primary
         await actions.setApiKeyConfig({
-          ...state.apiKeyConfig,
+          ...apiKeyConfig,
           primaryKeyStatus: res.success ? 'working' : 'invalid',
         });
       }
@@ -66,7 +69,7 @@ export function ApiKeyManagerView() {
   };
 
   const handleMoveKey = async (idx: number, direction: 'up' | 'down') => {
-    const list = [...state.apiKeyConfig.fallbackKeys];
+    const list = [...apiKeyConfig.fallbackKeys];
     const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (targetIdx < 0 || targetIdx >= list.length) return;
 
@@ -79,8 +82,8 @@ export function ApiKeyManagerView() {
 
   const handleExportJson = () => {
     const exportObj: ApiKeyConfig = {
-      primaryKey: state.apiKeyConfig.primaryKey,
-      fallbackKeys: state.apiKeyConfig.fallbackKeys.map((k) => ({
+      primaryKey: apiKeyConfig.primaryKey,
+      fallbackKeys: apiKeyConfig.fallbackKeys.map((k) => ({
         id: k.id,
         label: k.label,
         key: k.key,
@@ -234,7 +237,7 @@ export function ApiKeyManagerView() {
             <KeyRound className="h-4 w-4 text-orange-400" />
             <h3 className="text-sm font-bold text-white">Primary Gemini API Key (Priority 1)</h3>
           </div>
-          {getStatusBadge(state.apiKeyConfig.primaryKeyStatus)}
+          {getStatusBadge(apiKeyConfig.primaryKeyStatus)}
         </div>
 
         <div className="flex flex-col sm:flex-row items-center gap-2">
@@ -275,13 +278,13 @@ export function ApiKeyManagerView() {
             </p>
           </div>
           <span className="text-xs font-mono font-bold text-orange-400">
-            {state.apiKeyConfig.fallbackKeys.length} Keys Configured
+            {apiKeyConfig.fallbackKeys.length} Keys Configured
           </span>
         </div>
 
         {/* List */}
         <div className="space-y-2">
-          {state.apiKeyConfig.fallbackKeys.map((fb, idx) => {
+          {apiKeyConfig.fallbackKeys.map((fb, idx) => {
             const isTesting = testingKeyId === fb.id;
             return (
               <div
@@ -325,7 +328,7 @@ export function ApiKeyManagerView() {
 
                   <button
                     onClick={() => handleMoveKey(idx, 'down')}
-                    disabled={idx === state.apiKeyConfig.fallbackKeys.length - 1}
+                    disabled={idx === apiKeyConfig.fallbackKeys.length - 1}
                     title="Decrease Priority"
                     className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
                   >
@@ -383,13 +386,13 @@ export function ApiKeyManagerView() {
             <h3 className="text-sm font-bold text-white">Live Failover & API Event Logs</h3>
           </div>
           <span className="text-[11px] text-slate-500 font-mono">
-            {state.failoverLogs.length} Events Captured
+            {failoverLogs.length} Events Captured
           </span>
         </div>
 
         <div className="max-h-56 overflow-y-auto space-y-1.5 font-mono text-xs">
-          {state.failoverLogs.length > 0 ? (
-            state.failoverLogs.map((log) => (
+          {failoverLogs.length > 0 ? (
+            failoverLogs.map((log) => (
               <div
                 key={log.id}
                 className="flex items-center justify-between rounded-lg bg-slate-950/80 p-2 border border-slate-800/60"

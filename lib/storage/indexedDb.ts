@@ -316,6 +316,35 @@ export class AudioStorageDB {
     });
   }
 
+  // --- Persistent Queue Methods ---
+  async saveQueueState(data: { queue: Track[]; currentTrackId: string | null; currentTime?: number }): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'player_queue_state', value: data });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getQueueState(): Promise<{ queue: Track[]; currentTrackId: string | null; currentTime?: number } | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('player_queue_state');
+      request.onsuccess = () => {
+        if (request.result && request.result.value) {
+          resolve(request.result.value);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   // --- Logs ---
   async addFailoverLog(log: KeyFailoverLog): Promise<void> {
     const db = await this.getDB();
