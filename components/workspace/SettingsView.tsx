@@ -39,6 +39,7 @@ import {
   Smartphone,
   Eye,
   SlidersHorizontal,
+  Star,
 } from 'lucide-react';
 
 export function SettingsView() {
@@ -737,6 +738,19 @@ export function SettingsView() {
                   <RefreshCw className={`h-3.5 w-3.5 ${testingKeyId === 'primary' ? 'animate-spin' : ''}`} />
                   <span>Test Ping</span>
                 </button>
+                {apiKeyConfig.primaryKey && (
+                  <button
+                    onClick={async () => {
+                      await actions.clearPrimaryKey();
+                      setPrimaryKeyInput('');
+                    }}
+                    title="Delete Primary API Key"
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2.5 text-xs font-bold text-rose-300 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                    <span>Delete Key</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -750,13 +764,29 @@ export function SettingsView() {
                   Switched automatically on HTTP 429 (Rate Limit) or quota exhaustion.
                 </p>
               </div>
-              <button
-                onClick={handleExportToFile}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300"
-              >
-                <Download className="h-3.5 w-3.5 text-orange-400" />
-                <span>Export Keys File</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {(apiKeyConfig.fallbackKeys.length > 0 || apiKeyConfig.primaryKey) && (
+                  <button
+                    onClick={() => {
+                      if (window.confirm('Are you sure you want to delete all stored API keys?')) {
+                        actions.clearAllApiKeys();
+                        setPrimaryKeyInput('');
+                      }
+                    }}
+                    className="flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-400 transition-colors"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Clear All Keys</span>
+                  </button>
+                )}
+                <button
+                  onClick={handleExportToFile}
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300"
+                >
+                  <Download className="h-3.5 w-3.5 text-orange-400" />
+                  <span>Export Keys File</span>
+                </button>
+              </div>
             </div>
 
             {/* List */}
@@ -784,6 +814,18 @@ export function SettingsView() {
                     </div>
 
                     <div className="flex items-center gap-1">
+                      <button
+                        onClick={async () => {
+                          await actions.setAsDefaultApiKey(fb.id);
+                          setPrimaryKeyInput(fb.key);
+                        }}
+                        title="Set as Primary Default Key"
+                        className="flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-2.5 py-1 text-[11px] font-bold text-orange-400 transition-colors"
+                      >
+                        <Star className="h-3 w-3 fill-orange-400 text-orange-400" />
+                        <span className="hidden sm:inline">Set Default</span>
+                      </button>
+
                       <button
                         onClick={() => handleTestKey(fb.key, fb.id)}
                         disabled={isTesting || !fb.key}
@@ -904,33 +946,71 @@ export function SettingsView() {
 
       {/* SECTION 5: Keyboard Shortcuts Guide */}
       {activeSection === 'shortcuts' && (
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
-          <h3 className="text-sm font-bold text-white">Keyboard Shortcuts</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="flex items-center justify-between rounded-xl bg-slate-950 p-3 border border-slate-800">
-              <span className="text-slate-300">Play / Pause</span>
-              <kbd className="rounded bg-slate-800 px-2 py-1 font-mono text-[11px] text-orange-400 font-bold">
-                Space
-              </kbd>
+        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <HelpCircle className="h-5 w-5 text-orange-400" />
+                <span>Keyboard Shortcuts Reference</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">Master Bajaate Raho with rapid desktop and keyboard keybindings</p>
             </div>
-            <div className="flex items-center justify-between rounded-xl bg-slate-950 p-3 border border-slate-800">
-              <span className="text-slate-300">Next Track</span>
-              <kbd className="rounded bg-slate-800 px-2 py-1 font-mono text-[11px] text-orange-400 font-bold">
-                Cmd / Ctrl + →
-              </kbd>
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-slate-950 p-3 border border-slate-800">
-              <span className="text-slate-300">Previous Track</span>
-              <kbd className="rounded bg-slate-800 px-2 py-1 font-mono text-[11px] text-orange-400 font-bold">
-                Cmd / Ctrl + ←
-              </kbd>
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-slate-950 p-3 border border-slate-800">
-              <span className="text-slate-300">AI Song Fingerprint</span>
-              <kbd className="rounded bg-slate-800 px-2 py-1 font-mono text-[11px] text-orange-400 font-bold">
-                Cmd / Ctrl + I
-              </kbd>
-            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              {
+                category: 'Playback',
+                items: [
+                  { keys: ['Space'], desc: 'Play / Pause audio playback' },
+                  { keys: ['Cmd / Ctrl', '→'], desc: 'Skip to next track' },
+                  { keys: ['Cmd / Ctrl', '←'], desc: 'Skip to previous track' },
+                  { keys: ['M'], desc: 'Toggle mute audio' },
+                  { keys: ['F'], desc: 'Expand player / Full-screen canvas' },
+                  { keys: ['N'], desc: 'Minimize player' },
+                  { keys: ['L'], desc: 'Toggle synchronized lyrics sheet' },
+                ],
+              },
+              {
+                category: 'Navigation',
+                items: [
+                  { keys: ['Cmd / Ctrl', 'K'], desc: 'Focus quick search bar' },
+                  { keys: ['1 - 9'], desc: 'Jump directly between workspace tabs' },
+                  { keys: ['?'], desc: 'Open keyboard shortcuts cheat-sheet modal' },
+                  { keys: ['Esc'], desc: 'Close active modal / minimize player' },
+                ],
+              },
+              {
+                category: 'AI & Organization',
+                items: [
+                  { keys: ['Cmd / Ctrl', 'I'], desc: 'AI Track Fingerprint & Lyrics enrichment' },
+                  { keys: ['Cmd / Ctrl', 'D'], desc: 'Download active song to local storage' },
+                ],
+              },
+            ].map((group) => (
+              <div key={group.category} className="space-y-3">
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-orange-400">
+                  {group.category}
+                </h4>
+                <div className="rounded-2xl border border-slate-800 bg-slate-950/70 divide-y divide-slate-800/50 overflow-hidden">
+                  {group.items.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between p-3 text-xs">
+                      <span className="text-slate-300 font-medium">{item.desc}</span>
+                      <div className="flex items-center gap-1 shrink-0 ml-2">
+                        {item.keys.map((k, ki) => (
+                          <kbd
+                            key={ki}
+                            className="rounded bg-slate-800 border border-slate-700 px-2 py-1 font-mono text-[10px] font-bold text-orange-200"
+                          >
+                            {k}
+                          </kbd>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

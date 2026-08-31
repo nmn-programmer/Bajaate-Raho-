@@ -73,6 +73,19 @@ export function LibraryView() {
   const [showPlaylistSubmenu, setShowPlaylistSubmenu] = useState(false);
   const [showTrackInfoModal, setShowTrackInfoModal] = useState<Track | null>(null);
   const [showBatchPlaylistModal, setShowBatchPlaylistModal] = useState(false);
+  const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+
+  const handleBatchDeleteConfirmed = async () => {
+    const count = selectedTaggingTrackIds.length;
+    if (count === 0) return;
+    try {
+      await actions.deleteBatchTracks(selectedTaggingTrackIds);
+      setShowBatchDeleteConfirm(false);
+      notify.success(`Deleted ${count} selected track${count > 1 ? 's' : ''} from library`);
+    } catch (err: any) {
+      notify.error('Failed to delete selected tracks', err.message);
+    }
+  };
 
   // Direct Folder/File Import Input Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -303,63 +316,87 @@ export function LibraryView() {
         className="hidden"
       />
 
-      {/* Top Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 sm:p-4">
+      {/* Top Controls Bar (Compact, Modern, Glassmorphic) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-slate-900/90 p-2.5 sm:px-4 sm:py-3 shadow-lg shadow-black/20 backdrop-blur-md">
         {/* Left Action Indicator & Quick Drives Link */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-slate-300">
-            <Music className="h-4 w-4 text-orange-400" />
-            <span>{sortedTracks.length} Tracks</span>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs font-semibold text-slate-300 shadow-inner">
+            <Music className="h-3.5 w-3.5 text-orange-400 animate-pulse" />
+            <span className="font-bold text-white">{sortedTracks.length}</span>
+            <span className="text-[11px] text-slate-400 hidden xs:inline">Tracks</span>
           </div>
 
           <button
-            onClick={() => actions.setActiveTab('drives')}
-            title="Go to Drives & Storage to import local songs or connect WebDAV/S3 remote audio vaults"
-            className="flex items-center gap-1.5 rounded-xl border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-3 py-1.5 text-xs font-bold text-orange-300 transition-all active:scale-95"
+            onClick={() => fileInputRef.current?.click()}
+            title="Import audio files from your device"
+            className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 px-3 py-1.5 text-xs font-bold text-orange-300 transition-all active:scale-95 shadow-sm"
           >
             <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
-            <span className="hidden sm:inline">Add / Import Songs</span>
-            <span className="sm:hidden">Import</span>
+            <span className="hidden sm:inline">Add Files</span>
+            <span className="sm:hidden">Add</span>
+          </button>
+
+          <button
+            onClick={() => actions.setActiveTab('drives')}
+            title="Go to Drives & Storage to connect remote drives or local folders"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-all active:scale-95 hidden md:flex"
+          >
+            <HardDrive className="h-3.5 w-3.5 text-slate-400" />
+            <span>Drives & Cloud</span>
           </button>
         </div>
 
         {/* Right Sort & View Controls */}
         <div className="flex items-center gap-2">
+          {/* Quick Select All Toggle */}
+          <button
+            onClick={handleSelectAll}
+            title={selectedTaggingTrackIds.length === sortedTracks.length ? 'Deselect All' : 'Select All Tracks'}
+            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all ${
+              selectedTaggingTrackIds.length > 0
+                ? 'border-orange-500/50 bg-orange-500/15 text-orange-300'
+                : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
+            }`}
+          >
+            <CheckCircle className={`h-3.5 w-3.5 ${selectedTaggingTrackIds.length > 0 ? 'text-orange-400' : 'text-slate-500'}`} />
+            <span className="hidden sm:inline">{selectedTaggingTrackIds.length > 0 ? `${selectedTaggingTrackIds.length} Selected` : 'Select'}</span>
+          </button>
+
           {/* Sort Dropdown */}
-          <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300">
-            <ArrowUpDown className="h-3 w-3 text-slate-400" />
+          <div className="flex items-center gap-1 bg-slate-950/90 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 shadow-inner">
+            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-transparent text-xs text-slate-200 outline-none cursor-pointer"
+              className="bg-transparent text-xs font-medium text-slate-200 outline-none cursor-pointer pr-1"
             >
               <option value="title" className="bg-slate-900">Title</option>
               <option value="artist" className="bg-slate-900">Artist</option>
               <option value="bpm" className="bg-slate-900">BPM (Tempo)</option>
-              <option value="energy" className="bg-slate-900">Energy Level</option>
+              <option value="energy" className="bg-slate-900">Energy</option>
               <option value="duration" className="bg-slate-900">Duration</option>
             </select>
           </div>
 
           {/* View Mode Toggle */}
-          <div className="flex items-center border border-slate-800 rounded-xl bg-slate-950/80 p-0.5">
+          <div className="flex items-center border border-slate-800 rounded-xl bg-slate-950/90 p-0.5 shadow-inner">
             <button
               onClick={() => setViewMode('list')}
               className={`p-1.5 rounded-lg transition-colors ${
-                viewMode === 'list' ? 'bg-slate-800 text-orange-400' : 'text-slate-500 hover:text-white'
+                viewMode === 'list' ? 'bg-slate-800 text-orange-400 shadow-sm' : 'text-slate-500 hover:text-white'
               }`}
               title="List View"
             >
-              <List className="h-4 w-4" />
+              <List className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => setViewMode('grid')}
               className={`p-1.5 rounded-lg transition-colors ${
-                viewMode === 'grid' ? 'bg-slate-800 text-orange-400' : 'text-slate-500 hover:text-white'
+                viewMode === 'grid' ? 'bg-slate-800 text-orange-400 shadow-sm' : 'text-slate-500 hover:text-white'
               }`}
               title="Grid View"
             >
-              <LayoutGrid className="h-4 w-4" />
+              <LayoutGrid className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -508,6 +545,15 @@ export function LibraryView() {
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>AI Enrich</span>
+            </button>
+
+            <button
+              onClick={() => setShowBatchDeleteConfirm(true)}
+              className="flex items-center gap-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-bold text-rose-300 transition-all"
+              title="Delete all selected tracks from library & playlists"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+              <span>Delete ({selectedTaggingTrackIds.length})</span>
             </button>
 
             <button
@@ -1072,6 +1118,55 @@ export function LibraryView() {
                 <span className="text-slate-500 font-bold block text-[10px] uppercase">Audio Storage Source</span>
                 <span className="font-mono text-slate-300 text-[11px] truncate block">{showTrackInfoModal.url}</span>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Track Deletion Confirmation Modal */}
+      {showBatchDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fadeIn">
+          <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-slate-900 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-rose-400">
+                <Trash2 className="h-5 w-5" />
+                <h3 className="text-sm font-extrabold text-white">
+                  Delete {selectedTaggingTrackIds.length} Selected Track{selectedTaggingTrackIds.length > 1 ? 's' : ''}?
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowBatchDeleteConfirm(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete these <span className="font-bold text-rose-400">{selectedTaggingTrackIds.length}</span> selected tracks?
+              This action will purge them from:
+            </p>
+
+            <ul className="text-xs text-slate-400 space-y-1.5 list-disc list-inside bg-slate-950/70 p-3 rounded-xl border border-slate-800 font-mono">
+              <li>Your persistent local library & IndexedDB storage</li>
+              <li>All custom, smart, & AI-generated playlists</li>
+              <li>Your offline cached audio vault</li>
+              <li>The active playback queue & history</li>
+            </ul>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setShowBatchDeleteConfirm(false)}
+                className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleBatchDeleteConfirmed}
+                className="rounded-xl border border-rose-500/50 bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-rose-600/30"
+              >
+                Permanently Delete All
+              </button>
             </div>
           </div>
         </div>

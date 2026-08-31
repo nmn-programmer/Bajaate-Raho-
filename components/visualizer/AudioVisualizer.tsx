@@ -11,13 +11,17 @@ interface VisualizerProps {
   className?: string;
 }
 
-export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: VisualizerProps) {
+export function AudioVisualizer({ height = 64, mode: propMode, className = '' }: VisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // Selector: only re-render when isPlaying changes!
-  const [isPlaying] = usePlayerStore((s) => s.isPlaying);
+  const [isPlaying, storeVisualizerMode] = usePlayerStore((s) => [
+    s.isPlaying,
+    s.audioSettings.visualizerMode,
+  ]);
   const isReducedMotion = useReducedMotion();
   const animationFrameId = useRef<number | null>(null);
   const peakValuesRef = useRef<number[]>(new Array(40).fill(0));
+
+  const activeMode = propMode || storeVisualizerMode || 'bars';
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -72,7 +76,7 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
 
       const { frequencyData, waveData } = audioEngine.getVisualizerData();
 
-      if (mode === 'bars') {
+      if (activeMode === 'bars') {
         const barCount = 36;
         const barWidth = (displayWidth / barCount) * 0.7;
         const gap = (displayWidth / barCount) * 0.3;
@@ -95,7 +99,7 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
           ctx.roundRect(x, y, barWidth, barHeight, [4, 4, 0, 0]);
           ctx.fill();
         }
-      } else if (mode === 'spectrum') {
+      } else if (activeMode === 'spectrum') {
         // Spectrum Peak Glow mode
         const barCount = 40;
         const barWidth = (displayWidth / barCount) * 0.68;
@@ -134,7 +138,7 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
           ctx.fillStyle = '#38bdf8';
           ctx.fillRect(x, peakY, barWidth, 2);
         }
-      } else if (mode === 'wave') {
+      } else if (activeMode === 'wave') {
         ctx.beginPath();
         ctx.lineWidth = 2.5;
         const grad = ctx.createLinearGradient(0, 0, displayWidth, 0);
@@ -160,7 +164,7 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
 
         ctx.lineTo(displayWidth, displayHeight / 2);
         ctx.stroke();
-      } else if (mode === 'circle') {
+      } else if (activeMode === 'circle') {
         const centerX = displayWidth / 2;
         const centerY = displayHeight / 2;
         const baseRadius = Math.min(centerX, centerY) * 0.45;
@@ -216,7 +220,7 @@ export function AudioVisualizer({ height = 64, mode = 'bars', className = '' }: 
         animationFrameId.current = null;
       }
     };
-  }, [mode, isPlaying, isReducedMotion, height]);
+  }, [activeMode, isPlaying, isReducedMotion, height]);
 
   return (
     <canvas

@@ -16,17 +16,18 @@ interface ShortcutItem {
 
 const SHORTCUTS: ShortcutItem[] = [
   { keys: ['Space'], description: 'Play / Pause audio playback', category: 'Playback' },
-  { keys: ['Ctrl', '→'], description: 'Skip to next track', category: 'Playback' },
-  { keys: ['Ctrl', '←'], description: 'Skip to previous track', category: 'Playback' },
+  { keys: ['Cmd / Ctrl', '→'], description: 'Skip to next track', category: 'Playback' },
+  { keys: ['Cmd / Ctrl', '←'], description: 'Skip to previous track', category: 'Playback' },
   { keys: ['M'], description: 'Toggle mute audio', category: 'Playback' },
-  { keys: ['F'], description: 'Toggle full-screen player canvas', category: 'Playback' },
+  { keys: ['F'], description: 'Expand player / Full-screen canvas', category: 'Playback' },
+  { keys: ['N'], description: 'Minimize player', category: 'Playback' },
   { keys: ['L'], description: 'Toggle synchronized lyrics sheet', category: 'Playback' },
-  { keys: ['Ctrl', 'K'], description: 'Focus quick search bar', category: 'Navigation' },
-  { keys: ['1' , '9'], description: 'Jump directly between workspace tabs', category: 'Navigation' },
-  { keys: ['?'], description: 'Open this keyboard shortcuts cheat-sheet', category: 'Navigation' },
-  { keys: ['Esc'], description: 'Close active modal / overlay / sheet', category: 'Navigation' },
-  { keys: ['Ctrl', 'I'], description: 'AI Track Fingerprint & Lyrics enrichment', category: 'AI & Organization' },
-  { keys: ['Ctrl', 'D'], description: 'Download active song to local storage', category: 'AI & Organization' },
+  { keys: ['Cmd / Ctrl', 'K'], description: 'Focus quick search bar', category: 'Navigation' },
+  { keys: ['1 - 9'], description: 'Jump directly between workspace tabs', category: 'Navigation' },
+  { keys: ['?'], description: 'Open keyboard shortcuts cheat-sheet', category: 'Navigation' },
+  { keys: ['Esc'], description: 'Close active modal / minimize player', category: 'Navigation' },
+  { keys: ['Cmd / Ctrl', 'I'], description: 'AI Track Fingerprint & Lyrics enrichment', category: 'AI & Organization' },
+  { keys: ['Cmd / Ctrl', 'D'], description: 'Download active song to local storage', category: 'AI & Organization' },
 ];
 
 export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsModalProps) {

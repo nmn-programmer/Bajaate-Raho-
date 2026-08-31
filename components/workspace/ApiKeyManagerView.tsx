@@ -20,6 +20,7 @@ import {
   Activity,
   FileJson,
   FolderOpen,
+  Star,
 } from 'lucide-react';
 
 export function ApiKeyManagerView() {
@@ -264,6 +265,19 @@ export function ApiKeyManagerView() {
               <RefreshCw className={`h-3.5 w-3.5 ${testingKeyId === 'primary' ? 'animate-spin' : ''}`} />
               <span>Test Ping</span>
             </button>
+            {apiKeyConfig.primaryKey && (
+              <button
+                onClick={async () => {
+                  await actions.clearPrimaryKey();
+                  setPrimaryKeyInput('');
+                }}
+                title="Delete Primary API Key"
+                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2.5 text-xs font-bold text-rose-300 transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                <span>Delete Key</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -277,9 +291,25 @@ export function ApiKeyManagerView() {
               Tested automatically on HTTP 429 (Rate Limit) or 403 (Quota Exhaustion) errors in top-to-bottom order.
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-orange-400">
-            {apiKeyConfig.fallbackKeys.length} Keys Configured
-          </span>
+          <div className="flex items-center gap-2">
+            {(apiKeyConfig.fallbackKeys.length > 0 || apiKeyConfig.primaryKey) && (
+              <button
+                onClick={() => {
+                  if (window.confirm('Are you sure you want to delete all stored API keys?')) {
+                    actions.clearAllApiKeys();
+                    setPrimaryKeyInput('');
+                  }
+                }}
+                className="flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-400 transition-colors"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Clear All Keys</span>
+              </button>
+            )}
+            <span className="text-xs font-mono font-bold text-orange-400">
+              {apiKeyConfig.fallbackKeys.length} Keys Configured
+            </span>
+          </div>
         </div>
 
         {/* List */}
@@ -306,8 +336,20 @@ export function ApiKeyManagerView() {
                   </div>
                 </div>
 
-                {/* Priority Controls & Test */}
+                {/* Priority Controls & Actions */}
                 <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={async () => {
+                      await actions.setAsDefaultApiKey(fb.id);
+                      setPrimaryKeyInput(fb.key);
+                    }}
+                    title="Make this key your Default (Primary) API key"
+                    className="flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-2.5 py-1 text-[11px] font-bold text-orange-400 transition-colors"
+                  >
+                    <Star className="h-3 w-3 fill-orange-400 text-orange-400" />
+                    <span className="hidden sm:inline">Set Default</span>
+                  </button>
+
                   <button
                     onClick={() => handleTestKey(fb.key, fb.id)}
                     disabled={isTesting}

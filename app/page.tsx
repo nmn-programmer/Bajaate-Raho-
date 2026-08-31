@@ -18,22 +18,18 @@ import { OfflineVaultView } from '@/components/workspace/OfflineVaultView';
 import { PlaylistsView } from '@/components/workspace/PlaylistsView';
 import { SettingsView } from '@/components/workspace/SettingsView';
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
+import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
+  const [currentTrack] = usePlayerStore((s) => s.currentTrack);
+  const currentTrackRef = useRef(currentTrack);
+  currentTrackRef.current = currentTrack;
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
-  // Initialize store and register PWA service worker
+  // Initialize store and keyboard shortcuts
   useEffect(() => {
     actions.initFromStorage();
-
-    // Register Service Worker for offline PWA & audio caching
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/sw.js')
-        .then((reg) => console.log('PWA Service Worker registered:', reg.scope))
-        .catch((err) => console.warn('SW registration skipped:', err));
-    }
 
     // Global keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -45,30 +41,68 @@ export default function HomePage() {
         return;
       }
 
+      const isMeta = e.metaKey || e.ctrlKey;
+
       if (e.code === 'Space') {
         e.preventDefault();
         actions.togglePlayPause();
-      } else if (e.code === 'ArrowRight' && (e.metaKey || e.ctrlKey)) {
+      } else if (e.code === 'ArrowRight' && isMeta) {
+        e.preventDefault();
         actions.nextTrack();
-      } else if (e.code === 'ArrowLeft' && (e.metaKey || e.ctrlKey)) {
+      } else if (e.code === 'ArrowLeft' && isMeta) {
+        e.preventDefault();
         actions.prevTrack();
-      } else if (e.key === '?' && !e.metaKey && !e.ctrlKey) {
+      } else if (e.key === '?' && !isMeta) {
         e.preventDefault();
         setIsShortcutsOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
+        e.preventDefault();
         setIsShortcutsOpen(false);
         actions.toggleFullPlayer(false);
         actions.toggleLyrics(false);
-      } else if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey)) {
+      } else if ((e.key === 'k' || e.key === 'K') && isMeta) {
         e.preventDefault();
-        const searchInput = document.getElementById('search-input');
+        const searchInput = document.getElementById('global-search-input');
         if (searchInput) {
           searchInput.focus();
         }
-      } else if (e.key === 'm' || e.key === 'M') {
+      } else if ((e.key === 'm' || e.key === 'M') && !isMeta) {
+        e.preventDefault();
         actions.toggleMute();
-      } else if (e.key === 'f' || e.key === 'F') {
-        actions.toggleFullPlayer();
+      } else if ((e.key === 'f' || e.key === 'F') && !isMeta) {
+        e.preventDefault();
+        actions.toggleFullPlayer(true);
+      } else if ((e.key === 'n' || e.key === 'N') && !isMeta) {
+        e.preventDefault();
+        actions.toggleFullPlayer(false);
+      } else if ((e.key === 'l' || e.key === 'L') && !isMeta) {
+        e.preventDefault();
+        actions.toggleLyrics();
+      } else if ((e.key === 'i' || e.key === 'I') && isMeta) {
+        e.preventDefault();
+        const cur = currentTrackRef.current;
+        if (cur) actions.runAiFingerprint(cur);
+      } else if ((e.key === 'd' || e.key === 'D') && isMeta) {
+        e.preventDefault();
+        const cur = currentTrackRef.current;
+        if (cur) actions.cacheTrackOffline(cur.id);
+      } else if (!isMeta && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
+        const tabMap: Record<string, 'library' | 'drives' | 'ai_magic' | 'tagging' | 'playlists' | 'equalizer' | 'keys' | 'offline' | 'settings'> = {
+          '1': 'library',
+          '2': 'drives',
+          '3': 'ai_magic',
+          '4': 'tagging',
+          '5': 'playlists',
+          '6': 'equalizer',
+          '7': 'keys',
+          '8': 'offline',
+          '9': 'settings',
+        };
+        const targetTab = tabMap[e.key];
+        if (targetTab) {
+          e.preventDefault();
+          actions.setActiveTab(targetTab);
+        }
       }
     };
 
@@ -105,7 +139,7 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white">
       {/* Top App Header */}
-      <Header onOpenShortcuts={() => setIsShortcutsOpen(true)} />
+      <Header />
 
       {/* Main Responsive 3-Pane Body */}
       <div className="flex flex-1 overflow-hidden pb-24 md:pb-20">
@@ -115,6 +149,7 @@ export default function HomePage() {
         {/* Center Workspace: Dynamic Tab View with Ultra-Wide support */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 max-w-full">
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
+            <ResumeLeftOffBanner />
             {renderActiveView()}
           </div>
         </main>

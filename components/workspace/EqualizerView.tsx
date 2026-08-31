@@ -247,8 +247,8 @@ export function EqualizerView() {
               <h3 className="text-sm font-bold text-white">Visualizer FX Mode</h3>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 pt-1">
-            {(['bars', 'wave', 'circle'] as const).map((mode) => (
+          <div className="grid grid-cols-4 gap-1.5 pt-1">
+            {(['bars', 'spectrum', 'wave', 'circle'] as const).map((mode) => (
               <button
                 key={mode}
                 onClick={() => actions.setVisualizerMode(mode)}

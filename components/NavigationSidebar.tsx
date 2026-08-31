@@ -141,7 +141,7 @@ export function NavigationSidebar() {
         </div>
         <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/60">
           <span className="text-slate-400 font-medium">Build Version</span>
-          <span className="font-mono font-bold text-orange-400">v1.0.0</span>
+          <span className="font-mono font-bold text-orange-400">v2.0.0</span>
         </div>
       </div>
     </aside>

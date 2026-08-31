@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bajaate-raho-v2';
+const CACHE_NAME = 'bajaate-raho-v2.0.0';
 const AUDIO_CACHE_NAME = 'bajaate-raho-audio-v2';
 const STATIC_ASSETS = [
   '/',
@@ -16,15 +16,19 @@ function isAudioRequest(request) {
   return isAudioExt || isAudioHeader || isAudioDest;
 }
 
+// Immediate activation on installation (skipWaiting: true)
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
+      return cache.addAll(STATIC_ASSETS).catch((err) => {
+        console.warn('SW pre-cache warning:', err);
+      });
     })
   );
-  self.skipWaiting();
 });
 
+// Immediate control on activation (clientsClaim: true)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -35,9 +39,10 @@ self.addEventListener('activate', (event) => {
           }
         })
       );
+    }).then(() => {
+      return self.clients.claim();
     })
   );
-  self.clients.claim();
 });
 
 // Helper to handle Range requests from cached responses
@@ -70,8 +75,8 @@ async function createRangeResponse(response, rangeHeader) {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
 
-  // Skip non-GET and AI API calls
-  if (request.method !== 'GET' || request.url.includes('/api/ai/')) {
+  // Skip non-GET requests and API calls
+  if (request.method !== 'GET' || request.url.includes('/api/')) {
     return;
   }
 
@@ -82,7 +87,6 @@ self.addEventListener('fetch', (event) => {
         const audioCache = await caches.open(AUDIO_CACHE_NAME);
         const rangeHeader = request.headers.get('range');
 
-        // Check cache first for clean URL (strip range headers for match)
         const cleanUrl = request.url;
         const cachedResponse = await audioCache.match(cleanUrl);
 
@@ -94,16 +98,13 @@ self.addEventListener('fetch', (event) => {
         }
 
         try {
-          // If not in cache, fetch from network
           const networkResponse = await fetch(request);
           if (networkResponse && networkResponse.status === 200) {
-            // Cache complete audio response for offline availability
             const clone = networkResponse.clone();
             audioCache.put(cleanUrl, clone);
           }
           return networkResponse;
         } catch (networkError) {
-          // If offline and we had cached response, fallback
           if (cachedResponse) {
             return rangeHeader
               ? createRangeResponse(cachedResponse.clone(), rangeHeader)
@@ -116,40 +117,77 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Assets / App Shell Cache
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(request)
-        .then((networkResponse) => {
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            (request.url.endsWith('.js') ||
-              request.url.endsWith('.css') ||
-              request.url.endsWith('.svg') ||
-              request.url.endsWith('.png') ||
-              request.url.endsWith('.woff2'))
-          ) {
+  // REQUIREMENT: Navigation routes MUST use NetworkFirst strategy
+  const isNavigationRequest =
+    request.mode === 'navigate' ||
+    (request.headers.get('accept') && request.headers.get('accept').includes('text/html'));
+
+  if (isNavigationRequest) {
+    event.respondWith(
+      (async () => {
+        try {
+          // Attempt network fetch first to get the latest deployment code
+          const networkResponse = await fetch(request);
+          if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseClone);
-            });
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(request, responseClone);
           }
           return networkResponse;
-        })
-        .catch(() => {
-          // Offline fallback
-          return caches.match('/');
-        });
-    })
+        } catch (networkError) {
+          // Fallback to cache if network is unavailable (offline mode)
+          const cachedResponse = await caches.match(request);
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          const appShell = await caches.match('/');
+          if (appShell) {
+            return appShell;
+          }
+          throw networkError;
+        }
+      })()
+    );
+    return;
+  }
+
+  // NetworkFirst / Stale-While-Revalidate Strategy for static JS/CSS/asset files
+  event.respondWith(
+    (async () => {
+      try {
+        const networkResponse = await fetch(request);
+        if (
+          networkResponse &&
+          networkResponse.status === 200 &&
+          (request.url.endsWith('.js') ||
+            request.url.endsWith('.css') ||
+            request.url.endsWith('.svg') ||
+            request.url.endsWith('.png') ||
+            request.url.endsWith('.woff2') ||
+            request.url.includes('/_next/'))
+        ) {
+          const responseClone = networkResponse.clone();
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(request, responseClone);
+        }
+        return networkResponse;
+      } catch (error) {
+        const cachedResponse = await caches.match(request);
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        throw error;
+      }
+    })()
   );
 });
 
-// Listener for client messages to pre-cache audio
+// Listener for client messages (SKIP_WAITING & pre-caching)
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+
   if (event.data && event.data.type === 'CACHE_AUDIO_URL' && event.data.url) {
     caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
       try {

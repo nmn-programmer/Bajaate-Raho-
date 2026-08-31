@@ -33,7 +33,7 @@ export function useReducedMotion(): boolean {
     getServerSnapshot
   );
 
-  const isReducedMotion = Boolean(reduceMotionSetting ?? true) || osPrefersReducedMotion;
+  const isReducedMotion = Boolean(reduceMotionSetting ?? false) || osPrefersReducedMotion;
 
   useEffect(() => {
     if (typeof document !== 'undefined') {

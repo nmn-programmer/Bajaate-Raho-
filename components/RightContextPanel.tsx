@@ -15,11 +15,15 @@ import {
   Volume2,
   CornerDownRight,
   X,
+  Radio,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
 } from 'lucide-react';
 
 export function RightContextPanel() {
   const [
-    { currentTrack, cachedOfflineTrackIds, queue, isPlaying, visualizerMode, isLyricsOpen },
+    { currentTrack, cachedOfflineTrackIds, queue, isPlaying, visualizerMode, isLyricsOpen, isEndlessRadioEnabled },
     actions,
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
@@ -28,6 +32,7 @@ export function RightContextPanel() {
     isPlaying: s.isPlaying,
     visualizerMode: s.audioSettings.visualizerMode,
     isLyricsOpen: s.isLyricsOpen,
+    isEndlessRadioEnabled: s.isEndlessRadioEnabled,
   }));
 
   const track = currentTrack;
@@ -161,11 +166,23 @@ export function RightContextPanel() {
             <ListMusic className="h-4 w-4 text-orange-400" />
             <span>Up Next ({queue.length})</span>
           </div>
-          <span className="text-[10px] text-slate-400 font-mono">Auto-Sync</span>
+
+          <button
+            onClick={() => actions.toggleEndlessRadio()}
+            className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-extrabold transition-all ${
+              isEndlessRadioEnabled
+                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                : 'bg-slate-800 text-slate-400 border border-slate-700'
+            }`}
+            title="Endless Radio automatically queues acoustically matching tracks when queue ends"
+          >
+            <Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} />
+            <span>{isEndlessRadioEnabled ? 'Endless Radio ON' : 'Endless Radio OFF'}</span>
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
-          {queue.slice(0, 10).map((qTrack, idx) => {
+          {queue.slice(0, 15).map((qTrack, idx) => {
             const isPlayingThis = track.id === qTrack.id;
             return (
               <div

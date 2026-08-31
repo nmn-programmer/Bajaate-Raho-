@@ -10,14 +10,9 @@ import {
   Sliders,
   Sun,
   Moon,
-  HelpCircle,
 } from 'lucide-react';
 
-interface HeaderProps {
-  onOpenShortcuts?: () => void;
-}
-
-export function Header({ onOpenShortcuts }: HeaderProps) {
+export function Header() {
   const [
     { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage },
     actions,
@@ -57,7 +52,7 @@ export function Header({ onOpenShortcuts }: HeaderProps) {
                   Bajaate <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v1.0.0
+                  v2.0.0
                 </span>
                 <span className="hidden sm:inline-block rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
                   AI HI-FI
@@ -93,18 +88,6 @@ export function Header({ onOpenShortcuts }: HeaderProps) {
 
         {/* Action Controls & Indicators */}
         <div className="flex items-center gap-2">
-          {/* Keyboard Shortcuts Button */}
-          {onOpenShortcuts && (
-            <button
-              id="btn-header-shortcuts"
-              onClick={onOpenShortcuts}
-              title="Keyboard Shortcuts (?)"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-orange-400 transition-all active:scale-95"
-            >
-              <HelpCircle className="h-4 w-4" />
-            </button>
-          )}
-
           {/* Dark / Light Mode Toggle */}
           <button
             id="btn-header-theme-toggle"

@@ -85,14 +85,28 @@ export interface RemoteDriveConfig {
   error?: string;
 }
 
+export interface SmartPlaylistRule {
+  id: string;
+  field: 'genre' | 'year' | 'bpm' | 'energy' | 'artist' | 'album' | 'isFavorite' | 'hasLyrics' | 'title';
+  operator: 'equals' | 'contains' | 'greaterThan' | 'lessThan' | 'notEquals';
+  value: string | number | boolean;
+}
+
 export interface Playlist {
   id: string;
   name: string;
   description?: string;
   coverArt?: string;
+  coverArtMode?: 'custom' | 'collated';
   trackIds: string[];
+  isSystem?: boolean;
+  isFavorites?: boolean;
   isSmart?: boolean;
   smartPrompt?: string;
+  smartRules?: SmartPlaylistRule[];
+  ruleMatchMode?: 'all' | 'any'; // AND vs OR
+  sourcePlaylistIds?: string[];
+  isOfflineAvailable?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -125,7 +139,7 @@ export interface AudioEngineSettings {
   equalizerPreset: string;
   equalizerGains: number[]; // 10 bands
   crossfadeDuration: number; // 0 to 5s
-  visualizerMode: 'bars' | 'wave' | 'circle';
+  visualizerMode: 'bars' | 'wave' | 'circle' | 'spectrum';
   playbackSpeed: number; // 0.75, 1.0, 1.25, 1.5, 2.0
   sleepTimerDuration: number | null; // seconds or null
   sleepTimerEndAt: number | null; // timestamp in ms or null

@@ -108,6 +108,22 @@ export class AudioStorageDB {
     });
   }
 
+  async deleteBatchTracks(trackIds: string[]): Promise<void> {
+    if (!trackIds || trackIds.length === 0) return;
+    const db = await this.getDB();
+    const tx = db.transaction(['tracks', 'audioBlobs'], 'readwrite');
+    const tracksStore = tx.objectStore('tracks');
+    const blobsStore = tx.objectStore('audioBlobs');
+    trackIds.forEach((id) => {
+      tracksStore.delete(id);
+      blobsStore.delete(id);
+    });
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   // --- Audio Blob Offline Cache Methods ---
   async cacheTrackAudio(trackId: string, blob: Blob): Promise<void> {
     const db = await this.getDB();
@@ -232,6 +248,30 @@ export class AudioStorageDB {
   }
 
   // --- Key Management & Config Store ---
+  async isStorageInitialized(): Promise<boolean> {
+    const db = await this.getDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('storage_initialized');
+      request.onsuccess = () => {
+        resolve(Boolean(request.result && request.result.value));
+      };
+      request.onerror = () => resolve(false);
+    });
+  }
+
+  async setStorageInitialized(): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'storage_initialized', value: true });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   async saveApiKeyConfig(config: ApiKeyConfig): Promise<void> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -316,8 +356,8 @@ export class AudioStorageDB {
     });
   }
 
-  // --- Persistent Queue Methods ---
-  async saveQueueState(data: { queue: Track[]; currentTrackId: string | null; currentTime?: number }): Promise<void> {
+  // --- Persistent Queue & Left-Off Session Methods ---
+  async saveQueueState(data: { queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string }): Promise<void> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('appConfig', 'readwrite');
@@ -328,7 +368,7 @@ export class AudioStorageDB {
     });
   }
 
-  async getQueueState(): Promise<{ queue: Track[]; currentTrackId: string | null; currentTime?: number } | null> {
+  async getQueueState(): Promise<{ queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string } | null> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('appConfig', 'readonly');

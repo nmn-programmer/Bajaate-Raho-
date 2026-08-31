@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Toaster } from 'sonner';
+import { ServiceWorkerListener } from '@/components/ServiceWorkerListener';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -16,8 +17,13 @@ export const metadata: Metadata = {
     telephone: false,
   },
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    shortcut: ['/icon.svg'],
   },
   manifest: '/manifest.webmanifest',
   openGraph: {
@@ -47,11 +53,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="dark">
       <head>
-        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any" />
+        <link rel="apple-touch-icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="shortcut icon" href="/icon.svg" type="image/svg+xml" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
       <body className="bg-slate-950 text-slate-100 min-h-screen antialiased overflow-x-hidden selection:bg-orange-500 selection:text-white" suppressHydrationWarning>
+        <ServiceWorkerListener />
         {children}
         <Toaster richColors position="bottom-right" theme="dark" closeButton />
       </body>
