@@ -1,0 +1,18 @@
+{
+  "name": "Bajaate Raho! Audio & AI Metadata System",
+  "short_name": "Bajaate Raho!",
+  "description": "High-fidelity Web Audio Player & AI Metadata Management System with remote drive syncing, audio fingerprinting, synced lyrics, and offline playback.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#f97316",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Bajaate Raho!",
+  "description": "Smart Web Audio Player and AI Metadata Management System with remote drive syncing, audio fingerprinting, synced lyrics, and failover API key management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

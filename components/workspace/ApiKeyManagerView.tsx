@@ -1,0 +1,546 @@
+'use client';
+
+import React, { useState, useRef } from 'react';
+import { usePlayerStore } from '@/lib/store/playerStore';
+import { ApiKeyConfig, FallbackKeyEntry } from '@/types/audio';
+import {
+  KeyRound,
+  ShieldCheck,
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  RefreshCw,
+  Download,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  Zap,
+  Activity,
+  FileJson,
+  FolderOpen,
+} from 'lucide-react';
+
+export function ApiKeyManagerView() {
+  const [state, actions] = usePlayerStore();
+  const [primaryKeyInput, setPrimaryKeyInput] = useState(state.apiKeyConfig.primaryKey || '');
+  const [newFallbackLabel, setNewFallbackLabel] = useState('');
+  const [newFallbackKey, setNewFallbackKey] = useState('');
+  const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
+  const [jsonExportString, setJsonExportString] = useState('');
+  const [showJsonModal, setShowJsonModal] = useState(false);
+  const [jsonImportText, setJsonImportText] = useState('');
+  const [isDragOver, setIsDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSavePrimaryKey = async () => {
+    const nextConfig: ApiKeyConfig = {
+      ...state.apiKeyConfig,
+      primaryKey: primaryKeyInput.trim(),
+    };
+    await actions.setApiKeyConfig(nextConfig);
+  };
+
+  const handleTestKey = async (keyStr: string, keyId?: string) => {
+    setTestingKeyId(keyId || 'primary');
+    try {
+      const res = await actions.testKey(keyStr, keyId);
+      if (keyId === undefined) {
+        // Tested primary
+        await actions.setApiKeyConfig({
+          ...state.apiKeyConfig,
+          primaryKeyStatus: res.success ? 'working' : 'invalid',
+        });
+      }
+    } finally {
+      setTestingKeyId(null);
+    }
+  };
+
+  const handleAddFallback = async () => {
+    if (!newFallbackKey.trim()) return;
+    await actions.addFallbackKey(newFallbackLabel || 'Fallback Key', newFallbackKey);
+    setNewFallbackLabel('');
+    setNewFallbackKey('');
+  };
+
+  const handleMoveKey = async (idx: number, direction: 'up' | 'down') => {
+    const list = [...state.apiKeyConfig.fallbackKeys];
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+
+    const temp = list[idx];
+    list[idx] = list[targetIdx];
+    list[targetIdx] = temp;
+
+    await actions.reorderFallbackKeys(list);
+  };
+
+  const handleExportJson = () => {
+    const exportObj: ApiKeyConfig = {
+      primaryKey: state.apiKeyConfig.primaryKey,
+      fallbackKeys: state.apiKeyConfig.fallbackKeys.map((k) => ({
+        id: k.id,
+        label: k.label,
+        key: k.key,
+      })),
+      exportedAt: new Date().toISOString(),
+    };
+    const str = JSON.stringify(exportObj, null, 2);
+    setJsonExportString(str);
+    setShowJsonModal(true);
+  };
+
+  const handleDownloadJsonFile = () => {
+    if (!jsonExportString) return;
+    const blob = new Blob([jsonExportString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bajaate-raho-keys-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        setJsonImportText(content);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleDropFile = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        setJsonImportText(content);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleImportJson = async () => {
+    try {
+      const parsed = JSON.parse(jsonImportText);
+      if (!parsed.primaryKey && !Array.isArray(parsed.fallbackKeys)) {
+        throw new Error('Invalid JSON format');
+      }
+
+      const importedConfig: ApiKeyConfig = {
+        primaryKey: parsed.primaryKey || '',
+        primaryKeyStatus: 'untested',
+        fallbackKeys: (parsed.fallbackKeys || []).map((k: any) => ({
+          id: k.id || `fb-key-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          label: k.label || 'Imported Key',
+          key: k.key,
+          status: 'untested',
+        })),
+        exportedAt: parsed.exportedAt || new Date().toISOString(),
+      };
+
+      await actions.setApiKeyConfig(importedConfig);
+      setPrimaryKeyInput(importedConfig.primaryKey || '');
+      setShowJsonModal(false);
+      setJsonImportText('');
+    } catch (err: any) {
+      alert(`Invalid JSON Config: ${err.message}`);
+    }
+  };
+
+  const getStatusBadge = (status?: string) => {
+    switch (status) {
+      case 'working':
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+            <CheckCircle2 className="h-3 w-3" /> WORKING
+          </span>
+        );
+      case 'rate_limited':
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+            <AlertCircle className="h-3 w-3" /> 429 RATE LIMITED
+          </span>
+        );
+      case 'invalid':
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-400">
+            <AlertCircle className="h-3 w-3" /> INVALID KEY
+          </span>
+        );
+      default:
+        return (
+          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+            UNTESTED
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-orange-400" />
+            <h2 className="text-base font-bold text-white">Gemini API Key Failover & Resilience Vault</h2>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Automatic cascade: Primary Key → Fallback Keys (in priority order) → Internal Server Engine. Zero API downtime.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleExportJson}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export JSON</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setJsonImportText('');
+              setJsonExportString('');
+              setShowJsonModal(true);
+            }}
+            className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md transition-all"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Import JSON</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Primary Key Card */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-orange-400" />
+            <h3 className="text-sm font-bold text-white">Primary Gemini API Key (Priority 1)</h3>
+          </div>
+          {getStatusBadge(state.apiKeyConfig.primaryKeyStatus)}
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center gap-2">
+          <input
+            type="password"
+            placeholder="AIzaSy... (Leave empty to use pre-configured internal server engine)"
+            value={primaryKeyInput}
+            onChange={(e) => setPrimaryKeyInput(e.target.value)}
+            className="flex-1 w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
+          />
+
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              onClick={handleSavePrimaryKey}
+              className="flex-1 sm:flex-none rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 transition-colors"
+            >
+              Save Key
+            </button>
+            <button
+              onClick={() => handleTestKey(primaryKeyInput)}
+              disabled={testingKeyId === 'primary' || !primaryKeyInput}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${testingKeyId === 'primary' ? 'animate-spin' : ''}`} />
+              <span>Test Ping</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Fallback Keys Ordered Cascade List */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-white">Ordered Fallback Keys Cascade</h3>
+            <p className="text-xs text-slate-400">
+              Tested automatically on HTTP 429 (Rate Limit) or 403 (Quota Exhaustion) errors in top-to-bottom order.
+            </p>
+          </div>
+          <span className="text-xs font-mono font-bold text-orange-400">
+            {state.apiKeyConfig.fallbackKeys.length} Keys Configured
+          </span>
+        </div>
+
+        {/* List */}
+        <div className="space-y-2">
+          {state.apiKeyConfig.fallbackKeys.map((fb, idx) => {
+            const isTesting = testingKeyId === fb.id;
+            return (
+              <div
+                key={fb.id}
+                className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-slate-700 transition-all"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-slate-300">
+                    {idx + 2}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-xs font-bold text-white">{fb.label}</p>
+                      {getStatusBadge(fb.status)}
+                    </div>
+                    <p className="truncate font-mono text-[11px] text-slate-500">
+                      {fb.key.slice(0, 8)}••••••••{fb.key.slice(-4)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Priority Controls & Test */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleTestKey(fb.key, fb.id)}
+                    disabled={isTesting}
+                    title="Test Key Connectivity"
+                    className="p-1.5 text-slate-400 hover:text-orange-400 transition-colors"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${isTesting ? 'animate-spin text-orange-400' : ''}`} />
+                  </button>
+
+                  <button
+                    onClick={() => handleMoveKey(idx, 'up')}
+                    disabled={idx === 0}
+                    title="Increase Priority"
+                    className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
+                  >
+                    <ArrowUp className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    onClick={() => handleMoveKey(idx, 'down')}
+                    disabled={idx === state.apiKeyConfig.fallbackKeys.length - 1}
+                    title="Decrease Priority"
+                    className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    onClick={() => actions.removeFallbackKey(fb.id)}
+                    title="Delete Key"
+                    className="p-1.5 text-slate-400 hover:text-rose-400 transition-colors"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Add New Fallback Key Form */}
+        <div className="pt-3 border-t border-slate-800">
+          <p className="text-xs font-bold text-slate-400 mb-2">Add New Fallback Key</p>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              placeholder="Key Label (e.g. Gemini Pro Backup)"
+              value={newFallbackLabel}
+              onChange={(e) => setNewFallbackLabel(e.target.value)}
+              className="sm:col-span-4 rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
+            />
+            <input
+              type="password"
+              placeholder="AIzaSy..."
+              value={newFallbackKey}
+              onChange={(e) => setNewFallbackKey(e.target.value)}
+              className="sm:col-span-6 rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
+            />
+            <button
+              onClick={handleAddFallback}
+              disabled={!newFallbackKey.trim()}
+              className="sm:col-span-2 flex items-center justify-center gap-1 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-2.5 text-xs font-bold text-slate-950 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Key</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Real-Time Failover Activity Log */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-orange-400" />
+            <h3 className="text-sm font-bold text-white">Live Failover & API Event Logs</h3>
+          </div>
+          <span className="text-[11px] text-slate-500 font-mono">
+            {state.failoverLogs.length} Events Captured
+          </span>
+        </div>
+
+        <div className="max-h-56 overflow-y-auto space-y-1.5 font-mono text-xs">
+          {state.failoverLogs.length > 0 ? (
+            state.failoverLogs.map((log) => (
+              <div
+                key={log.id}
+                className="flex items-center justify-between rounded-lg bg-slate-950/80 p-2 border border-slate-800/60"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-slate-500">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                      log.statusCode === 200
+                        ? 'bg-emerald-500/20 text-emerald-400'
+                        : 'bg-rose-500/20 text-rose-400'
+                    }`}
+                  >
+                    HTTP {log.statusCode}
+                  </span>
+                  <span className="text-slate-300 font-medium">
+                    {log.keyLabel || 'Key'} → {log.destination}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  {log.latencyMs}ms • {log.modelUsed}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="p-4 text-center text-slate-500 text-xs">
+              No failover events yet. All API requests operating on primary pipeline.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* JSON Import/Export Modal */}
+      {showJsonModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-orange-400" />
+                API Keys JSON Configuration
+              </h3>
+              <button
+                onClick={() => setShowJsonModal(false)}
+                className="text-xs text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            {jsonExportString ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-400">
+                  Export your configured Gemini and failover API keys as a JSON file or copy to clipboard:
+                </p>
+                <textarea
+                  readOnly
+                  value={jsonExportString}
+                  rows={6}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-orange-300 focus:outline-none"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(jsonExportString);
+                      alert('Configuration copied to clipboard!');
+                    }}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-bold text-white transition-all"
+                  >
+                    <span>Copy JSON</span>
+                  </button>
+                  <button
+                    onClick={handleDownloadJsonFile}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 transition-all"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Download .json</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json,text/plain"
+                  onChange={handleFilePicked}
+                  className="hidden"
+                />
+
+                {/* File Drop & Browse Zone */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragOver(true);
+                  }}
+                  onDragLeave={() => setIsDragOver(false)}
+                  onDrop={handleDropFile}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition-all ${
+                    isDragOver
+                      ? 'border-orange-500 bg-orange-500/10'
+                      : 'border-slate-800 bg-slate-950/60 hover:border-orange-500/50 hover:bg-slate-900'
+                  }`}
+                >
+                  <FileJson className="h-7 w-7 mx-auto text-orange-400 mb-1.5" />
+                  <p className="text-xs font-bold text-white">
+                    Drop JSON key config here or <span className="text-orange-400 underline">Browse File</span>
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Select a .json file exported from another device or backup
+                  </p>
+                </div>
+
+                <div className="relative">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t border-slate-800" />
+                  </div>
+                  <div className="relative flex justify-center text-[10px] uppercase">
+                    <span className="bg-slate-900 px-2 text-slate-500 font-bold">Or paste raw text</span>
+                  </div>
+                </div>
+
+                <textarea
+                  placeholder='{ "primaryKey": "...", "fallbackKeys": [...] }'
+                  value={jsonImportText}
+                  onChange={(e) => setJsonImportText(e.target.value)}
+                  rows={5}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
+                />
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    onClick={() => setShowJsonModal(false)}
+                    className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleImportJson}
+                    disabled={!jsonImportText.trim()}
+                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-5 py-2 text-xs font-bold text-white disabled:opacity-50 transition-all shadow-md shadow-orange-500/20"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Apply JSON Config</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

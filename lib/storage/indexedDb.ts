@@ -1,0 +1,347 @@
+import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog } from '@/types/audio';
+
+const DB_NAME = 'bajaate_raho_db_v1';
+const DB_VERSION = 1;
+
+export class AudioStorageDB {
+  private dbPromise: Promise<IDBDatabase> | null = null;
+
+  private getDB(): Promise<IDBDatabase> {
+    if (typeof window === 'undefined') {
+      return Promise.reject(new Error('IndexedDB is only available in browser'));
+    }
+
+    if (!this.dbPromise) {
+      this.dbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onupgradeneeded = (event) => {
+          const db = (event.target as IDBOpenDBRequest).result;
+
+          // Tracks store
+          if (!db.objectStoreNames.contains('tracks')) {
+            const trackStore = db.createObjectStore('tracks', { keyPath: 'id' });
+            trackStore.createIndex('source', 'source', { unique: false });
+            trackStore.createIndex('artist', 'artist', { unique: false });
+            trackStore.createIndex('album', 'album', { unique: false });
+          }
+
+          // Audio Blobs for offline caching
+          if (!db.objectStoreNames.contains('audioBlobs')) {
+            db.createObjectStore('audioBlobs', { keyPath: 'trackId' });
+          }
+
+          // Playlists store
+          if (!db.objectStoreNames.contains('playlists')) {
+            db.createObjectStore('playlists', { keyPath: 'id' });
+          }
+
+          // Remote drives store
+          if (!db.objectStoreNames.contains('remoteDrives')) {
+            db.createObjectStore('remoteDrives', { keyPath: 'id' });
+          }
+
+          // App Settings & API Keys store
+          if (!db.objectStoreNames.contains('appConfig')) {
+            db.createObjectStore('appConfig', { keyPath: 'key' });
+          }
+
+          // Failover logs
+          if (!db.objectStoreNames.contains('failoverLogs')) {
+            const logStore = db.createObjectStore('failoverLogs', { keyPath: 'id' });
+            logStore.createIndex('timestamp', 'timestamp', { unique: false });
+          }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    return this.dbPromise;
+  }
+
+  // --- Track Methods ---
+  async saveTracks(tracks: Track[]): Promise<void> {
+    const db = await this.getDB();
+    const tx = db.transaction('tracks', 'readwrite');
+    const store = tx.objectStore('tracks');
+    for (const track of tracks) {
+      store.put(track);
+    }
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getAllTracks(): Promise<Track[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readonly');
+      const store = tx.objectStore('tracks');
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async updateTrack(track: Track): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readwrite');
+      const store = tx.objectStore('tracks');
+      const request = store.put(track);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async deleteTrack(trackId: string): Promise<void> {
+    const db = await this.getDB();
+    const tx = db.transaction(['tracks', 'audioBlobs'], 'readwrite');
+    tx.objectStore('tracks').delete(trackId);
+    tx.objectStore('audioBlobs').delete(trackId);
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // --- Audio Blob Offline Cache Methods ---
+  async cacheTrackAudio(trackId: string, blob: Blob): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readwrite');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.put({ trackId, blob, cachedAt: Date.now() });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getCachedTrackAudio(trackId: string): Promise<Blob | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readonly');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.get(trackId);
+      request.onsuccess = () => {
+        if (request.result && request.result.blob) {
+          resolve(request.result.blob);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async removeCachedTrackAudio(trackId: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readwrite');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.delete(trackId);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getCachedTrackIds(): Promise<string[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readonly');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.getAllKeys();
+      request.onsuccess = () => resolve((request.result as string[]) || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Playlists Methods ---
+  async savePlaylists(playlists: Playlist[]): Promise<void> {
+    const db = await this.getDB();
+    const tx = db.transaction('playlists', 'readwrite');
+    const store = tx.objectStore('playlists');
+    for (const pl of playlists) {
+      store.put(pl);
+    }
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getAllPlaylists(): Promise<Playlist[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('playlists', 'readonly');
+      const store = tx.objectStore('playlists');
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async deletePlaylist(id: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('playlists', 'readwrite');
+      const store = tx.objectStore('playlists');
+      const request = store.delete(id);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Remote Drives Methods ---
+  async saveRemoteDrives(drives: RemoteDriveConfig[]): Promise<void> {
+    const db = await this.getDB();
+    const tx = db.transaction('remoteDrives', 'readwrite');
+    const store = tx.objectStore('remoteDrives');
+    for (const drive of drives) {
+      store.put(drive);
+    }
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getAllRemoteDrives(): Promise<RemoteDriveConfig[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('remoteDrives', 'readonly');
+      const store = tx.objectStore('remoteDrives');
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async deleteRemoteDrive(id: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('remoteDrives', 'readwrite');
+      const store = tx.objectStore('remoteDrives');
+      const request = store.delete(id);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Key Management & Config Store ---
+  async saveApiKeyConfig(config: ApiKeyConfig): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'api_keys_config', value: config });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getApiKeyConfig(): Promise<ApiKeyConfig | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('api_keys_config');
+      request.onsuccess = () => {
+        if (request.result && request.result.value) {
+          resolve(request.result.value);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveAudioSettings(settings: any): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'audio_engine_settings', value: settings });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getAudioSettings(): Promise<any | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('audio_engine_settings');
+      request.onsuccess = () => {
+        if (request.result && request.result.value) {
+          resolve(request.result.value);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveCustomizationSettings(settings: any): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'customization_settings', value: settings });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getCustomizationSettings(): Promise<any | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('customization_settings');
+      request.onsuccess = () => {
+        if (request.result && request.result.value) {
+          resolve(request.result.value);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Logs ---
+  async addFailoverLog(log: KeyFailoverLog): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('failoverLogs', 'readwrite');
+      const store = tx.objectStore('failoverLogs');
+      const request = store.put(log);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getFailoverLogs(): Promise<KeyFailoverLog[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('failoverLogs', 'readonly');
+      const store = tx.objectStore('failoverLogs');
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const logs = request.result || [];
+        logs.sort((a: KeyFailoverLog, b: KeyFailoverLog) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+        resolve(logs);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+}
+
+export const audioStorage = new AudioStorageDB();

@@ -1,0 +1,593 @@
+'use client';
+
+import React, { useState, useRef } from 'react';
+import { usePlayerStore } from '@/lib/store/playerStore';
+import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
+import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
+import { EqualizerView } from '@/components/workspace/EqualizerView';
+import {
+  ChevronDown,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Shuffle,
+  Repeat,
+  Repeat1,
+  Heart,
+  Sparkles,
+  Sliders,
+  Mic2,
+  Download,
+  CheckCircle,
+  Activity,
+  Zap,
+  Moon,
+  Gauge,
+  X,
+  ListMusic,
+  Trash2,
+} from 'lucide-react';
+
+export function FullScreenPlayer() {
+  const [state, actions] = usePlayerStore();
+  const [showLyricsSheet, setShowLyricsSheet] = useState(false);
+  const [showEqModal, setShowEqModal] = useState(false);
+  const [showDspSheet, setShowDspSheet] = useState(false);
+  const [showQueueSheet, setShowQueueSheet] = useState(false);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [touchStartY, setTouchStartY] = useState<number | null>(null);
+  const lastTapRef = useRef<number>(0);
+  const isDraggingSeekRef = useRef<boolean>(false);
+
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+
+  const track = state.currentTrack;
+  if (!state.isFullPlayerOpen || !track) return null;
+
+  const isCached = state.cachedOfflineTrackIds.includes(track.id);
+  const displayTime = scrubTime !== null ? scrubTime : state.currentTime;
+  const progressPercent = state.duration > 0 ? (displayTime / state.duration) * 100 : 0;
+
+  const formatTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  // Touch Gesture Handling
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchStartX(e.touches[0].clientX);
+    setTouchStartY(e.touches[0].clientY);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX === null || touchStartY === null) return;
+    const endX = e.changedTouches[0].clientX;
+    const endY = e.changedTouches[0].clientY;
+    const diffX = endX - touchStartX;
+    const diffY = endY - touchStartY;
+
+    // Horizontal Swipe (Next / Prev track)
+    if (Math.abs(diffX) > 60 && Math.abs(diffY) < 40) {
+      if (diffX < 0) {
+        actions.nextTrack();
+      } else {
+        actions.prevTrack();
+      }
+    }
+
+    // Vertical Swipe Down (Collapse Player)
+    if (diffY > 80 && Math.abs(diffX) < 50) {
+      actions.toggleFullPlayer(false);
+    }
+
+    setTouchStartX(null);
+    setTouchStartY(null);
+  };
+
+  // Double-tap on artwork to trigger Instant AI Recognition
+  const handleArtworkTap = () => {
+    const now = Date.now();
+    const DOUBLE_TAP_DELAY = 320;
+    if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+      actions.identifyTrackWithAI(track.id).catch(console.warn);
+    }
+    lastTapRef.current = now;
+  };
+
+  // Smooth Seek Bar Handler with Pointer Scrubbing & Dragging
+  const handleSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsScrubbing(true);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+    setScrubTime(ratio * state.duration);
+  };
+
+  const handleSeekPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isScrubbing) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+    setScrubTime(ratio * state.duration);
+  };
+
+  const handleSeekPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isScrubbing) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+      const targetTime = ratio * state.duration;
+      actions.seekTo(targetTime);
+      setIsScrubbing(false);
+      setScrubTime(null);
+    }
+  };
+
+  // Direct download track to device
+  const handleDownloadTrack = async () => {
+    try {
+      const response = await fetch(track.url);
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `${track.artist} - ${track.title}.${track.format || 'mp3'}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      const link = document.createElement('a');
+      link.href = track.url;
+      link.download = `${track.artist} - ${track.title}.${track.format || 'mp3'}`;
+      link.target = '_blank';
+      link.click();
+    }
+  };
+
+  return (
+    <div
+      id="fullscreen-player-modal"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden p-4 sm:p-8 backdrop-blur-3xl text-white transition-all animate-fadeIn"
+      style={{
+        background: state.dynamicColors.bgGradient,
+      }}
+    >
+      {/* Top Bar Navigation */}
+      <div className="flex items-center justify-between">
+        <button
+          onClick={() => actions.toggleFullPlayer(false)}
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-md text-white hover:bg-black/60 active:scale-95 transition-all"
+        >
+          <ChevronDown className="h-6 w-6" />
+        </button>
+
+        <div className="text-center">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+            Playing From {track.source.toUpperCase()}
+          </span>
+          <p className="text-xs font-semibold text-slate-200 truncate max-w-[200px]">
+            {track.album || 'Single Track'}
+          </p>
+        </div>
+
+        {/* EQ & DSP Modal Trigger */}
+        <button
+          onClick={() => setShowEqModal(true)}
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-md text-white hover:bg-black/60 active:scale-95 transition-all"
+        >
+          <Sliders className="h-5 w-5 text-orange-400" />
+        </button>
+      </div>
+
+      {/* Main Center Area: Large Glowing Artwork & Visualizer */}
+      <div className="my-auto flex flex-col items-center justify-center px-4">
+        <div
+          onClick={handleArtworkTap}
+          className="relative group cursor-pointer max-w-[280px] sm:max-w-[340px] w-full aspect-square rounded-3xl overflow-hidden shadow-2xl border border-white/10"
+          style={{
+            boxShadow: `0 20px 60px ${state.dynamicColors.glow}`,
+          }}
+        >
+          <img
+            src={track.coverArt}
+            alt={track.title}
+            className={`w-full h-full object-cover select-none transition-transform duration-700 ${
+              state.isPlaying ? 'scale-105' : 'scale-100'
+            }`}
+          />
+
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
+
+          {/* Double Tap Hint badge */}
+          <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full px-2.5 py-1 text-[10px] font-semibold text-orange-300 flex items-center gap-1 opacity-90">
+            <Sparkles className="h-3 w-3 text-orange-400" />
+            Double-tap for AI
+          </div>
+
+          {/* Source protocol badge */}
+          <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md border border-white/10 rounded-full px-2.5 py-1 text-[10px] font-mono text-slate-300">
+            {track.format.toUpperCase()}
+          </div>
+
+          {/* Spectrum Overlay at bottom of artwork */}
+          <div className="absolute bottom-2 left-4 right-4 opacity-80 pointer-events-none">
+            <AudioVisualizer height={32} mode={state.audioSettings.visualizerMode} />
+          </div>
+        </div>
+
+        {/* Track Title, Artist, & Badges */}
+        <div className="mt-6 w-full max-w-[340px] text-center space-y-1">
+          <div className="flex items-center justify-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-black text-white truncate drop-shadow-md">
+              {track.title}
+            </h2>
+            <button
+              onClick={() => actions.toggleFavorite(track.id)}
+              className="text-slate-400 hover:text-rose-400 transition-colors"
+            >
+              <Heart
+                className={`h-5 w-5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`}
+              />
+            </button>
+          </div>
+          <p className="text-sm font-semibold text-slate-300 truncate">{track.artist}</p>
+
+          {/* Audio Intelligence Pill Badges */}
+          <div className="mt-2 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-300">
+            <span className="rounded-full bg-white/10 px-2.5 py-0.5 border border-white/10 flex items-center gap-1">
+              <Zap className="h-3 w-3 text-orange-400" />
+              {track.energy || 85}% Energy
+            </span>
+            <span className="rounded-full bg-white/10 px-2.5 py-0.5 border border-white/10 flex items-center gap-1">
+              <Activity className="h-3 w-3 text-rose-400" />
+              {track.bpm || 128} BPM
+            </span>
+            <span className="rounded-full bg-white/10 px-2.5 py-0.5 border border-white/10">
+              {track.musicalKey || 'G Minor'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Controls Area */}
+      <div className="w-full max-w-lg mx-auto space-y-4">
+        {/* Seek Bar with Drag & Touch Scrubbing */}
+        <div className="space-y-1.5 select-none">
+          <div
+            onPointerDown={handleSeekPointerDown}
+            onPointerMove={handleSeekPointerMove}
+            onPointerUp={handleSeekPointerUp}
+            className="group relative h-2.5 w-full cursor-pointer rounded-full bg-white/20 hover:h-3.5 transition-all touch-none"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-orange-400 to-rose-400 relative"
+              style={{ width: `${progressPercent}%` }}
+            >
+              <span className="absolute right-0 top-1/2 -translate-y-1/2 h-4 w-4 rounded-full bg-white shadow-md transition-transform" />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs font-mono text-slate-300">
+            <span>{formatTime(displayTime)}</span>
+            <span>-{formatTime(Math.max(0, state.duration - displayTime))}</span>
+          </div>
+        </div>
+
+        {/* Transport Buttons */}
+        <div className="flex items-center justify-between px-2">
+          <button
+            onClick={() => actions.toggleShuffle()}
+            className={`p-2 transition-colors ${
+              state.shuffle ? 'text-orange-400 font-bold' : 'text-slate-400'
+            }`}
+          >
+            <Shuffle className="h-5 w-5" />
+          </button>
+
+          <button
+            onClick={() => actions.prevTrack()}
+            className="p-2 text-white active:scale-90 transition-transform"
+          >
+            <SkipBack className="h-7 w-7" />
+          </button>
+
+          <button
+            id="btn-fullscreen-play-pause"
+            onClick={() => actions.togglePlayPause()}
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-pink-500 text-white shadow-xl shadow-orange-500/40 hover:scale-105 active:scale-95 transition-all"
+          >
+            {state.isPlaying ? (
+              <Pause className="h-7 w-7 fill-current" />
+            ) : (
+              <Play className="h-7 w-7 fill-current ml-1" />
+            )}
+          </button>
+
+          <button
+            onClick={() => actions.nextTrack()}
+            className="p-2 text-white active:scale-90 transition-transform"
+          >
+            <SkipForward className="h-7 w-7" />
+          </button>
+
+          <button
+            onClick={() => actions.cycleRepeatMode()}
+            className={`p-2 transition-colors ${
+              state.repeatMode !== 'off' ? 'text-orange-400 font-bold' : 'text-slate-400'
+            }`}
+          >
+            {state.repeatMode === 'one' ? (
+              <Repeat1 className="h-5 w-5" />
+            ) : (
+              <Repeat className="h-5 w-5" />
+            )}
+          </button>
+        </div>
+
+        {/* Quick Drawer Toggles */}
+        <div className="flex items-center justify-around pt-2 border-t border-white/10">
+          <button
+            onClick={() => setShowQueueSheet(true)}
+            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition-all"
+          >
+            <ListMusic className="h-3.5 w-3.5 text-amber-400" />
+            <span>Queue ({state.queue.length})</span>
+          </button>
+
+          <button
+            onClick={() => setShowLyricsSheet(true)}
+            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition-all"
+          >
+            <Mic2 className="h-3.5 w-3.5 text-orange-400" />
+            <span>Lyrics</span>
+          </button>
+
+          {/* DSP & Speed Quick Sheet Trigger */}
+          <button
+            onClick={() => setShowDspSheet(true)}
+            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition-all"
+          >
+            <Gauge className="h-3.5 w-3.5 text-pink-400" />
+            <span>{state.audioSettings.playbackSpeed || 1.0}x</span>
+          </button>
+
+          <button
+            onClick={() => actions.identifyTrackWithAI(track.id)}
+            disabled={state.isAiProcessing}
+            className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-orange-500/20 active:scale-95 transition-all"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>AI Identify</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Up Next Queue Sheet Overlay */}
+      {showQueueSheet && (
+        <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-2xl flex flex-col justify-end animate-fadeIn">
+          <div className="h-[80vh] w-full rounded-t-3xl bg-slate-900 border-t border-slate-700 p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <ListMusic className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h3 className="text-base font-bold text-white">Up Next / Playing Queue</h3>
+                  <p className="text-xs text-slate-400">{state.queue.length} Tracks in playback pipeline</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => actions.clearQueue()}
+                  className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Clear</span>
+                </button>
+                <button
+                  onClick={() => setShowQueueSheet(false)}
+                  className="rounded-full bg-slate-800 p-1.5 text-slate-400 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Queue List */}
+            <div className="flex-1 overflow-y-auto py-3 space-y-2 divide-y divide-slate-800/60 scrollbar-thin">
+              {state.queue.map((qTrack, idx) => {
+                const isCurrent = qTrack.id === state.currentTrack?.id;
+                return (
+                  <div
+                    key={`${qTrack.id}-${idx}`}
+                    onClick={() => actions.playTrack(qTrack, state.queue)}
+                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${
+                      isCurrent
+                        ? 'bg-amber-500/10 border border-amber-500/40 text-amber-300 font-bold'
+                        : 'bg-slate-950/60 hover:bg-slate-800/80 text-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-xs font-mono font-bold text-slate-500 w-5 text-center shrink-0">
+                        {isCurrent ? '▶' : idx + 1}
+                      </span>
+                      <img
+                        src={qTrack.coverArt}
+                        alt={qTrack.title}
+                        className="h-10 w-10 rounded-lg object-cover shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className={`text-xs truncate ${isCurrent ? 'font-bold text-amber-400' : 'text-white'}`}>
+                          {qTrack.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">{qTrack.artist}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-xs font-mono text-slate-500">
+                        {formatTime(qTrack.duration)}
+                      </span>
+                      {!isCurrent && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            actions.removeFromQueue(qTrack.id);
+                          }}
+                          className="p-1 text-slate-500 hover:text-rose-400"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Synced Lyrics Bottom Sheet Overlay */}
+      {showLyricsSheet && (
+        <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-xl flex flex-col justify-end animate-fadeIn">
+          <div className="h-[75vh] w-full rounded-t-3xl bg-slate-900 border-t border-slate-700/80 p-4 flex flex-col justify-between">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Mic2 className="h-4 w-4 text-orange-400" />
+                <h3 className="text-sm font-bold text-white">Synchronized Karaoke Lyrics</h3>
+              </div>
+              <button
+                onClick={() => setShowLyricsSheet(false)}
+                className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-hidden">
+              <SyncedLyricsPanel />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DSP & Speed Quick Sheet */}
+      {showDspSheet && (
+        <div
+          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-xl flex flex-col justify-end animate-fadeIn"
+          onClick={() => setShowDspSheet(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-slate-900 border-t border-slate-700/80 p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Gauge className="h-4 w-4 text-orange-400" />
+                Playback Speed & Sleep Timer
+              </h3>
+              <button
+                onClick={() => setShowDspSheet(false)}
+                className="rounded-full bg-slate-800 p-1.5 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Speed Selector */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                Playback Speed
+              </label>
+              <div className="grid grid-cols-5 gap-2">
+                {[0.75, 1.0, 1.25, 1.5, 2.0].map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => actions.setPlaybackSpeed(s)}
+                    className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                      (state.audioSettings.playbackSpeed || 1.0) === s
+                        ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white font-black'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {s}x
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Sleep Timer Selector */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                Sleep Timer / Auto-Stop
+              </label>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {[
+                  { label: 'Off', secs: null },
+                  { label: '15m', secs: 15 * 60 },
+                  { label: '30m', secs: 30 * 60 },
+                  { label: '45m', secs: 45 * 60 },
+                  { label: '1h', secs: 60 * 60 },
+                  { label: 'End of Track', secs: -1 },
+                ].map((opt) => {
+                  const isSelected =
+                    opt.secs === null
+                      ? state.audioSettings.sleepTimerDuration === null
+                      : state.audioSettings.sleepTimerDuration === opt.secs;
+                  return (
+                    <button
+                      key={opt.label}
+                      onClick={() => actions.setSleepTimer(opt.secs)}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                        isSelected
+                          ? 'bg-orange-500 text-slate-950 font-black'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 10-Band EQ Modal from Expanded Player */}
+      {showEqModal && (
+        <div
+          className="fixed inset-0 z-60 bg-black/85 backdrop-blur-2xl flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setShowEqModal(false)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Sliders className="h-5 w-5 text-orange-400" />
+                DSP Equalizer & Studio Processing
+              </h3>
+              <button
+                onClick={() => setShowEqModal(false)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <EqualizerView />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,142 @@
+export type StorageProtocol = 'webdav' | 's3' | 'sftp' | 'smb' | 'local_dir' | 'demo';
+
+export interface SyncedLyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface TrackMetadata {
+  title: string;
+  artist: string;
+  album: string;
+  year?: number;
+  genre?: string;
+  trackNumber?: number;
+  bpm?: number;
+  energy?: number; // 0 - 100
+  mood?: string[];
+  musicalKey?: string;
+  replayGainLUFS?: number;
+  comment?: string;
+}
+
+export interface Track extends TrackMetadata {
+  id: string;
+  url: string;
+  duration: number; // in seconds
+  coverArt: string;
+  format: 'mp3' | 'flac' | 'wav' | 'ogg' | 'm4a' | 'aac';
+  fileSize?: number; // in bytes
+  bitrate?: number; // kbps
+  sampleRate?: number; // Hz
+  source: StorageProtocol;
+  sourceDriveId?: string;
+  remotePath?: string;
+  lrcLyrics?: string;
+  parsedLyrics?: SyncedLyricLine[];
+  fingerprint?: string;
+  isOfflineCached?: boolean;
+  offlineBlobKey?: string;
+  lastPlayedAt?: number;
+  playCount?: number;
+  isFavorite?: boolean;
+  tagsDirty?: boolean; // Modified locally, needs remote write-back
+  aiConfidence?: number;
+  aiIdentified?: boolean;
+}
+
+export interface ApiFallbackKey {
+  id: string;
+  label: string;
+  key: string;
+  status?: 'active' | 'working' | 'rate_limited' | 'invalid' | 'untested';
+  lastTestedAt?: string;
+  errorDetails?: string;
+}
+
+export type FallbackKeyEntry = ApiFallbackKey;
+
+export interface ApiKeyConfig {
+  primaryKey: string;
+  primaryKeyStatus?: 'active' | 'working' | 'rate_limited' | 'invalid' | 'untested';
+  fallbackKeys: ApiFallbackKey[];
+  exportedAt: string;
+}
+
+export interface RemoteDriveConfig {
+  id: string;
+  name: string;
+  type: StorageProtocol;
+  endpoint?: string;
+  baseUrl?: string;
+  username?: string;
+  password?: string;
+  bucket?: string;
+  region?: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  basePath?: string;
+  isConnected: boolean;
+  lastSyncedAt?: string;
+  autoSync?: boolean;
+  autoSyncIntervalMinutes?: number;
+  writeBackEnabled?: boolean;
+  trackCount: number;
+  error?: string;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  description?: string;
+  coverArt?: string;
+  trackIds: string[];
+  isSmart?: boolean;
+  smartPrompt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomizationSettings {
+  theme: 'orange_flame' | 'neon_cyber' | 'oled_black' | 'sunset_glow' | 'emerald_night';
+  compactDensity: boolean;
+  hapticFeedback: boolean;
+  keepScreenAwake: boolean;
+  autoFetchLyrics: boolean;
+  crossfadeDuration: number; // 0 - 12 seconds
+  visualizerBars: number; // 32, 64, 128
+}
+
+export interface EqualizerPreset {
+  id: string;
+  name: string;
+  gains: number[]; // 10 bands in dB: [-12 to +12]
+}
+
+export interface AudioEngineSettings {
+  volumeNormalization: boolean;
+  targetLUFS: number; // default -14
+  gaplessPlayback: boolean;
+  preBufferSeconds: number; // default 5
+  karaokeVocalSuppressor: boolean;
+  equalizerEnabled: boolean;
+  equalizerPreset: string;
+  equalizerGains: number[]; // 10 bands
+  crossfadeDuration: number; // 0 to 5s
+  visualizerMode: 'bars' | 'wave' | 'circle';
+  playbackSpeed: number; // 0.75, 1.0, 1.25, 1.5, 2.0
+  sleepTimerDuration: number | null; // seconds or null
+  sleepTimerEndAt: number | null; // timestamp in ms or null
+}
+
+export interface KeyFailoverLog {
+  id: string;
+  timestamp: string;
+  action: 'switch_to_fallback' | 'switch_to_server_pro' | 'key_failed' | 'key_succeeded';
+  keyLabel: string;
+  statusCode?: number;
+  reason: string;
+  destination?: string;
+  latencyMs?: number;
+  modelUsed?: string;
+}
