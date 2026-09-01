@@ -53,7 +53,7 @@ export function SettingsView() {
     remoteDrives: s.remoteDrives,
     isAiProcessing: s.isAiProcessing,
   }));
-  const [activeSection, setActiveSection] = useState<'general' | 'customization' | 'audio' | 'keys' | 'drives' | 'shortcuts' | 'roadmap'>('general');
+  const [activeSection, setActiveSection] = useState<'general' | 'customization' | 'audio' | 'keys' | 'drives' | 'shortcuts'>('general');
 
   // API Key Manager State
   const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
@@ -260,7 +260,7 @@ export function SettingsView() {
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-white">App Settings & Audio Hub</h2>
             <span className="rounded-full bg-orange-500/20 border border-orange-500/40 px-2.5 py-0.5 text-[11px] font-mono font-bold text-orange-400">
-              v1.0.0
+              v2.1.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -277,7 +277,6 @@ export function SettingsView() {
             { id: 'keys', label: 'Gemini Keys', icon: KeyRound },
             { id: 'drives', label: 'Music Folders', icon: HardDrive },
             { id: 'shortcuts', label: 'Shortcuts', icon: HelpCircle },
-            { id: 'roadmap', label: 'Dev Roadmap', icon: Sparkles },
           ].map((sec) => {
             const Icon = sec.icon;
             const isActive = activeSection === sec.id;
@@ -1011,95 +1010,6 @@ export function SettingsView() {
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 6: Comprehensive Development Roadmap */}
-      {activeSection === 'roadmap' && (
-        <div className="rounded-2xl border border-orange-500/30 bg-slate-900/40 p-5 space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-orange-400" />
-                <h3 className="text-base font-extrabold text-white">Bajaate Raho! Architecture & Refinement Roadmap</h3>
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Strategic development plan for local imports, settings optimization, audio resilience, and mobile UX.
-              </p>
-            </div>
-            <span className="text-xs font-bold text-orange-400 bg-orange-500/10 border border-orange-500/30 px-3 py-1 rounded-full">
-              Phase 1-4 Complete
-            </span>
-          </div>
-
-          <div className="space-y-4 text-xs">
-            {/* Step 1 */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-orange-400 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Step 1: Local Audio Import UI & 200+ Songs Batch Processing
-                </h4>
-                <span className="text-[10px] uppercase font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                  Implemented
-                </span>
-              </div>
-              <ul className="list-disc list-inside space-y-1 text-slate-300 pl-1">
-                <li>Batch folder selection input (<code className="text-orange-300">webkitdirectory</code>) supporting 200+ songs simultaneously.</li>
-                <li>Concurrent batching engine (12 files/batch) with live progress bar and status notifications.</li>
-                <li>Drag & Drop full-screen overlay for dropping complete music directories into IndexedDB.</li>
-              </ul>
-            </div>
-
-            {/* Step 2 */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-orange-400 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Step 2: Timestamp Seeker & Synthetic Audio Engine Resilience
-                </h4>
-                <span className="text-[10px] uppercase font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                  Implemented
-                </span>
-              </div>
-              <ul className="list-disc list-inside space-y-1 text-slate-300 pl-1">
-                <li>Web Audio Synthetic Synthesizer fallback preventing playback failures when external URLs stall or hit CORS errors.</li>
-                <li>Smooth pointer scrubbing on mobile and desktop with touch-safe event listeners.</li>
-                <li>CORS-safe range headers and IndexedDB blob audio fallback.</li>
-              </ul>
-            </div>
-
-            {/* Step 3 */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-orange-400 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Step 3: Remote Drive Guidance & Sidebar Refinement
-                </h4>
-                <span className="text-[10px] uppercase font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                  Implemented
-                </span>
-              </div>
-              <ul className="list-disc list-inside space-y-1 text-slate-300 pl-1">
-                <li>Interactive WebDAV, S3, Local SSD, and SFTP setup instructions card for new users.</li>
-                <li>Removed synced karaoke lyrics from the right column to present a clean Up-Next Queue & Audio Stream Inspector.</li>
-              </ul>
-            </div>
-
-            {/* Step 4 */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-orange-400 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Step 4: Settings Page & Gemini Key Failover Pool Optimization
-                </h4>
-                <span className="text-[10px] uppercase font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                  Implemented
-                </span>
-              </div>
-              <ul className="list-disc list-inside space-y-1 text-slate-300 pl-1">
-                <li>JSON Backup Import/Export with file drag-and-drop and raw text parsing.</li>
-                <li>Primary and fallback API key health testing with automatic failover rotation on 429 quota limits.</li>
-                <li>LUFS volume normalization, sleep timer countdown, and 10-band Web Audio Equalizer presets.</li>
-              </ul>
-            </div>
           </div>
         </div>
       )}

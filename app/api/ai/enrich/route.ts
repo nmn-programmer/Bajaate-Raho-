@@ -66,7 +66,7 @@ Provide enriched data for each track. Output JSON array of objects.`;
         if (!text) throw new Error('Empty response from AI enrichment');
         return JSON.parse(text);
       },
-      'gemini-3.7-flash',
+      'gemini-3.5-flash',
       'gemini-3.1-pro-preview'
     );
 

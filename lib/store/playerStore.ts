@@ -458,14 +458,43 @@ export const playerStoreActions = {
   async initFromStorage() {
     if (typeof window === 'undefined') return;
 
+    // Failsafe watchdog timer: guarantees isStorageLoaded becomes true within 2.5 seconds max
+    const watchdogTimer = setTimeout(() => {
+      if (!globalState.isStorageLoaded) {
+        console.warn('Storage load watchdog triggered: forcing isStorageLoaded = true');
+        updateState({
+          isStorageLoaded: true,
+          tracks: globalState.tracks.length > 0 ? globalState.tracks : INITIAL_TRACKS,
+          queue: globalState.queue.length > 0 ? globalState.queue : INITIAL_TRACKS,
+        });
+      }
+    }, 2500);
+
     try {
       // Connect online/offline listeners
       updateState({ isOnline: navigator.onLine });
       window.addEventListener('online', () => updateState({ isOnline: true }));
       window.addEventListener('offline', () => updateState({ isOnline: false }));
 
-      // Single batched IndexedDB read transaction for instantaneous app boot
-      const initialData = await audioStorage.getInitialAppState();
+      // Single batched IndexedDB read transaction with 2s timeout
+      const initialData = await Promise.race([
+        audioStorage.getInitialAppState(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('IndexedDB init timeout')), 2000)),
+      ]).catch((err) => {
+        console.warn('IndexedDB initial app state load fallback:', err);
+        return {
+          isInitialized: false,
+          apiKeyConfig: null,
+          remoteDrives: INITIAL_REMOTE_DRIVES,
+          tracks: INITIAL_TRACKS,
+          playlists: INITIAL_PLAYLISTS,
+          cachedTrackIds: [],
+          audioSettings: null,
+          customizationSettings: null,
+          queueState: null,
+        };
+      });
+
       const {
         isInitialized,
         apiKeyConfig: savedKeys,
@@ -476,7 +505,7 @@ export const playerStoreActions = {
         audioSettings: savedAudioSettings,
         customizationSettings: savedCustomization,
         queueState: savedQueueState,
-      } = initialData;
+      } = initialData as any;
 
       // Load API keys
       if (savedKeys) updateState({ apiKeyConfig: savedKeys });
@@ -497,7 +526,7 @@ export const playerStoreActions = {
       // Auto-migrate old Pixabay or SoundHelix URLs to stable /api/stream endpoints
       let migrationPerformed = false;
       if (savedTracks && savedTracks.length > 0) {
-        savedTracks = savedTracks.map((track) => {
+        savedTracks = savedTracks.map((track: Track) => {
           if (track.source === 'youtube' || track.youtubeId) {
             const yId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
             if (yId && (!track.url || !track.url.startsWith('/api/youtube/stream'))) {
@@ -577,7 +606,7 @@ export const playerStoreActions = {
         const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'library';
         const restoredQueue = (savedQueueState.queue && savedQueueState.queue.length > 0) ? savedQueueState.queue : rawTracks;
         const activeTrack = savedQueueState.currentTrackId
-          ? restoredQueue.find((t) => t.id === savedQueueState.currentTrackId) || restoredQueue[0]
+          ? restoredQueue.find((t: Track) => t.id === savedQueueState.currentTrackId) || restoredQueue[0]
           : restoredQueue[0];
 
         const restoredTime = savedQueueState.currentTime || 0;
@@ -660,9 +689,11 @@ export const playerStoreActions = {
       if (globalState.currentTrack) {
         mediaSessionManager.updateMetadata(globalState.currentTrack, false);
       }
+      clearTimeout(watchdogTimer);
       updateState({ isStorageLoaded: true });
     } catch (err) {
       console.warn('Could not initialize from IndexedDB:', err);
+      clearTimeout(watchdogTimer);
       updateState({ isStorageLoaded: true });
     }
   },

@@ -14,8 +14,8 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function executeWithFailover<T>(
   keyConfig: ApiKeyConfig | null | undefined,
   task: (ai: GoogleGenAI, modelName: string) => Promise<T>,
-  preferredModel: string = 'gemini-2.5-flash',
-  fallbackModel: string = 'gemini-2.5-pro'
+  preferredModel: string = 'gemini-3.5-flash',
+  fallbackModel: string = 'gemini-3.1-pro-preview'
 ): Promise<FailoverExecutionResult<T>> {
   const failoverLogs: KeyFailoverLog[] = [];
 
