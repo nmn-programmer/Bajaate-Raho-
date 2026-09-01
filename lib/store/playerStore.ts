@@ -19,6 +19,7 @@ import {
 } from '@/lib/data/initialCatalog';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
+import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { extractArtworkColors } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 
@@ -132,6 +133,7 @@ export interface PlayerState {
   isFullPlayerOpen: boolean;
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
+  isYouTubeImportModalOpen: boolean;
   activeLyricIndex: number;
   dynamicColors: { primary: string; secondary: string; glow: string; bgGradient: string };
   audioSettings: AudioEngineSettings;
@@ -185,6 +187,18 @@ const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
   sleepTimerEndAt: null,
 };
 
+export function triggerHaptic(durationMs = 25) {
+  if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      if (globalState.customization?.hapticFeedback) {
+        navigator.vibrate(durationMs);
+      }
+    } catch {
+      // Haptics unsupported or blocked
+    }
+  }
+}
+
 // Global Store State
 let globalState: PlayerState = {
   tracks: INITIAL_TRACKS,
@@ -203,6 +217,7 @@ let globalState: PlayerState = {
   isFullPlayerOpen: false,
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
+  isYouTubeImportModalOpen: false,
   activeLyricIndex: 0,
   dynamicColors: {
     primary: '#f97316',
@@ -244,16 +259,17 @@ function updateState(updater: Partial<PlayerState> | ((prev: PlayerState) => Par
 // Global HTML5 Audio Element reference
 let globalAudioElement: HTMLAudioElement | null = null;
 let lastSessionSavedTime = 0;
+let isRehydratingStorage = false;
 
 export function getGlobalAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
   if (!globalAudioElement) {
     globalAudioElement = new Audio();
-    globalAudioElement.preload = 'auto';
+    globalAudioElement.preload = 'metadata';
     globalAudioElement.crossOrigin = 'anonymous';
 
     globalAudioElement.addEventListener('timeupdate', () => {
-      if (!globalAudioElement) return;
+      if (!globalAudioElement || isRehydratingStorage) return;
       const curTime = globalAudioElement.currentTime;
       const dur = globalAudioElement.duration || globalState.duration || 1;
 
@@ -280,7 +296,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
       });
 
       // Throttle session save to IndexedDB every 3 seconds while playing
-      if (Math.abs(curTime - lastSessionSavedTime) >= 3) {
+      if (globalState.isPlaying && Math.abs(curTime - lastSessionSavedTime) >= 3) {
         lastSessionSavedTime = curTime;
         audioStorage.saveQueueState({
           queue: globalState.queue,
@@ -301,7 +317,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('pause', () => {
       mediaSessionManager.updateMetadata(globalState.currentTrack, false);
       updateState({ isPlaying: false });
-      if (globalAudioElement) {
+      if (globalAudioElement && !isRehydratingStorage) {
         audioStorage.saveQueueState({
           queue: globalState.queue,
           currentTrackId: globalState.currentTrack?.id || null,
@@ -314,11 +330,11 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', () => {
-        if (globalAudioElement) {
+        if (globalAudioElement && !isRehydratingStorage) {
           audioStorage.saveQueueState({
             queue: globalState.queue,
             currentTrackId: globalState.currentTrack?.id || null,
-            currentTime: globalAudioElement.currentTime,
+            currentTime: globalState.currentTime || globalAudioElement.currentTime,
             activeTab: globalState.activeTab,
             savedAt: new Date().toISOString(),
           }).catch(console.warn);
@@ -327,7 +343,9 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     }
 
     globalAudioElement.addEventListener('waiting', () => {
-      updateState({ isBuffering: true });
+      if (globalState.isPlaying) {
+        updateState({ isBuffering: true });
+      }
     });
 
     globalAudioElement.addEventListener('playing', () => {
@@ -340,8 +358,19 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('error', (e) => {
-      console.warn('Audio element error:', e);
+      console.warn('Audio element error encountered:', e);
       const track = globalState.currentTrack;
+
+      // CRITICAL: If the player is NOT actively playing (e.g. paused, initial page load, or restoring session),
+      // do NOT increment error counts or auto-skip tracks!
+      if (!globalState.isPlaying) {
+        updateState({
+          isBuffering: false,
+          playbackError: null,
+        });
+        return;
+      }
+
       consecutiveErrorCount++;
 
       updateState({
@@ -404,11 +433,18 @@ export const playerStoreActions = {
       // Load Tracks
       let savedTracks = await audioStorage.getAllTracks();
       
-      // Auto-migrate old Pixabay URLs (which return 403 Forbidden due to hotlinking restrictions) to stable SoundHelix URLs
+      // Auto-migrate old Pixabay or SoundHelix URLs to stable /api/stream endpoints
       let migrationPerformed = false;
       if (savedTracks && savedTracks.length > 0) {
         savedTracks = savedTracks.map((track) => {
-          if (track.url && (track.url.includes('pixabay.com') || track.url.includes('pixabay.co'))) {
+          if (track.source === 'youtube' || track.youtubeId) {
+            const yId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
+            if (yId && (!track.url || !track.url.startsWith('/api/youtube/stream'))) {
+              migrationPerformed = true;
+              return { ...track, url: `/api/youtube/stream?v=${yId}`, format: 'wav' };
+            }
+          }
+          if (track.url && (track.url.includes('pixabay.com') || track.url.includes('pixabay.co') || track.url.includes('soundhelix.com'))) {
             const correspondingInitial = INITIAL_TRACKS.find((init) => init.id === track.id);
             if (correspondingInitial) {
               migrationPerformed = true;
@@ -437,6 +473,7 @@ export const playerStoreActions = {
         tracks: rawTracks,
         queue: rawTracks,
         playlists: syncedPlaylists,
+        isPlaying: false,
       });
 
       if (!isInitialized) {
@@ -480,6 +517,7 @@ export const playerStoreActions = {
       }
 
       // Restore Persisted Queue & Last Left Off State from IndexedDB
+      isRehydratingStorage = true;
       const savedQueueState = await audioStorage.getQueueState();
       if (savedQueueState) {
         const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'library';
@@ -495,6 +533,8 @@ export const playerStoreActions = {
           queue: restoredQueue,
           currentTrack: activeTrack,
           currentTime: restoredTime,
+          duration: activeTrack?.duration || globalState.duration || 180,
+          isPlaying: false,
           lastLeftOffSession: activeTrack && restoredTime > 2 ? {
             track: activeTrack,
             currentTime: restoredTime,
@@ -505,17 +545,38 @@ export const playerStoreActions = {
         });
 
         const audioEl = getGlobalAudioElement();
-        if (audioEl && activeTrack && activeTrack.url) {
-          if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank') {
+        if (audioEl) {
+          audioEl.pause();
+          if (activeTrack && activeTrack.url) {
             audioEl.src = activeTrack.url;
-          }
-          try {
-            audioEl.currentTime = restoredTime;
-          } catch (e) {
-            console.warn('Failed setting audio.currentTime on init', e);
+            const applyInitialSeek = () => {
+              try {
+                if (restoredTime > 0 && Math.abs(audioEl.currentTime - restoredTime) > 0.5) {
+                  audioEl.currentTime = restoredTime;
+                }
+              } catch (e) {
+                // Browser might reject seek until loaded
+              }
+            };
+
+            if (audioEl.readyState >= 1) {
+              applyInitialSeek();
+            } else {
+              audioEl.addEventListener('loadedmetadata', applyInitialSeek, { once: true });
+              audioEl.addEventListener('canplay', applyInitialSeek, { once: true });
+            }
           }
         }
+      } else {
+        updateState({ isPlaying: false });
+        const audioEl = getGlobalAudioElement();
+        if (audioEl) {
+          audioEl.pause();
+        }
       }
+      setTimeout(() => {
+        isRehydratingStorage = false;
+      }, 500);
 
       // Load Failover Logs
       const logs = await audioStorage.getFailoverLogs();
@@ -525,6 +586,7 @@ export const playerStoreActions = {
       const audioEl = getGlobalAudioElement();
       if (audioEl) {
         audioEngine.init(audioEl);
+        audioEngine.setMasterVolume(globalState.volume);
         audioEngine.setEqGains(globalState.audioSettings.equalizerGains);
         audioEngine.setEqEnabled(globalState.audioSettings.equalizerEnabled);
         audioEngine.setVolumeNormalization(globalState.audioSettings.volumeNormalization, globalState.audioSettings.targetLUFS);
@@ -576,7 +638,51 @@ export const playerStoreActions = {
     updateState((prev) => ({ isEqualizerModalOpen: open !== undefined ? open : !prev.isEqualizerModalOpen }));
   },
 
-  async playTrack(track: Track, newQueue?: Track[]) {
+  toggleYouTubeImportModal(open?: boolean) {
+    updateState((prev) => ({ isYouTubeImportModalOpen: open !== undefined ? open : !prev.isYouTubeImportModalOpen }));
+  },
+
+  openYouTubeImportModal() {
+    updateState({ isYouTubeImportModalOpen: true });
+  },
+
+  closeYouTubeImportModal() {
+    updateState({ isYouTubeImportModalOpen: false });
+  },
+
+  async addImportedYouTubeTrack(track: Track, autoPlay: boolean = false) {
+    // Check if track already exists in library
+    const existing = globalState.tracks.find((t) => t.id === track.id || (t.youtubeId && t.youtubeId === track.youtubeId));
+    let nextTracks: Track[];
+    let targetTrack = track;
+
+    if (existing) {
+      targetTrack = { ...existing, ...track };
+      nextTracks = globalState.tracks.map((t) => (t.id === existing.id ? targetTrack : t));
+      await audioStorage.updateTrack(targetTrack);
+      notify.info('Track Updated', `"${targetTrack.title}" refreshed in your library`);
+    } else {
+      nextTracks = [targetTrack, ...globalState.tracks];
+      await audioStorage.updateTrack(targetTrack);
+      notify.success('Track Imported', `"${targetTrack.title}" added to your library from YouTube`);
+    }
+
+    const nextQueue = globalState.queue.some((t) => t.id === targetTrack.id)
+      ? globalState.queue
+      : [...globalState.queue, targetTrack];
+
+    updateState({
+      tracks: nextTracks,
+      queue: nextQueue,
+      isYouTubeImportModalOpen: false,
+    });
+
+    if (autoPlay) {
+      await playerStoreActions.playTrack(targetTrack, nextQueue);
+    }
+  },
+
+  async playTrack(track: Track, newQueue?: Track[], startTime?: number) {
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
 
@@ -602,6 +708,7 @@ export const playerStoreActions = {
     }
 
     const targetQueue = newQueue || globalState.queue;
+    const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
 
     // Real client-side canvas pixel sampling color extractor (Issue 9 / Issue 17)
     const isOsReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -616,7 +723,7 @@ export const playerStoreActions = {
       currentTrack: track,
       queue: targetQueue,
       isPlaying: true,
-      currentTime: 0,
+      currentTime: initialSeekTime,
       duration: track.duration || 180,
       activeLyricIndex: 0,
       playbackError: null,
@@ -626,13 +733,16 @@ export const playerStoreActions = {
     audioStorage.saveQueueState({
       queue: targetQueue,
       currentTrackId: track.id,
-      currentTime: 0,
+      currentTime: initialSeekTime,
     }).catch(console.warn);
 
     // Real LUFS volume normalization (Issue 12)
     if (globalState.audioSettings.volumeNormalization) {
       if (track.replayGainLUFS !== undefined) {
         audioEngine.setTrackMeasuredLUFS(track.replayGainLUFS);
+      } else if (track.source === 'youtube' || track.youtubeId) {
+        track.replayGainLUFS = -14;
+        audioEngine.setTrackMeasuredLUFS(-14);
       } else {
         audioEngine.analyzeLUFS(playUrl).then(async (lufs) => {
           track.replayGainLUFS = lufs;
@@ -647,18 +757,89 @@ export const playerStoreActions = {
       const currIdx = targetQueue.findIndex((t) => t.id === track.id);
       const nextIdx = currIdx + 1 < targetQueue.length ? currIdx + 1 : 0;
       const nextTrack = targetQueue[nextIdx];
-      if (nextTrack && nextTrack.url) {
+      if (nextTrack && nextTrack.url && nextTrack.source !== 'youtube' && !nextTrack.youtubeId) {
         audioEngine.preBufferTrack(nextTrack.url);
       }
     }
 
-    audioEl.src = playUrl;
-    audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
-    audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
-    
-    const playedSuccessfully = await safePlayAudio(audioEl);
-    if (playedSuccessfully && crossfadeSec > 0) {
-      audioEngine.fadeIn(Math.min(1.2, crossfadeSec));
+    const isYouTubeTrack = Boolean(
+      track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_')
+    );
+
+    if (isYouTubeTrack) {
+      const ytId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
+      if (audioEl) {
+        audioEl.pause();
+      }
+
+      youtubePlayer.setCallbacks({
+        onTimeUpdate: (curTime, dur) => {
+          const durationSec = dur || track.duration || 180;
+          updateState({
+            currentTime: curTime,
+            duration: isNaN(durationSec) ? globalState.duration : durationSec,
+          });
+          mediaSessionManager.updatePosition(curTime, durationSec, globalState.audioSettings.playbackSpeed || 1.0);
+        },
+        onPlay: () => {
+          consecutiveErrorCount = 0;
+          mediaSessionManager.updateMetadata(track, true);
+          updateState({ isPlaying: true, isBuffering: false, playbackError: null });
+        },
+        onPause: () => {
+          mediaSessionManager.updateMetadata(track, false);
+          updateState({ isPlaying: false });
+        },
+        onEnded: () => {
+          playerStoreActions.nextTrack(true);
+        },
+        onBuffering: (buffering) => {
+          updateState({ isBuffering: buffering });
+        },
+        onError: (err) => {
+          console.warn('YouTube playback error:', err);
+          notify.error('YouTube Playback Notice', `Skipping "${track.title}" due to playback limits`);
+          playerStoreActions.nextTrack(true);
+        },
+      });
+
+      youtubePlayer.loadAndPlayVideo(ytId, initialSeekTime, true);
+      youtubePlayer.setVolume(globalState.isMuted ? 0 : globalState.volume);
+      youtubePlayer.setPlaybackRate(globalState.audioSettings.playbackSpeed || 1.0);
+      if (globalState.isMuted) {
+        youtubePlayer.mute();
+      } else {
+        youtubePlayer.unMute();
+      }
+    } else {
+      youtubePlayer.pause();
+
+      if (!audioEl.src || !audioEl.src.endsWith(playUrl)) {
+        audioEl.src = playUrl;
+      }
+      audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
+      audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
+
+      if (initialSeekTime > 0) {
+        const applySeek = () => {
+          try {
+            audioEl.currentTime = initialSeekTime;
+          } catch (e) {
+            // Handled
+          }
+        };
+        if (audioEl.readyState >= 1) {
+          applySeek();
+        } else {
+          audioEl.addEventListener('loadedmetadata', applySeek, { once: true });
+          audioEl.addEventListener('canplay', applySeek, { once: true });
+        }
+      }
+      
+      const playedSuccessfully = await safePlayAudio(audioEl);
+      if (playedSuccessfully && crossfadeSec > 0) {
+        audioEngine.fadeIn(Math.min(1.2, crossfadeSec));
+      }
     }
 
     // Media Session API Update (Issue 6)
@@ -678,10 +859,26 @@ export const playerStoreActions = {
   },
 
   togglePlayPause() {
+    audioEngine.resume();
+    const curTrack = globalState.currentTrack;
+    const isYouTubeTrack = Boolean(
+      curTrack && (curTrack.source === 'youtube' || curTrack.youtubeId || curTrack.format === 'youtube' || curTrack.id?.startsWith('yt_'))
+    );
+
+    if (isYouTubeTrack && curTrack) {
+      if (globalState.isPlaying) {
+        youtubePlayer.pause();
+        updateState({ isPlaying: false });
+      } else {
+        youtubePlayer.play();
+        updateState({ isPlaying: true });
+      }
+      return;
+    }
+
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
-
-    audioEngine.resume();
+    youtubePlayer.pause();
 
     if (globalState.isPlaying) {
       audioEl.pause();
@@ -691,13 +888,21 @@ export const playerStoreActions = {
         playerStoreActions.playTrack(globalState.tracks[0]);
       } else if (globalState.currentTrack) {
         const curTrack = globalState.currentTrack;
+        const curTime = globalState.currentTime || 0;
         const targetSrc = curTrack.url;
         if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank' || (!audioEl.src.endsWith(targetSrc) && audioEl.src !== targetSrc && !audioEl.src.startsWith('blob:'))) {
-          playerStoreActions.playTrack(curTrack, globalState.queue);
+          playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
         } else {
+          if (curTime > 0 && Math.abs(audioEl.currentTime - curTime) > 0.5) {
+            try {
+              audioEl.currentTime = curTime;
+            } catch (e) {
+              // Ignore seek error
+            }
+          }
           safePlayAudio(audioEl).then((success) => {
             if (!success) {
-              playerStoreActions.playTrack(curTrack, globalState.queue);
+              playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
             }
           });
         }
@@ -706,10 +911,21 @@ export const playerStoreActions = {
   },
 
   seekTo(timeInSec: number) {
+    audioEngine.resume();
+    const curTrack = globalState.currentTrack;
+    const isYouTubeTrack = Boolean(
+      curTrack && (curTrack.source === 'youtube' || curTrack.youtubeId || curTrack.format === 'youtube' || curTrack.id?.startsWith('yt_'))
+    );
+    const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
+
+    if (isYouTubeTrack) {
+      youtubePlayer.seekTo(targetTime);
+      updateState({ currentTime: targetTime });
+      return;
+    }
+
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
-    audioEngine.resume();
-    const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
     try {
       if (isFinite(targetTime)) {
         audioEl.currentTime = targetTime;
@@ -749,12 +965,11 @@ export const playerStoreActions = {
       return;
     }
 
+    triggerHaptic(20);
     const currentIndex = queue.findIndex((t) => t.id === currentTrack.id);
     let nextIndex = currentIndex + 1;
 
-    if (shuffle) {
-      nextIndex = Math.floor(Math.random() * queue.length);
-    } else if (nextIndex >= queue.length) {
+    if (nextIndex >= queue.length) {
       if (globalState.isEndlessRadioEnabled) {
         // Endless Radio: Auto-fetch acoustically similar tracks based on AI tags
         const seedTrack = currentTrack;
@@ -836,6 +1051,7 @@ export const playerStoreActions = {
     if (audioEl) {
       audioEl.volume = clamped;
     }
+    youtubePlayer.setVolume(clamped);
     audioEngine.setMasterVolume(clamped);
     updateState({ volume: clamped, isMuted: clamped === 0 });
   },
@@ -846,12 +1062,38 @@ export const playerStoreActions = {
     if (audioEl) {
       audioEl.volume = nextMuted ? 0 : globalState.volume;
     }
+    if (nextMuted) {
+      youtubePlayer.mute();
+    } else {
+      youtubePlayer.unMute();
+      youtubePlayer.setVolume(globalState.volume);
+    }
     audioEngine.setMasterVolume(nextMuted ? 0 : globalState.volume);
     updateState({ isMuted: nextMuted });
   },
 
   toggleShuffle() {
-    updateState((prev) => ({ shuffle: !prev.shuffle }));
+    updateState((prev) => {
+      const nextShuffle = !prev.shuffle;
+      if (nextShuffle && prev.currentTrack) {
+        const currentIdx = prev.queue.findIndex((t) => t.id === prev.currentTrack!.id);
+        const played = prev.queue.slice(0, currentIdx >= 0 ? currentIdx + 1 : 0);
+        const remaining = prev.queue.slice(currentIdx >= 0 ? currentIdx + 1 : 0);
+        // Fisher-Yates shuffle on remaining queue tail
+        for (let i = remaining.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
+        }
+        const shuffledQueue = [...played, ...remaining];
+        audioStorage.saveQueueState({
+          queue: shuffledQueue,
+          currentTrackId: prev.currentTrack.id,
+          currentTime: prev.currentTime,
+        }).catch(console.warn);
+        return { shuffle: true, queue: shuffledQueue };
+      }
+      return { shuffle: nextShuffle };
+    });
   },
 
   cycleRepeatMode() {
@@ -953,6 +1195,7 @@ export const playerStoreActions = {
     if (audioEl) {
       audioEl.playbackRate = speed;
     }
+    youtubePlayer.setPlaybackRate(speed);
     const nextSettings: AudioEngineSettings = {
       ...globalState.audioSettings,
       playbackSpeed: speed,
@@ -989,6 +1232,7 @@ export const playerStoreActions = {
 
   // --- Queue Management ---
   playNext(track: Track) {
+    triggerHaptic(25);
     const { queue, currentTrack } = globalState;
     // Remove if already in queue to avoid duplicates
     const filteredQueue = queue.filter((t) => t.id !== track.id);
@@ -1012,6 +1256,7 @@ export const playerStoreActions = {
   },
 
   removeFromQueue(trackId: string) {
+    triggerHaptic(20);
     updateState((prev) => {
       const nextQueue = prev.queue.filter((t) => t.id !== trackId);
       audioStorage.saveQueueState({
@@ -1024,6 +1269,7 @@ export const playerStoreActions = {
   },
 
   reorderQueue(newQueue: Track[]) {
+    triggerHaptic(30);
     updateState({ queue: newQueue });
     audioStorage.saveQueueState({
       queue: newQueue,
@@ -1033,6 +1279,7 @@ export const playerStoreActions = {
   },
 
   clearQueue() {
+    triggerHaptic(35);
     const nextQueue = globalState.currentTrack ? [globalState.currentTrack] : [];
     updateState({ queue: nextQueue });
     audioStorage.saveQueueState({
@@ -1043,6 +1290,7 @@ export const playerStoreActions = {
   },
 
   addToQueue(track: Track | Track[]) {
+    triggerHaptic(25);
     updateState((prev) => {
       const tracksToAdd = Array.isArray(track) ? track : [track];
       const existingIds = new Set(prev.queue.map((t) => t.id));
@@ -1292,13 +1540,7 @@ export const playerStoreActions = {
       playerStoreActions.setActiveTab(session.activeTab);
     }
 
-    await playerStoreActions.playTrack(session.track);
-    const audioEl = getGlobalAudioElement();
-    if (audioEl) {
-      audioEl.currentTime = session.currentTime;
-      updateState({ currentTime: session.currentTime });
-      safePlayAudio(audioEl);
-    }
+    await playerStoreActions.playTrack(session.track, globalState.queue, session.currentTime);
 
     updateState((prev) => ({
       lastLeftOffSession: prev.lastLeftOffSession ? { ...prev.lastLeftOffSession, dismissed: true } : null,
@@ -1927,6 +2169,7 @@ export const playerStoreActions = {
   },
 
   toggleFavorite(trackId: string) {
+    triggerHaptic(25);
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
     const isFav = !track.isFavorite;

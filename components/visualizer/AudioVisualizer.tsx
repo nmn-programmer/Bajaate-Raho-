@@ -13,10 +13,8 @@ interface VisualizerProps {
 
 export function AudioVisualizer({ height = 64, mode: propMode, className = '' }: VisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [isPlaying, storeVisualizerMode] = usePlayerStore((s) => [
-    s.isPlaying,
-    s.audioSettings.visualizerMode,
-  ]);
+  const [isPlaying] = usePlayerStore((s) => s.isPlaying);
+  const [storeVisualizerMode] = usePlayerStore((s) => s.audioSettings.visualizerMode);
   const isReducedMotion = useReducedMotion();
   const animationFrameId = useRef<number | null>(null);
   const peakValuesRef = useRef<number[]>(new Array(40).fill(0));
@@ -74,7 +72,7 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
 
       ctx.clearRect(0, 0, displayWidth, displayHeight);
 
-      const { frequencyData, waveData } = audioEngine.getVisualizerData();
+      const { frequencyData, waveData } = audioEngine.getVisualizerData(isPlaying);
 
       if (activeMode === 'bars') {
         const barCount = 36;

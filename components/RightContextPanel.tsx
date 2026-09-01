@@ -16,9 +16,6 @@ import {
   CornerDownRight,
   X,
   Radio,
-  ArrowUp,
-  ArrowDown,
-  Trash2,
 } from 'lucide-react';
 
 export function RightContextPanel() {

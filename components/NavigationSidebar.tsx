@@ -11,6 +11,8 @@ import {
   Download,
   Settings,
   Sliders,
+  Youtube,
+  Plus,
 } from 'lucide-react';
 
 interface NavItem {
@@ -89,6 +91,21 @@ export function NavigationSidebar() {
               );
             })}
           </nav>
+
+          {/* Quick Import Action */}
+          <div className="pt-3">
+            <button
+              id="btn-sidebar-import-youtube"
+              onClick={() => actions.openYouTubeImportModal()}
+              className="flex w-full items-center justify-between rounded-xl border border-red-500/30 bg-gradient-to-r from-red-500/10 via-rose-500/10 to-orange-500/10 hover:from-red-500/20 hover:to-rose-500/20 px-3 py-2 text-xs font-bold text-red-400 hover:text-red-300 transition-all shadow-sm active:scale-95 group"
+            >
+              <div className="flex items-center gap-2">
+                <Youtube className="h-4 w-4 text-red-500 group-hover:scale-110 transition-transform" />
+                <span>Import YouTube</span>
+              </div>
+              <Plus className="h-3.5 w-3.5 text-red-400" />
+            </button>
+          </div>
         </div>
 
         {/* Quick DSP Status Card */}

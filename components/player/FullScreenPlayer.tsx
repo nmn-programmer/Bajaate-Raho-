@@ -7,6 +7,21 @@ import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
 import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+  arrayMove,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
   ChevronDown,
   Play,
   Pause,
@@ -93,6 +108,11 @@ function FullScreenPlayerModal() {
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } })
+  );
 
   // Strict Body Scroll Lock when modal is open (Issue 4)
   useEffect(() => {
@@ -562,124 +582,41 @@ function FullScreenPlayerModal() {
               </div>
             )}
 
-            {/* Queue List with HTML5 Drag-and-Drop & Mobile Arrows */}
-            <div className="flex-1 overflow-y-auto py-2 space-y-1.5 divide-y divide-slate-800/40 scrollbar-thin">
-              {queue.map((qTrack, idx) => {
-                const isCurrent = qTrack.id === track.id;
-                return (
-                  <div
-                    key={`${qTrack.id}-${idx}`}
-                    draggable={true}
-                    onDragStart={() => setDraggedIdx(idx)}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOverIdx(idx);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedIdx(null);
-                      setDragOverIdx(null);
-                    }}
-                    onDrop={() => {
-                      if (draggedIdx !== null) {
-                        moveQueueItem(draggedIdx, idx);
-                        setDraggedIdx(null);
-                        setDragOverIdx(null);
-                      }
-                    }}
-                    onClick={() => actions.playTrack(qTrack, queue)}
-                    className={`group flex items-center justify-between p-2.5 sm:p-3 rounded-xl cursor-pointer transition-all ${
-                      isCurrent
-                        ? 'bg-amber-500/10 border border-amber-500/40 text-amber-300 font-bold'
-                        : dragOverIdx === idx
-                        ? 'bg-slate-800 border-2 border-dashed border-orange-400'
-                        : 'bg-slate-950/60 hover:bg-slate-800/80 text-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {/* Drag Handle */}
-                      <span
-                        className="cursor-grab text-slate-600 hover:text-slate-300 shrink-0"
-                        title="Drag to reorder"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <GripVertical className="h-4 w-4" />
-                      </span>
-
-                      <span className="text-xs font-mono font-bold text-slate-500 w-4 text-center shrink-0">
-                        {isCurrent ? '▶' : idx + 1}
-                      </span>
-                      <img
-                        src={qTrack.coverArt}
-                        alt={qTrack.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-10 w-10 rounded-lg object-cover shrink-0"
+            {/* Queue List with @dnd-kit Touch & Mouse Drag-and-Drop */}
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={(e) => {
+                const { active, over } = e;
+                if (!over || active.id === over.id) return;
+                const oldIndex = queue.findIndex((t) => t.id === active.id);
+                const newIndex = queue.findIndex((t) => t.id === over.id);
+                if (oldIndex >= 0 && newIndex >= 0) {
+                  actions.reorderQueue(arrayMove(queue, oldIndex, newIndex));
+                }
+              }}
+            >
+              <SortableContext items={queue.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+                <div className="flex-1 overflow-y-auto py-2 space-y-1.5 scrollbar-thin">
+                  {queue.map((qTrack, idx) => {
+                    const isCurrent = qTrack.id === track.id;
+                    return (
+                      <SortableQueueRow
+                        key={qTrack.id}
+                        qTrack={qTrack}
+                        idx={idx}
+                        isCurrent={isCurrent}
+                        track={track}
+                        actions={actions}
+                        moveQueueItem={moveQueueItem}
+                        queue={queue}
+                        formatTime={formatTime}
                       />
-                      <div className="min-w-0">
-                        <p className={`text-xs truncate ${isCurrent ? 'font-bold text-amber-400' : 'text-white'}`}>
-                          {qTrack.title}
-                        </p>
-                        <p className="text-[11px] text-slate-400 truncate">{qTrack.artist}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                      {/* Mobile & Touch Reorder Up / Down */}
-                      <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          disabled={idx === 0}
-                          onClick={() => moveQueueItem(idx, idx - 1)}
-                          className="p-1 rounded text-slate-500 hover:text-slate-200 disabled:opacity-20 hover:bg-slate-800"
-                          title="Move up"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          disabled={idx === queue.length - 1}
-                          onClick={() => moveQueueItem(idx, idx + 1)}
-                          className="p-1 rounded text-slate-500 hover:text-slate-200 disabled:opacity-20 hover:bg-slate-800"
-                          title="Move down"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      {/* Play Next action (Issue 2) */}
-                      {!isCurrent && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            actions.playNext(qTrack);
-                          }}
-                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-amber-300 flex items-center gap-1"
-                          title="Play Next after current track"
-                        >
-                          <CornerDownRight className="h-3 w-3" />
-                          <span className="hidden sm:inline">Play Next</span>
-                        </button>
-                      )}
-
-                      <span className="text-xs font-mono text-slate-500 hidden sm:inline">
-                        {formatTime(qTrack.duration)}
-                      </span>
-
-                      {!isCurrent && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            actions.removeFromQueue(qTrack.id);
-                          }}
-                          className="p-1 text-slate-500 hover:text-rose-400"
-                          title="Remove from queue"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              </SortableContext>
+            </DndContext>
           </div>
         </div>
       )}
@@ -818,5 +755,107 @@ function FullScreenPlayerModal() {
         </div>
       )}
     </motion.div>
+  );
+}
+
+function SortableQueueRow({ qTrack, idx, isCurrent, track, actions, moveQueueItem, queue, formatTime }: any) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: qTrack.id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      onClick={() => actions.playTrack(qTrack, queue)}
+      className={`group flex items-center justify-between p-2.5 sm:p-3 rounded-xl cursor-pointer transition-all ${
+        isCurrent
+          ? 'bg-amber-500/10 border border-amber-500/40 text-amber-300 font-bold'
+          : 'bg-slate-950/60 hover:bg-slate-800/80 text-slate-200'
+      }`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing text-slate-600 hover:text-slate-300 shrink-0 p-1"
+          title="Drag to reorder"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GripVertical className="h-4 w-4" />
+        </span>
+
+        <span className="text-xs font-mono font-bold text-slate-500 w-4 text-center shrink-0">
+          {isCurrent ? '▶' : idx + 1}
+        </span>
+        <img
+          src={qTrack.coverArt}
+          alt={qTrack.title}
+          loading="lazy"
+          decoding="async"
+          className="h-10 w-10 rounded-lg object-cover shrink-0"
+        />
+        <div className="min-w-0">
+          <p className={`text-xs truncate ${isCurrent ? 'font-bold text-amber-400' : 'text-white'}`}>
+            {qTrack.title}
+          </p>
+          <p className="text-[11px] text-slate-400 truncate">{qTrack.artist}</p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+          <button
+            disabled={idx === 0}
+            onClick={() => moveQueueItem(idx, idx - 1)}
+            className="p-1 rounded text-slate-500 hover:text-slate-200 disabled:opacity-20 hover:bg-slate-800"
+            title="Move up"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            disabled={idx === queue.length - 1}
+            onClick={() => moveQueueItem(idx, idx + 1)}
+            className="p-1 rounded text-slate-500 hover:text-slate-200 disabled:opacity-20 hover:bg-slate-800"
+            title="Move down"
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {!isCurrent && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.playNext(qTrack);
+            }}
+            className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-amber-300 flex items-center gap-1"
+            title="Play Next after current track"
+          >
+            <CornerDownRight className="h-3 w-3" />
+            <span className="hidden sm:inline">Play Next</span>
+          </button>
+        )}
+
+        <span className="text-xs font-mono text-slate-500 hidden sm:inline">
+          {formatTime(qTrack.duration)}
+        </span>
+
+        {!isCurrent && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.removeFromQueue(qTrack.id);
+            }}
+            className="p-1 text-slate-500 hover:text-rose-400"
+            title="Remove from queue"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

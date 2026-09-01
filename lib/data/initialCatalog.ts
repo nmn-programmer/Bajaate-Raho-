@@ -82,7 +82,7 @@ export const INITIAL_TRACKS: Track[] = (
     sourceDriveId: 'drive-webdav-1',
     remotePath: '/Music/Lossless-Library/Desi/Bajaate_Raho_Anthem.flac',
     coverArt: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+    url: '/api/stream?trackId=track-1',
     lrcLyrics: `[00:00.00] (Heavy Cyber-Dhol groove ignites)
 [00:08.50] Bassdrop ready... three, two, one!
 [00:15.20] Bajaate Raho bina ruke raat bhar!
@@ -116,14 +116,14 @@ export const INITIAL_TRACKS: Track[] = (
     sourceDriveId: 'drive-s3-1',
     remotePath: '/flac-masters/synthwave/midnight_synth_horizon.flac',
     coverArt: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
+    url: '/api/stream?trackId=track-2',
     lrcLyrics: `[00:00.00] (Analog Arpeggiator sweeping in stereo)
 [00:14.20] Gliding down the neon strip
 [00:22.80] Analog memories on a night trip
 [00:32.10] City skyline glowing rose and blue
 [00:41.50] Every synth chord taking me to you
 [00:55.00] (Saxophone solo over dynamic drums)
-[01:12.30] Speeding through the retro grid
+[00:12.30] Speeding through the retro grid
 [01:25.80] Just like the wild dream we hid
 [01:42.00] Endless summer under chrome skies`,
     isFavorite: true,
@@ -148,14 +148,14 @@ export const INITIAL_TRACKS: Track[] = (
     sourceDriveId: 'drive-local-1',
     remotePath: 'D:/Music/Hi-Res FLAC & MP3/lofi/raindrops_chai.mp3',
     coverArt: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=800&auto=format&fit=crop&q=80',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
+    url: '/api/stream?trackId=track-3',
     lrcLyrics: `[00:00.00] (Gentle monsoon rain and vinyl dust)
 [00:09.10] Warm cup of ginger tea in hand
 [00:18.40] Water droplets dance upon the land
 [00:29.00] Soft Rhodes piano flowing free
 [00:40.20] In this quiet room just you and me
 [00:54.00] (Subtle acoustic guitar chords)
-[01:08.50] Let the thoughts gently float away
+[00:18.50] Let the thoughts gently float away
 [01:24.00] Peaceful comfort throughout the day`,
     isFavorite: false,
   },
@@ -179,7 +179,7 @@ export const INITIAL_TRACKS: Track[] = (
     sourceDriveId: 'drive-webdav-1',
     remotePath: '/Music/Lossless-Library/House/Electric_Odyssey.flac',
     coverArt: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
+    url: '/api/stream?trackId=track-4',
     lrcLyrics: `[00:00.00] (Progressive kick drum and cosmic pad)
 [00:16.00] Launching into orbit beyond the stars
 [00:32.00] Leaving behind all the earthly scars
@@ -208,7 +208,7 @@ export const INITIAL_TRACKS: Track[] = (
     sourceDriveId: 'drive-local-1',
     remotePath: 'D:/Music/Hi-Res FLAC & MP3/Indie/acoustic_sunset.wav',
     coverArt: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&auto=format&fit=crop&q=80',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3',
+    url: '/api/stream?trackId=track-5',
     lrcLyrics: `[00:00.00] (Fingerpicked acoustic guitar in DADGAD)
 [00:12.50] Golden sun dipping below the ridge
 [00:24.00] Standing alone upon the wooden bridge
@@ -238,7 +238,7 @@ export const INITIAL_TRACKS: Track[] = (
     sourceDriveId: 'drive-s3-1',
     remotePath: '/flac-masters/desi/bass_dholak_revolution.mp3',
     coverArt: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&auto=format&fit=crop&q=80',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3',
+    url: '/api/stream?trackId=track-6',
     lrcLyrics: `[00:00.00] (Dholak solo rhythms kick off)
 [00:10.00] Chak de phatte! Bajaate Raho!
 [00:21.00] Nacho saare kood ke!

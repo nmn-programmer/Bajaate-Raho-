@@ -1,4 +1,4 @@
-export type StorageProtocol = 'webdav' | 's3' | 'sftp' | 'smb' | 'local_dir' | 'demo';
+export type StorageProtocol = 'webdav' | 's3' | 'sftp' | 'smb' | 'local_dir' | 'demo' | 'youtube';
 
 export interface SyncedLyricLine {
   timeMs: number;
@@ -25,13 +25,16 @@ export interface Track extends TrackMetadata {
   url: string;
   duration: number; // in seconds
   coverArt: string;
-  format: 'mp3' | 'flac' | 'wav' | 'ogg' | 'm4a' | 'aac';
+  format: 'mp3' | 'flac' | 'wav' | 'ogg' | 'm4a' | 'aac' | 'webm' | 'opus' | 'youtube';
   fileSize?: number; // in bytes
   bitrate?: number; // kbps
   sampleRate?: number; // Hz
   source: StorageProtocol;
   sourceDriveId?: string;
   remotePath?: string;
+  sourceUrl?: string;
+  youtubeId?: string;
+  youtubeChannel?: string;
   lrcLyrics?: string;
   parsedLyrics?: SyncedLyricLine[];
   fingerprint?: string;
@@ -43,6 +46,7 @@ export interface Track extends TrackMetadata {
   tagsDirty?: boolean; // Modified locally, needs remote write-back
   aiConfidence?: number;
   aiIdentified?: boolean;
+  addedAt?: string;
 }
 
 export interface ApiFallbackKey {

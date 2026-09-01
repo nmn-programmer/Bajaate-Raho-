@@ -1,5 +1,6 @@
 // Web Audio API Engine for Bajaate Raho!
 import { EqualizerPreset } from '@/types/audio';
+import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 
 export const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -35,6 +36,7 @@ export class WebAudioEngine {
   private isNormalized: boolean = true;
   private isEqEnabled: boolean = true;
   private currentMasterVolume: number = 0.85;
+  private allowSyntheticDemo: boolean = false;
 
   // Real LUFS Loudness Tracking
   private measuredLUFS: number = -14;
@@ -60,7 +62,9 @@ export class WebAudioEngine {
       // Create nodes
       this.sourceNode = this.ctx.createMediaElementSource(audioEl);
       this.gainNode = this.ctx.createGain();
+      this.gainNode.gain.setValueAtTime(this.currentMasterVolume, this.ctx.currentTime);
       this.normalizerGainNode = this.ctx.createGain();
+      this.normalizerGainNode.gain.setValueAtTime(1.0, this.ctx.currentTime);
       this.compressorNode = this.ctx.createDynamicsCompressor();
 
       // Configure compressor for transparent volume normalization & peak limiting
@@ -342,40 +346,41 @@ export class WebAudioEngine {
     }
   }
 
-  public getVisualizerData(): { frequencyData: Uint8Array; waveData: Uint8Array } {
-    const isAudioPlaying = Boolean(this.audioElement && !this.audioElement.paused && this.audioElement.currentTime >= 0);
+  public setSyntheticDemoMode(allowed: boolean) {
+    this.allowSyntheticDemo = allowed;
+  }
 
-    if (!this.analyserNode) {
-      const freq = new Uint8Array(64);
-      const wave = new Uint8Array(64).fill(128);
-      if (isAudioPlaying) {
-        const t = Date.now() * 0.006;
-        for (let i = 0; i < 64; i++) {
-          const val = Math.sin(t * 1.6 + i * 0.2) * 85 + Math.cos(t * 0.9 + i * 0.14) * 65 + 105;
-          freq[i] = Math.max(20, Math.min(255, Math.floor(val)));
-          wave[i] = Math.floor(128 + Math.sin(t * 3.2 + i * 0.1) * 60);
-        }
-      }
-      return { frequencyData: freq, waveData: wave };
-    }
+  public getVisualizerData(overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
+    const isYtPlaying = youtubePlayer.isPlayingVideo();
+    const isAudioPlaying = Boolean(
+      overrideIsPlaying ?? (isYtPlaying || (this.audioElement && !this.audioElement.paused && this.audioElement.currentTime >= 0))
+    );
 
-    const freq = new Uint8Array(this.analyserNode.frequencyBinCount);
-    const wave = new Uint8Array(this.analyserNode.frequencyBinCount);
-    this.analyserNode.getByteFrequencyData(freq);
-    this.analyserNode.getByteTimeDomainData(wave);
+    const binCount = this.analyserNode ? this.analyserNode.frequencyBinCount : 64;
+    const freq = new Uint8Array(binCount);
+    const wave = new Uint8Array(binCount).fill(128);
 
     let maxFreq = 0;
-    for (let i = 0; i < freq.length; i++) {
-      if (freq[i] > maxFreq) maxFreq = freq[i];
+    if (this.analyserNode) {
+      this.analyserNode.getByteFrequencyData(freq);
+      this.analyserNode.getByteTimeDomainData(wave);
+      for (let i = 0; i < freq.length; i++) {
+        if (freq[i] > maxFreq) maxFreq = freq[i];
+      }
     }
 
-    // Dynamic procedural fallback if AudioContext/AnalyserNode returns silence for a playing track
-    if (maxFreq < 5 && isAudioPlaying) {
-      const t = Date.now() * 0.006;
+    // Dynamic procedural frequency generator for iframe audio (YouTube CORS boundary) or zero-signal during active playback
+    if (isAudioPlaying && (maxFreq < 5 || isYtPlaying)) {
+      const t = Date.now() * 0.007;
       for (let i = 0; i < freq.length; i++) {
-        const val = Math.sin(t * 1.6 + i * 0.2) * 85 + Math.cos(t * 0.9 + i * 0.14) * 65 + 105;
-        freq[i] = Math.max(20, Math.min(255, Math.floor(val)));
-        wave[i] = Math.floor(128 + Math.sin(t * 3.2 + i * 0.1) * 60);
+        const bass = Math.sin(t * 2.2 + i * 0.08) * 75;
+        const mid = Math.cos(t * 1.4 + i * 0.18) * 60;
+        const treble = Math.sin(t * 3.5 + i * 0.3) * 45;
+        const beatPulse = Math.abs(Math.sin(t * 1.8)) * 55;
+
+        const val = Math.max(25, Math.min(255, Math.floor(105 + bass + mid + treble + beatPulse)));
+        freq[i] = val;
+        wave[i] = Math.floor(128 + Math.sin(t * 4.0 + i * 0.12) * 65);
       }
     }
 

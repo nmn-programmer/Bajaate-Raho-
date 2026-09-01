@@ -433,12 +433,12 @@ export function SettingsView() {
             )}
           </div>
 
-          {/* Gapless Playback & Pre-Buffering */}
+          {/* Smart Pre-buffering */}
           <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">Gapless Playback & Pre-Buffer</h3>
+                <h3 className="text-sm font-bold text-white">Smart Pre-buffering</h3>
               </div>
               <input
                 type="checkbox"
@@ -450,7 +450,7 @@ export function SettingsView() {
               />
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Pre-buffers next audio stream ahead of time so songs transition without silence or network hiccups.
+              Reduces wait times during song changes by pre-buffering upcoming audio data in the background.
             </p>
             {audioSettings.gaplessPlayback && (
               <div className="pt-2 border-t border-slate-800/60 space-y-1">

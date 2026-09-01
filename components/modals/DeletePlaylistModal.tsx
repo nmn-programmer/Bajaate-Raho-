@@ -21,10 +21,11 @@ export function DeletePlaylistModal({
 
   useEffect(() => {
     if (isOpen) {
-      setConfirmText('');
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        setConfirmText('');
         inputRef.current?.focus();
-      }, 50);
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -42,18 +43,23 @@ export function DeletePlaylistModal({
 
   const isConfirmed = confirmText === 'DELETE';
 
+  const handleClose = () => {
+    setConfirmText('');
+    onClose();
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isConfirmed) {
       onConfirm();
-      onClose();
+      handleClose();
     }
   };
 
   return (
     <div
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-2xl animate-slideUp relative overflow-hidden"
@@ -70,13 +76,13 @@ export function DeletePlaylistModal({
             <div>
               <h3 className="text-lg font-bold text-white">Delete Playlist</h3>
               <p className="text-xs text-rose-400 font-semibold truncate max-w-[220px]">
-                "{playlistName}"
+                &ldquo;{playlistName}&rdquo;
               </p>
             </div>
           </div>
 
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             title="Cancel"
           >
@@ -86,7 +92,7 @@ export function DeletePlaylistModal({
 
         <div className="rounded-2xl bg-rose-950/30 border border-rose-900/50 p-4 space-y-2 text-xs">
           <p className="text-rose-200 font-medium">
-            This action cannot be undone. Please type <span className="font-mono font-bold text-rose-400 select-all">'DELETE'</span> to confirm playlist deletion.
+            This action cannot be undone. Please type <span className="font-mono font-bold text-rose-400 select-all">&apos;DELETE&apos;</span> to confirm playlist deletion.
           </p>
         </div>
 

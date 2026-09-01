@@ -18,13 +18,20 @@ import { OfflineVaultView } from '@/components/workspace/OfflineVaultView';
 import { PlaylistsView } from '@/components/workspace/PlaylistsView';
 import { SettingsView } from '@/components/workspace/SettingsView';
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
+import { YouTubeImportModal } from '@/components/modals/YouTubeImportModal';
+import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
+  const [isYouTubeImportModalOpen] = usePlayerStore((s) => s.isYouTubeImportModalOpen);
   const currentTrackRef = useRef(currentTrack);
-  currentTrackRef.current = currentTrack;
+  
+  useEffect(() => {
+    currentTrackRef.current = currentTrack;
+  }, [currentTrack]);
+
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   // Initialize store and keyboard shortcuts
@@ -171,6 +178,15 @@ export default function HomePage() {
       <KeyboardShortcutsModal
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
+      />
+
+      {/* YouTube Player Audio Engine Host */}
+      <YouTubePlayerHost />
+
+      {/* YouTube Audio Link Importer Modal */}
+      <YouTubeImportModal
+        isOpen={isYouTubeImportModalOpen}
+        onClose={() => actions.closeYouTubeImportModal()}
       />
     </div>
   );
