@@ -791,7 +791,7 @@ export function PlaylistsView() {
                 return (
                   <div
                     key={tr.id}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all group ${
+                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all group content-visibility-auto ${
                       isPlayingThis
                         ? 'bg-orange-500/15 border-orange-500/40'
                         : isSelected

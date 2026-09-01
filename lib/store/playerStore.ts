@@ -149,6 +149,7 @@ export interface PlayerState {
   aiStatusMessage: string;
   isEndlessRadioEnabled: boolean;
   isOnline: boolean;
+  isStorageLoaded: boolean;
   playbackError: { trackId: string; trackTitle: string; message: string } | null;
   lastLeftOffSession: {
     track: Track;
@@ -238,6 +239,7 @@ let globalState: PlayerState = {
   aiStatusMessage: '',
   isEndlessRadioEnabled: true,
   isOnline: true,
+  isStorageLoaded: false,
   playbackError: null,
   lastLeftOffSession: null,
 };
@@ -254,6 +256,55 @@ function updateState(updater: Partial<PlayerState> | ((prev: PlayerState) => Par
   const next = typeof updater === 'function' ? updater(globalState) : updater;
   globalState = { ...globalState, ...next };
   emitChange();
+}
+
+function preCacheUpcomingTracks(currentTrack: Track, queue: Track[]) {
+  if (typeof window === 'undefined') return;
+  const currIdx = queue.findIndex((t) => t.id === currentTrack.id);
+  if (currIdx === -1) return;
+
+  const upcomingTracks: Track[] = [];
+  for (let offset = 1; offset <= 2; offset++) {
+    const nextIdx = (currIdx + offset) % queue.length;
+    const candidate = queue[nextIdx];
+    if (
+      candidate &&
+      candidate.url &&
+      !candidate.source?.includes('youtube') &&
+      !candidate.youtubeId &&
+      !globalState.cachedOfflineTrackIds.includes(candidate.id)
+    ) {
+      upcomingTracks.push(candidate);
+    }
+  }
+
+  if (upcomingTracks.length === 0) return;
+
+  const runCaching = () => {
+    upcomingTracks.forEach(async (t) => {
+      try {
+        const res = await fetch(t.url);
+        if (!res.ok) return;
+        const blob = await res.blob();
+        await audioStorage.cacheTrackAudio(t.id, blob);
+        const updatedTrack = { ...t, isOfflineCached: true };
+        await audioStorage.updateTrack(updatedTrack);
+        const cachedIds = await audioStorage.getCachedTrackIds();
+        updateState((prev) => ({
+          tracks: prev.tracks.map((tr) => (tr.id === t.id ? updatedTrack : tr)),
+          cachedOfflineTrackIds: cachedIds,
+        }));
+      } catch {
+        // Silent background fallback
+      }
+    });
+  };
+
+  if ('requestIdleCallback' in window) {
+    (window as any).requestIdleCallback(runCaching, { timeout: 4000 });
+  } else {
+    setTimeout(runCaching, 2000);
+  }
 }
 
 // Global HTML5 Audio Element reference
@@ -413,14 +464,24 @@ export const playerStoreActions = {
       window.addEventListener('online', () => updateState({ isOnline: true }));
       window.addEventListener('offline', () => updateState({ isOnline: false }));
 
-      const isInitialized = await audioStorage.isStorageInitialized();
+      // Single batched IndexedDB read transaction for instantaneous app boot
+      const initialData = await audioStorage.getInitialAppState();
+      const {
+        isInitialized,
+        apiKeyConfig: savedKeys,
+        remoteDrives: savedDrives,
+        tracks: initialSavedTracks,
+        playlists: savedPlaylists,
+        cachedTrackIds: cachedIds,
+        audioSettings: savedAudioSettings,
+        customizationSettings: savedCustomization,
+        queueState: savedQueueState,
+      } = initialData;
 
       // Load API keys
-      const savedKeys = await audioStorage.getApiKeyConfig();
       if (savedKeys) updateState({ apiKeyConfig: savedKeys });
 
       // Load Remote Drives
-      const savedDrives = await audioStorage.getAllRemoteDrives();
       if (savedDrives && savedDrives.length > 0) {
         updateState({ remoteDrives: savedDrives });
       } else if (!isInitialized) {
@@ -431,7 +492,7 @@ export const playerStoreActions = {
       }
 
       // Load Tracks
-      let savedTracks = await audioStorage.getAllTracks();
+      let savedTracks = initialSavedTracks;
       
       // Auto-migrate old Pixabay or SoundHelix URLs to stable /api/stream endpoints
       let migrationPerformed = false;
@@ -464,7 +525,6 @@ export const playerStoreActions = {
       }
 
       // Load Playlists
-      const savedPlaylists = await audioStorage.getAllPlaylists();
       const rawPlaylists = (savedPlaylists && savedPlaylists.length > 0) ? savedPlaylists : (!isInitialized ? INITIAL_PLAYLISTS : []);
       const syncedPlaylists = ensureSystemFavoritesPlaylist(rawPlaylists, rawTracks);
       await audioStorage.savePlaylists(syncedPlaylists).catch(console.warn);
@@ -474,23 +534,18 @@ export const playerStoreActions = {
         queue: rawTracks,
         playlists: syncedPlaylists,
         isPlaying: false,
+        cachedOfflineTrackIds: cachedIds,
       });
 
       if (!isInitialized) {
         await audioStorage.setStorageInitialized();
       }
 
-      // Load Cached Offline Track IDs
-      const cachedIds = await audioStorage.getCachedTrackIds();
-      updateState({ cachedOfflineTrackIds: cachedIds });
-
       // Load Audio Settings & Customization
-      const savedAudioSettings = await audioStorage.getAudioSettings();
       if (savedAudioSettings) {
         updateState({ audioSettings: { ...DEFAULT_AUDIO_SETTINGS, ...savedAudioSettings } });
       }
 
-      const savedCustomization = await audioStorage.getCustomizationSettings();
       if (savedCustomization) {
         updateState({
           customization: {
@@ -518,7 +573,6 @@ export const playerStoreActions = {
 
       // Restore Persisted Queue & Last Left Off State from IndexedDB
       isRehydratingStorage = true;
-      const savedQueueState = await audioStorage.getQueueState();
       if (savedQueueState) {
         const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'library';
         const restoredQueue = (savedQueueState.queue && savedQueueState.queue.length > 0) ? savedQueueState.queue : rawTracks;
@@ -606,8 +660,10 @@ export const playerStoreActions = {
       if (globalState.currentTrack) {
         mediaSessionManager.updateMetadata(globalState.currentTrack, false);
       }
+      updateState({ isStorageLoaded: true });
     } catch (err) {
       console.warn('Could not initialize from IndexedDB:', err);
+      updateState({ isStorageLoaded: true });
     }
   },
 
@@ -761,6 +817,9 @@ export const playerStoreActions = {
         audioEngine.preBufferTrack(nextTrack.url);
       }
     }
+
+    // Background pre-caching for next 2 tracks into IndexedDB during idle time
+    preCacheUpcomingTracks(track, targetQueue);
 
     const isYouTubeTrack = Boolean(
       track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_')

@@ -142,6 +142,17 @@ html[data-theme="emerald_night"] {
   border: 1px solid var(--glass-border);
 }
 
+/* Performance Optimization: content-visibility for off-screen rendering bypass */
+.content-visibility-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 64px;
+}
+
+.content-visibility-grid {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 240px;
+}
+
 /* Rotating vinyl keyframe animation */
 @keyframes spin-slow {
   from {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Header } from '@/components/Header';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
@@ -9,18 +10,56 @@ import { MiniPlayer } from '@/components/player/MiniPlayer';
 import { FullScreenPlayer } from '@/components/player/FullScreenPlayer';
 import { MobileNavBar } from '@/components/MobileNavBar';
 import { LibraryView } from '@/components/workspace/LibraryView';
-import { RemoteDrivesView } from '@/components/workspace/RemoteDrivesView';
-import { AiMagicView } from '@/components/workspace/AiMagicView';
-import { TaggingQueueView } from '@/components/workspace/TaggingQueueView';
-import { EqualizerView } from '@/components/workspace/EqualizerView';
-import { ApiKeyManagerView } from '@/components/workspace/ApiKeyManagerView';
-import { OfflineVaultView } from '@/components/workspace/OfflineVaultView';
-import { PlaylistsView } from '@/components/workspace/PlaylistsView';
-import { SettingsView } from '@/components/workspace/SettingsView';
-import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
-import { YouTubeImportModal } from '@/components/modals/YouTubeImportModal';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
+
+const ViewSkeleton = () => (
+  <div className="space-y-4 animate-pulse p-4">
+    <div className="h-8 w-48 rounded-lg bg-slate-800/80" />
+    <div className="h-64 w-full rounded-2xl bg-slate-900/60 border border-slate-800/40" />
+  </div>
+);
+
+// Dynamically split heavy workspace views and modals to minimize initial JS bundle size
+const RemoteDrivesView = dynamic(() => import('@/components/workspace/RemoteDrivesView').then((m) => m.RemoteDrivesView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const AiMagicView = dynamic(() => import('@/components/workspace/AiMagicView').then((m) => m.AiMagicView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const TaggingQueueView = dynamic(() => import('@/components/workspace/TaggingQueueView').then((m) => m.TaggingQueueView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const EqualizerView = dynamic(() => import('@/components/workspace/EqualizerView').then((m) => m.EqualizerView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const ApiKeyManagerView = dynamic(() => import('@/components/workspace/ApiKeyManagerView').then((m) => m.ApiKeyManagerView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const OfflineVaultView = dynamic(() => import('@/components/workspace/OfflineVaultView').then((m) => m.OfflineVaultView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const PlaylistsView = dynamic(() => import('@/components/workspace/PlaylistsView').then((m) => m.PlaylistsView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const SettingsView = dynamic(() => import('@/components/workspace/SettingsView').then((m) => m.SettingsView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+
+const KeyboardShortcutsModal = dynamic(() => import('@/components/modals/KeyboardShortcutsModal').then((m) => m.KeyboardShortcutsModal), {
+  ssr: false,
+});
+const YouTubeImportModal = dynamic(() => import('@/components/modals/YouTubeImportModal').then((m) => m.YouTubeImportModal), {
+  ssr: false,
+});
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);

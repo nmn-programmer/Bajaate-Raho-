@@ -385,6 +385,83 @@ export class AudioStorageDB {
     });
   }
 
+  // --- Batched Initial State Load ---
+  async getInitialAppState(): Promise<{
+    isInitialized: boolean;
+    apiKeyConfig: ApiKeyConfig | null;
+    remoteDrives: RemoteDriveConfig[];
+    tracks: Track[];
+    playlists: Playlist[];
+    cachedTrackIds: string[];
+    audioSettings: any | null;
+    customizationSettings: any | null;
+    queueState: { queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string } | null;
+  }> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['appConfig', 'tracks', 'playlists', 'remoteDrives', 'audioBlobs'], 'readonly');
+
+      const appConfigStore = tx.objectStore('appConfig');
+      const tracksStore = tx.objectStore('tracks');
+      const playlistsStore = tx.objectStore('playlists');
+      const drivesStore = tx.objectStore('remoteDrives');
+      const blobsStore = tx.objectStore('audioBlobs');
+
+      let isInitialized = false;
+      let apiKeyConfig: ApiKeyConfig | null = null;
+      let audioSettings: any = null;
+      let customizationSettings: any = null;
+      let queueState: any = null;
+      let remoteDrives: RemoteDriveConfig[] = [];
+      let tracks: Track[] = [];
+      let playlists: Playlist[] = [];
+      let cachedTrackIds: string[] = [];
+
+      const reqInit = appConfigStore.get('storage_initialized');
+      reqInit.onsuccess = () => { isInitialized = Boolean(reqInit.result && reqInit.result.value); };
+
+      const reqKeys = appConfigStore.get('api_keys_config');
+      reqKeys.onsuccess = () => { if (reqKeys.result?.value) apiKeyConfig = reqKeys.result.value; };
+
+      const reqAudio = appConfigStore.get('audio_engine_settings');
+      reqAudio.onsuccess = () => { if (reqAudio.result?.value) audioSettings = reqAudio.result.value; };
+
+      const reqCust = appConfigStore.get('customization_settings');
+      reqCust.onsuccess = () => { if (reqCust.result?.value) customizationSettings = reqCust.result.value; };
+
+      const reqQueue = appConfigStore.get('player_queue_state');
+      reqQueue.onsuccess = () => { if (reqQueue.result?.value) queueState = reqQueue.result.value; };
+
+      const reqDrives = drivesStore.getAll();
+      reqDrives.onsuccess = () => { remoteDrives = reqDrives.result || []; };
+
+      const reqTracks = tracksStore.getAll();
+      reqTracks.onsuccess = () => { tracks = reqTracks.result || []; };
+
+      const reqPlaylists = playlistsStore.getAll();
+      reqPlaylists.onsuccess = () => { playlists = reqPlaylists.result || []; };
+
+      const reqBlobs = blobsStore.getAllKeys();
+      reqBlobs.onsuccess = () => { cachedTrackIds = (reqBlobs.result as string[]) || []; };
+
+      tx.oncomplete = () => {
+        resolve({
+          isInitialized,
+          apiKeyConfig,
+          remoteDrives,
+          tracks,
+          playlists,
+          cachedTrackIds,
+          audioSettings,
+          customizationSettings,
+          queueState,
+        });
+      };
+
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   // --- Logs ---
   async addFailoverLog(log: KeyFailoverLog): Promise<void> {
     const db = await this.getDB();

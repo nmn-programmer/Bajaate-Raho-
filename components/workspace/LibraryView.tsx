@@ -52,6 +52,7 @@ export function LibraryView() {
       playlists,
       isAiProcessing,
       aiStatusMessage,
+      isStorageLoaded,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -64,6 +65,7 @@ export function LibraryView() {
     playlists: s.playlists,
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
+    isStorageLoaded: s.isStorageLoaded,
   }));
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
@@ -142,13 +144,13 @@ export function LibraryView() {
     });
   }, [filteredTracks, sortBy]);
 
-  // List Virtualizer Hook
+  // List Virtualizer Hook (renders only 10-15 visible nodes in viewport with overscan 5)
   const listParentRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
     count: sortedTracks.length,
     getScrollElement: () => listParentRef.current,
     estimateSize: () => 64,
-    overscan: 10,
+    overscan: 5,
   });
 
   const formatDuration = (sec: number) => {
@@ -580,15 +582,15 @@ export function LibraryView() {
         </div>
       )}
 
-      {/* Skeletons on Loading */}
-      {tracks.length === 0 && isAiProcessing && (
+      {/* Skeletons on Loading / Hydration */}
+      {(!isStorageLoaded || (tracks.length === 0 && isAiProcessing)) && (
         <div className="space-y-2 rounded-2xl border border-slate-800/80 bg-slate-900/30 p-4 animate-pulse">
-          {[...Array(5)].map((_, i) => (
+          {[...Array(8)].map((_, i) => (
             <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-800/40">
               <div className="h-10 w-10 rounded-lg bg-slate-700/60" />
               <div className="flex-1 space-y-2">
-                <div className="h-3 w-1/3 rounded bg-slate-700/60" />
-                <div className="h-2 w-1/4 rounded bg-slate-700/40" />
+                <div className="h-3.5 w-1/3 rounded bg-slate-700/60" />
+                <div className="h-2.5 w-1/4 rounded bg-slate-700/40" />
               </div>
               <div className="h-6 w-16 rounded bg-slate-700/40" />
             </div>
@@ -597,7 +599,7 @@ export function LibraryView() {
       )}
 
       {/* Empty State */}
-      {sortedTracks.length === 0 && (!isAiProcessing || tracks.length > 0) && (
+      {isStorageLoaded && sortedTracks.length === 0 && (!isAiProcessing || tracks.length > 0) && (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/20 p-12 text-center space-y-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400">
             {tracks.length === 0 ? <Music className="h-7 w-7" /> : <Search className="h-7 w-7" />}
@@ -713,7 +715,7 @@ export function LibraryView() {
                         actions.playTrack(track, sortedTracks);
                       }
                     }}
-                    className={`flex items-center px-3 py-2.5 cursor-pointer transition-colors group select-none ${
+                    className={`flex items-center px-3 py-2.5 cursor-pointer transition-colors group select-none content-visibility-auto ${
                       isSelected
                         ? 'bg-orange-500/20 text-white font-semibold'
                         : isCurrent
@@ -818,7 +820,7 @@ export function LibraryView() {
               <div
                 key={track.id}
                 onClick={() => actions.playTrack(track, sortedTracks)}
-                className={`group cursor-pointer rounded-2xl border p-3 transition-all ${
+                className={`group cursor-pointer rounded-2xl border p-3 transition-all content-visibility-grid ${
                   isCurrent
                     ? 'border-orange-500/50 bg-gradient-to-b from-orange-500/15 to-slate-900 shadow-lg shadow-orange-500/10'
                     : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
