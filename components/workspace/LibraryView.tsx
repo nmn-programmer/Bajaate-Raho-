@@ -1100,7 +1100,7 @@ export function LibraryView() {
                 <button
                   key={pl.id}
                   onClick={() => {
-                    selectedTaggingTrackIds.forEach((tId) => actions.addTrackToPlaylist(pl.id, tId));
+                    actions.addTrackToPlaylist(pl.id, selectedTaggingTrackIds);
                     notify.success(`Added ${selectedTaggingTrackIds.length} tracks to ${pl.name}`);
                     setShowBatchPlaylistModal(false);
                     actions.setSelectedTaggingTracks([]);
