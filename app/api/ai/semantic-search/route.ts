@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
 You need to process the provided music library catalog for:
 ${
   isDedupe
-    ? '1. DUPLICATE DETECTION: Identify identical or near-identical duplicate tracks (alternate rips, misnamed copies, matching acoustic signatures/titles/artists).'
+    ? '1. DUPLICATE DETECTION: Identify identical or near-identical duplicate tracks (alternate rips, misnamed copies, matching acoustic signatures, titles, artists, durations).'
     : ''
 }
 ${
@@ -52,9 +52,9 @@ ${
 }
 
 Music Library Catalog:
-${JSON.stringify(rawList.slice(0, 120), null, 2)}
+${JSON.stringify(rawList.slice(0, 150), null, 2)}
 
-Provide structured output matching the schema.`;
+Provide structured output matching the schema. For duplicate clusters, ensure you include canonicalTitle, groupName, trackIds, similarityScore, recommendation, reason, and recommendedKeepId (the ID of the best quality/bitrate track to keep).`;
 
         const response = await ai.models.generateContent({
           model: modelName,
@@ -82,6 +82,7 @@ Provide structured output matching the schema.`;
                   items: {
                     type: Type.OBJECT,
                     properties: {
+                      canonicalTitle: { type: Type.STRING },
                       groupName: { type: Type.STRING },
                       trackIds: {
                         type: Type.ARRAY,
@@ -89,8 +90,10 @@ Provide structured output matching the schema.`;
                       },
                       similarityScore: { type: Type.NUMBER },
                       recommendation: { type: Type.STRING },
+                      reason: { type: Type.STRING },
+                      recommendedKeepId: { type: Type.STRING },
                     },
-                    required: ['groupName', 'trackIds', 'similarityScore'],
+                    required: ['trackIds', 'similarityScore'],
                   },
                 },
                 suggestedPlaylistTitle: { type: Type.STRING },
@@ -115,12 +118,22 @@ Provide structured output matching the schema.`;
       trackId: m.trackId || m.id,
     }));
 
+    const normalizedDuplicateGroups = (data.duplicateClusters || []).map((g: any) => ({
+      canonicalTitle: g.canonicalTitle || g.groupName || 'Duplicate Group',
+      groupName: g.groupName || g.canonicalTitle || 'Duplicate Group',
+      trackIds: g.trackIds || [],
+      similarityScore: g.similarityScore || 95,
+      recommendation: g.recommendation || g.reason || 'Identical or near-identical acoustic signature.',
+      reason: g.reason || g.recommendation || 'Identical or near-identical acoustic signature.',
+      recommendedKeepId: g.recommendedKeepId || (g.trackIds && g.trackIds[0]),
+    }));
+
     return NextResponse.json({
       success: true,
       data: result.data,
       results: normalizedResults,
       explanation: data.vibeDescription || 'Acoustic vibe match completed.',
-      duplicateGroups: data.duplicateClusters || [],
+      duplicateGroups: normalizedDuplicateGroups,
       keyUsed: result.keyUsed,
       keyLabel: result.keyLabel,
       modelUsed: result.modelUsed,
