@@ -168,8 +168,8 @@ Return strictly a valid JSON object matching the schema:
 
         return parsed;
       },
-      'gemini-3.8-flash',
-      'gemini-3.1-pro-preview'
+      'gemini-3.5-flash',
+      'gemini-3.1-flash-lite'
     );
 
     return NextResponse.json({

@@ -3,6 +3,45 @@ import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFai
 import { ApiKeyConfig } from '@/types/audio';
 import { Type } from '@google/genai';
 
+function generateLocalSmartPlaylist(prompt: string, catalog: any[]) {
+  const queryLower = prompt.toLowerCase();
+  const keywords = queryLower.split(/\s+/).filter(w => w.length > 2);
+  
+  const scored = catalog.map(track => {
+    let score = 0;
+    const text = `${track.title} ${track.artist} ${track.album || ''} ${track.genre || ''} ${(track.mood || []).join(' ')}`.toLowerCase();
+    
+    for (const kw of keywords) {
+      if (text.includes(kw)) score += 15;
+    }
+    
+    if (queryLower.includes('chill') && (text.includes('chill') || text.includes('acoustic') || text.includes('ambient') || (track.energy && track.energy < 0.5))) score += 25;
+    if (queryLower.includes('upbeat') && (text.includes('upbeat') || text.includes('dance') || text.includes('electronic') || (track.energy && track.energy > 0.6))) score += 25;
+    if (queryLower.includes('workout') && (text.includes('workout') || text.includes('gym') || text.includes('running') || (track.bpm && track.bpm > 120))) score += 25;
+    if (queryLower.includes('rock') && text.includes('rock')) score += 30;
+    if (queryLower.includes('pop') && text.includes('pop')) score += 30;
+    if (queryLower.includes('favorite') && track.isFavorite) score += 20;
+
+    return { track, score: score + Math.random() * 5 };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const matchedTrackIds = scored.slice(0, 20).map(s => s.track.id);
+
+  const cleanTitle = prompt.length > 35 ? prompt.slice(0, 32) + '...' : (prompt.charAt(0).toUpperCase() + prompt.slice(1) + ' Mix');
+
+  return {
+    playlistTitle: cleanTitle,
+    description: `Curated smart playlist based on your vibe: "${prompt}".`,
+    matchedTrackIds,
+    smartRules: [
+      { id: 'rule-1', field: 'genre', operator: 'contains', value: keywords[0] || 'Music' }
+    ],
+    ruleMatchMode: 'any',
+    isFallback: true
+  };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -52,14 +91,18 @@ export async function POST(req: NextRequest) {
       isFavorite: Boolean(t.isFavorite),
     }));
 
-    const result = await executeWithFailover(
-      keyConfig,
-      async (ai, modelName) => {
-        const aiPrompt = `You are an AI Playlist Curation Specialist for the music library system "Bajaate Raho!".
+    let resultData: any = null;
+    let failoverMetadata: any = {};
+
+    try {
+      const result = await executeWithFailover(
+        keyConfig,
+        async (ai, modelName) => {
+          const aiPrompt = `You are an AI Playlist Curation Specialist for the music library system "Bajaate Raho!".
 User Request / Goal: "${prompt.trim()}"
 
 Target Audio Catalog (${catalogSnippet.length} tracks available):
-${JSON.stringify(catalogSnippet.slice(0, 150), null, 2)}
+${JSON.stringify(catalogSnippet.slice(0, 80))}
 
 Your task:
 1. Parse the request carefully. Respect the theme, mood, duration, artists, or genres specified.
@@ -69,71 +112,101 @@ Your task:
 
 Output JSON strictly conforming to the requested schema.`;
 
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: aiPrompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                playlistTitle: { type: Type.STRING },
-                description: { type: Type.STRING },
-                matchedTrackIds: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                },
-                smartRules: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      id: { type: Type.STRING },
-                      field: {
-                        type: Type.STRING,
-                        description: 'One of: genre, year, bpm, energy, artist, album, isFavorite, hasLyrics, title',
-                      },
-                      operator: {
-                        type: Type.STRING,
-                        description: 'One of: equals, contains, greaterThan, lessThan, notEquals',
-                      },
-                      value: { type: Type.STRING, description: 'Filter value as string' },
-                    },
-                    required: ['id', 'field', 'operator', 'value'],
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: aiPrompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  playlistTitle: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  matchedTrackIds: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
                   },
+                  smartRules: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING },
+                        field: {
+                          type: Type.STRING,
+                          description: 'One of: genre, year, bpm, energy, artist, album, isFavorite, hasLyrics, title',
+                        },
+                        operator: {
+                          type: Type.STRING,
+                          description: 'One of: equals, contains, greaterThan, lessThan, notEquals',
+                        },
+                        value: { type: Type.STRING, description: 'Filter value as string' },
+                      },
+                      required: ['id', 'field', 'operator', 'value'],
+                    },
+                  },
+                  ruleMatchMode: { type: Type.STRING, description: 'all or any' },
                 },
-                ruleMatchMode: { type: Type.STRING, description: 'all or any' },
+                required: ['playlistTitle', 'description', 'matchedTrackIds'],
               },
-              required: ['playlistTitle', 'description', 'matchedTrackIds'],
             },
-          },
-        });
+          });
 
-        const text = response.text;
-        return parseJsonFromAiResponse<any>(text);
-      },
-      'gemini-3.8-flash',
-      'gemini-3.1-pro-preview'
-    );
+          const text = response.text;
+          return parseJsonFromAiResponse<any>(text);
+        },
+        'gemini-3.5-flash',
+        'gemini-3.1-flash-lite'
+      );
+
+      resultData = result.data;
+      failoverMetadata = {
+        keyUsed: result.keyUsed,
+        keyLabel: result.keyLabel,
+        modelUsed: result.modelUsed,
+        failoverLogs: result.failoverLogs,
+        distributionStrategy: result.distributionStrategy,
+        activeKeysCount: result.activeKeysCount,
+      };
+    } catch (aiErr) {
+      console.warn('AI smart playlist generation encountered error/timeout, falling back to local acoustic heuristic engine:', aiErr);
+      resultData = generateLocalSmartPlaylist(prompt, rawCatalog);
+      failoverMetadata = {
+        keyUsed: 'Local Fallback',
+        keyLabel: 'Acoustic Heuristic Engine',
+        modelUsed: 'local-heuristic',
+        failoverLogs: [],
+        distributionStrategy: 'single_key',
+        activeKeysCount: 1,
+      };
+    }
 
     return NextResponse.json({
       success: true,
-      data: result.data,
-      keyUsed: result.keyUsed,
-      keyLabel: result.keyLabel,
-      modelUsed: result.modelUsed,
-      failoverLogs: result.failoverLogs,
-      distributionStrategy: result.distributionStrategy,
-      activeKeysCount: result.activeKeysCount,
+      data: resultData,
+      ...failoverMetadata,
     });
   } catch (err: any) {
     console.error('Smart playlist error:', err);
-    return NextResponse.json(
-      {
-        success: false,
-        error: err.message || 'Failed to generate smart playlist',
-      },
-      { status: 500 }
-    );
+    // Ultimate graceful fallback instead of 500 error
+    try {
+      const body = await req.json().catch(() => ({}));
+      const fallbackData = generateLocalSmartPlaylist(body.prompt || 'Vibe Mix', body.catalog || body.tracks || []);
+      return NextResponse.json({
+        success: true,
+        data: fallbackData,
+        keyUsed: 'Local Fallback',
+        keyLabel: 'Acoustic Heuristic Engine',
+        modelUsed: 'local-heuristic',
+      });
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          error: err.message || 'Failed to generate smart playlist',
+        },
+        { status: 500 }
+      );
+    }
   }
 }
