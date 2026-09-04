@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { executeWithFailover } from '@/lib/ai/geminiFailover';
-import { ApiKeyConfig, Track } from '@/types/audio';
+import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFailover';
+import { ApiKeyConfig } from '@/types/audio';
 import { Type } from '@google/genai';
 
 export async function POST(req: NextRequest) {
@@ -9,29 +9,31 @@ export async function POST(req: NextRequest) {
     const {
       query,
       catalog,
+      tracks,
       keyConfig,
       detectDuplicates,
+      action,
     }: {
       query?: string;
-      catalog: Array<{
-        id: string;
-        title: string;
-        artist: string;
-        album: string;
-        genre?: string;
-        mood?: string[];
-        bpm?: number;
-        energy?: number;
-        duration?: number;
-        fingerprint?: string;
-      }>;
+      catalog?: any[];
+      tracks?: any[];
       keyConfig?: ApiKeyConfig;
       detectDuplicates?: boolean;
+      action?: string;
     } = body;
 
-    if (!catalog || catalog.length === 0) {
-      return NextResponse.json({ success: true, matchedTrackIds: [], duplicates: [] });
+    const rawList = catalog || tracks || [];
+    if (!rawList || rawList.length === 0) {
+      return NextResponse.json({
+        success: true,
+        results: [],
+        matchedTracks: [],
+        duplicateGroups: [],
+        duplicateClusters: [],
+      });
     }
+
+    const isDedupe = detectDuplicates || action === 'deduplicate';
 
     const result = await executeWithFailover(
       keyConfig,
@@ -39,18 +41,18 @@ export async function POST(req: NextRequest) {
         const prompt = `You are a Semantic Audio Intelligence Engine for the music library system "Bajaate Raho!".
 You need to process the provided music library catalog for:
 ${
-  detectDuplicates
+  isDedupe
     ? '1. DUPLICATE DETECTION: Identify identical or near-identical duplicate tracks (alternate rips, misnamed copies, matching acoustic signatures/titles/artists).'
     : ''
 }
 ${
-  query
-    ? `2. SEMANTIC SEARCH: Match and rank tracks against the natural language query: "${query}". Example matches: "chill late night rain", "upbeat workout synth", "romantic acoustic Bollywood", "90s rock drive".`
+  query || action === 'semantic_search'
+    ? `2. SEMANTIC SEARCH: Match and rank tracks against the natural language query: "${query || 'recommended tracks'}". Example matches: "chill late night rain", "upbeat workout synth", "romantic acoustic Bollywood", "90s rock drive".`
     : ''
 }
 
 Music Library Catalog:
-${JSON.stringify(catalog.slice(0, 100), null, 2)}
+${JSON.stringify(rawList.slice(0, 120), null, 2)}
 
 Provide structured output matching the schema.`;
 
@@ -68,10 +70,11 @@ Provide structured output matching the schema.`;
                     type: Type.OBJECT,
                     properties: {
                       id: { type: Type.STRING },
+                      trackId: { type: Type.STRING },
                       score: { type: Type.NUMBER, description: 'Relevance score 0 to 100' },
                       reason: { type: Type.STRING, description: 'Why this track matches the query' },
                     },
-                    required: ['id', 'score', 'reason'],
+                    required: ['score', 'reason'],
                   },
                 },
                 duplicateClusters: {
@@ -99,20 +102,31 @@ Provide structured output matching the schema.`;
         });
 
         const text = response.text;
-        if (!text) throw new Error('Empty response from AI semantic search');
-        return JSON.parse(text);
+        return parseJsonFromAiResponse<any>(text);
       },
-      'gemini-3.5-flash',
+      'gemini-3.8-flash',
       'gemini-3.1-pro-preview'
     );
+
+    const data = result.data || {};
+    // Normalize response for both AiMagicView and API consumers
+    const normalizedResults = (data.matchedTracks || []).map((m: any) => ({
+      ...m,
+      trackId: m.trackId || m.id,
+    }));
 
     return NextResponse.json({
       success: true,
       data: result.data,
+      results: normalizedResults,
+      explanation: data.vibeDescription || 'Acoustic vibe match completed.',
+      duplicateGroups: data.duplicateClusters || [],
       keyUsed: result.keyUsed,
       keyLabel: result.keyLabel,
       modelUsed: result.modelUsed,
       failoverLogs: result.failoverLogs,
+      distributionStrategy: result.distributionStrategy,
+      activeKeysCount: result.activeKeysCount,
     });
   } catch (err: any) {
     console.error('Semantic search error:', err);

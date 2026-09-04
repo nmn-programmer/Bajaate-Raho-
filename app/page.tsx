@@ -10,6 +10,7 @@ import { MiniPlayer } from '@/components/player/MiniPlayer';
 import { FullScreenPlayer } from '@/components/player/FullScreenPlayer';
 import { MobileNavBar } from '@/components/MobileNavBar';
 import { LibraryView } from '@/components/workspace/LibraryView';
+import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 
@@ -196,7 +197,9 @@ export default function HomePage() {
         <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 max-w-full">
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
             <ResumeLeftOffBanner />
-            {renderActiveView()}
+            <WorkspaceViewTransition viewKey={activeTab}>
+              {renderActiveView()}
+            </WorkspaceViewTransition>
           </div>
         </main>
 

@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash',
+      model: 'gemini-3.8-flash',
       contents: 'Ping test. Reply with word "PONG"',
     });
 
@@ -36,8 +36,9 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     const errorMsg = err.message || String(err);
-    const isRateLimited = errorMsg.includes('429') || errorMsg.includes('quota') || errorMsg.includes('RESOURCE_EXHAUSTED');
-    const isInvalid = errorMsg.includes('401') || errorMsg.includes('403') || errorMsg.includes('API_KEY_INVALID');
+    const lower = errorMsg.toLowerCase();
+    const isRateLimited = lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted');
+    const isInvalid = lower.includes('401') || lower.includes('403') || lower.includes('api_key_invalid') || lower.includes('permission_denied');
 
     return NextResponse.json({
       success: false,

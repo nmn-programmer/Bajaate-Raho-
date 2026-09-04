@@ -257,12 +257,7 @@ export function SettingsView() {
       {/* Settings Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-white">App Settings & Audio Hub</h2>
-            <span className="rounded-full bg-orange-500/20 border border-orange-500/40 px-2.5 py-0.5 text-[11px] font-mono font-bold text-orange-400">
-              v2.1.0
-            </span>
-          </div>
+          <h2 className="text-lg font-bold text-white">App Settings & Audio Hub</h2>
           <p className="text-xs text-slate-400 mt-0.5">
             Configure sleep timer, playback speed, 10-band equalizer, connected drives, and AI resilience keys.
           </p>

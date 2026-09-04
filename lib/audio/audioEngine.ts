@@ -1,6 +1,7 @@
 // Web Audio API Engine for Bajaate Raho!
 import { EqualizerPreset } from '@/types/audio';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
+import { generateChromaprintFingerprint, queryAcoustId } from '@/lib/audio/chromaprint';
 
 export const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -431,6 +432,190 @@ export class WebAudioEngine {
         base64Audio: '',
         sampleRate: 16000,
         channels: 1,
+      };
+    }
+  }
+
+  /**
+   * Multi-Point Acoustic Snippet & Onset Analysis.
+   * Extracts three distinct 4-second audio slices:
+   * - Intro/Verse (at 15% of track duration)
+   * - Chorus/Drop (at 50% of track duration)
+   * - Climax/Bridge (at 75% of track duration)
+   * Runs lightweight Web Audio onset detection to estimate vocal onset & acoustic energy.
+   */
+  public async extractMultiPointAcousticProfile(
+    audioSrc: string | Blob,
+    sliceDurationSec: number = 4
+  ): Promise<{
+    snippets: Array<{
+      label: 'intro_verse' | 'chorus_drop' | 'climax_bridge';
+      timestampSec: number;
+      base64Audio: string;
+      energyRms: number;
+    }>;
+    vocalOnsetEstimateSec: number;
+    detectedBpm: number;
+    durationSec: number;
+    fingerprint?: string;
+    acoustIdMatch?: { matched: boolean; title?: string; artist?: string; album?: string; score?: number };
+  }> {
+    try {
+      const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const tempCtx = new AudioCtxClass();
+
+      let arrayBuffer: ArrayBuffer;
+      if (typeof audioSrc === 'string') {
+        const res = await fetch(audioSrc);
+        arrayBuffer = await res.arrayBuffer();
+      } else {
+        arrayBuffer = await audioSrc.arrayBuffer();
+      }
+
+      const audioBuffer = await tempCtx.decodeAudioData(arrayBuffer);
+      const totalDuration = audioBuffer.duration;
+      const channelData = audioBuffer.getChannelData(0);
+      const srcSampleRate = audioBuffer.sampleRate;
+
+      // 1. Calculate vocal onset estimation (energy burst above threshold after initial silence)
+      let vocalOnsetSec = 0;
+      const windowSize = Math.floor(srcSampleRate * 0.05); // 50ms windows
+      const totalWindows = Math.floor(Math.min(totalDuration, 45) * (srcSampleRate / windowSize));
+      let maxInitialEnergy = 0;
+
+      for (let w = 0; w < totalWindows; w++) {
+        let sum = 0;
+        const startIdx = w * windowSize;
+        for (let j = 0; j < windowSize; j++) {
+          const sample = channelData[startIdx + j] || 0;
+          sum += sample * sample;
+        }
+        const rms = Math.sqrt(sum / windowSize);
+        if (w < 10) {
+          maxInitialEnergy = Math.max(maxInitialEnergy, rms);
+        } else if (rms > Math.max(0.04, maxInitialEnergy * 2.5) && vocalOnsetSec === 0) {
+          vocalOnsetSec = Math.round((w * windowSize) / srcSampleRate * 10) / 10;
+          break;
+        }
+      }
+
+      // Default fallback if onset wasn't sharply differentiated
+      if (vocalOnsetSec === 0) {
+        vocalOnsetSec = Math.min(8.0, Math.max(1.5, Math.round(totalDuration * 0.04 * 10) / 10));
+      }
+
+      // 2. Estimate rough BPM using peak energy autocorrelation
+      let detectedBpm = 120;
+      try {
+        const bpmSearchDuration = Math.min(30, totalDuration);
+        const bpmSamples = Math.floor(bpmSearchDuration * srcSampleRate);
+        const downsampleFactor = 4;
+        const downsampledLength = Math.floor(bpmSamples / downsampleFactor);
+        const downsampled = new Float32Array(downsampledLength);
+        for (let i = 0; i < downsampledLength; i++) {
+          downsampled[i] = Math.abs(channelData[i * downsampleFactor] || 0);
+        }
+
+        const minLag = Math.floor((srcSampleRate / downsampleFactor) * (60 / 180)); // 180 BPM
+        const maxLag = Math.floor((srcSampleRate / downsampleFactor) * (60 / 70));  // 70 BPM
+        let bestCorrelation = 0;
+        let bestLag = 0;
+
+        for (let lag = minLag; lag < maxLag; lag += 2) {
+          let sum = 0;
+          for (let i = 0; i < downsampledLength - lag; i += 8) {
+            sum += downsampled[i] * downsampled[i + lag];
+          }
+          if (sum > bestCorrelation) {
+            bestCorrelation = sum;
+            bestLag = lag;
+          }
+        }
+
+        if (bestLag > 0) {
+          const calculatedBpm = Math.round((60 * (srcSampleRate / downsampleFactor)) / bestLag);
+          if (calculatedBpm >= 65 && calculatedBpm <= 185) {
+            detectedBpm = calculatedBpm;
+          }
+        }
+      } catch (e) {
+        console.warn('BPM autocorrelation fallback:', e);
+      }
+
+      // 3. Extract three 4-second slices (at 15%, 50%, 75% mark)
+      const targetSampleRate = 16000;
+      const points: Array<{ label: 'intro_verse' | 'chorus_drop' | 'climax_bridge'; ratio: number }> = [
+        { label: 'intro_verse', ratio: 0.15 },
+        { label: 'chorus_drop', ratio: 0.50 },
+        { label: 'climax_bridge', ratio: 0.75 },
+      ];
+
+      const snippets: Array<{
+        label: 'intro_verse' | 'chorus_drop' | 'climax_bridge';
+        timestampSec: number;
+        base64Audio: string;
+        energyRms: number;
+      }> = [];
+
+      for (const pt of points) {
+        const sliceStartSec = Math.max(0, Math.min(totalDuration - sliceDurationSec, totalDuration * pt.ratio));
+        const sliceDuration = Math.min(sliceDurationSec, Math.max(1, totalDuration - sliceStartSec));
+
+        const offlineRenderCtx = new OfflineAudioContext(1, targetSampleRate * sliceDuration, targetSampleRate);
+        const bufferSource = offlineRenderCtx.createBufferSource();
+        bufferSource.buffer = audioBuffer;
+        bufferSource.connect(offlineRenderCtx.destination);
+        bufferSource.start(0, sliceStartSec, sliceDuration);
+
+        const renderedSlice = await offlineRenderCtx.startRendering();
+        const sliceSamples = renderedSlice.getChannelData(0);
+
+        // Compute RMS
+        let sum = 0;
+        for (let i = 0; i < sliceSamples.length; i++) {
+          sum += sliceSamples[i] * sliceSamples[i];
+        }
+        const energyRms = Math.round(Math.sqrt(sum / sliceSamples.length) * 100) / 100;
+
+        const wavBlob = this.encodeWAV(sliceSamples, targetSampleRate);
+        const base64 = await this.blobToBase64(wavBlob);
+
+        snippets.push({
+          label: pt.label,
+          timestampSec: Math.round(sliceStartSec * 10) / 10,
+          base64Audio: base64.replace(/^data:audio\/\w+;base64,/, ''),
+          energyRms,
+        });
+      }
+
+      // 4. Generate Chromaprint acoustic fingerprint hash and query AcoustID
+      let acoustIdMatch: { matched: boolean; title?: string; artist?: string; album?: string; score?: number } = { matched: false };
+      let chromaprintFingerprint = '';
+      try {
+        const fpResult = generateChromaprintFingerprint(channelData, srcSampleRate, totalDuration);
+        chromaprintFingerprint = fpResult.fingerprint;
+        acoustIdMatch = await queryAcoustId(fpResult.fingerprint, fpResult.duration);
+      } catch (fpErr) {
+        console.warn('Chromaprint/AcoustID generation error:', fpErr);
+      }
+
+      return {
+        snippets,
+        vocalOnsetEstimateSec: vocalOnsetSec,
+        detectedBpm,
+        durationSec: Math.round(totalDuration),
+        fingerprint: chromaprintFingerprint,
+        acoustIdMatch,
+      };
+    } catch (err) {
+      console.warn('Multi-point acoustic analysis fallback:', err);
+      return {
+        snippets: [],
+        vocalOnsetEstimateSec: 4.0,
+        detectedBpm: 120,
+        durationSec: 180,
+        fingerprint: '',
+        acoustIdMatch: { matched: false },
       };
     }
   }

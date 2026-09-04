@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { ApiKeyConfig, FallbackKeyEntry } from '@/types/audio';
+import { ApiKeyConfig } from '@/types/audio';
 import {
   KeyRound,
   ShieldCheck,
@@ -15,12 +15,11 @@ import {
   Upload,
   CheckCircle2,
   AlertCircle,
-  Clock,
-  Zap,
   Activity,
   FileJson,
-  FolderOpen,
   Star,
+  Scale,
+  Sparkles,
 } from 'lucide-react';
 
 export function ApiKeyManagerView() {
@@ -32,11 +31,18 @@ export function ApiKeyManagerView() {
   const [newFallbackLabel, setNewFallbackLabel] = useState('');
   const [newFallbackKey, setNewFallbackKey] = useState('');
   const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
+  const [isTestingAll, setIsTestingAll] = useState(false);
   const [jsonExportString, setJsonExportString] = useState('');
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [jsonImportText, setJsonImportText] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const totalConfiguredKeys =
+    (apiKeyConfig.primaryKey && apiKeyConfig.primaryKey.trim() !== '' ? 1 : 0) +
+    apiKeyConfig.fallbackKeys.filter((k) => k.key && k.key.trim() !== '').length;
+
+  const isUniformBalancingActive = totalConfiguredKeys > 1;
 
   const handleSavePrimaryKey = async () => {
     const nextConfig: ApiKeyConfig = {
@@ -59,6 +65,15 @@ export function ApiKeyManagerView() {
       }
     } finally {
       setTestingKeyId(null);
+    }
+  };
+
+  const handleTestAllKeys = async () => {
+    setIsTestingAll(true);
+    try {
+      await actions.testAllKeys();
+    } finally {
+      setIsTestingAll(false);
     }
   };
 
@@ -201,14 +216,25 @@ export function ApiKeyManagerView() {
         <div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-orange-400" />
-            <h2 className="text-base font-bold text-white">Gemini API Key Failover & Resilience Vault</h2>
+            <h2 className="text-base font-bold text-white">Gemini API Key Load Balancer & Resilience Vault</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Automatic cascade: Primary Key → Fallback Keys (in priority order) → Internal Server Engine. Zero API downtime.
+            Uniform Workload Distribution across all configured keys with automatic rate limit & quota failover.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          {totalConfiguredKeys > 0 && (
+            <button
+              onClick={handleTestAllKeys}
+              disabled={isTestingAll}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isTestingAll ? 'animate-spin text-orange-400' : ''}`} />
+              <span>{isTestingAll ? 'Verifying...' : 'Verify All Keys'}</span>
+            </button>
+          )}
+
           <button
             onClick={handleExportJson}
             className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
@@ -231,12 +257,48 @@ export function ApiKeyManagerView() {
         </div>
       </div>
 
+      {/* Uniform Distribution Active Badge */}
+      {isUniformBalancingActive ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4">
+          <div className="rounded-xl bg-emerald-500/20 p-2 text-emerald-400 shrink-0">
+            <Scale className="h-5 w-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-emerald-300">
+                Uniform Workload Distribution Active ({totalConfiguredKeys} Keys in Pool)
+              </span>
+              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[9px] font-bold text-emerald-400 uppercase tracking-wide">
+                Round-Robin Balanced
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              All AI tasks (AI Smart Playlists, Audio Fingerprinting, Metadata Enrichment, Synced Lyrics & Semantic Discovery) are evenly balanced across all {totalConfiguredKeys} user-provided keys. If any key hits a 429 Rate Limit or quota boundary, the system automatically falls back to the next healthy key in the queue.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
+          <div className="rounded-xl bg-orange-500/10 p-2 text-orange-400 shrink-0">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div className="space-y-1">
+            <span className="text-xs font-bold text-slate-200">
+              Multi-Key Uniform Balancing Ready
+            </span>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Add 2 or more Gemini API keys below to automatically distribute all AI generation workload uniformly across your keys and eliminate quota bottlenecks.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Primary Key Card */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-orange-400" />
-            <h3 className="text-sm font-bold text-white">Primary Gemini API Key (Priority 1)</h3>
+            <h3 className="text-sm font-bold text-white">Primary Gemini API Key (Key #1)</h3>
           </div>
           {getStatusBadge(apiKeyConfig.primaryKeyStatus)}
         </div>
@@ -282,13 +344,13 @@ export function ApiKeyManagerView() {
         </div>
       </div>
 
-      {/* Fallback Keys Ordered Cascade List */}
+      {/* Additional Keys List */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-white">Ordered Fallback Keys Cascade</h3>
+            <h3 className="text-sm font-bold text-white">Additional Load-Balanced API Keys</h3>
             <p className="text-xs text-slate-400">
-              Tested automatically on HTTP 429 (Rate Limit) or 403 (Quota Exhaustion) errors in top-to-bottom order.
+              Workload is distributed uniformly across all keys, with seamless failover if rate limits or errors occur.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -307,7 +369,7 @@ export function ApiKeyManagerView() {
               </button>
             )}
             <span className="text-xs font-mono font-bold text-orange-400">
-              {apiKeyConfig.fallbackKeys.length} Keys Configured
+              {apiKeyConfig.fallbackKeys.length} Additional Keys
             </span>
           </div>
         </div>
@@ -343,11 +405,11 @@ export function ApiKeyManagerView() {
                       await actions.setAsDefaultApiKey(fb.id);
                       setPrimaryKeyInput(fb.key);
                     }}
-                    title="Make this key your Default (Primary) API key"
+                    title="Make this key your Primary API key"
                     className="flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-2.5 py-1 text-[11px] font-bold text-orange-400 transition-colors"
                   >
                     <Star className="h-3 w-3 fill-orange-400 text-orange-400" />
-                    <span className="hidden sm:inline">Set Default</span>
+                    <span className="hidden sm:inline">Set Primary</span>
                   </button>
 
                   <button
@@ -362,7 +424,7 @@ export function ApiKeyManagerView() {
                   <button
                     onClick={() => handleMoveKey(idx, 'up')}
                     disabled={idx === 0}
-                    title="Increase Priority"
+                    title="Move Up"
                     className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
                   >
                     <ArrowUp className="h-4 w-4" />
@@ -371,7 +433,7 @@ export function ApiKeyManagerView() {
                   <button
                     onClick={() => handleMoveKey(idx, 'down')}
                     disabled={idx === apiKeyConfig.fallbackKeys.length - 1}
-                    title="Decrease Priority"
+                    title="Move Down"
                     className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
                   >
                     <ArrowDown className="h-4 w-4" />
@@ -390,13 +452,13 @@ export function ApiKeyManagerView() {
           })}
         </div>
 
-        {/* Add New Fallback Key Form */}
+        {/* Add New Key Form */}
         <div className="pt-3 border-t border-slate-800">
-          <p className="text-xs font-bold text-slate-400 mb-2">Add New Fallback Key</p>
+          <p className="text-xs font-bold text-slate-400 mb-2">Add New API Key to Load Balancer Pool</p>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <input
               type="text"
-              placeholder="Key Label (e.g. Gemini Pro Backup)"
+              placeholder="Key Label (e.g. Gemini Key 2 / Secondary Account)"
               value={newFallbackLabel}
               onChange={(e) => setNewFallbackLabel(e.target.value)}
               className="sm:col-span-4 rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
@@ -425,7 +487,7 @@ export function ApiKeyManagerView() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-orange-400" />
-            <h3 className="text-sm font-bold text-white">Live Failover & API Event Logs</h3>
+            <h3 className="text-sm font-bold text-white">Live Load Balancing & Event Logs</h3>
           </div>
           <span className="text-[11px] text-slate-500 font-mono">
             {failoverLogs.length} Events Captured
@@ -448,20 +510,20 @@ export function ApiKeyManagerView() {
                         : 'bg-rose-500/20 text-rose-400'
                     }`}
                   >
-                    HTTP {log.statusCode}
+                    HTTP {log.statusCode || 200}
                   </span>
                   <span className="text-slate-300 font-medium">
-                    {log.keyLabel || 'Key'} → {log.destination}
+                    {log.keyLabel || 'Key'} → {log.destination || 'Gemini API'}
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  {log.latencyMs}ms • {log.modelUsed}
+                  {log.latencyMs ? `${log.latencyMs}ms • ` : ''}{log.modelUsed || 'gemini-3.8-flash'}
                 </div>
               </div>
             ))
           ) : (
             <div className="p-4 text-center text-slate-500 text-xs">
-              No failover events yet. All API requests operating on primary pipeline.
+              No API events yet. Load-balanced requests and failover metrics will appear here in real time.
             </div>
           )}
         </div>
@@ -575,7 +637,7 @@ export function ApiKeyManagerView() {
                   <button
                     onClick={handleImportJson}
                     disabled={!jsonImportText.trim()}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-5 py-2 text-xs font-bold text-white disabled:opacity-50 transition-all shadow-md shadow-orange-500/20"
+                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50 transition-all shadow-md shadow-orange-500/20"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     <span>Apply JSON Config</span>

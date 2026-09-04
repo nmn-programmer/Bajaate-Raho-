@@ -29,6 +29,27 @@ let consecutiveErrorCount = 0;
 import { extractId3Metadata, parseLrcLyrics, writeId3v2TagsToAudio, generateProceduralCoverArt } from '@/lib/audio/tagParser';
 import { notify } from '@/lib/toast';
 
+async function safeFetchJson<T = any>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let data: any;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    const strippedText = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!res.ok) {
+      throw new Error(`Server returned error (${res.status} ${res.statusText}): ${strippedText.slice(0, 160) || 'Internal Server Error'}`);
+    }
+    throw new Error(`Invalid response received from server: ${strippedText.slice(0, 160)}`);
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.error || `Request failed with status ${res.status}`);
+  }
+
+  return data as T;
+}
+
 export const SYSTEM_FAVORITES_PLAYLIST_ID = 'pl-favorites';
 
 export function ensureSystemFavoritesPlaylist(playlists: Playlist[], tracks: Track[]): Playlist[] {
@@ -1747,12 +1768,11 @@ export const playerStoreActions = {
 
   async testKey(keyStr: string, keyId?: string) {
     try {
-      const res = await fetch('/api/ai/test-key', {
+      const data = await safeFetchJson('/api/ai/test-key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey: keyStr }),
       });
-      const data = await res.json();
 
       if (keyId) {
         const nextFallback = globalState.apiKeyConfig.fallbackKeys.map((k) =>
@@ -1765,6 +1785,67 @@ export const playerStoreActions = {
     } catch (err: any) {
       return { success: false, status: 'error', error: err.message };
     }
+  },
+
+  async testAllKeys() {
+    const config = globalState.apiKeyConfig;
+    const allKeysToTest: Array<{ id?: string; key: string; isPrimary: boolean; label: string }> = [];
+
+    if (config.primaryKey && config.primaryKey.trim()) {
+      allKeysToTest.push({
+        key: config.primaryKey.trim(),
+        isPrimary: true,
+        label: 'Primary Key',
+      });
+    }
+
+    for (const fb of config.fallbackKeys) {
+      if (fb.key && fb.key.trim()) {
+        allKeysToTest.push({
+          id: fb.id,
+          key: fb.key.trim(),
+          isPrimary: false,
+          label: fb.label || 'User API Key',
+        });
+      }
+    }
+
+    if (allKeysToTest.length === 0) {
+      notify.info('No keys configured', 'Add an API key in the manager first');
+      return;
+    }
+
+    notify.info('Verifying Keys', `Testing ${allKeysToTest.length} API key(s)...`);
+
+    let primaryStatus = config.primaryKeyStatus;
+    const updatedFallbacks = [...config.fallbackKeys];
+
+    for (const item of allKeysToTest) {
+      const res = await playerStoreActions.testKey(item.key, item.id);
+      if (item.isPrimary) {
+        primaryStatus = (res.status || (res.success ? 'working' : 'invalid')) as any;
+      } else if (item.id) {
+        const idx = updatedFallbacks.findIndex((k) => k.id === item.id);
+        if (idx !== -1) {
+          updatedFallbacks[idx] = {
+            ...updatedFallbacks[idx],
+            status: (res.status || (res.success ? 'working' : 'invalid')) as any,
+            lastTestedAt: new Date().toISOString(),
+            errorDetails: res.error,
+          };
+        }
+      }
+    }
+
+    const nextConfig: ApiKeyConfig = {
+      ...config,
+      primaryKeyStatus: primaryStatus,
+      fallbackKeys: updatedFallbacks,
+      exportedAt: new Date().toISOString(),
+    };
+
+    await playerStoreActions.setApiKeyConfig(nextConfig);
+    notify.success('Verification Complete', `All ${allKeysToTest.length} key(s) verified`);
   },
 
   // --- Offline Caching & PWA ---
@@ -1821,32 +1902,47 @@ export const playerStoreActions = {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
 
-    updateState({ isAiProcessing: true, aiStatusMessage: `Listening & fingerprinting "${track.title}" with Gemini AI...` });
+    updateState({ isAiProcessing: true, aiStatusMessage: `Extracting acoustic profile & fingerprinting "${track.title}" with Gemini AI...` });
 
     try {
-      // Extract 8s audio snippet
-      let base64Snippet = '';
+      // Extract multi-point acoustic profile (15% Intro, 50% Chorus, 75% Climax), Chromaprint & AcoustID match
+      let acousticProfile: {
+        snippets: Array<{ label: string; timestampSec: number; base64Audio: string; energyRms: number }>;
+        vocalOnsetEstimateSec: number;
+        detectedBpm: number;
+        durationSec: number;
+        fingerprint?: string;
+        acoustIdMatch?: { matched: boolean; title?: string; artist?: string; album?: string; score?: number };
+      } = {
+        snippets: [],
+        vocalOnsetEstimateSec: 3.5,
+        detectedBpm: 120,
+        durationSec: track.duration || 180,
+      };
+
       try {
-        const snippetRes = await audioEngine.extractAudioSnippet(track.url, 8);
-        base64Snippet = snippetRes.base64Audio;
+        acousticProfile = await audioEngine.extractMultiPointAcousticProfile(track.url, 4);
       } catch (e) {
-        console.warn('Snippet extraction failed:', e);
+        console.warn('Acoustic profile extraction failed:', e);
       }
 
-      const res = await fetch('/api/ai/identify', {
+      const json = await safeFetchJson('/api/ai/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          audioSnippetBase64: base64Snippet,
+          multiPointSnippets: acousticProfile.snippets,
+          vocalOnsetSec: acousticProfile.vocalOnsetEstimateSec,
+          detectedBpm: acousticProfile.detectedBpm,
+          fingerprint: acousticProfile.fingerprint,
+          acoustIdMatch: acousticProfile.acoustIdMatch,
           fileName: track.remotePath || track.title,
           rawTitle: track.title,
           rawArtist: track.artist,
-          duration: track.duration,
+          duration: track.duration || acousticProfile.durationSec,
           keyConfig: globalState.apiKeyConfig,
         }),
       });
 
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Identification failed');
 
       const data = json.data;
@@ -1857,7 +1953,7 @@ export const playerStoreActions = {
         album: data.album || track.album,
         year: data.year || track.year,
         genre: data.genre || track.genre,
-        bpm: data.bpm || track.bpm,
+        bpm: data.bpm || acousticProfile.detectedBpm || track.bpm,
         energy: data.energy || track.energy,
         mood: data.mood || track.mood,
         musicalKey: data.musicalKey || track.musicalKey,
@@ -1903,10 +1999,10 @@ export const playerStoreActions = {
     const tracksToEnrich = globalState.tracks.filter((t) => trackIds.includes(t.id));
     if (tracksToEnrich.length === 0) return;
 
-    updateState({ isAiProcessing: true, aiStatusMessage: `Enriching ${tracksToEnrich.length} tracks with AI metadata...` });
+    updateState({ isAiProcessing: true, aiStatusMessage: `Enriching ${tracksToEnrich.length} tracks with Google-Grounded AI metadata...` });
 
     try {
-      const res = await fetch('/api/ai/enrich', {
+      const json = await safeFetchJson('/api/ai/enrich', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1921,7 +2017,6 @@ export const playerStoreActions = {
         }),
       });
 
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Enrichment failed');
 
       const enrichedMap = new Map<string, any>();
@@ -1978,10 +2073,21 @@ export const playerStoreActions = {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
 
-    updateState({ isAiProcessing: true, aiStatusMessage: `Syncing LRC lyrics for "${track.title}"...` });
+    updateState({ isAiProcessing: true, aiStatusMessage: `Analyzing onset & searching official lyrics for "${track.title}"...` });
 
     try {
-      const res = await fetch('/api/ai/lyrics', {
+      // Analyze onset timing for tighter timestamp synchronicity
+      let vocalOnsetSec = 3.5;
+      let detectedBpm = track.bpm || 120;
+      try {
+        const acoustic = await audioEngine.extractMultiPointAcousticProfile(track.url, 2);
+        vocalOnsetSec = acoustic.vocalOnsetEstimateSec;
+        if (acoustic.detectedBpm) detectedBpm = acoustic.detectedBpm;
+      } catch (e) {
+        console.warn('Onset analysis for lyrics fallback:', e);
+      }
+
+      const json = await safeFetchJson('/api/ai/lyrics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1989,11 +2095,12 @@ export const playerStoreActions = {
           artist: track.artist,
           album: track.album,
           duration: track.duration,
+          vocalOnsetSec,
+          detectedBpm,
           keyConfig: globalState.apiKeyConfig,
         }),
       });
 
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Lyrics sync failed');
 
       const lrc = json.data.lrcLyrics;
@@ -2501,18 +2608,31 @@ export const playerStoreActions = {
         candidateCatalog = globalState.tracks.filter((t) => scopedTrackIds.has(t.id));
       }
 
-      const res = await fetch('/api/ai/smart-playlist', {
+      const lightweightCatalog = candidateCatalog.map((t) => ({
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        genre: t.genre,
+        year: t.year,
+        bpm: t.bpm,
+        energy: t.energy,
+        duration: t.duration,
+        mood: t.mood,
+        isFavorite: t.isFavorite,
+      }));
+
+      const json = await safeFetchJson('/api/ai/smart-playlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt,
-          catalog: candidateCatalog,
+          catalog: lightweightCatalog,
           sourcePlaylistIds,
           keyConfig: globalState.apiKeyConfig,
         }),
       });
 
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Failed to generate smart playlist');
 
       const data = json.data;

@@ -54,10 +54,18 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
     setEditedArtist('');
   };
 
+  const prevIsOpenRef = React.useRef(isOpen);
   React.useEffect(() => {
-    if (isOpen) {
-      resetForm();
+    if (!prevIsOpenRef.current && isOpen) {
+      setInputUrl('');
+      setExtractedTrack(null);
+      setIsLoading(false);
+      setCurrentStep(0);
+      setErrorMessage(null);
+      setEditedTitle('');
+      setEditedArtist('');
     }
+    prevIsOpenRef.current = isOpen;
   }, [isOpen]);
 
   // Derive validation status

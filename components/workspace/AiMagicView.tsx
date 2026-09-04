@@ -65,16 +65,23 @@ export function AiMagicView() {
         }),
       });
 
-      const json = await res.json();
+      const text = await res.text();
+      let json: any = {};
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error('Server returned non-JSON response');
+      }
+
       if (json.success && json.results) {
         setVibeResults(json.results);
         setVibeExplanation(json.explanation || 'Matches found based on audio vibe & energy analysis.');
         notify.success('AI semantic match complete', `Found ${json.results.length} tracks`);
       } else {
-        notify.info('No matching vibes found', 'Try refining your query');
+        notify.info('No matching vibes found', json.error || 'Try refining your query');
       }
-    } catch {
-      notify.error('Semantic search failed');
+    } catch (err: any) {
+      notify.error('Semantic search failed', err?.message);
     } finally {
       setIsSearchingVibe(false);
     }
@@ -101,15 +108,22 @@ export function AiMagicView() {
         }),
       });
 
-      const json = await res.json();
+      const text = await res.text();
+      let json: any = {};
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error('Server returned non-JSON response');
+      }
+
       if (json.success && json.duplicateGroups) {
         setDedupeResults(json.duplicateGroups);
         notify.success('Deduplication scan complete', `Found ${json.duplicateGroups.length} groups`);
       } else {
-        notify.info('No duplicate tracks detected');
+        notify.info('No duplicate tracks detected', json.error);
       }
-    } catch {
-      notify.error('Deduplication scan failed');
+    } catch (err: any) {
+      notify.error('Deduplication scan failed', err?.message);
     } finally {
       setIsDeduping(false);
     }

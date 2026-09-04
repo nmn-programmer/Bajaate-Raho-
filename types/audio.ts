@@ -64,6 +64,7 @@ export interface ApiKeyConfig {
   primaryKey: string;
   primaryKeyStatus?: 'active' | 'working' | 'rate_limited' | 'invalid' | 'untested';
   fallbackKeys: ApiFallbackKey[];
+  distributionMode?: 'uniform_round_robin' | 'priority_failover';
   exportedAt: string;
 }
 
