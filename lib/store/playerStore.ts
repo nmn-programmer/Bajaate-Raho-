@@ -381,7 +381,8 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
       // Update active lyrics index
       let lyricIdx = 0;
       if (globalState.currentTrack?.parsedLyrics && globalState.currentTrack.parsedLyrics.length > 0) {
-        const curMs = curTime * 1000;
+        const offset = globalState.currentTrack.lyricsSyncOffsetMs || 0;
+        const curMs = (curTime * 1000) + offset;
         const lyrics = globalState.currentTrack.parsedLyrics;
         for (let i = 0; i < lyrics.length; i++) {
           if (lyrics[i].timeMs <= curMs) {
@@ -3217,6 +3218,49 @@ export const playerStoreActions = {
     }));
 
     notify.success('Track Enriched', 'Updated metadata and synchronized lyrics saved.');
+  },
+
+  async nudgeTrackLyricsSync(trackId: string, shiftMs: number, reset: boolean = false) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (!track) return;
+
+    const currentOffset = track.lyricsSyncOffsetMs || 0;
+    const newOffset = reset ? shiftMs : currentOffset + shiftMs;
+
+    const updated: Track = {
+      ...track,
+      lyricsSyncOffsetMs: newOffset,
+    };
+
+    await audioStorage.updateTrack(updated);
+
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
+      queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
+      currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+    }));
+  },
+
+  async alignLyricLineToPlayhead(trackId: string, lineIndex: number) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (!track || !track.parsedLyrics || !track.parsedLyrics[lineIndex]) return;
+
+    const lineTimeMs = track.parsedLyrics[lineIndex].timeMs;
+    const currentAudioMs = globalState.currentTime * 1000;
+    const requiredOffsetMs = currentAudioMs - lineTimeMs;
+
+    const updated: Track = {
+      ...track,
+      lyricsSyncOffsetMs: Math.round(requiredOffsetMs),
+    };
+
+    await audioStorage.updateTrack(updated);
+
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
+      queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
+      currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+    }));
   },
 };
 

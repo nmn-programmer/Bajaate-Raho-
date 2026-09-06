@@ -38,6 +38,7 @@ export interface Track extends TrackMetadata {
   youtubeChannel?: string;
   lrcLyrics?: string;
   parsedLyrics?: SyncedLyricLine[];
+  lyricsSyncOffsetMs?: number;
   fingerprint?: string;
   isOfflineCached?: boolean;
   offlineBlobKey?: string;
