@@ -1949,11 +1949,23 @@ export const playerStoreActions = {
         ? `/api/youtube/stream?v=${track.youtubeId || track.id.replace('yt_', '')}`
         : track.url;
 
-      const res = await fetch(streamUrl);
-      if (!res.ok) throw new Error(`Stream HTTP error ${res.status}`);
-      const blob = await res.blob();
-      if (blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) {
-        throw new Error(`Invalid stream blob received (${blob.size} bytes, type ${blob.type})`);
+      let res = await fetch(streamUrl);
+      let blob = res.ok ? await res.blob() : null;
+
+      if (!blob || blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) {
+        console.warn(`[Offline Cache] Primary stream fetch returned invalid blob, trying fallback stream for trackId: ${trackId}`);
+        const fallbackUrl = `/api/stream?trackId=${trackId}`;
+        const fallbackRes = await fetch(fallbackUrl);
+        if (fallbackRes.ok) {
+          const fallbackBlob = await fallbackRes.blob();
+          if (fallbackBlob.size >= 50000 && !fallbackBlob.type.includes('html') && !fallbackBlob.type.includes('json')) {
+            blob = fallbackBlob;
+          }
+        }
+      }
+
+      if (!blob || blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) {
+        throw new Error(`Invalid stream blob received (${blob?.size || 0} bytes, type ${blob?.type || 'unknown'})`);
       }
       await audioStorage.cacheTrackAudio(trackId, blob);
 

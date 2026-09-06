@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "postinstall": "mkdir -p ./bin && (test -f ./bin/yt-dlp || curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o ./bin/yt-dlp) && chmod +x ./bin/yt-dlp || true",
+    "postinstall": "node -e \"const fs=require('fs'); if(!fs.existsSync('./bin')) fs.mkdirSync('./bin', {recursive:true});\"",
     "clean": "next clean"
   },
   "dependencies": {
@@ -33,7 +33,6 @@
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.3.1",
     "webdav": "^5.10.0",
-    "youtube-dl-exec": "^3.1.15",
     "ytdl-core": "^4.11.5"
   },
   "devDependencies": {
