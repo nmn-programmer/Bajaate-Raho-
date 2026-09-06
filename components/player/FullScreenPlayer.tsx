@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
@@ -151,21 +151,22 @@ function FullScreenPlayerModal() {
   const lastTapRef = useRef<number>(0);
 
   // Recent Playlist Helper
-  const [recentPlaylist, setRecentPlaylist] = useState<{ id: string; name: string } | null>(null);
-
-  useEffect(() => {
+  const [recentPlaylist, setRecentPlaylist] = useState<{ id: string; name: string } | null>(() => {
     try {
-      const stored = localStorage.getItem('bajaate_recent_playlist');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Date.now() - parsed.timestamp < 5 * 60 * 1000) {
-          setRecentPlaylist({ id: parsed.id, name: parsed.name });
+      if (typeof window !== 'undefined') {
+        const stored = localStorage.getItem('bajaate_recent_playlist');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (new Date().getTime() - parsed.timestamp < 5 * 60 * 1000) {
+            return { id: parsed.id, name: parsed.name };
+          }
         }
       }
     } catch {
       // ignore
     }
-  }, []);
+    return null;
+  });
 
   // Lock Body Scroll when full-screen modal is open
   useEffect(() => {
@@ -297,7 +298,7 @@ function FullScreenPlayerModal() {
   };
 
   // Playlist Add Handler
-  const handleAddToPlaylist = (playlistId: string) => {
+  const handleAddToPlaylist = useCallback((playlistId: string) => {
     if (!track) return;
     actions.addTrackToPlaylist(playlistId, track.id);
     const pl = playlists.find((p) => p.id === playlistId);
@@ -312,9 +313,9 @@ function FullScreenPlayerModal() {
         // ignore
       }
     }
-  };
+  }, [track, actions, playlists]);
 
-  const handleCreateAndAddPlaylist = () => {
+  const handleCreateAndAddPlaylist = useCallback(() => {
     if (!newPlaylistName.trim() || !track) return;
     const newId = `pl_${Date.now()}`;
     actions.createPlaylist(newPlaylistName.trim(), `Created from stage • ${track.title}`);
@@ -331,7 +332,7 @@ function FullScreenPlayerModal() {
       }
       setNewPlaylistName('');
     }, 100);
-  };
+  }, [newPlaylistName, track, actions]);
 
   // Double-tap Gesture on Artwork to toggle visualizer
   const handleArtworkTap = () => {

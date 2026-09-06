@@ -1,6 +1,7 @@
 // Client & Server capable audio tag parser, extractor and ID3v2 tag writer
 import { Track, TrackMetadata, SyncedLyricLine } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
+import { notify } from '@/lib/toast';
 
 export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
   if (!lrcText) return [];
@@ -247,137 +248,182 @@ export function writeId3v2TagsToAudio(
   coverArtImageBytes?: Uint8Array,
   coverArtMimeType?: string
 ): ArrayBuffer {
-  const frames: Uint8Array[] = [];
+  try {
+    const frames: Uint8Array[] = [];
 
-  const createTextFrame = (id: string, text: string) => {
-    if (!text) return;
-    const textBytes = new TextEncoder().encode(text);
-    const frameData = new Uint8Array(1 + textBytes.length);
-    frameData[0] = 3; // UTF-8 encoding flag
-    frameData.set(textBytes, 1);
+    const createTextFrame = (id: string, text: string) => {
+      if (!text) return;
+      const isAscii = /^[\x00-\x7F]*$/.test(text);
+      let frameData: Uint8Array;
 
-    const frameHeader = new Uint8Array(10);
-    for (let i = 0; i < 4; i++) frameHeader[i] = id.charCodeAt(i);
-    frameHeader[4] = (frameData.length >> 24) & 0xff;
-    frameHeader[5] = (frameData.length >> 16) & 0xff;
-    frameHeader[6] = (frameData.length >> 8) & 0xff;
-    frameHeader[7] = frameData.length & 0xff;
+      if (isAscii) {
+        const textBytes = new TextEncoder().encode(text);
+        frameData = new Uint8Array(1 + textBytes.length);
+        frameData[0] = 0; // ISO-8859-1 for ID3v2.3
+        frameData.set(textBytes, 1);
+      } else {
+        // UTF-16 with Little-Endian BOM (0xFF 0xFE) for ID3v2.3 non-ASCII text
+        const utf16LE = new Uint8Array((text.length + 1) * 2);
+        utf16LE[0] = 0xff; // BOM LE
+        utf16LE[1] = 0xfe;
+        for (let i = 0; i < text.length; i++) {
+          const code = text.charCodeAt(i);
+          utf16LE[2 + i * 2] = code & 0xff;
+          utf16LE[2 + i * 2 + 1] = (code >> 8) & 0xff;
+        }
+        frameData = new Uint8Array(1 + utf16LE.length);
+        frameData[0] = 1; // UTF-16 with BOM
+        frameData.set(utf16LE, 1);
+      }
 
-    const frame = new Uint8Array(10 + frameData.length);
-    frame.set(frameHeader, 0);
-    frame.set(frameData, 10);
-    frames.push(frame);
-  };
+      const frameHeader = new Uint8Array(10);
+      for (let i = 0; i < 4; i++) frameHeader[i] = id.charCodeAt(i);
+      frameHeader[4] = (frameData.length >> 24) & 0xff;
+      frameHeader[5] = (frameData.length >> 16) & 0xff;
+      frameHeader[6] = (frameData.length >> 8) & 0xff;
+      frameHeader[7] = frameData.length & 0xff;
 
-  const createCommentFrame = (text: string) => {
-    if (!text) return;
-    const textBytes = new TextEncoder().encode(text);
-    const frameDataSize = 1 + 3 + 1 + textBytes.length;
-    const frameData = new Uint8Array(frameDataSize);
-    frameData[0] = 3; // UTF-8
-    frameData[1] = 0x65; // 'e'
-    frameData[2] = 0x6e; // 'n'
-    frameData[3] = 0x67; // 'g'
-    frameData[4] = 0; // null terminator for short description
-    frameData.set(textBytes, 5);
+      const frame = new Uint8Array(10 + frameData.length);
+      frame.set(frameHeader, 0);
+      frame.set(frameData, 10);
+      frames.push(frame);
+    };
 
-    const frameHeader = new Uint8Array(10);
-    frameHeader[0] = 0x43; // C
-    frameHeader[1] = 0x4f; // O
-    frameHeader[2] = 0x4d; // M
-    frameHeader[3] = 0x4d; // M
-    frameHeader[4] = (frameData.length >> 24) & 0xff;
-    frameHeader[5] = (frameData.length >> 16) & 0xff;
-    frameHeader[6] = (frameData.length >> 8) & 0xff;
-    frameHeader[7] = frameData.length & 0xff;
+    const createCommentFrame = (text: string) => {
+      if (!text) return;
+      const textBytes = new TextEncoder().encode(text);
+      const frameDataSize = 1 + 3 + 1 + textBytes.length;
+      const frameData = new Uint8Array(frameDataSize);
+      frameData[0] = 0; // ISO-8859-1
+      frameData[1] = 0x65; // 'e'
+      frameData[2] = 0x6e; // 'n'
+      frameData[3] = 0x67; // 'g'
+      frameData[4] = 0; // null terminator
+      frameData.set(textBytes, 5);
 
-    const frame = new Uint8Array(10 + frameData.length);
-    frame.set(frameHeader, 0);
-    frame.set(frameData, 10);
-    frames.push(frame);
-  };
+      const frameHeader = new Uint8Array(10);
+      frameHeader[0] = 0x43; // C
+      frameHeader[1] = 0x4f; // O
+      frameHeader[2] = 0x4d; // M
+      frameHeader[3] = 0x4d; // M
+      frameHeader[4] = (frameData.length >> 24) & 0xff;
+      frameHeader[5] = (frameData.length >> 16) & 0xff;
+      frameHeader[6] = (frameData.length >> 8) & 0xff;
+      frameHeader[7] = frameData.length & 0xff;
 
-  if (metadata.title) createTextFrame('TIT2', metadata.title);
-  if (metadata.artist) createTextFrame('TPE1', metadata.artist);
-  if (metadata.album) createTextFrame('TALB', metadata.album);
-  if (metadata.year) createTextFrame('TYER', metadata.year.toString());
-  if (metadata.genre) createTextFrame('TCON', metadata.genre);
-  if (metadata.bpm) createTextFrame('TBPM', metadata.bpm.toString());
-  if (metadata.musicalKey) createTextFrame('TKEY', metadata.musicalKey);
-  if (metadata.comment) createCommentFrame(metadata.comment);
+      const frame = new Uint8Array(10 + frameData.length);
+      frame.set(frameHeader, 0);
+      frame.set(frameData, 10);
+      frames.push(frame);
+    };
 
-  // Attached Picture (APIC)
-  if (coverArtImageBytes && coverArtImageBytes.length > 0) {
-    try {
-      const apicFrame = createApicFrame(coverArtImageBytes, coverArtMimeType || 'image/jpeg');
-      frames.push(apicFrame);
-    } catch (e) {
-      console.warn('Could not attach APIC cover frame:', e);
+    if (metadata.title) createTextFrame('TIT2', metadata.title);
+    if (metadata.artist) createTextFrame('TPE1', metadata.artist);
+    if (metadata.album) createTextFrame('TALB', metadata.album);
+    if (metadata.year) createTextFrame('TYER', metadata.year.toString());
+    if (metadata.genre) createTextFrame('TCON', metadata.genre);
+    if (metadata.bpm) createTextFrame('TBPM', metadata.bpm.toString());
+    if (metadata.musicalKey) createTextFrame('TKEY', metadata.musicalKey);
+    if (metadata.comment) createCommentFrame(metadata.comment);
+
+    // Attached Picture (APIC) - strictly validate that image is authentic JPEG or PNG
+    if (coverArtImageBytes && coverArtImageBytes.length > 500) {
+      const isJpeg = coverArtImageBytes[0] === 0xff && coverArtImageBytes[1] === 0xd8;
+      const isPng = coverArtImageBytes[0] === 0x89 && coverArtImageBytes[1] === 0x50 && coverArtImageBytes[2] === 0x4e && coverArtImageBytes[3] === 0x47;
+      if (isJpeg || isPng) {
+        try {
+          const apicFrame = createApicFrame(coverArtImageBytes, isJpeg ? 'image/jpeg' : (coverArtMimeType || 'image/png'));
+          frames.push(apicFrame);
+        } catch (e) {
+          console.warn('Could not attach APIC cover frame:', e);
+        }
+      }
     }
+
+    let totalFramesSize = 0;
+    frames.forEach((f) => (totalFramesSize += f.length));
+
+    // Build ID3v2 10-byte header (ID3v2.3 specification)
+    const id3Header = new Uint8Array(10);
+    id3Header[0] = 0x49; // 'I'
+    id3Header[1] = 0x44; // 'D'
+    id3Header[2] = 0x33; // '3'
+    id3Header[3] = 3; // v2.3
+    id3Header[4] = 0; // revision
+    id3Header[5] = 0; // flags
+
+    // Syncsafe size for 28 bits
+    id3Header[6] = (totalFramesSize >> 21) & 0x7f;
+    id3Header[7] = (totalFramesSize >> 14) & 0x7f;
+    id3Header[8] = (totalFramesSize >> 7) & 0x7f;
+    id3Header[9] = totalFramesSize & 0x7f;
+
+    // Combine into single Uint8Array
+    const combinedTag = new Uint8Array(10 + totalFramesSize);
+    combinedTag.set(id3Header, 0);
+    let curOffset = 10;
+    for (const frame of frames) {
+      combinedTag.set(frame, curOffset);
+      curOffset += frame.length;
+    }
+
+    // Prepend to original audio stream (strip existing ID3v2 header if present)
+    const originalBytes = new Uint8Array(originalBuffer);
+    let audioStartOffset = 0;
+    if (originalBytes[0] === 0x49 && originalBytes[1] === 0x44 && originalBytes[2] === 0x33) {
+      const existingSize =
+        ((originalBytes[6] & 0x7f) << 21) |
+        ((originalBytes[7] & 0x7f) << 14) |
+        ((originalBytes[8] & 0x7f) << 7) |
+        (originalBytes[9] & 0x7f);
+      audioStartOffset = 10 + existingSize;
+      // If footer present (bit 4 in flag byte 5)
+      if ((originalBytes[5] & 0x10) !== 0) {
+        audioStartOffset += 10;
+      }
+    }
+
+    // Align to first valid MPEG audio sync word (0xFF followed by 0xEx or 0xFx) to guarantee clean frames
+    let syncOffset = audioStartOffset;
+    const maxSearch = Math.min(originalBytes.length - 1, audioStartOffset + 8192);
+    for (let i = audioStartOffset; i < maxSearch; i++) {
+      if (originalBytes[i] === 0xff && (originalBytes[i + 1] & 0xe0) === 0xe0) {
+        syncOffset = i;
+        break;
+      }
+    }
+
+    const cleanAudio = originalBytes.subarray(syncOffset);
+    const result = new Uint8Array(combinedTag.length + cleanAudio.length);
+    result.set(combinedTag, 0);
+    result.set(cleanAudio, combinedTag.length);
+
+    return result.buffer;
+  } catch (err) {
+    console.error('Failed to write ID3 tags, returning raw buffer:', err);
+    return originalBuffer;
   }
-
-  let totalFramesSize = 0;
-  frames.forEach((f) => (totalFramesSize += f.length));
-
-  // Build ID3v2 10-byte header (ID3v2.3 for universal player support)
-  const id3Header = new Uint8Array(10);
-  id3Header[0] = 0x49; // 'I'
-  id3Header[1] = 0x44; // 'D'
-  id3Header[2] = 0x33; // '3'
-  id3Header[3] = 3; // v2.3
-  id3Header[4] = 0; // revision
-  id3Header[5] = 0; // flags
-
-  // Syncsafe size for 28 bits
-  id3Header[6] = (totalFramesSize >> 21) & 0x7f;
-  id3Header[7] = (totalFramesSize >> 14) & 0x7f;
-  id3Header[8] = (totalFramesSize >> 7) & 0x7f;
-  id3Header[9] = totalFramesSize & 0x7f;
-
-  // Combine into single Uint8Array
-  const combinedTag = new Uint8Array(10 + totalFramesSize);
-  combinedTag.set(id3Header, 0);
-  let curOffset = 10;
-  for (const frame of frames) {
-    combinedTag.set(frame, curOffset);
-    curOffset += frame.length;
-  }
-
-  // Prepend to original audio stream (strip existing ID3v2 header if present)
-  const originalBytes = new Uint8Array(originalBuffer);
-  let audioStartOffset = 0;
-  if (originalBytes[0] === 0x49 && originalBytes[1] === 0x44 && originalBytes[2] === 0x33) {
-    const existingSize =
-      ((originalBytes[6] & 0x7f) << 21) |
-      ((originalBytes[7] & 0x7f) << 14) |
-      ((originalBytes[8] & 0x7f) << 7) |
-      (originalBytes[9] & 0x7f);
-    audioStartOffset = 10 + existingSize;
-  }
-
-  const cleanAudio = originalBytes.subarray(audioStartOffset);
-  const result = new Uint8Array(combinedTag.length + cleanAudio.length);
-  result.set(combinedTag, 0);
-  result.set(cleanAudio, combinedTag.length);
-
-  return result.buffer;
 }
 
 /**
  * Downloads a track ensuring ID3 metadata and embedded cover art image are baked into the audio file
  */
 export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
+  notify.info('Preparing Download', `Packaging "${track.title}" with ID3 metadata & cover art...`);
+
   let audioArrayBuffer: ArrayBuffer | null = null;
 
   // Ensure stream URL is constructed for YouTube tracks
-  const streamUrl = (track.source === 'youtube' || track.youtubeId) && (!track.url || track.url.length < 5)
-    ? `/api/youtube/stream?v=${track.youtubeId}`
+  const ytVideoId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
+  const isYoutube = track.source === 'youtube' || track.youtubeId || ytVideoId;
+  const streamUrl = isYoutube && (!track.url || track.url.length < 5 || !track.url.startsWith('blob:'))
+    ? `/api/youtube/stream?v=${ytVideoId}`
     : track.url;
 
   // 1. First check if track is cached in local IndexedDB vault
   try {
     const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
-    if (cachedBlob && cachedBlob.size > 1000) {
+    if (cachedBlob && cachedBlob.size > 50000 && !cachedBlob.type.startsWith('text/')) {
       audioArrayBuffer = await cachedBlob.arrayBuffer();
     }
   } catch (err) {
@@ -389,11 +435,22 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
     try {
       const res = await fetch(streamUrl);
       if (res.ok) {
-        audioArrayBuffer = await res.arrayBuffer();
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength > 50000) {
+          audioArrayBuffer = buf;
+        }
+      } else {
+        console.warn(`Direct fetch failed with status ${res.status}`);
       }
     } catch (err) {
       console.warn('Direct fetch failed, trying fallback:', err);
     }
+  }
+
+  // Validate audio buffer before proceeding - NEVER download corrupted error blobs
+  if (!audioArrayBuffer || audioArrayBuffer.byteLength < 50000) {
+    notify.error('Download Failed', 'Could not retrieve full audio stream. Please verify your connection and try again.');
+    return;
   }
 
   // 3. Fetch cover art picture bytes
@@ -447,7 +504,7 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
           } else {
             throw new Error('Proxy status ' + proxyRes.status);
           }
-        } catch (e) {
+        } catch {
           // Fallback to direct fetch
           const imgRes = await fetch(coverArtUrl);
           if (imgRes.ok) {
@@ -474,24 +531,31 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
     comment: `Downloaded via Bajaate Raho! (${(track.source || 'youtube').toUpperCase()})`,
   };
 
-  let finalBlob: Blob;
+  const checkU8 = new Uint8Array(audioArrayBuffer.slice(0, 12));
+  const isWav = checkU8[0] === 0x52 && checkU8[1] === 0x49 && checkU8[2] === 0x46 && checkU8[3] === 0x46 && // 'RIFF'
+                checkU8[8] === 0x57 && checkU8[9] === 0x41 && checkU8[10] === 0x56 && checkU8[11] === 0x45;   // 'WAVE'
 
-  if (audioArrayBuffer && audioArrayBuffer.byteLength > 100) {
+  const safeFilename = `${track.artist} - ${track.title}`.replace(/[\\/:*?"<>|]/g, '_');
+  let finalBlob: Blob;
+  let downloadFilename: string;
+
+  if (isWav) {
+    finalBlob = new Blob([audioArrayBuffer], { type: 'audio/wav' });
+    downloadFilename = `${safeFilename}.wav`;
+  } else {
     const taggedBuffer = writeId3v2TagsToAudio(audioArrayBuffer, metadata, imageBytes, imageMime);
     finalBlob = new Blob([taggedBuffer], { type: 'audio/mpeg' });
-  } else {
-    // Fallback: direct fetch trigger
-    const res = await fetch(streamUrl);
-    finalBlob = await res.blob();
+    downloadFilename = `${safeFilename}.mp3`;
   }
 
   const blobUrl = window.URL.createObjectURL(finalBlob);
   const link = document.createElement('a');
   link.href = blobUrl;
-  const safeFilename = `${track.artist} - ${track.title}`.replace(/[\\/:*?"<>|]/g, '_');
-  link.download = `${safeFilename}.mp3`;
+  link.download = downloadFilename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   setTimeout(() => window.URL.revokeObjectURL(blobUrl), 15000);
+
+  notify.success('Download Complete', `"${track.title}" downloaded successfully.`);
 }

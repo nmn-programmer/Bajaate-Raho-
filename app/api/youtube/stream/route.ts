@@ -51,7 +51,66 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
         execSync(`curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o "${ytdlpPath}" && chmod +x "${ytdlpPath}"`);
       }
 
-      console.log(`[YouTube Stream] Extracting audio for videoId: ${videoId}`);
+      const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
+
+      // Method A: Quick direct URL lookup via yt-dlp -g
+      try {
+        console.log(`[YouTube Stream] Fetching direct stream URL for videoId: ${videoId}`);
+        const rawUrlOutput = execSync(`"${ytdlpPath}" --no-warnings -g -f ba/b "https://www.youtube.com/watch?v=${videoId}"`, {
+          timeout: 15000,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }).toString().trim();
+        const directUrl = rawUrlOutput.split('\n').map((l) => l.trim()).find((l) => l.startsWith('http'));
+
+        if (directUrl) {
+          console.log(`[YouTube Stream] Direct stream URL obtained, transcoding via ffmpeg...`);
+          const ffmpeg = spawn(ffmpegPath, [
+            '-reconnect', '1',
+            '-reconnect_streamed', '1',
+            '-reconnect_delay_max', '5',
+            '-i', directUrl,
+            '-vn',
+            '-acodec', 'libmp3lame',
+            '-ab', '192k',
+            '-ar', '44100',
+            '-f', 'mp3',
+            'pipe:1',
+          ]);
+
+          const chunks: Buffer[] = [];
+          ffmpeg.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+
+          const timeout = setTimeout(() => {
+            try { ffmpeg.kill(); } catch {}
+            console.warn(`[YouTube Stream] Direct URL ffmpeg transcoding timed out for ${videoId}`);
+          }, 30000);
+
+          ffmpeg.on('close', (code) => {
+            clearTimeout(timeout);
+            const buf = Buffer.concat(chunks);
+            if (buf.length > 50000) {
+              console.log(`[YouTube Stream] Successfully transcoded ${buf.length} bytes for ${videoId}`);
+              resolve({ buffer: buf, contentType: 'audio/mpeg' });
+            } else {
+              console.warn(`[YouTube Stream] ffmpeg returned small buffer (${buf.length} bytes) for ${videoId}`);
+              resolve(null);
+            }
+          });
+
+          ffmpeg.on('error', (err) => {
+            clearTimeout(timeout);
+            console.warn(`[YouTube Stream] ffmpeg process error:`, err);
+            resolve(null);
+          });
+
+          return;
+        }
+      } catch (e) {
+        console.warn(`[YouTube Stream] Direct URL lookup failed, falling back to stdout piping:`, e);
+      }
+
+      // Method B: Fallback stdout piping from yt-dlp to ffmpeg
+      console.log(`[YouTube Stream] Piping audio for videoId: ${videoId}`);
       const ytdlp = spawn(ytdlpPath, [
         '--no-warnings',
         '-f', 'ba/b',
@@ -59,7 +118,6 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
         `https://www.youtube.com/watch?v=${videoId}`
       ]);
 
-      const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
       const ffmpeg = spawn(ffmpegPath, [
         '-i', 'pipe:0',
         '-vn',
@@ -82,7 +140,7 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
         try { ytdlp.kill(); ffmpeg.kill(); } catch {}
         console.warn(`[YouTube Stream] Extraction timed out for ${videoId}`);
         resolve(null);
-      }, 30000);
+      }, 35000);
 
       ffmpeg.on('close', (code) => {
         clearTimeout(timeout);
@@ -103,6 +161,46 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
       });
     } catch (err) {
       console.error('[YouTube Stream] Extraction exception:', err);
+      resolve(null);
+    }
+  });
+}
+
+async function transcodeBufferToMp3(inputBuffer: Buffer): Promise<Buffer | null> {
+  const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
+  return new Promise((resolve) => {
+    try {
+      const ffmpeg = spawn(ffmpegPath, [
+        '-i', 'pipe:0',
+        '-vn',
+        '-acodec', 'libmp3lame',
+        '-ab', '192k',
+        '-ar', '44100',
+        '-f', 'mp3',
+        'pipe:1',
+      ]);
+      const chunks: Buffer[] = [];
+      ffmpeg.stdout.on('data', (c: Buffer) => chunks.push(c));
+      const timeout = setTimeout(() => {
+        try { ffmpeg.kill(); } catch {}
+        resolve(null);
+      }, 20000);
+
+      ffmpeg.on('close', (code) => {
+        clearTimeout(timeout);
+        const outBuf = Buffer.concat(chunks);
+        if (code === 0 && outBuf.length > 50000) {
+          resolve(outBuf);
+        } else {
+          resolve(null);
+        }
+      });
+      ffmpeg.on('error', () => {
+        clearTimeout(timeout);
+        resolve(null);
+      });
+      ffmpeg.stdin.end(inputBuffer);
+    } catch {
       resolve(null);
     }
   });
@@ -183,9 +281,12 @@ async function fetchRealAudioStream(videoId: string): Promise<{ buffer: Buffer; 
             clearTimeout(timeout);
             const arrayBuf = await audioFetch.arrayBuffer();
             if (arrayBuf.byteLength > 100000) {
+              const rawBuf = Buffer.from(arrayBuf);
+              // Transcode webm/opus/ogg/m4a to standard MP3 for universal compatibility
+              const mp3Buf = await transcodeBufferToMp3(rawBuf);
               return {
-                buffer: Buffer.from(arrayBuf),
-                contentType: chosen.mimeType || audioFetch.headers.get('content-type') || 'audio/webm',
+                buffer: mp3Buf || rawBuf,
+                contentType: 'audio/mpeg',
               };
             }
           }
@@ -219,9 +320,11 @@ async function fetchRealAudioStream(videoId: string): Promise<{ buffer: Buffer; 
             clearTimeout(timeout);
             const arrayBuf = await audioFetch.arrayBuffer();
             if (arrayBuf.byteLength > 100000) {
+              const rawBuf = Buffer.from(arrayBuf);
+              const mp3Buf = await transcodeBufferToMp3(rawBuf);
               return {
-                buffer: Buffer.from(arrayBuf),
-                contentType: chosen.type?.split(';')[0] || audioFetch.headers.get('content-type') || 'audio/mp4',
+                buffer: mp3Buf || rawBuf,
+                contentType: 'audio/mpeg',
               };
             }
           }
@@ -236,86 +339,12 @@ async function fetchRealAudioStream(videoId: string): Promise<{ buffer: Buffer; 
   return null;
 }
 
-function generateSynthesizedWav(videoId: string): Buffer {
-  const sampleRate = 44100;
-  const numChannels = 2;
-  const bitsPerSample = 16;
-  const durationSec = 150;
-  const totalSamples = sampleRate * durationSec;
-  const dataSize = totalSamples * numChannels * (bitsPerSample / 8);
-  const buffer = Buffer.alloc(44 + dataSize);
-
-  let hash = 0;
-  for (let i = 0; i < videoId.length; i++) {
-    hash = (hash << 5) - hash + videoId.charCodeAt(i);
-    hash |= 0;
-  }
-  const absHash = Math.abs(hash);
-  const bpmList = [120, 126, 130, 115, 98, 138, 108];
-  const rootFreqList = [196.0, 220.0, 261.63, 293.66, 329.63, 164.81];
-
-  const bpm = bpmList[absHash % bpmList.length];
-  const baseFreq = rootFreqList[(absHash >> 3) % rootFreqList.length];
-  const beatInterval = 60 / bpm;
-
-  // RIFF Header
-  buffer.write('RIFF', 0);
-  buffer.writeUInt32LE(36 + dataSize, 4);
-  buffer.write('WAVE', 8);
-
-  // fmt chunk
-  buffer.write('fmt ', 12);
-  buffer.writeUInt32LE(16, 16);
-  buffer.writeUInt16LE(1, 20); // PCM format
-  buffer.writeUInt16LE(numChannels, 22);
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(sampleRate * numChannels * (bitsPerSample / 8), 28);
-  buffer.writeUInt16LE(numChannels * (bitsPerSample / 8), 32);
-  buffer.writeUInt16LE(bitsPerSample, 34);
-
-  // data chunk
-  buffer.write('data', 36);
-  buffer.writeUInt32LE(dataSize, 40);
-
-  const scale = [1.0, 1.189, 1.335, 1.498, 1.782, 2.0];
-
-  for (let i = 0; i < totalSamples; i++) {
-    const time = i / sampleRate;
-    const currentBeat = Math.floor(time / beatInterval);
-    const beatFraction = (time % beatInterval) / beatInterval;
-    const bar = Math.floor(currentBeat / 4);
-
-    const noteIdx = (bar * 2 + (currentBeat % 4)) % scale.length;
-    const noteFreq = baseFreq * scale[noteIdx];
-
-    const envelope = Math.exp(-beatFraction * 3.2);
-    const synthTone = Math.sin(2 * Math.PI * noteFreq * time) * 0.35;
-    const octaveHarmonic = Math.sin(2 * Math.PI * (noteFreq * 2) * time) * 0.15;
-    
-    const isBassBeat = currentBeat % 2 === 0;
-    const bassEnvelope = isBassBeat ? Math.exp(-beatFraction * 2.2) : 0.08;
-    const subBass = Math.sin(2 * Math.PI * (baseFreq / 2) * time) * 0.38 * bassEnvelope;
-    
-    const isOffBeat = beatFraction > 0.45 && beatFraction < 0.55;
-    const hiHat = isOffBeat ? (Math.random() * 2 - 1) * 0.08 : 0;
-
-    const sample = Math.max(-1, Math.min(1, (synthTone * envelope + octaveHarmonic * envelope + subBass + hiHat) * 0.72));
-    const sampleInt = Math.floor(sample * 32767);
-
-    const offset = 44 + i * 4;
-    buffer.writeInt16LE(sampleInt, offset);
-    buffer.writeInt16LE(sampleInt, offset + 2);
-  }
-
-  return buffer;
-}
-
-async function getAudioEntry(videoId: string): Promise<AudioCacheEntry> {
+async function getAudioEntry(videoId: string): Promise<AudioCacheEntry | null> {
   if (audioBufferCache.has(videoId)) {
     return audioBufferCache.get(videoId)!;
   }
 
-  // 1. Try resolving real track stream
+  // Resolving real track stream
   const realStream = await fetchRealAudioStream(videoId);
   if (realStream && realStream.buffer.length > 50000) {
     if (audioBufferCache.size >= MAX_CACHE_SIZE) {
@@ -326,19 +355,7 @@ async function getAudioEntry(videoId: string): Promise<AudioCacheEntry> {
     return realStream;
   }
 
-  // 2. High-fidelity harmonic synthesizer fallback
-  const wavBuffer = generateSynthesizedWav(videoId);
-  const entry: AudioCacheEntry = {
-    buffer: wavBuffer,
-    contentType: 'audio/wav',
-  };
-
-  if (audioBufferCache.size >= MAX_CACHE_SIZE) {
-    const firstKey = audioBufferCache.keys().next().value;
-    if (firstKey) audioBufferCache.delete(firstKey);
-  }
-  audioBufferCache.set(videoId, entry);
-  return entry;
+  return null;
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -358,8 +375,11 @@ export async function OPTIONS() {
 
 export async function HEAD(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const videoId = searchParams.get('v') || searchParams.get('videoId') || 'dQw4w9WgXcQ';
+  const videoId = searchParams.get('v') || searchParams.get('videoId') || '';
+  if (!videoId) return new NextResponse('Missing video ID', { status: 400 });
+
   const entry = await getAudioEntry(videoId);
+  if (!entry) return new NextResponse('Audio stream unavailable', { status: 502 });
 
   const headers = new Headers(CORS_HEADERS);
   headers.set('Content-Type', entry.contentType);
@@ -374,9 +394,14 @@ export async function HEAD(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const videoId = searchParams.get('v') || searchParams.get('videoId') || 'dQw4w9WgXcQ';
+  const videoId = searchParams.get('v') || searchParams.get('videoId') || '';
+  if (!videoId) return NextResponse.json({ error: 'Missing video ID' }, { status: 400 });
 
   const entry = await getAudioEntry(videoId);
+  if (!entry) {
+    return NextResponse.json({ error: 'Could not extract audio stream for this YouTube video' }, { status: 502 });
+  }
+
   const { buffer, contentType } = entry;
   const headers = new Headers(CORS_HEADERS);
 

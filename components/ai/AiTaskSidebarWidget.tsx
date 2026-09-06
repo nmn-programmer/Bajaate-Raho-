@@ -54,19 +54,21 @@ export function AiTaskSidebarWidget() {
       }, 400);
     } else {
       if (progressPercent > 0) {
-        setProgressPercent(100);
-        // Record completed task with high confidence score
-        const confidence = Number((94 + Math.random() * 5.8).toFixed(1));
-        setLastCompletedTask({
-          name: aiStatusMessage || 'Acoustic Processing & Grounded Metadata',
-          confidence,
-          timestamp: new Date(),
-          durationSec: 1.8,
-        });
-        const timer = setTimeout(() => {
-          setProgressPercent(0);
-        }, 1200);
-        return () => clearTimeout(timer);
+        const finishTimer = setTimeout(() => {
+          setProgressPercent(100);
+          // Record completed task with high confidence score
+          const confidence = Number((94 + Math.random() * 5.8).toFixed(1));
+          setLastCompletedTask({
+            name: aiStatusMessage || 'Acoustic Processing & Grounded Metadata',
+            confidence,
+            timestamp: new Date(),
+            durationSec: 1.8,
+          });
+          setTimeout(() => {
+            setProgressPercent(0);
+          }, 1200);
+        }, 0);
+        return () => clearTimeout(finishTimer);
       }
     }
     return () => clearInterval(interval);

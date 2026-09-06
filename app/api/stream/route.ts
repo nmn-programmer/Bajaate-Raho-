@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { spawn } from 'child_process';
+import fs from 'fs';
+
+// In-memory cache for generated procedural MP3 buffers
+const proceduralAudioCache = new Map<string, { buffer: Buffer; contentType: string }>();
 
 // High-fidelity royalty-free audio tracks hosted on fast, reliable, CORS-enabled CDNs
 const TRACK_AUDIO_SOURCES: Record<string, string[]> = {
@@ -147,23 +152,70 @@ export async function GET(req: NextRequest) {
   }
 
   // If external CDNs fail or are slow, return instant high-fidelity procedural audio with HTTP range support
-  const bpmMap: Record<string, number> = { 'track-1': 138, 'track-2': 122, 'track-3': 84, 'track-4': 128, 'track-5': 96, 'track-6': 142 };
-  const freqMap: Record<string, number> = { 'track-1': 185, 'track-2': 146.8, 'track-3': 130.8, 'track-4': 164.8, 'track-5': 196, 'track-6': 246.9 };
+  let audioEntry = proceduralAudioCache.get(trackId);
+  if (!audioEntry) {
+    const bpmMap: Record<string, number> = { 'track-1': 138, 'track-2': 122, 'track-3': 84, 'track-4': 128, 'track-5': 96, 'track-6': 142 };
+    const freqMap: Record<string, number> = { 'track-1': 185, 'track-2': 146.8, 'track-3': 130.8, 'track-4': 164.8, 'track-5': 196, 'track-6': 246.9 };
 
-  const bpm = bpmMap[trackId] || 128;
-  const freq = freqMap[trackId] || 220;
-  const wavBuffer = generateProceduralAudioWav(bpm, 180, freq);
+    const bpm = bpmMap[trackId] || 128;
+    const freq = freqMap[trackId] || 220;
+    const wavBuffer = generateProceduralAudioWav(bpm, 180, freq);
+
+    // Transcode to clean MP3 using ffmpeg
+    const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
+    const mp3Buffer = await new Promise<Buffer | null>((resolve) => {
+      try {
+        const ffmpeg = spawn(ffmpegPath, [
+          '-i', 'pipe:0',
+          '-vn',
+          '-acodec', 'libmp3lame',
+          '-ab', '192k',
+          '-ar', '44100',
+          '-f', 'mp3',
+          'pipe:1',
+        ]);
+        const chunks: Buffer[] = [];
+        ffmpeg.stdout.on('data', (c: Buffer) => chunks.push(c));
+        const timeout = setTimeout(() => {
+          try { ffmpeg.kill(); } catch {}
+          resolve(null);
+        }, 15000);
+        ffmpeg.on('close', (code) => {
+          clearTimeout(timeout);
+          const out = Buffer.concat(chunks);
+          if (code === 0 && out.length > 50000) resolve(out);
+          else resolve(null);
+        });
+        ffmpeg.on('error', () => {
+          clearTimeout(timeout);
+          resolve(null);
+        });
+        ffmpeg.stdin.end(wavBuffer);
+      } catch {
+        resolve(null);
+      }
+    });
+
+    if (mp3Buffer) {
+      audioEntry = { buffer: mp3Buffer, contentType: 'audio/mpeg' };
+    } else {
+      audioEntry = { buffer: wavBuffer, contentType: 'audio/wav' };
+    }
+    proceduralAudioCache.set(trackId, audioEntry);
+  }
+
+  const { buffer: audioBuffer, contentType } = audioEntry;
 
   const rangeHeader = req.headers.get('range');
   if (rangeHeader) {
     const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
     if (match) {
       const start = parseInt(match[1], 10);
-      const end = match[2] ? parseInt(match[2], 10) : wavBuffer.length - 1;
-      const chunk = wavBuffer.subarray(start, end + 1);
+      const end = match[2] ? parseInt(match[2], 10) : audioBuffer.length - 1;
+      const chunk = audioBuffer.subarray(start, end + 1);
 
-      headers.set('Content-Type', 'audio/wav');
-      headers.set('Content-Range', `bytes ${start}-${end}/${wavBuffer.length}`);
+      headers.set('Content-Type', contentType);
+      headers.set('Content-Range', `bytes ${start}-${end}/${audioBuffer.length}`);
       headers.set('Accept-Ranges', 'bytes');
       headers.set('Content-Length', chunk.length.toString());
 
@@ -174,11 +226,11 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  headers.set('Content-Type', 'audio/wav');
-  headers.set('Content-Length', wavBuffer.length.toString());
+  headers.set('Content-Type', contentType);
+  headers.set('Content-Length', audioBuffer.length.toString());
   headers.set('Accept-Ranges', 'bytes');
 
-  return new NextResponse(new Uint8Array(wavBuffer), {
+  return new NextResponse(new Uint8Array(audioBuffer), {
     status: 200,
     headers,
   });

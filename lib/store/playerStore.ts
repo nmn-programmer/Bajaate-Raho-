@@ -328,9 +328,14 @@ function preCacheUpcomingTracks(currentTrack: Track, queue: Track[]) {
   const runCaching = () => {
     upcomingTracks.forEach(async (t) => {
       try {
-        const res = await fetch(t.url);
+        const streamUrl = (t.source === 'youtube' || t.youtubeId) && (!t.url || !t.url.startsWith('blob:'))
+          ? `/api/youtube/stream?v=${t.youtubeId || t.id.replace('yt_', '')}`
+          : t.url;
+        if (!streamUrl) return;
+        const res = await fetch(streamUrl);
         if (!res.ok) return;
         const blob = await res.blob();
+        if (blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) return;
         await audioStorage.cacheTrackAudio(t.id, blob);
         const updatedTrack = { ...t, isOfflineCached: true };
         await audioStorage.updateTrack(updatedTrack);
@@ -611,6 +616,18 @@ export const playerStoreActions = {
         cachedOfflineTrackIds: cachedIds,
       });
 
+      // Auto-extract and cache any pre-existing uncached YouTube tracks in the background
+      const uncachedYtTracks = rawTracks.filter(
+        (t: Track) => (t.source === 'youtube' || t.youtubeId) && !cachedIds.includes(t.id)
+      );
+      if (uncachedYtTracks.length > 0) {
+        setTimeout(() => {
+          uncachedYtTracks.forEach((ytTrack: Track) => {
+            playerStoreActions.cacheTrackOffline(ytTrack.id).catch(console.warn);
+          });
+        }, 3000);
+      }
+
       if (!isInitialized) {
         await audioStorage.setStorageInitialized();
       }
@@ -847,6 +864,9 @@ export const playerStoreActions = {
     if (autoPlay) {
       await playerStoreActions.playTrack(targetTrack, nextQueue);
     }
+
+    // Automatically extract audio in background & save to IndexedDB local offline vault
+    playerStoreActions.cacheTrackOffline(targetTrack.id).catch(console.warn);
   },
 
   async playTrack(track: Track, newQueue?: Track[], startTime?: number) {
@@ -867,10 +887,18 @@ export const playerStoreActions = {
 
     // Check if offline cached version exists
     let playUrl = track.url;
+    let isOfflineCached = false;
     if (globalState.cachedOfflineTrackIds.includes(track.id)) {
       const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
-      if (cachedBlob) {
+      if (cachedBlob && cachedBlob.size > 50000 && !cachedBlob.type.startsWith('text/')) {
         playUrl = URL.createObjectURL(cachedBlob);
+        isOfflineCached = true;
+      } else if (cachedBlob && cachedBlob.size <= 50000) {
+        // Evict empty or corrupted blob
+        console.warn(`[Player] Evicting corrupted cached audio (${cachedBlob.size} bytes, type ${cachedBlob.type}) for ${track.title}`);
+        await audioStorage.removeCachedTrackAudio(track.id);
+        const nextCachedIds = globalState.cachedOfflineTrackIds.filter((id) => id !== track.id);
+        updateState({ cachedOfflineTrackIds: nextCachedIds });
       }
     }
 
@@ -930,7 +958,7 @@ export const playerStoreActions = {
     preCacheUpcomingTracks(track, targetQueue);
 
     const isYouTubeTrack = Boolean(
-      track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_')
+      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
     );
 
     if (isYouTubeTrack) {
@@ -1910,9 +1938,18 @@ export const playerStoreActions = {
     if (!track) return;
 
     try {
-      updateState({ isAiProcessing: true, aiStatusMessage: `Downloading ${track.title} to offline vault...` });
-      const res = await fetch(track.url);
+      updateState({ isAiProcessing: true, aiStatusMessage: `Extracting ${track.title} audio to offline vault...` });
+      
+      const streamUrl = (track.source === 'youtube' || track.youtubeId) && (!track.url || !track.url.startsWith('blob:'))
+        ? `/api/youtube/stream?v=${track.youtubeId || track.id.replace('yt_', '')}`
+        : track.url;
+
+      const res = await fetch(streamUrl);
+      if (!res.ok) throw new Error(`Stream HTTP error ${res.status}`);
       const blob = await res.blob();
+      if (blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) {
+        throw new Error(`Invalid stream blob received (${blob.size} bytes, type ${blob.type})`);
+      }
       await audioStorage.cacheTrackAudio(trackId, blob);
 
       const updatedTrack = { ...track, isOfflineCached: true };
@@ -1925,9 +1962,11 @@ export const playerStoreActions = {
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
+      notify.success('Offline Ready', `"${track.title}" extracted & stored in local vault`);
     } catch (err: any) {
       console.error('Offline caching failed:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Offline Cache Notice', `Could not cache "${track.title}" offline`);
     }
   },
 
