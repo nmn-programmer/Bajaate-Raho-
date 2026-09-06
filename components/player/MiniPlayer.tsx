@@ -17,6 +17,7 @@ import {
   Mic2,
   Heart,
   ChevronUp,
+  ListMusic,
 } from 'lucide-react';
 
 export function MiniPlayer() {
@@ -31,6 +32,8 @@ export function MiniPlayer() {
       volume,
       isMuted,
       isLyricsOpen,
+      isRightPanelOpen,
+      rightPanelTab,
       dynamicColors,
     },
     actions,
@@ -44,6 +47,8 @@ export function MiniPlayer() {
     volume: s.volume,
     isMuted: s.isMuted,
     isLyricsOpen: s.isLyricsOpen,
+    isRightPanelOpen: s.isRightPanelOpen,
+    rightPanelTab: s.rightPanelTab,
     dynamicColors: s.dynamicColors,
   }));
 
@@ -227,19 +232,33 @@ export function MiniPlayer() {
         </div>
 
         {/* Right: Extra Controls, Volume & Expand */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
           {/* Quick Lyrics toggle */}
           <button
             onClick={() => actions.toggleLyrics()}
             title="Toggle Synced Karaoke Lyrics"
             className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
               isLyricsOpen
-                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
             <Mic2 className="h-3.5 w-3.5" />
-            <span className="text-[11px] font-semibold">Lyrics</span>
+            <span className="text-[11px]">Lyrics</span>
+          </button>
+
+          {/* Quick Queue toggle */}
+          <button
+            onClick={() => actions.setRightPanelTab('queue')}
+            title="Toggle Up Next Queue"
+            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
+              isRightPanelOpen && rightPanelTab === 'queue'
+                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <ListMusic className="h-3.5 w-3.5" />
+            <span className="text-[11px]">Queue</span>
           </button>
 
           {/* Volume Control */}

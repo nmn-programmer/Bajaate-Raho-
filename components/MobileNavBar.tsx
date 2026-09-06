@@ -2,42 +2,43 @@
 
 import React from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
-import {
-  Music,
-  ListMusic,
-  Sparkles,
-  Tag,
-  Settings,
-  HardDrive,
-  Download,
-} from 'lucide-react';
+import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
 
 export function MobileNavBar() {
-  const [{ activeTab }, actions] = usePlayerStore((s) => ({ activeTab: s.activeTab }));
+  const [{ activeTab, customization }, actions] = usePlayerStore((s) => ({
+    activeTab: s.activeTab,
+    customization: s.customization,
+  }));
 
-  const tabs: Array<{ id: PlayerState['activeTab']; label: string; icon: React.ElementType }> = [
-    { id: 'library', label: 'Library', icon: Music },
-    { id: 'playlists', label: 'Playlists', icon: ListMusic },
-    { id: 'drives', label: 'Drives', icon: HardDrive },
-    { id: 'ai_magic', label: 'AI Magic', icon: Sparkles },
-    { id: 'settings', label: 'Settings', icon: Settings },
+  const tabs: Array<{ id: PlayerState['activeTab']; label: string }> = [
+    { id: 'library', label: 'Library' },
+    { id: 'playlists', label: 'Playlists' },
+    { id: 'drives', label: 'Drives' },
+    { id: 'ai_magic', label: 'AI Magic' },
+    { id: 'settings', label: 'Settings' },
   ];
 
+  const reduceMotion = Boolean(customization?.reduceMotion);
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl px-2 py-1.5 justify-around items-center">
+    <nav className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/95 backdrop-blur-xl px-2 py-1.5 justify-around items-center">
       {tabs.map((tab) => {
-        const Icon = tab.icon;
         const isActive = activeTab === tab.id;
         return (
           <button
             key={tab.id}
             id={`mobile-tab-${tab.id}`}
             onClick={() => actions.setActiveTab(tab.id)}
-            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all duration-200 ${
               isActive ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Icon className={`h-5 w-5 ${isActive ? 'scale-110 text-orange-400' : ''}`} />
+            <AnimatedNavIcon
+              tabId={tab.id}
+              isActive={isActive}
+              className={`h-5 w-5 transition-transform ${isActive ? 'scale-110 text-orange-400' : ''}`}
+              reduceMotion={reduceMotion}
+            />
             <span className="text-[10px] mt-0.5">{tab.label}</span>
           </button>
         );

@@ -10,6 +10,7 @@ import {
   CustomizationSettings,
   KeyFailoverLog,
   TrackMetadata,
+  AiTaskInfo,
 } from '@/types/audio';
 import {
   INITIAL_TRACKS,
@@ -20,7 +21,7 @@ import {
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
-import { extractArtworkColors } from '@/lib/audio/colorExtractor';
+import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 
 let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -155,8 +156,11 @@ export interface PlayerState {
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
   isYouTubeImportModalOpen: boolean;
+  isLeftSidebarCollapsed: boolean;
+  isRightPanelOpen: boolean;
+  rightPanelTab: 'now_playing' | 'queue' | 'lyrics';
   activeLyricIndex: number;
-  dynamicColors: { primary: string; secondary: string; glow: string; bgGradient: string };
+  dynamicColors: DynamicThemeColors;
   audioSettings: AudioEngineSettings;
   customization: CustomizationSettings;
   apiKeyConfig: ApiKeyConfig;
@@ -168,6 +172,9 @@ export interface PlayerState {
   selectedTaggingTrackIds: string[];
   isAiProcessing: boolean;
   aiStatusMessage: string;
+  isAiTaskModalOpen: boolean;
+  aiTask: AiTaskInfo | null;
+  aiTaskHistory: AiTaskInfo[];
   isEndlessRadioEnabled: boolean;
   isOnline: boolean;
   isStorageLoaded: boolean;
@@ -240,12 +247,26 @@ let globalState: PlayerState = {
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
   isYouTubeImportModalOpen: false,
+  isLeftSidebarCollapsed: false,
+  isRightPanelOpen: true,
+  rightPanelTab: 'now_playing',
   activeLyricIndex: 0,
   dynamicColors: {
     primary: '#f97316',
-    secondary: '#e11d48',
-    glow: 'rgba(249, 115, 22, 0.4)',
-    bgGradient: 'radial-gradient(circle at 50% 20%, rgba(249, 115, 22, 0.25) 0%, rgba(15, 23, 42, 0.95) 75%)',
+    secondary: '#f43f5e',
+    glow: 'rgba(249, 115, 22, 0.45)',
+    glowIntense: 'rgba(249, 115, 22, 0.85)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
+    rgb: '249, 115, 22',
+    secondaryRgb: '244, 63, 94',
+    surface: 'rgba(249, 115, 22, 0.14)',
+    surfaceActive: 'rgba(249, 115, 22, 0.28)',
+    border: 'rgba(249, 115, 22, 0.32)',
+    borderActive: 'rgba(249, 115, 22, 0.70)',
+    scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
+    scrollbarThumbHover: '#f97316',
+    scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
+    textOnAccent: '#ffffff',
   },
   audioSettings: DEFAULT_AUDIO_SETTINGS,
   customization: DEFAULT_CUSTOMIZATION,
@@ -258,6 +279,9 @@ let globalState: PlayerState = {
   selectedTaggingTrackIds: [],
   isAiProcessing: false,
   aiStatusMessage: '',
+  isAiTaskModalOpen: false,
+  aiTask: null,
+  aiTaskHistory: [],
   isEndlessRadioEnabled: true,
   isOnline: true,
   isStorageLoaded: false,
@@ -619,6 +643,7 @@ export const playerStoreActions = {
           document.documentElement.classList.remove('light');
           document.documentElement.classList.add('dark');
         }
+        applyThemeVariablesToDocument(globalState.dynamicColors);
       }
 
       // Restore Persisted Queue & Last Left Off State from IndexedDB
@@ -647,6 +672,13 @@ export const playerStoreActions = {
             dismissed: false,
           } : null,
         });
+
+        if (activeTrack?.coverArt) {
+          extractArtworkColors(activeTrack.coverArt).then((dynColors) => {
+            updateState({ dynamicColors: dynColors });
+            applyThemeVariablesToDocument(dynColors);
+          }).catch(console.warn);
+        }
 
         const audioEl = getGlobalAudioElement();
         if (audioEl) {
@@ -739,7 +771,34 @@ export const playerStoreActions = {
   },
 
   toggleLyrics(open?: boolean) {
-    updateState((prev) => ({ isLyricsOpen: open !== undefined ? open : !prev.isLyricsOpen }));
+    updateState((prev) => {
+      const nextOpen = open !== undefined ? open : !prev.isLyricsOpen;
+      // If opening lyrics, ensure right panel is open and on lyrics tab
+      if (nextOpen) {
+        return { isLyricsOpen: true, isRightPanelOpen: true, rightPanelTab: 'lyrics' };
+      }
+      return { isLyricsOpen: false };
+    });
+  },
+
+  toggleLeftSidebar(collapsed?: boolean) {
+    updateState((prev) => ({
+      isLeftSidebarCollapsed: collapsed !== undefined ? collapsed : !prev.isLeftSidebarCollapsed,
+    }));
+  },
+
+  toggleRightPanel(open?: boolean) {
+    updateState((prev) => ({
+      isRightPanelOpen: open !== undefined ? open : !prev.isRightPanelOpen,
+    }));
+  },
+
+  setRightPanelTab(tab: 'now_playing' | 'queue' | 'lyrics') {
+    updateState({
+      rightPanelTab: tab,
+      isRightPanelOpen: true,
+      isLyricsOpen: tab === 'lyrics',
+    });
   },
 
   toggleEqualizerModal(open?: boolean) {
@@ -819,13 +878,10 @@ export const playerStoreActions = {
     const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
 
     // Real client-side canvas pixel sampling color extractor (Issue 9 / Issue 17)
-    const isOsReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const shouldReduceMotion = Boolean(globalState.customization.reduceMotion ?? true) || Boolean(isOsReducedMotion);
-    if (!shouldReduceMotion) {
-      extractArtworkColors(track.coverArt || '').then((dynColors) => {
-        updateState({ dynamicColors: dynColors });
-      }).catch(console.warn);
-    }
+    extractArtworkColors(track.coverArt || '').then((dynColors) => {
+      updateState({ dynamicColors: dynColors });
+      applyThemeVariablesToDocument(dynColors);
+    }).catch(console.warn);
 
     updateState({
       currentTrack: track,
@@ -2528,6 +2584,13 @@ export const playerStoreActions = {
     };
     const next = globalState.playlists.map((p) => (p.id === playlistId ? updated : p));
     await audioStorage.savePlaylists(next);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('bajaate_recent_playlist', JSON.stringify({ id: playlistId, timestamp: Date.now() }));
+      }
+    } catch {
+      // ignore
+    }
     updateState({ playlists: next });
   },
 
@@ -2970,6 +3033,87 @@ export const playerStoreActions = {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     notify.success(`Exported ${format.toUpperCase()} file`, pl.name);
+  },
+
+  getFrequentlyAddedPlaylist(): Playlist | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const stored = localStorage.getItem('bajaate_recent_playlist');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Date.now() - parsed.timestamp < 5 * 60 * 1000) {
+          const pl = globalState.playlists.find((p) => p.id === parsed.id);
+          if (pl) return pl;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  },
+
+  openAiTaskModal() {
+    updateState({ isAiTaskModalOpen: true });
+  },
+
+  closeAiTaskModal() {
+    updateState({ isAiTaskModalOpen: false });
+  },
+
+  setAiTask(task: Partial<AiTaskInfo> | null) {
+    if (!task) {
+      updateState({ aiTask: null });
+      return;
+    }
+    const current = globalState.aiTask;
+    const updated: AiTaskInfo = {
+      id: task.id || current?.id || `task-${Date.now()}`,
+      name: task.name || current?.name || 'AI Task',
+      status: task.status || current?.status || 'running',
+      progress: task.progress !== undefined ? task.progress : current?.progress || 0,
+      associatedTrackTitle: task.associatedTrackTitle !== undefined ? task.associatedTrackTitle : current?.associatedTrackTitle,
+      confidence: task.confidence !== undefined ? task.confidence : current?.confidence,
+      isKeyExhaustion: task.isKeyExhaustion !== undefined ? task.isKeyExhaustion : current?.isKeyExhaustion,
+      errorMessage: task.errorMessage !== undefined ? task.errorMessage : current?.errorMessage,
+      details: task.details !== undefined ? task.details : current?.details,
+      startedAt: task.startedAt || current?.startedAt || Date.now(),
+      completedAt: task.completedAt || (task.status === 'completed' || task.status === 'failed' ? Date.now() : current?.completedAt),
+    };
+
+    updateState((prev) => {
+      let nextHistory = prev.aiTaskHistory || [];
+      if (updated.status === 'completed' || updated.status === 'failed') {
+        const existingIdx = nextHistory.findIndex((h) => h.id === updated.id);
+        if (existingIdx >= 0) {
+          nextHistory = nextHistory.map((h, i) => (i === existingIdx ? updated : h));
+        } else {
+          nextHistory = [updated, ...nextHistory.slice(0, 19)];
+        }
+      }
+      return {
+        aiTask: updated,
+        aiTaskHistory: nextHistory,
+        isAiProcessing: updated.status === 'running',
+        aiStatusMessage: updated.status === 'running' ? updated.name : '',
+      };
+    });
+  },
+
+  updateAiProgress(progress: number, confidence?: number) {
+    updateState((prev) => {
+      if (!prev.aiTask) return {};
+      return {
+        aiTask: {
+          ...prev.aiTask,
+          progress: Math.min(100, Math.max(0, progress)),
+          confidence: confidence !== undefined ? confidence : prev.aiTask.confidence,
+        },
+      };
+    });
+  },
+
+  clearAiTaskHistory() {
+    updateState({ aiTaskHistory: [] });
   },
 };
 

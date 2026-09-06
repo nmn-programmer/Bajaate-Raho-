@@ -182,11 +182,25 @@ export function PlaylistsView() {
     await actions.updatePlaylistTracks(selectedPlaylist.id, list);
   };
 
+  // Multi-select track states and Range selection ref
+  const [showBatchAddToOtherModal, setShowBatchAddToOtherModal] = useState(false);
+  const lastSelectedIndexRef = useRef<number | null>(null);
+
   // Multi-select track actions
-  const toggleTrackSelect = (id: string) => {
-    setSelectedTrackIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
+  const toggleTrackSelect = (id: string, idx?: number, isShift?: boolean) => {
+    if (isShift && lastSelectedIndexRef.current !== null && idx !== undefined && selectedPlaylistTracks) {
+      const start = Math.min(lastSelectedIndexRef.current, idx);
+      const end = Math.max(lastSelectedIndexRef.current, idx);
+      const rangeIds = selectedPlaylistTracks.slice(start, end + 1).map((t) => t.id);
+      setSelectedTrackIds((prev) => Array.from(new Set([...prev, ...rangeIds])));
+    } else {
+      setSelectedTrackIds((prev) =>
+        prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+      );
+      if (idx !== undefined) {
+        lastSelectedIndexRef.current = idx;
+      }
+    }
   };
 
   const selectAllTracks = () => {
@@ -196,6 +210,31 @@ export function PlaylistsView() {
     } else {
       setSelectedTrackIds([...selectedPlaylist.trackIds]);
     }
+  };
+
+  const handleCreatePlaylistFromSelection = async () => {
+    if (selectedTrackIds.length === 0) return;
+    const name = `New Playlist (${selectedTrackIds.length} tracks)`;
+    const newPl = await actions.createPlaylist(name, `Created from selected tracks`, selectedTrackIds);
+    notify.success(`Created playlist "${name}"`);
+    setSelectedTrackIds([]);
+  };
+
+  const handleAddSelectedToQueue = () => {
+    if (selectedTrackIds.length === 0) return;
+    const selectedTracks = selectedPlaylistTracks.filter((t) => selectedTrackIds.includes(t.id));
+    selectedTracks.forEach((t) => actions.addToQueue(t));
+    notify.success(`Added ${selectedTracks.length} tracks to Queue`);
+    setSelectedTrackIds([]);
+  };
+
+  const handleBatchAddToTargetPlaylist = async (targetPlaylistId: string) => {
+    if (selectedTrackIds.length === 0) return;
+    await actions.addTrackToPlaylist(targetPlaylistId, selectedTrackIds);
+    const targetPl = playlists.find((p) => p.id === targetPlaylistId);
+    notify.success(`Added ${selectedTrackIds.length} tracks to "${targetPl?.name || 'playlist'}"`);
+    setShowBatchAddToOtherModal(false);
+    setSelectedTrackIds([]);
   };
 
   const handleRemoveSelected = async () => {
@@ -751,15 +790,50 @@ export function PlaylistsView() {
 
           {/* Multi-Select Toolbar if tracks selected */}
           {selectedTrackIds.length > 0 && (
-            <div className="flex items-center justify-between rounded-2xl border border-orange-500/30 bg-orange-500/10 p-3 text-xs animate-slideDown">
-              <span className="font-bold text-orange-400">
-                {selectedTrackIds.length} tracks selected
-              </span>
-
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/40 bg-slate-900/90 p-3 text-xs shadow-xl animate-slideDown">
               <div className="flex items-center gap-2">
+                <span className="font-extrabold text-orange-400">
+                  {selectedTrackIds.length} / {selectedPlaylistTracks.length} selected
+                </span>
+                <button
+                  onClick={selectAllTracks}
+                  className="text-[11px] font-bold text-slate-400 hover:text-white underline"
+                >
+                  {selectedTrackIds.length === selectedPlaylistTracks.length ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={handleCreatePlaylistFromSelection}
+                  className="flex items-center gap-1.5 rounded-xl bg-purple-600/30 border border-purple-500/50 hover:bg-purple-600/50 px-3 py-1.5 font-bold text-purple-200 transition-all"
+                  title="Create new playlist from selected songs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Create Playlist</span>
+                </button>
+
+                <button
+                  onClick={handleAddSelectedToQueue}
+                  className="flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 px-3 py-1.5 font-bold text-amber-300 transition-all"
+                  title="Add selected tracks to queue"
+                >
+                  <ListMusic className="h-3.5 w-3.5" />
+                  <span>Add to Queue</span>
+                </button>
+
+                <button
+                  onClick={() => setShowBatchAddToOtherModal(true)}
+                  className="flex items-center gap-1.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 px-3 py-1.5 font-bold text-cyan-300 transition-all"
+                  title="Add selected tracks to another playlist"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Add to Playlist</span>
+                </button>
+
                 <button
                   onClick={handleRemoveSelected}
-                  className="flex items-center gap-1 rounded-xl bg-rose-500/20 border border-rose-500/40 px-3 py-1.5 font-bold text-rose-400 hover:bg-rose-500/30"
+                  className="flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-500/40 hover:bg-rose-500/30 px-3 py-1.5 font-bold text-rose-300 transition-all"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Remove Selected</span>
@@ -767,11 +841,28 @@ export function PlaylistsView() {
 
                 <button
                   onClick={() => setSelectedTrackIds([])}
-                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-1.5 font-bold text-slate-300"
+                  className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-1.5 font-bold text-slate-300 hover:text-white"
                 >
-                  Deselect
+                  Cancel
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Playlist Track Table Header with Select All */}
+          {selectedPlaylistTracks.length > 0 && (
+            <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={selectedTrackIds.length === selectedPlaylistTracks.length && selectedPlaylistTracks.length > 0}
+                  onChange={selectAllTracks}
+                  className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer"
+                  title="Select All Tracks"
+                />
+                <span>Select All ({selectedPlaylistTracks.length})</span>
+              </div>
+              <span className="hidden sm:inline">Shift + Click for Range Selection</span>
             </div>
           )}
 
@@ -791,7 +882,11 @@ export function PlaylistsView() {
                 return (
                   <div
                     key={tr.id}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all group content-visibility-auto ${
+                    onClick={(e) => {
+                      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
+                      toggleTrackSelect(tr.id, idx, e.shiftKey);
+                    }}
+                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all group cursor-pointer content-visibility-auto ${
                       isPlayingThis
                         ? 'bg-orange-500/15 border-orange-500/40'
                         : isSelected
@@ -803,7 +898,9 @@ export function PlaylistsView() {
                       <input
                         type="checkbox"
                         checked={isSelected}
-                        onChange={() => toggleTrackSelect(tr.id)}
+                        onChange={(e) => {
+                          toggleTrackSelect(tr.id, idx, (e.nativeEvent as any).shiftKey);
+                        }}
                         className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer"
                       />
 
@@ -1349,6 +1446,55 @@ export function PlaylistsView() {
           </div>
         </div>
       )}
+      {/* MODAL 5: Batch Add To Other Playlist Modal */}
+      {showBatchAddToOtherModal && (
+        <div
+          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setShowBatchAddToOtherModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl animate-slideUp max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-sm font-bold text-white">Add {selectedTrackIds.length} Tracks to Playlist</h3>
+                <p className="text-xs text-slate-400">Select destination playlist</p>
+              </div>
+              <button
+                onClick={() => setShowBatchAddToOtherModal(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-full"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {playlists
+                .filter((p) => p.id !== selectedPlaylistId && !p.isSmart)
+                .map((pl) => (
+                  <button
+                    key={pl.id}
+                    onClick={() => handleBatchAddToTargetPlaylist(pl.id)}
+                    className="w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-all text-left group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
+                        <ListMusic className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-white group-hover:text-purple-300">{pl.name}</p>
+                        <p className="text-[10px] text-slate-500">{pl.trackIds.length} existing tracks</p>
+                      </div>
+                    </div>
+                    <Plus className="h-4 w-4 text-slate-500 group-hover:text-purple-400" />
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: Strict Delete Playlist Confirmation */}
       {playlistToDelete && (
         <DeletePlaylistModal

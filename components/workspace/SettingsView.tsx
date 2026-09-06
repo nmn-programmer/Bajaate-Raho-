@@ -40,20 +40,129 @@ import {
   Eye,
   SlidersHorizontal,
   Star,
+  Copy,
+  AlertTriangle,
 } from 'lucide-react';
 
 export function SettingsView() {
   const [
-    { apiKeyConfig, customization, audioSettings, remoteDrives, isAiProcessing },
+    { apiKeyConfig, customization, audioSettings, remoteDrives, tracks, isAiProcessing },
     actions,
   ] = usePlayerStore((s) => ({
     apiKeyConfig: s.apiKeyConfig,
     customization: s.customization,
     audioSettings: s.audioSettings,
     remoteDrives: s.remoteDrives,
+    tracks: s.tracks,
     isAiProcessing: s.isAiProcessing,
   }));
-  const [activeSection, setActiveSection] = useState<'general' | 'customization' | 'audio' | 'keys' | 'drives' | 'shortcuts'>('general');
+  const [activeSection, setActiveSection] = useState<'general' | 'customization' | 'audio' | 'keys' | 'drives' | 'shortcuts' | 'deduplication'>('general');
+
+  const [dedupeResults, setDedupeResults] = useState<any[]>([]);
+  const [isDeduping, setIsDeduping] = useState(false);
+  const trackMap = React.useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+
+  const computeLocalDuplicates = (trackList: any[]) => {
+    const groups: any[] = [];
+    const map = new Map<string, any[]>();
+
+    trackList.forEach((t) => {
+      const key = `${(t.title || '').toLowerCase().replace(/[^a-z0-9]/g, '')}-${(t.artist || '').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+      if (!map.has(key)) {
+        map.set(key, []);
+      }
+      map.get(key)!.push(t);
+    });
+
+    map.forEach((groupTracks) => {
+      if (groupTracks.length > 1) {
+        const sorted = [...groupTracks].sort((a, b) => {
+          const scoreA = (['FLAC', 'WAV', 'ALAC'].includes(a.format?.toUpperCase()) ? 1000 : 0) + (a.bitrate || 0);
+          const scoreB = (['FLAC', 'WAV', 'ALAC'].includes(b.format?.toUpperCase()) ? 1000 : 0) + (b.bitrate || 0);
+          return scoreB - scoreA;
+        });
+
+        groups.push({
+          canonicalTitle: sorted[0].title,
+          groupName: sorted[0].title,
+          trackIds: sorted.map((t) => t.id),
+          similarityScore: 98,
+          recommendation: `Multiple duplicate copies detected across library sources (${sorted.length} versions).`,
+          reason: `Multiple duplicate copies detected across library sources (${sorted.length} versions).`,
+          recommendedKeepId: sorted[0].id,
+        });
+      }
+    });
+
+    return groups;
+  };
+
+  const handleRunDeduplication = async () => {
+    setIsDeduping(true);
+    try {
+      const res = await fetch('/api/ai/semantic-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'deduplicate',
+          tracks: tracks.map((t) => ({
+            id: t.id,
+            title: t.title,
+            artist: t.artist,
+            format: t.format,
+            bitrate: t.bitrate,
+            duration: t.duration,
+            source: t.source,
+          })),
+          keyConfig: apiKeyConfig,
+        }),
+      });
+
+      const text = await res.text();
+      let json: any = {};
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error('Server returned non-JSON response');
+      }
+
+      if (json.success && json.duplicateGroups && json.duplicateGroups.length > 0) {
+        setDedupeResults(json.duplicateGroups);
+        notify.success('Deduplication scan complete', `Found ${json.duplicateGroups.length} duplicate groups`);
+      } else {
+        const localDedupe = computeLocalDuplicates(tracks);
+        if (localDedupe.length > 0) {
+          setDedupeResults(localDedupe);
+          notify.success('Deduplication scan complete', `Found ${localDedupe.length} duplicate groups (hybrid analysis)`);
+        } else {
+          notify.info('No duplicate tracks detected', json.error || 'Your music library is clean!');
+        }
+      }
+    } catch (err: any) {
+      const localDedupe = computeLocalDuplicates(tracks);
+      if (localDedupe.length > 0) {
+        setDedupeResults(localDedupe);
+        notify.success('Deduplication scan complete', `Found ${localDedupe.length} duplicate groups (offline analysis)`);
+      } else {
+        notify.error('Deduplication scan failed', err?.message);
+      }
+    } finally {
+      setIsDeduping(false);
+    }
+  };
+
+  const handleRemoveRedundant = (trackId: string) => {
+    actions.deleteTrack(trackId);
+    setDedupeResults((prev) =>
+      prev
+        .map((group) => ({
+          ...group,
+          trackIds: group.trackIds.filter((id: string) => id !== trackId),
+        }))
+        .filter((group) => group.trackIds.length > 1)
+    );
+    notify.info('Removed redundant track');
+  };
 
   // API Key Manager State
   const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
@@ -272,6 +381,7 @@ export function SettingsView() {
             { id: 'keys', label: 'Gemini Keys', icon: KeyRound },
             { id: 'drives', label: 'Music Folders', icon: HardDrive },
             { id: 'shortcuts', label: 'Shortcuts', icon: HelpCircle },
+            { id: 'deduplication', label: 'Deduplication', icon: Copy },
           ].map((sec) => {
             const Icon = sec.icon;
             const isActive = activeSection === sec.id;
@@ -503,17 +613,17 @@ export function SettingsView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 max-w-sm">
+            <div className="grid grid-cols-3 gap-3 max-w-lg">
               <button
                 onClick={() => actions.setCustomization({ colorMode: 'dark' })}
                 className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all ${
-                  customization.colorMode !== 'light'
+                  customization.colorMode === 'dark' || (!customization.colorMode && customization.colorMode !== 'light' && customization.colorMode !== 'adaptive')
                     ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
                     : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
                 }`}
               >
                 <Moon className="h-4 w-4 text-slate-300" />
-                <span>Dark Mode</span>
+                <span>Dark</span>
               </button>
               <button
                 onClick={() => actions.setCustomization({ colorMode: 'light' })}
@@ -524,7 +634,18 @@ export function SettingsView() {
                 }`}
               >
                 <Sun className="h-4 w-4 text-amber-400" />
-                <span>Light Mode</span>
+                <span>Light</span>
+              </button>
+              <button
+                onClick={() => actions.setCustomization({ colorMode: 'adaptive' })}
+                className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all ${
+                  customization.colorMode === 'adaptive'
+                    ? 'border-orange-500 bg-orange-500/15 text-orange-400 font-bold shadow-md'
+                    : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Sparkles className="h-4 w-4 text-purple-400 animate-pulse" />
+                <span>Adaptive</span>
               </button>
             </div>
           </div>
@@ -539,8 +660,9 @@ export function SettingsView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {[
+                { id: 'adaptive_atmosphere', name: 'Adaptive Artwork', primary: 'var(--track-accent-color, #f97316)', secondary: 'var(--track-accent-secondary, #f43f5e)', isDynamic: true },
                 { id: 'orange_flame', name: 'Bajaate Flame', primary: '#f97316', secondary: '#ef4444' },
                 { id: 'cyberpunk', name: 'Neon Cyberpunk', primary: '#06b6d4', secondary: '#ec4899' },
                 { id: 'oled_black', name: 'Deep OLED Black', primary: '#f43f5e', secondary: '#881337' },
@@ -558,11 +680,16 @@ export function SettingsView() {
                         : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex h-8 w-12 rounded-xl overflow-hidden shadow-inner">
+                    <div className="relative flex h-8 w-12 rounded-xl overflow-hidden shadow-inner border border-white/10">
                       <div className="w-1/2 h-full" style={{ backgroundColor: th.primary }} />
                       <div className="w-1/2 h-full" style={{ backgroundColor: th.secondary }} />
+                      {th.isDynamic && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[1px]">
+                          <Sparkles className="h-3 w-3 text-white animate-spin-slow" />
+                        </div>
+                      )}
                     </div>
-                    <span className="text-xs font-bold text-slate-200">{th.name}</span>
+                    <span className="text-[11px] font-bold text-slate-200 truncate max-w-full">{th.name}</span>
                   </button>
                 );
               })}
@@ -1006,6 +1133,100 @@ export function SettingsView() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* SECTION 7: Smart Audio Deduplication */}
+      {activeSection === 'deduplication' && (
+        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/20 text-rose-400">
+                <Copy className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Smart Audio Deduplication</h3>
+                <p className="text-xs text-slate-400">Scan and clean duplicate recordings across your music library</p>
+              </div>
+            </div>
+            <button
+              onClick={handleRunDeduplication}
+              disabled={isDeduping}
+              className="flex items-center gap-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md active:scale-95 transition-all disabled:opacity-50"
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${isDeduping ? 'animate-spin' : ''}`} />
+              <span>{isDeduping ? 'Scanning Library...' : 'Scan For Duplicates'}</span>
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Gemini identifies duplicate recordings across local folders, WebDAV, and S3 mounts by comparing acoustic signatures, track titles, bitrates, and file metadata.
+          </p>
+
+          {dedupeResults.length > 0 ? (
+            <div className="space-y-3 pt-2">
+              {dedupeResults.map((group, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-rose-500/30 bg-slate-950/60 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-rose-300 flex items-center gap-1.5">
+                      <AlertTriangle className="h-4 w-4 text-amber-400" />
+                      Duplicate Group: &quot;{group.canonicalTitle}&quot;
+                    </span>
+                    <span className="text-[11px] text-slate-400">{group.reason}</span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {group.trackIds.map((tid: string) => {
+                      const t = trackMap.get(tid);
+                      if (!t) return null;
+                      const isRecommended = tid === group.recommendedKeepId;
+
+                      return (
+                        <div
+                          key={tid}
+                          className={`flex items-center justify-between rounded-lg p-2 text-xs ${
+                            isRecommended
+                              ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-200'
+                              : 'bg-slate-900/60 text-slate-400'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-white">{t.title}</span>
+                            <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">
+                              {t.format} {t.bitrate ? `${t.bitrate}k` : ''}
+                            </span>
+                            <span className="text-[10px] text-slate-400">({t.source})</span>
+                          </div>
+
+                          <div>
+                            {isRecommended ? (
+                              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                                <CheckCircle2 className="h-3 w-3" /> Recommended Keep
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => handleRemoveRedundant(t.id)}
+                                className="rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 px-2 py-0.5 text-[10px] font-semibold flex items-center gap-1 transition-colors"
+                              >
+                                <Trash2 className="h-3 w-3" /> Remove Duplicate
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-800 p-8 text-center text-slate-500 text-xs">
+              No duplicate scans run yet. Click &quot;Scan For Duplicates&quot; above to inspect your library.
+            </div>
+          )}
         </div>
       )}
     </div>

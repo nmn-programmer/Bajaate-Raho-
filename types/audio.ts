@@ -117,8 +117,8 @@ export interface Playlist {
 }
 
 export interface CustomizationSettings {
-  theme: 'orange_flame' | 'neon_cyber' | 'cyberpunk' | 'oled_black' | 'sunset_glow' | 'sunset_gold' | 'emerald_night';
-  colorMode: 'dark' | 'light';
+  theme: 'orange_flame' | 'neon_cyber' | 'cyberpunk' | 'oled_black' | 'sunset_glow' | 'sunset_gold' | 'emerald_night' | 'adaptive_atmosphere';
+  colorMode: 'dark' | 'light' | 'adaptive';
   compactDensity: boolean;
   hapticFeedback: boolean;
   keepScreenAwake: boolean;
@@ -161,3 +161,22 @@ export interface KeyFailoverLog {
   latencyMs?: number;
   modelUsed?: string;
 }
+
+export interface AiTaskInfo {
+  id: string;
+  name: string;
+  status: 'idle' | 'running' | 'completed' | 'failed';
+  progress: number; // 0 to 100
+  targetName?: string;
+  associatedTrackTitle?: string;
+  currentStage?: string;
+  confidence?: number; // 0 to 100
+  confidenceLabel?: string;
+  isKeyExhaustion?: boolean;
+  errorMessage?: string;
+  error?: string;
+  details?: string;
+  startedAt?: number;
+  completedAt?: number;
+}
+

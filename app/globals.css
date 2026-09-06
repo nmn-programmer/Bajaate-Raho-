@@ -6,6 +6,31 @@
   --glass-bg: rgba(15, 23, 42, 0.75);
   --glass-pill-bg: rgba(30, 41, 59, 0.6);
   --glass-border: rgba(255, 255, 255, 0.08);
+
+  /* Dynamic Track Accent Variables (Derived from active track cover art) */
+  --track-accent-color: #f97316;
+  --track-accent-secondary: #f43f5e;
+  --track-accent-glow: rgba(249, 115, 22, 0.45);
+  --track-accent-glow-intense: rgba(249, 115, 22, 0.85);
+  --track-accent-rgb: 249, 115, 22;
+  --track-secondary-rgb: 244, 63, 94;
+  --track-accent-surface: rgba(249, 115, 22, 0.14);
+  --track-accent-surface-active: rgba(249, 115, 22, 0.28);
+  --track-accent-border: rgba(249, 115, 22, 0.32);
+  --track-accent-border-active: rgba(249, 115, 22, 0.70);
+  --track-accent-bg: radial-gradient(ellipse 80% 60% at 50% 12%, rgba(249, 115, 22, 0.38) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%);
+  --track-accent-text: #ffffff;
+
+  /* 1. Adaptive Track-Based Scrollbar Variables */
+  --ambient-scrollbar-thumb: rgba(249, 115, 22, 0.45);
+  --ambient-scrollbar-hover: #f97316;
+  --ambient-scrollbar-track: rgba(249, 115, 22, 0.05);
+
+  /* 4. Global Adaptive Atmosphere Variables */
+  --ambient-glow: rgba(249, 115, 22, 0.45);
+  --ambient-border: rgba(249, 115, 22, 0.32);
+  --ambient-surface: rgba(249, 115, 22, 0.14);
+  --ambient-bg-gradient: radial-gradient(ellipse 80% 60% at 50% 12%, rgba(249, 115, 22, 0.38) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -36,12 +61,33 @@ html.light {
 
   /* Text white override for high contrast light mode readability */
   --color-white: #0f172a;
+
+  --ambient-scrollbar-thumb: rgba(var(--track-accent-rgb, 249, 115, 22), 0.55);
+  --ambient-scrollbar-hover: var(--track-accent-color, #f97316);
+  --ambient-scrollbar-track: rgba(15, 23, 42, 0.04);
 }
 
 /* High-contrast element exceptions in light mode */
 html[data-color-mode="light"] .keep-white-text,
 html.light .keep-white-text {
   color: #ffffff !important;
+}
+
+/* -------------------------------------------------------------------------- */
+/* DISPLAY COLOR MODE: ADAPTIVE ATMOSPHERE MODE                               */
+/* -------------------------------------------------------------------------- */
+html[data-color-mode="adaptive"] {
+  color-scheme: dark;
+  --app-bg: #05070d;
+  --app-fg: #f8fafc;
+
+  --glass-bg: rgba(8, 12, 22, 0.82);
+  --glass-pill-bg: rgba(var(--track-accent-rgb, 249, 115, 22), 0.10);
+  --glass-border: rgba(var(--track-accent-rgb, 249, 115, 22), 0.22);
+
+  --color-slate-950: #060911;
+  --color-slate-900: #0c101d;
+  --color-slate-800: #182033;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -82,7 +128,8 @@ html.dark[data-theme="oled_black"] {
 }
 
 /* 4. Sunset Glow (Gold & Warm Orange) */
-html[data-theme="sunset_gold"] {
+html[data-theme="sunset_gold"],
+html[data-theme="sunset_glow"] {
   --color-orange-500: #eab308;
   --color-orange-400: #facc15;
   --color-orange-600: #ca8a04;
@@ -97,34 +144,116 @@ html[data-theme="emerald_night"] {
   --color-rose-500: #06b6d4;
 }
 
+/* 6. Adaptive Atmosphere Theme (Dynamic Track Artwork Extraction) */
+html[data-theme="adaptive_atmosphere"] {
+  --color-orange-500: var(--track-accent-color, #f97316);
+  --color-orange-400: var(--track-accent-secondary, #fb923c);
+  --color-orange-600: var(--track-accent-color, #ea580c);
+  --color-rose-500: var(--track-accent-secondary, #f43f5e);
+  --color-pink-500: var(--track-accent-secondary, #ec4899);
+}
+
 @layer base {
   * {
     box-sizing: border-box;
     -webkit-tap-highlight-color: transparent;
   }
 
+  html,
   body {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    max-width: 100vw;
+    overflow: hidden !important;
     background-color: var(--app-bg);
     color: var(--app-fg);
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1), color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
-/* Custom smooth scrollbar */
+/* -------------------------------------------------------------------------- */
+/* REQUIREMENT 1: ADAPTIVE TRACK-BASED SCROLLBARS                             */
+/* -------------------------------------------------------------------------- */
+
+/* Standard scrollbar-color property (Firefox, modern standards) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ambient-scrollbar-thumb, rgba(249, 115, 22, 0.45)) var(--ambient-scrollbar-track, transparent);
+}
+
+.scrollbar-spotify {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ambient-scrollbar-thumb, rgba(249, 115, 22, 0.45)) var(--ambient-scrollbar-track, transparent);
+  scrollbar-gutter: stable;
+}
+
+/* WebKit (Chrome, Edge, Safari) Ultra-Thin Minimalist Track Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
+
 ::-webkit-scrollbar-track {
-  background: var(--glass-pill-bg);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--color-slate-600);
+  background: var(--ambient-scrollbar-track, transparent);
   border-radius: 9999px;
 }
+
+::-webkit-scrollbar-thumb {
+  background: var(--ambient-scrollbar-thumb, rgba(249, 115, 22, 0.45));
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.4s ease, border-color 0.4s ease;
+}
+
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-orange-500);
+  background: var(--ambient-scrollbar-hover, var(--track-accent-color, #f97316));
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* -------------------------------------------------------------------------- */
+/* REQUIREMENT 2 & 4: ENHANCED DYNAMIC BACKGROUND & ATMOSPHERE TRANSITIONS   */
+/* -------------------------------------------------------------------------- */
+
+/* Dynamic Track Accent utilities */
+.track-accent-glow {
+  box-shadow: 0 0 35px var(--track-accent-glow);
+  transition: box-shadow 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.track-accent-glow-intense {
+  box-shadow: 0 0 50px var(--track-accent-glow-intense), 0 0 20px var(--track-accent-glow);
+  transition: box-shadow 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.track-accent-border {
+  border-color: var(--track-accent-border, var(--track-accent-glow));
+  transition: border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.track-accent-bg-surface {
+  background-color: var(--track-accent-surface);
+  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.track-accent-ambient {
+  background-image: var(--track-accent-bg);
+  transition: background-image 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              background 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.8s ease-in-out;
+}
+
+/* Atmosphere smooth transition helper */
+.adaptive-atmosphere-transition {
+  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Glass & Neon Accents */
@@ -133,6 +262,8 @@ html[data-theme="emerald_night"] {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--glass-border);
+  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .glass-pill {
@@ -140,6 +271,8 @@ html[data-theme="emerald_night"] {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--glass-border);
+  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Performance Optimization: content-visibility for off-screen rendering bypass */
@@ -215,3 +348,4 @@ div[class*="dev-overlay"],
   pointer-events: none !important;
   opacity: 0 !important;
 }
+

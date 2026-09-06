@@ -3,6 +3,7 @@
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
+import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import {
   Heart,
   Download,
@@ -16,11 +17,25 @@ import {
   CornerDownRight,
   X,
   Radio,
+  Music2,
+  Mic2,
+  PanelRightClose,
+  Sparkles,
+  Layers,
 } from 'lucide-react';
 
 export function RightContextPanel() {
   const [
-    { currentTrack, cachedOfflineTrackIds, queue, isPlaying, visualizerMode, isLyricsOpen, isEndlessRadioEnabled },
+    {
+      currentTrack,
+      cachedOfflineTrackIds,
+      queue,
+      isPlaying,
+      visualizerMode,
+      isRightPanelOpen,
+      rightPanelTab,
+      isEndlessRadioEnabled,
+    },
     actions,
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
@@ -28,22 +43,29 @@ export function RightContextPanel() {
     queue: s.queue,
     isPlaying: s.isPlaying,
     visualizerMode: s.audioSettings.visualizerMode,
-    isLyricsOpen: s.isLyricsOpen,
+    isRightPanelOpen: s.isRightPanelOpen,
+    rightPanelTab: s.rightPanelTab,
     isEndlessRadioEnabled: s.isEndlessRadioEnabled,
   }));
 
   const track = currentTrack;
+  const isOpen = isRightPanelOpen;
+  const currentTab = rightPanelTab || 'now_playing';
 
-  const panelContent = !track ? (
-    <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 p-4">
-      <ListMusic className="h-10 w-10 mb-2 opacity-30" />
-      <p className="text-xs">No active track playing</p>
-    </div>
-  ) : (
-    <>
-      {/* Top Track Header & Artwork */}
-      <div className="space-y-3.5">
-        <div className="relative group overflow-hidden rounded-2xl border border-slate-800/80 shadow-2xl">
+  const renderNowPlayingView = () => {
+    if (!track) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 p-6">
+          <ListMusic className="h-10 w-10 mb-2 opacity-30 text-slate-400" />
+          <p className="text-xs font-medium">No track currently loaded</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-4">
+        {/* Top Track Artwork & Meta */}
+        <div className="relative group overflow-hidden rounded-2xl border border-slate-800/80 shadow-2xl bg-slate-900">
           <img
             src={track.coverArt}
             alt={track.title}
@@ -51,17 +73,18 @@ export function RightContextPanel() {
             decoding="async"
             className="w-full aspect-square object-cover transition-transform duration-500 group-hover:scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/30 to-transparent pointer-events-none" />
 
           {/* Quick Overlay Action Badges */}
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
             <button
               onClick={() => actions.toggleFavorite(track.id)}
-              className={`rounded-full p-2 backdrop-blur-md transition-all ${
+              className={`rounded-full p-2 backdrop-blur-md transition-all shadow-md active:scale-95 ${
                 track.isFavorite
-                  ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/40'
-                  : 'bg-slate-900/80 text-slate-300 hover:text-white'
+                  ? 'bg-rose-500 text-white shadow-rose-500/40'
+                  : 'bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-850'
               }`}
+              title={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             >
               <Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-current' : ''}`} />
             </button>
@@ -76,10 +99,10 @@ export function RightContextPanel() {
                   ? 'Downloaded for offline play'
                   : 'Cache track in IndexedDB offline vault'
               }
-              className={`rounded-full p-2 backdrop-blur-md transition-all ${
+              className={`rounded-full p-2 backdrop-blur-md transition-all shadow-md active:scale-95 ${
                 cachedOfflineTrackIds.includes(track.id)
-                  ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30 font-bold'
-                  : 'bg-slate-900/80 text-slate-300 hover:text-white'
+                  ? 'bg-emerald-500 text-slate-950 shadow-emerald-500/30 font-bold'
+                  : 'bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-850'
               }`}
             >
               {cachedOfflineTrackIds.includes(track.id) ? (
@@ -90,7 +113,7 @@ export function RightContextPanel() {
             </button>
           </div>
 
-          <div className="absolute bottom-3 left-3 right-3">
+          <div className="absolute bottom-3 left-3 right-3 z-10">
             <div className="flex items-center gap-2 mb-1">
               <span className="rounded bg-orange-500/20 border border-orange-500/30 px-1.5 py-0.5 text-[9px] font-bold text-orange-400 uppercase">
                 {track.format} {track.bitrate ? `${track.bitrate}k` : 'Hi-Res'}
@@ -106,12 +129,15 @@ export function RightContextPanel() {
         </div>
 
         {/* Real-Time Audio Visualizer */}
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-2.5 space-y-1.5">
+        <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-2.5 space-y-1.5 backdrop-blur-sm">
           <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Spectrum Visualizer</span>
-            <span className="text-orange-400">{isPlaying ? 'Active Stream' : 'Paused'}</span>
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 text-orange-400" />
+              Spectrum Visualizer
+            </span>
+            <span className="text-orange-400 font-mono">{isPlaying ? 'Streaming' : 'Standby'}</span>
           </div>
-          <AudioVisualizer height={48} mode={visualizerMode} />
+          <AudioVisualizer height={46} mode={visualizerMode} />
         </div>
 
         {/* AI Audio Intelligence Gauges */}
@@ -143,55 +169,63 @@ export function RightContextPanel() {
 
         {/* Mood Tags */}
         {track.mood && track.mood.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {track.mood.map((m) => (
-              <span
-                key={m}
-                className="rounded-full bg-slate-800/80 border border-slate-700/50 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
-              >
-                #{m}
-              </span>
-            ))}
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Vibe Attributes</p>
+            <div className="flex flex-wrap gap-1.5">
+              {track.mood.map((m) => (
+                <span
+                  key={m}
+                  className="rounded-full bg-slate-800/80 border border-slate-700/50 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
+                >
+                  #{m}
+                </span>
+              ))}
+            </div>
           </div>
         )}
       </div>
+    );
+  };
 
-      {/* Up Next Queue Quick-Preview */}
-      <div className="flex-1 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 flex flex-col min-h-[200px] space-y-2.5 overflow-hidden">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-            <ListMusic className="h-4 w-4 text-orange-400" />
-            <span>Up Next ({queue.length})</span>
-          </div>
-
-          <button
-            onClick={() => actions.toggleEndlessRadio()}
-            className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-extrabold transition-all ${
-              isEndlessRadioEnabled
-                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
-            }`}
-            title="Endless Radio automatically queues acoustically matching tracks when queue ends"
-          >
-            <Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} />
-            <span>{isEndlessRadioEnabled ? 'Endless Radio ON' : 'Endless Radio OFF'}</span>
-          </button>
+  const renderQueueView = () => (
+    <div className="flex-1 flex flex-col min-h-0 space-y-3">
+      <div className="flex items-center justify-between pb-1 border-b border-slate-800/60">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+          <ListMusic className="h-4 w-4 text-orange-400" />
+          <span>Queue ({queue.length})</span>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
-          {queue.slice(0, 15).map((qTrack, idx) => {
-            const isPlayingThis = track.id === qTrack.id;
+        <button
+          onClick={() => actions.toggleEndlessRadio()}
+          className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-extrabold transition-all ${
+            isEndlessRadioEnabled
+              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+              : 'bg-slate-800 text-slate-400 border border-slate-700'
+          }`}
+          title="Endless Radio automatically queues acoustically matching tracks when queue ends"
+        >
+          <Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} />
+          <span>{isEndlessRadioEnabled ? 'Radio ON' : 'Radio OFF'}</span>
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 scrollbar-spotify">
+        {queue.length === 0 ? (
+          <div className="text-center py-8 text-slate-500 text-xs">Queue is currently empty</div>
+        ) : (
+          queue.map((qTrack, idx) => {
+            const isPlayingThis = track?.id === qTrack.id;
             return (
               <div
                 key={`${qTrack.id}-${idx}`}
                 onClick={() => actions.playTrack(qTrack)}
                 className={`flex items-center gap-2.5 rounded-xl p-2 cursor-pointer transition-all ${
                   isPlayingThis
-                    ? 'bg-orange-500/20 border border-orange-500/40'
-                    : 'bg-slate-950/40 hover:bg-slate-800/60 border border-transparent'
+                    ? 'bg-orange-500/20 border border-orange-500/40 shadow-sm'
+                    : 'bg-slate-900/40 hover:bg-slate-850 border border-transparent'
                 }`}
               >
-                <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg">
+                <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-slate-900">
                   <img
                     src={qTrack.coverArt}
                     alt={qTrack.title}
@@ -201,7 +235,7 @@ export function RightContextPanel() {
                   />
                   {isPlayingThis && (
                     <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-orange-400">
-                      <Volume2 className="h-3.5 w-3.5 animate-pulse" />
+                      <Volume2 className="h-4 w-4 animate-pulse" />
                     </div>
                   )}
                 </div>
@@ -220,10 +254,10 @@ export function RightContextPanel() {
                       className="hover:text-amber-300 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors"
                       title="Play Next"
                     >
-                      <CornerDownRight className="h-3 w-3" />
+                      <CornerDownRight className="h-3.5 w-3.5" />
                     </button>
                   )}
-                  <span className="text-[10px] font-mono text-slate-500">
+                  <span className="text-[10px] font-mono text-slate-400">
                     {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
                   </span>
                   {!isPlayingThis && (
@@ -232,45 +266,148 @@ export function RightContextPanel() {
                       className="hover:text-rose-400 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors"
                       title="Remove from queue"
                     >
-                      <X className="h-3 w-3" />
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
               </div>
             );
-          })}
-        </div>
+          })
+        )}
       </div>
-    </>
+    </div>
+  );
+
+  const renderLyricsView = () => (
+    <div className="flex-1 flex flex-col min-h-0">
+      <SyncedLyricsPanel compact />
+    </div>
   );
 
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="w-84 xl:w-92 shrink-0 border-l border-slate-800/80 bg-slate-950/70 p-4 hidden lg:flex flex-col justify-between overflow-y-auto space-y-4">
-        {panelContent}
+      {/* Desktop Spotify-Grade Context Panel */}
+      <aside
+        id="right-context-panel"
+        className={`shrink-0 border-l border-slate-800/80 bg-slate-950/75 backdrop-blur-xl hidden lg:flex flex-col transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] h-full overflow-hidden select-none z-20 ${
+          isOpen ? 'w-80 xl:w-92 p-4' : 'w-0 p-0 border-l-0 opacity-0 pointer-events-none'
+        }`}
+      >
+        {isOpen && (
+          <div className="flex flex-col h-full overflow-hidden space-y-3">
+            {/* Header: Segmented Tab Bar & Close Action */}
+            <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/70 shrink-0">
+              <div className="flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+                <button
+                  id="tab-right-now-playing"
+                  onClick={() => actions.setRightPanelTab('now_playing')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    currentTab === 'now_playing'
+                      ? 'bg-orange-500 text-slate-950 shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Music2 className="h-3.5 w-3.5" />
+                  <span>Track</span>
+                </button>
+                <button
+                  id="tab-right-queue"
+                  onClick={() => actions.setRightPanelTab('queue')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    currentTab === 'queue'
+                      ? 'bg-orange-500 text-slate-950 shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <ListMusic className="h-3.5 w-3.5" />
+                  <span>Queue</span>
+                </button>
+                <button
+                  id="tab-right-lyrics"
+                  onClick={() => actions.setRightPanelTab('lyrics')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    currentTab === 'lyrics'
+                      ? 'bg-orange-500 text-slate-950 shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Mic2 className="h-3.5 w-3.5" />
+                  <span>Lyrics</span>
+                </button>
+              </div>
+
+              <button
+                id="btn-close-right-panel"
+                onClick={() => actions.toggleRightPanel(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                title="Collapse Side Panel"
+              >
+                <PanelRightClose className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Viewport Content */}
+            <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-spotify pr-0.5">
+              {currentTab === 'now_playing' && renderNowPlayingView()}
+              {currentTab === 'queue' && renderQueueView()}
+              {currentTab === 'lyrics' && renderLyricsView()}
+            </div>
+          </div>
+        )}
       </aside>
 
-      {/* Mobile / Tablet Accessible Drawer Overlay */}
-      {isLyricsOpen && (
+      {/* Mobile / Tablet Bottom Drawer / Sheet Overlay */}
+      {isOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex justify-end lg:hidden animate-fadeIn"
-          onClick={() => actions.toggleLyrics(false)}
+          onClick={() => actions.toggleRightPanel(false)}
         >
           <div
-            className="w-full max-w-sm h-full bg-slate-950 border-l border-slate-800 p-4 flex flex-col justify-between overflow-y-auto space-y-4 animate-slideLeft shadow-2xl"
+            className="w-full max-w-sm h-full bg-slate-950 border-l border-slate-800 p-4 flex flex-col justify-between overflow-hidden shadow-2xl animate-slideLeft"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white">Now Playing Details</h3>
+            {/* Mobile Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                <button
+                  onClick={() => actions.setRightPanelTab('now_playing')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    currentTab === 'now_playing' ? 'bg-orange-500 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  Track
+                </button>
+                <button
+                  onClick={() => actions.setRightPanelTab('queue')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    currentTab === 'queue' ? 'bg-orange-500 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  Queue
+                </button>
+                <button
+                  onClick={() => actions.setRightPanelTab('lyrics')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    currentTab === 'lyrics' ? 'bg-orange-500 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  Lyrics
+                </button>
+              </div>
               <button
-                onClick={() => actions.toggleLyrics(false)}
+                onClick={() => actions.toggleRightPanel(false)}
                 className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {panelContent}
+
+            {/* Mobile Body Content */}
+            <div className="flex-1 overflow-y-auto scrollbar-spotify pt-3">
+              {currentTab === 'now_playing' && renderNowPlayingView()}
+              {currentTab === 'queue' && renderQueueView()}
+              {currentTab === 'lyrics' && renderLyricsView()}
+            </div>
           </div>
         </div>
       )}

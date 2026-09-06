@@ -5,8 +5,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
+import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
 import {
   Play,
+  Shuffle,
   Sparkles,
   Heart,
   Download,
@@ -35,6 +37,8 @@ import {
   Search,
   Youtube,
   ExternalLink,
+  Zap,
+  Plus,
 } from 'lucide-react';
 
 type SmartShelf = 'all' | 'favorites' | 'high-energy' | 'chill' | 'offline' | 'unsaved';
@@ -75,9 +79,13 @@ export function LibraryView() {
   // Track Action Modal State (3-dots modal)
   const [activeMenuTrack, setActiveMenuTrack] = useState<Track | null>(null);
   const [showPlaylistSubmenu, setShowPlaylistSubmenu] = useState(false);
+  const [submenuNewPlaylistName, setSubmenuNewPlaylistName] = useState('');
+  const [showSubmenuNewPlaylistInput, setShowSubmenuNewPlaylistInput] = useState(false);
   const [showTrackInfoModal, setShowTrackInfoModal] = useState<Track | null>(null);
   const [showBatchPlaylistModal, setShowBatchPlaylistModal] = useState(false);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+
+  const frequentPlaylist = actions.getFrequentlyAddedPlaylist();
 
   const handleBatchDeleteConfirmed = async () => {
     const count = selectedTaggingTrackIds.length;
@@ -194,28 +202,15 @@ export function LibraryView() {
     }
   };
 
-  // Download audio file to device
+  // Download audio file to device (always as clean tagged mp3 with cover art)
   const handleDownloadTrack = async (track: Track) => {
     try {
-      notify.info('Starting download...', track.title);
-      const response = await fetch(track.url);
-      const blob = await response.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = `${track.artist} - ${track.title}.${track.format || 'mp3'}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(blobUrl);
-      notify.success('Download complete', track.title);
+      notify.info('Exporting MP3 with ID3 metadata & cover art...', track.title);
+      await downloadTrackWithCoverArt(track);
+      notify.success('Download complete (.mp3)', track.title);
     } catch (err) {
-      console.warn('Direct fetch download fallback:', err);
-      const link = document.createElement('a');
-      link.href = track.url;
-      link.download = `${track.artist} - ${track.title}.${track.format || 'mp3'}`;
-      link.target = '_blank';
-      link.click();
+      console.warn('Download error:', err);
+      notify.error('Failed to export track MP3');
     }
   };
 
@@ -249,6 +244,13 @@ export function LibraryView() {
   };
 
   // Bulk Operations
+  const handleShufflePlayAll = () => {
+    if (sortedTracks.length === 0) return;
+    const shuffled = [...sortedTracks].sort(() => Math.random() - 0.5);
+    actions.playTrack(shuffled[0], shuffled);
+    notify.success(`Shuffled & Playing ${shuffled.length} tracks`);
+  };
+
   const handleBulkPlay = () => {
     const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
     if (selected.length > 0) {
@@ -289,19 +291,6 @@ export function LibraryView() {
         </div>
       )}
 
-      {/* Live Progress Bar for Batch Import / AI Processing */}
-      {isAiProcessing && aiStatusMessage && (
-        <div className="rounded-2xl border border-orange-500/40 bg-orange-500/10 p-3 flex items-center justify-between gap-3 text-xs font-bold text-orange-300 animate-pulse">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-orange-400 shrink-0" />
-            <span>{aiStatusMessage}</span>
-          </div>
-          <span className="text-[10px] font-mono bg-orange-500/20 px-2 py-0.5 rounded-full text-orange-200">
-            Active Task
-          </span>
-        </div>
-      )}
-
       {/* Hidden file & folder inputs for direct device import */}
       <input
         ref={fileInputRef}
@@ -338,6 +327,16 @@ export function LibraryView() {
             <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
             <span className="hidden sm:inline">Add Files</span>
             <span className="sm:hidden">Add</span>
+          </button>
+
+          <button
+            onClick={handleShufflePlayAll}
+            disabled={sortedTracks.length === 0}
+            title="Shuffle & Play all tracks in current view"
+            className="flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-gradient-to-r from-purple-500/20 to-indigo-500/20 hover:from-purple-500/30 hover:to-indigo-500/30 px-3 py-1.5 text-xs font-bold text-purple-200 hover:text-white transition-all active:scale-95 shadow-md shadow-purple-500/10 disabled:opacity-50"
+          >
+            <Shuffle className="h-3.5 w-3.5 text-purple-400" />
+            <span>Shuffle & Play</span>
           </button>
 
           <button
@@ -627,7 +626,7 @@ export function LibraryView() {
                 className="flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-red-500/20"
               >
                 <Youtube className="h-3.5 w-3.5" />
-                <span>Import YouTube Link</span>
+                <span>Import YouTube Songs</span>
               </button>
               <button
                 onClick={() => actions.setActiveTab('drives')}
@@ -779,12 +778,6 @@ export function LibraryView() {
                               UNSAVED
                             </span>
                           )}
-                          {(track.source === 'youtube' || track.youtubeId) && (
-                            <span title="Imported from YouTube" className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1 text-[8px] font-bold text-red-400">
-                              <Youtube className="h-2.5 w-2.5" />
-                              YT
-                            </span>
-                          )}
                         </div>
                         <p className="truncate text-xs text-slate-400">{track.artist}</p>
                       </div>
@@ -834,11 +827,6 @@ export function LibraryView() {
                     decoding="async"
                     className="h-full w-full object-cover transition-transform group-hover:scale-105"
                   />
-                  {(track.source === 'youtube' || track.youtubeId) && (
-                    <div className="absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-lg bg-red-600/90 backdrop-blur-md text-white shadow-md">
-                      <Youtube className="h-3.5 w-3.5" />
-                    </div>
-                  )}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -932,6 +920,32 @@ export function LibraryView() {
                   <ListMusic className="h-4 w-4 text-orange-400" />
                   <span>Add to Queue</span>
                 </button>
+
+                {/* Frequent Playlist Quick Add (Active under 5 min) */}
+                {frequentPlaylist && (
+                  <button
+                    onClick={() => {
+                      const alreadyIn = frequentPlaylist.trackIds.includes(activeMenuTrack.id);
+                      if (alreadyIn) {
+                        actions.removeTrackFromPlaylist(frequentPlaylist.id, activeMenuTrack.id);
+                        notify.info(`Removed from ${frequentPlaylist.name}`);
+                      } else {
+                        actions.addTrackToPlaylist(frequentPlaylist.id, activeMenuTrack.id);
+                        notify.success(`Added to ${frequentPlaylist.name}`, activeMenuTrack.title);
+                      }
+                      setActiveMenuTrack(null);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-amber-300 font-bold transition-colors group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Zap className="h-4 w-4 text-amber-400 shrink-0 group-hover:scale-110 transition-transform" />
+                      <span className="truncate">Quick Add: {frequentPlaylist.name}</span>
+                    </div>
+                    <span className="text-[10px] bg-amber-500/20 text-amber-200 px-1.5 py-0.5 rounded font-mono shrink-0">
+                      {frequentPlaylist.trackIds.includes(activeMenuTrack.id) ? 'Added' : 'Frequent'}
+                    </span>
+                  </button>
+                )}
 
                 {/* Add to Playlist Submenu Trigger */}
                 <button
@@ -1035,10 +1049,13 @@ export function LibraryView() {
               </div>
             ) : (
               /* Playlist Selection Submenu */
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-xs">
                   <button
-                    onClick={() => setShowPlaylistSubmenu(false)}
+                    onClick={() => {
+                      setShowPlaylistSubmenu(false);
+                      setShowSubmenuNewPlaylistInput(false);
+                    }}
                     className="text-orange-400 font-bold hover:underline"
                   >
                     ‹ Back to Options
@@ -1046,6 +1063,93 @@ export function LibraryView() {
                   <span className="font-bold text-white">Choose Playlist</span>
                 </div>
 
+                {/* Frequently Added Suggestion Card */}
+                {frequentPlaylist && (
+                  <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+                      <span className="flex items-center gap-1">
+                        <Zap className="h-3 w-3 text-amber-400" />
+                        Frequently Added (Last 5m)
+                      </span>
+                      <span className="text-[9px] bg-amber-500/20 text-amber-200 px-1 py-0.2 rounded font-mono">
+                        Suggested
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white truncate">{frequentPlaylist.name}</span>
+                      <button
+                        onClick={() => {
+                          const alreadyIn = frequentPlaylist.trackIds.includes(activeMenuTrack.id);
+                          if (alreadyIn) {
+                            actions.removeTrackFromPlaylist(frequentPlaylist.id, activeMenuTrack.id);
+                            notify.info(`Removed from ${frequentPlaylist.name}`);
+                          } else {
+                            actions.addTrackToPlaylist(frequentPlaylist.id, activeMenuTrack.id);
+                            notify.success(`Added to ${frequentPlaylist.name}`);
+                          }
+                          setActiveMenuTrack(null);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all active:scale-95 ${
+                          frequentPlaylist.trackIds.includes(activeMenuTrack.id)
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-amber-500 text-slate-950 font-black hover:bg-amber-400'
+                        }`}
+                      >
+                        {frequentPlaylist.trackIds.includes(activeMenuTrack.id) ? 'Added' : '+ Quick Add'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Inline Create New Playlist */}
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-2 space-y-1.5">
+                  {!showSubmenuNewPlaylistInput ? (
+                    <button
+                      onClick={() => setShowSubmenuNewPlaylistInput(true)}
+                      className="flex w-full items-center justify-between text-xs font-bold text-orange-400 hover:text-orange-300 transition-colors"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Plus className="h-3.5 w-3.5" />
+                        Create New Playlist
+                      </span>
+                      <span className="text-[10px] text-slate-500 font-normal">New ›</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={submenuNewPlaylistName}
+                        onChange={(e) => setSubmenuNewPlaylistName(e.target.value)}
+                        placeholder="New playlist name..."
+                        className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs text-white placeholder:text-slate-500 focus:border-orange-500 focus:outline-none"
+                        onKeyDown={async (e) => {
+                          if (e.key === 'Enter' && submenuNewPlaylistName.trim()) {
+                            const newPl = await actions.createPlaylist(submenuNewPlaylistName.trim(), '', [activeMenuTrack.id]);
+                            notify.success(`Created "${newPl.name}" and added track`);
+                            setSubmenuNewPlaylistName('');
+                            setShowSubmenuNewPlaylistInput(false);
+                            setActiveMenuTrack(null);
+                          }
+                        }}
+                      />
+                      <button
+                        onClick={async () => {
+                          if (!submenuNewPlaylistName.trim()) return;
+                          const newPl = await actions.createPlaylist(submenuNewPlaylistName.trim(), '', [activeMenuTrack.id]);
+                          notify.success(`Created "${newPl.name}" and added track`);
+                          setSubmenuNewPlaylistName('');
+                          setShowSubmenuNewPlaylistInput(false);
+                          setActiveMenuTrack(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-orange-500 text-slate-950 font-bold text-xs hover:bg-orange-400 active:scale-95"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Existing Playlists */}
                 <div className="space-y-1 max-h-48 overflow-y-auto">
                   {playlists.map((pl) => {
                     const alreadyIn = pl.trackIds.includes(activeMenuTrack.id);
@@ -1062,7 +1166,11 @@ export function LibraryView() {
                           }
                           setActiveMenuTrack(null);
                         }}
-                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs hover:bg-slate-800 transition-colors text-slate-200"
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs transition-colors ${
+                          alreadyIn
+                            ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'
+                            : 'hover:bg-slate-800 text-slate-200'
+                        }`}
                       >
                         <span className="font-semibold truncate">{pl.name}</span>
                         {alreadyIn && <Check className="h-4 w-4 text-emerald-400" />}

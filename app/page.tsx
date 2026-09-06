@@ -61,6 +61,9 @@ const KeyboardShortcutsModal = dynamic(() => import('@/components/modals/Keyboar
 const YouTubeImportModal = dynamic(() => import('@/components/modals/YouTubeImportModal').then((m) => m.YouTubeImportModal), {
   ssr: false,
 });
+const CommandSearchModal = dynamic(() => import('@/components/modals/CommandSearchModal').then((m) => m.CommandSearchModal), {
+  ssr: false,
+});
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
@@ -73,13 +76,26 @@ export default function HomePage() {
   }, [currentTrack]);
 
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
 
   // Initialize store and keyboard shortcuts
   useEffect(() => {
     actions.initFromStorage();
 
+    const handleOpenSearchEvent = () => setIsCommandSearchOpen(true);
+    window.addEventListener('open-command-search', handleOpenSearchEvent);
+
     // Global keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
+      const isMeta = e.metaKey || e.ctrlKey;
+
+      // Handle Cmd/Ctrl + K or / to open search anywhere
+      if ((e.key === 'k' || e.key === 'K') && isMeta) {
+        e.preventDefault();
+        setIsCommandSearchOpen((prev) => !prev);
+        return;
+      }
+
       // Ignore if user is typing in an input or textarea
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
         if (e.key === 'Escape') {
@@ -87,8 +103,6 @@ export default function HomePage() {
         }
         return;
       }
-
-      const isMeta = e.metaKey || e.ctrlKey;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -105,14 +119,9 @@ export default function HomePage() {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         setIsShortcutsOpen(false);
+        setIsCommandSearchOpen(false);
         actions.toggleFullPlayer(false);
         actions.toggleLyrics(false);
-      } else if ((e.key === 'k' || e.key === 'K') && isMeta) {
-        e.preventDefault();
-        const searchInput = document.getElementById('global-search-input');
-        if (searchInput) {
-          searchInput.focus();
-        }
       } else if ((e.key === 'm' || e.key === 'M') && !isMeta) {
         e.preventDefault();
         actions.toggleMute();
@@ -157,44 +166,64 @@ export default function HomePage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [actions]);
 
-  // Render the center workspace view based on active tab
+  // Render all workspace views persistently to eliminate tab switching delay & skeleton loading
   const renderActiveView = () => {
-    switch (activeTab) {
-      case 'library':
-        return <LibraryView />;
-      case 'drives':
-        return <RemoteDrivesView />;
-      case 'ai_magic':
-        return <AiMagicView />;
-      case 'tagging':
-        return <TaggingQueueView />;
-      case 'playlists':
-        return <PlaylistsView />;
-      case 'equalizer':
-        return <EqualizerView />;
-      case 'keys':
-        return <ApiKeyManagerView />;
-      case 'offline':
-        return <OfflineVaultView />;
-      case 'settings':
-        return <SettingsView />;
-      default:
-        return <LibraryView />;
-    }
+    return (
+      <div className="w-full">
+        <div style={{ display: activeTab === 'library' ? 'block' : 'none' }}>
+          <LibraryView />
+        </div>
+        <div style={{ display: activeTab === 'drives' ? 'block' : 'none' }}>
+          <RemoteDrivesView />
+        </div>
+        <div style={{ display: activeTab === 'ai_magic' ? 'block' : 'none' }}>
+          <AiMagicView />
+        </div>
+        <div style={{ display: activeTab === 'tagging' ? 'block' : 'none' }}>
+          <TaggingQueueView />
+        </div>
+        <div style={{ display: activeTab === 'playlists' ? 'block' : 'none' }}>
+          <PlaylistsView />
+        </div>
+        <div style={{ display: activeTab === 'equalizer' ? 'block' : 'none' }}>
+          <EqualizerView />
+        </div>
+        <div style={{ display: activeTab === 'keys' ? 'block' : 'none' }}>
+          <ApiKeyManagerView />
+        </div>
+        <div style={{ display: activeTab === 'offline' ? 'block' : 'none' }}>
+          <OfflineVaultView />
+        </div>
+        <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
+          <SettingsView />
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white">
-      {/* Top App Header */}
-      <Header />
+    <div className="relative flex h-screen h-[100dvh] w-screen max-w-[100vw] flex-col overflow-hidden bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white">
+      {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art) */}
+      <div
+        id="ambient-artwork-glow"
+        className="pointer-events-none absolute inset-0 z-0 opacity-20 dark:opacity-35 transition-all duration-700 ease-out track-accent-ambient"
+      />
 
-      {/* Main Responsive 3-Pane Body */}
-      <div className="flex flex-1 overflow-hidden pb-24 md:pb-20">
-        {/* Left Pane: Desktop Navigation Sidebar */}
+      {/* Top App Header */}
+      <div className="relative z-30 shrink-0">
+        <Header />
+      </div>
+
+      {/* Main Responsive 3-Pane Body (Left Nav, Center Workspace, Right Context) */}
+      <div className="relative z-10 flex flex-1 min-h-0 overflow-hidden pb-24 md:pb-20">
+        {/* Left Pane: Desktop Collapsible Navigation Sidebar / Icon-Rail */}
         <NavigationSidebar />
 
-        {/* Center Workspace: Dynamic Tab View with Ultra-Wide support */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 max-w-full">
+        {/* Center Workspace: Dynamic Tab View with Delegated Inner Scrolling */}
+        <main
+          id="center-workspace-scroll"
+          className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify"
+        >
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
             <ResumeLeftOffBanner />
             <WorkspaceViewTransition viewKey={activeTab}>
@@ -203,7 +232,7 @@ export default function HomePage() {
           </div>
         </main>
 
-        {/* Right Pane: Live Visualizer, Track Specs, Lyrics & Mobile Drawer */}
+        {/* Right Pane: Spotify-Grade Collapsible Context Panel (Track Info, Queue & Synced Lyrics) */}
         <RightContextPanel />
       </div>
 
@@ -229,6 +258,12 @@ export default function HomePage() {
       <YouTubeImportModal
         isOpen={isYouTubeImportModalOpen}
         onClose={() => actions.closeYouTubeImportModal()}
+      />
+
+      {/* Global Spotlight Search & Command Modal */}
+      <CommandSearchModal
+        isOpen={isCommandSearchOpen}
+        onClose={() => setIsCommandSearchOpen(false)}
       />
     </div>
   );

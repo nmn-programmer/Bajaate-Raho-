@@ -6,19 +6,19 @@ import { notify } from '@/lib/toast';
 import {
   Sparkles,
   Search,
-  Radio,
-  Copy,
-  Zap,
   ListPlus,
-  Play,
+  BookmarkPlus,
+  Plus,
   CheckCircle2,
-  AlertTriangle,
-  Trash2,
+  X,
+  Music2,
+  Zap,
 } from 'lucide-react';
 
 export function AiMagicView() {
-  const [{ tracks, apiKeyConfig }, actions] = usePlayerStore((s) => ({
+  const [{ tracks, playlists, apiKeyConfig }, actions] = usePlayerStore((s) => ({
     tracks: s.tracks,
+    playlists: s.playlists,
     apiKeyConfig: s.apiKeyConfig,
   }));
 
@@ -26,8 +26,13 @@ export function AiMagicView() {
   const [isSearchingVibe, setIsSearchingVibe] = useState(false);
   const [vibeResults, setVibeResults] = useState<any[]>([]);
   const [vibeExplanation, setVibeExplanation] = useState<string>('');
-  const [dedupeResults, setDedupeResults] = useState<any[]>([]);
-  const [isDeduping, setIsDeduping] = useState(false);
+
+  // Playlist saving modal state
+  const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [selectedTrackForPlaylist, setSelectedTrackForPlaylist] = useState<any | null>(null);
+
+  const frequentPlaylist = actions.getFrequentlyAddedPlaylist();
 
   const trackMap = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
 
@@ -87,95 +92,6 @@ export function AiMagicView() {
     }
   };
 
-  const computeLocalDuplicates = (trackList: any[]) => {
-    const groups: any[] = [];
-    const map = new Map<string, any[]>();
-
-    trackList.forEach((t) => {
-      const key = `${(t.title || '').toLowerCase().replace(/[^a-z0-9]/g, '')}-${(t.artist || '').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
-      if (!map.has(key)) {
-        map.set(key, []);
-      }
-      map.get(key)!.push(t);
-    });
-
-    map.forEach((groupTracks) => {
-      if (groupTracks.length > 1) {
-        const sorted = [...groupTracks].sort((a, b) => {
-          const scoreA = (['FLAC', 'WAV', 'ALAC'].includes(a.format?.toUpperCase()) ? 1000 : 0) + (a.bitrate || 0);
-          const scoreB = (['FLAC', 'WAV', 'ALAC'].includes(b.format?.toUpperCase()) ? 1000 : 0) + (b.bitrate || 0);
-          return scoreB - scoreA;
-        });
-
-        groups.push({
-          canonicalTitle: sorted[0].title,
-          groupName: sorted[0].title,
-          trackIds: sorted.map((t) => t.id),
-          similarityScore: 98,
-          recommendation: `Multiple duplicate copies detected across library sources (${sorted.length} versions).`,
-          reason: `Multiple duplicate copies detected across library sources (${sorted.length} versions).`,
-          recommendedKeepId: sorted[0].id,
-        });
-      }
-    });
-
-    return groups;
-  };
-
-  const handleRunDeduplication = async () => {
-    setIsDeduping(true);
-    try {
-      const res = await fetch('/api/ai/semantic-search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'deduplicate',
-          tracks: tracks.map((t) => ({
-            id: t.id,
-            title: t.title,
-            artist: t.artist,
-            format: t.format,
-            bitrate: t.bitrate,
-            duration: t.duration,
-            source: t.source,
-          })),
-          keyConfig: apiKeyConfig,
-        }),
-      });
-
-      const text = await res.text();
-      let json: any = {};
-      try {
-        json = JSON.parse(text);
-      } catch {
-        throw new Error('Server returned non-JSON response');
-      }
-
-      if (json.success && json.duplicateGroups && json.duplicateGroups.length > 0) {
-        setDedupeResults(json.duplicateGroups);
-        notify.success('Deduplication scan complete', `Found ${json.duplicateGroups.length} duplicate groups`);
-      } else {
-        const localDedupe = computeLocalDuplicates(tracks);
-        if (localDedupe.length > 0) {
-          setDedupeResults(localDedupe);
-          notify.success('Deduplication scan complete', `Found ${localDedupe.length} duplicate groups (hybrid analysis)`);
-        } else {
-          notify.info('No duplicate tracks detected', json.error || 'Your music library is clean!');
-        }
-      }
-    } catch (err: any) {
-      const localDedupe = computeLocalDuplicates(tracks);
-      if (localDedupe.length > 0) {
-        setDedupeResults(localDedupe);
-        notify.success('Deduplication scan complete', `Found ${localDedupe.length} duplicate groups (offline analysis)`);
-      } else {
-        notify.error('Deduplication scan failed', err?.message);
-      }
-    } finally {
-      setIsDeduping(false);
-    }
-  };
-
   const handleQueueAllVibes = () => {
     const resultTracks = vibeResults
       .map((r) => trackMap.get(r.trackId))
@@ -186,17 +102,41 @@ export function AiMagicView() {
     notify.success(`Added ${resultTracks.length} tracks to queue`);
   };
 
-  const handleRemoveRedundant = (trackId: string) => {
-    actions.deleteTrack(trackId);
-    setDedupeResults((prev) =>
-      prev
-        .map((group) => ({
-          ...group,
-          trackIds: group.trackIds.filter((id: string) => id !== trackId),
-        }))
-        .filter((group) => group.trackIds.length > 1)
+  const handleSaveToExistingPlaylist = async (playlistId: string) => {
+    const targetTracks = selectedTrackForPlaylist
+      ? [selectedTrackForPlaylist]
+      : vibeResults
+          .map((r) => trackMap.get(r.trackId))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+    if (targetTracks.length === 0) return;
+
+    const trackIds = targetTracks.map((t) => t.id);
+    await actions.addTrackToPlaylist(playlistId, trackIds);
+    const pl = playlists.find((p) => p.id === playlistId);
+    notify.success('Playlist Updated', `Added ${targetTracks.length} track${targetTracks.length > 1 ? 's' : ''} to "${pl?.name || 'Playlist'}"`);
+    setIsPlaylistModalOpen(false);
+    setSelectedTrackForPlaylist(null);
+  };
+
+  const handleCreateAndSavePlaylist = async () => {
+    if (!newPlaylistName.trim()) return;
+    const targetTracks = selectedTrackForPlaylist
+      ? [selectedTrackForPlaylist]
+      : vibeResults
+          .map((r) => trackMap.get(r.trackId))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+    if (targetTracks.length === 0) return;
+
+    const trackIds = targetTracks.map((t) => t.id);
+    const newPl = await actions.createPlaylist(
+      newPlaylistName.trim(),
+      `AI Semantic Vibe: "${vibeQuery}"`,
+      trackIds
     );
-    notify.info('Removed redundant track');
+    notify.success('Playlist Created & Saved', `Created "${newPl.name}" with ${targetTracks.length} track${targetTracks.length > 1 ? 's' : ''}`);
+    setNewPlaylistName('');
+    setIsPlaylistModalOpen(false);
+    setSelectedTrackForPlaylist(null);
   };
 
   return (
@@ -209,7 +149,7 @@ export function AiMagicView() {
             <h2 className="text-base font-bold text-white">Gemini Acoustic Intelligence & AI Magic</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Semantic vibe discovery, natural language search queries, and acoustic library deduplication powered by Gemini 2.5.
+            Semantic vibe discovery and natural language music search queries powered by Gemini 2.5.
           </p>
         </div>
       </div>
@@ -267,7 +207,7 @@ export function AiMagicView() {
         {/* Results Area */}
         {vibeResults.length > 0 && (
           <div className="space-y-3 pt-3 border-t border-slate-800">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs font-bold text-white flex items-center gap-2">
                 <span>Top Matches ({vibeResults.length})</span>
                 {vibeExplanation && (
@@ -277,13 +217,22 @@ export function AiMagicView() {
                 )}
               </div>
 
-              <button
-                onClick={handleQueueAllVibes}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
-              >
-                <ListPlus className="h-3.5 w-3.5 text-orange-400" />
-                <span>Queue All</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleQueueAllVibes}
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+                >
+                  <ListPlus className="h-3.5 w-3.5 text-orange-400" />
+                  <span>Queue All</span>
+                </button>
+                <button
+                  onClick={() => setIsPlaylistModalOpen(true)}
+                  className="flex items-center gap-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 text-orange-300 border border-orange-500/30 px-3 py-1.5 text-xs font-semibold transition-colors"
+                >
+                  <BookmarkPlus className="h-3.5 w-3.5 text-orange-400" />
+                  <span>Save to Playlist</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -315,10 +264,21 @@ export function AiMagicView() {
                         </p>
                       </div>
                     </div>
-                    <div className="shrink-0 text-right ml-2">
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
                       <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-400">
                         {Math.round((res.similarityScore || 0.9) * 100)}%
                       </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTrackForPlaylist(track);
+                          setIsPlaylistModalOpen(true);
+                        }}
+                        title="Add to Playlist"
+                        className="rounded-lg p-1.5 text-slate-400 hover:text-orange-400 hover:bg-slate-800 transition-colors"
+                      >
+                        <ListPlus className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -328,92 +288,115 @@ export function AiMagicView() {
         )}
       </div>
 
-      {/* Library Deduplication Section */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Copy className="h-5 w-5 text-rose-400" />
-            <h3 className="text-base font-bold text-white">Smart Audio Deduplication</h3>
-          </div>
-          <button
-            onClick={handleRunDeduplication}
-            disabled={isDeduping}
-            className="flex items-center gap-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md active:scale-95 transition-all disabled:opacity-50"
-          >
-            <Sparkles className={`h-3.5 w-3.5 ${isDeduping ? 'animate-spin' : ''}`} />
-            <span>{isDeduping ? 'Scanning Library...' : 'Scan For Duplicates'}</span>
-          </button>
-        </div>
-
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Gemini identifies duplicate recordings across local folders, WebDAV, and S3 mounts by comparing acoustic signatures, track titles, bitrates, and file metadata.
-        </p>
-
-        {dedupeResults.length > 0 ? (
-          <div className="space-y-3 pt-2">
-            {dedupeResults.map((group, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl border border-rose-500/30 bg-slate-950/60 p-3.5 space-y-2"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-rose-300 flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4 text-amber-400" />
-                    Duplicate Group: &quot;{group.canonicalTitle}&quot;
-                  </span>
-                  <span className="text-[11px] text-slate-400">{group.reason}</span>
-                </div>
-
-                <div className="space-y-1.5">
-                  {group.trackIds.map((tid: string) => {
-                    const t = trackMap.get(tid);
-                    if (!t) return null;
-                    const isRecommended = tid === group.recommendedKeepId;
-
-                    return (
-                      <div
-                        key={tid}
-                        className={`flex items-center justify-between rounded-lg p-2 text-xs ${
-                          isRecommended
-                            ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-200'
-                            : 'bg-slate-900/60 text-slate-400'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-white">{t.title}</span>
-                          <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">
-                            {t.format} {t.bitrate ? `${t.bitrate}k` : ''}
-                          </span>
-                          <span className="text-[10px] text-slate-400">({t.source})</span>
-                        </div>
-
-                        <div>
-                          {isRecommended ? (
-                            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                              <CheckCircle2 className="h-3 w-3" /> Recommended Keep
-                            </span>
-                          ) : (
-                            <button
-                              onClick={() => handleRemoveRedundant(t.id)}
-                              className="rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 px-2 py-0.5 text-[10px] font-semibold flex items-center gap-1 transition-colors"
-                            >
-                              <Trash2 className="h-3 w-3" /> Remove Duplicate
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+      {/* Save Vibe Results to Playlist Modal */}
+      {isPlaylistModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <BookmarkPlus className="h-5 w-5 text-orange-400" />
+                <h3 className="text-base font-bold text-white">
+                  {selectedTrackForPlaylist
+                    ? `Save "${selectedTrackForPlaylist.title}" to Playlist`
+                    : 'Save Classified Vibes to Playlist'}
+                </h3>
               </div>
-            ))}
+              <button
+                onClick={() => {
+                  setIsPlaylistModalOpen(false);
+                  setSelectedTrackForPlaylist(null);
+                }}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-400">
+              {selectedTrackForPlaylist
+                ? `Add this track to an existing playlist or create a new one.`
+                : `Add all ${vibeResults.length} suggested tracks to an existing playlist or create a new playlist instantly.`}
+            </p>
+
+            {/* Frequently Added Suggestion Chip */}
+            {frequentPlaylist && (
+              <div className="flex items-center justify-between p-3 rounded-xl border border-amber-500/30 bg-amber-500/10">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                    <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                    <span>Frequently Added (Active in last 5m)</span>
+                  </div>
+                  <p className="text-xs font-bold text-white truncate mt-0.5">{frequentPlaylist.name}</p>
+                </div>
+                <button
+                  onClick={() => handleSaveToExistingPlaylist(frequentPlaylist.id)}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition-all active:scale-95 shrink-0"
+                >
+                  Quick Add
+                </button>
+              </div>
+            )}
+
+            {/* Create New Playlist Section */}
+            <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-3.5 space-y-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-orange-300">
+                Create New Playlist
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="e.g. 'Late Night Coding Vibes'..."
+                  value={newPlaylistName}
+                  onChange={(e) => setNewPlaylistName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleCreateAndSavePlaylist()}
+                  className="flex-1 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
+                />
+                <button
+                  onClick={handleCreateAndSavePlaylist}
+                  disabled={!newPlaylistName.trim()}
+                  className="flex items-center gap-1 rounded-lg bg-orange-500 hover:bg-orange-600 px-3.5 py-2 text-xs font-bold text-slate-950 transition-all disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Create & Save</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Existing Playlists List */}
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Or Select Existing Playlist ({playlists.length})
+              </label>
+              <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
+                {playlists.map((pl) => (
+                  <div
+                    key={pl.id}
+                    onClick={() => handleSaveToExistingPlaylist(pl.id)}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-orange-500/40 hover:bg-slate-800/80 transition-all group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-orange-400 group-hover:bg-orange-500 group-hover:text-slate-950 transition-colors">
+                        <Music2 className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-white group-hover:text-orange-400">
+                          {pl.name}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {pl.trackIds?.length || 0} tracks
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                      Add Tracks →
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-800 p-6 text-center text-slate-500 text-xs">
-            No duplicate scans run yet. Click &quot;Scan For Duplicates&quot; above.
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

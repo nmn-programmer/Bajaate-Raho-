@@ -176,7 +176,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
             </div>
             <div>
               <h2 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
-                YouTube Audio Importer
+                Import YouTube Songs
                 <span className="rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-bold text-red-400">
                   Lossless Stream
                 </span>

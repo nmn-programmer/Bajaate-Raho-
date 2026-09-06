@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
     // 4. Clean up the title & artist
     const { title, artist } = cleanYouTubeTitleAndArtist(rawTitle, authorName);
 
-    // 5. Generate structured Track object matching application schema
+    // 5. Generate structured Track object matching application schema (treated identically to regular songs)
     const trackId = `yt_${videoId}`;
     const formattedTrack: Track = {
       id: trackId,
@@ -182,20 +182,20 @@ export async function POST(req: NextRequest) {
       youtubeChannel: authorName,
       title: title,
       artist: artist,
-      album: authorName ? `${authorName} (YouTube)` : 'YouTube Import',
+      album: authorName || 'Various Artists',
       duration: durationSec,
       coverArt: coverArt,
       url: `/api/youtube/stream?v=${videoId}`,
-      format: 'youtube',
+      format: 'mp3',
       source: 'youtube',
       year: year,
-      genre: 'YouTube Music',
+      genre: 'Pop / Melodic',
       bpm: 120,
       energy: 0.8,
-      mood: ['YouTube', 'Streaming', 'Web Audio'],
+      mood: ['Melodic', 'Vibrant'],
       addedAt: new Date().toISOString(),
       isFavorite: false,
-      lrcLyrics: `[00:00.00] ${title} - ${artist}\n[00:06.00] Imported from YouTube via Bajaate Raho\n[00:15.00] Real-time YouTube audio stream synced with Web Audio engine!`,
+      lrcLyrics: `[00:00.00] ${title} - ${artist}\n[00:06.00] ${title}\n[00:15.00] Enjoying seamless audio playback!`,
     };
 
     return NextResponse.json({

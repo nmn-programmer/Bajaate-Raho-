@@ -62,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
-      <body className="bg-slate-950 text-slate-100 min-h-screen antialiased overflow-x-hidden selection:bg-orange-500 selection:text-white" suppressHydrationWarning>
+      <body className="bg-slate-950 text-slate-100 h-screen h-[100dvh] w-screen max-w-[100vw] overflow-hidden antialiased selection:bg-orange-500 selection:text-white" suppressHydrationWarning>
         <ServiceWorkerListener />
         {children}
         <Toaster richColors position="bottom-right" theme="dark" closeButton />

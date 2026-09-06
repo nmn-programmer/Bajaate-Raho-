@@ -2,13 +2,56 @@
 export interface DynamicThemeColors {
   primary: string;
   secondary: string;
+  tertiary?: string;
   glow: string;
+  glowIntense: string;
   bgGradient: string;
+  rgb: string;
+  secondaryRgb: string;
+  surface: string;
+  surfaceActive: string;
+  border: string;
+  borderActive: string;
+  scrollbarThumb: string;
+  scrollbarThumbHover: string;
+  scrollbarTrack: string;
+  textOnAccent: string;
+  isLightArtwork?: boolean;
 }
 
 const colorCache = new Map<string, DynamicThemeColors>();
 
-// Deterministic aesthetic palette generator when image has strict CORS or is unavailable
+export function applyThemeVariablesToDocument(colors: DynamicThemeColors) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+
+  // Track & Accent Core Variables
+  root.style.setProperty('--track-accent-color', colors.primary);
+  root.style.setProperty('--track-accent-secondary', colors.secondary);
+  root.style.setProperty('--track-accent-glow', colors.glow);
+  root.style.setProperty('--track-accent-glow-intense', colors.glowIntense);
+  root.style.setProperty('--track-accent-rgb', colors.rgb);
+  root.style.setProperty('--track-secondary-rgb', colors.secondaryRgb);
+  root.style.setProperty('--track-accent-surface', colors.surface);
+  root.style.setProperty('--track-accent-surface-active', colors.surfaceActive);
+  root.style.setProperty('--track-accent-border', colors.border);
+  root.style.setProperty('--track-accent-border-active', colors.borderActive);
+  root.style.setProperty('--track-accent-bg', colors.bgGradient);
+  root.style.setProperty('--track-accent-text', colors.textOnAccent);
+
+  // Adaptive Track-Based Scrollbar Palette Sync
+  root.style.setProperty('--ambient-scrollbar-thumb', colors.scrollbarThumb);
+  root.style.setProperty('--ambient-scrollbar-hover', colors.scrollbarThumbHover);
+  root.style.setProperty('--ambient-scrollbar-track', colors.scrollbarTrack);
+
+  // Global Adaptive Atmosphere Sync
+  root.style.setProperty('--ambient-glow', colors.glow);
+  root.style.setProperty('--ambient-border', colors.border);
+  root.style.setProperty('--ambient-surface', colors.surface);
+  root.style.setProperty('--ambient-bg-gradient', colors.bgGradient);
+}
+
+// Deterministic aesthetic vibrant palette generator when image has strict CORS or is unavailable
 export function hashPalette(str: string): DynamicThemeColors {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
@@ -16,33 +59,60 @@ export function hashPalette(str: string): DynamicThemeColors {
     hash |= 0;
   }
   const hue1 = Math.abs(hash % 360);
-  const hue2 = (hue1 + 45 + ((hash >> 3) % 60)) % 360;
+  const hue2 = (hue1 + 40 + ((hash >> 3) % 80)) % 360;
 
   const rgb1 = hslToRgb(hue1 / 360, 0.85, 0.52);
-  const rgb2 = hslToRgb(hue2 / 360, 0.80, 0.48);
+  const rgb2 = hslToRgb(hue2 / 360, 0.80, 0.46);
 
   const hex1 = rgbToHex(rgb1.r, rgb1.g, rgb1.b);
   const hex2 = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
 
+  const rgbStr = `${rgb1.r}, ${rgb1.g}, ${rgb1.b}`;
+  const secRgbStr = `${rgb2.r}, ${rgb2.g}, ${rgb2.b}`;
+
   return {
     primary: hex1,
     secondary: hex2,
-    glow: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.35)`,
-    bgGradient: `radial-gradient(circle at 50% 25%, rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.28) 0%, #080c14 85%)`,
+    glow: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.45)`,
+    glowIntense: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.85)`,
+    bgGradient: `radial-gradient(ellipse 80% 55% at 50% 10%, rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.38) 0%, rgba(${rgb2.r}, ${rgb2.g}, ${rgb2.b}, 0.20) 48%, rgba(6, 9, 17, 0.96) 88%)`,
+    rgb: rgbStr,
+    secondaryRgb: secRgbStr,
+    surface: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.14)`,
+    surfaceActive: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.28)`,
+    border: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.32)`,
+    borderActive: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.70)`,
+    scrollbarThumb: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.45)`,
+    scrollbarThumbHover: hex1,
+    scrollbarTrack: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.05)`,
+    textOnAccent: '#ffffff',
   };
 }
 
 /**
- * Extracts dominant vibrant colors from an image URL using canvas pixel sampling
+ * Extracts true dominant and vibrant accent colors from artwork using canvas pixel quantization
  */
 export async function extractArtworkColors(coverArtUrl: string): Promise<DynamicThemeColors> {
+  const defaultPalette: DynamicThemeColors = {
+    primary: '#f97316',
+    secondary: '#f43f5e',
+    glow: 'rgba(249, 115, 22, 0.45)',
+    glowIntense: 'rgba(249, 115, 22, 0.85)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
+    rgb: '249, 115, 22',
+    secondaryRgb: '244, 63, 94',
+    surface: 'rgba(249, 115, 22, 0.14)',
+    surfaceActive: 'rgba(249, 115, 22, 0.28)',
+    border: 'rgba(249, 115, 22, 0.32)',
+    borderActive: 'rgba(249, 115, 22, 0.70)',
+    scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
+    scrollbarThumbHover: '#f97316',
+    scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
+    textOnAccent: '#ffffff',
+  };
+
   if (!coverArtUrl || typeof window === 'undefined') {
-    return {
-      primary: '#f97316',
-      secondary: '#ef4444',
-      glow: 'rgba(249, 115, 22, 0.4)',
-      bgGradient: 'radial-gradient(circle at 50% 20%, rgba(249, 115, 22, 0.25) 0%, #080c14 85%)',
-    };
+    return defaultPalette;
   }
 
   if (colorCache.has(coverArtUrl)) {
@@ -50,110 +120,206 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
   }
 
   return new Promise<DynamicThemeColors>((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
+    const loadImage = (url: string, useCrossOrigin: boolean, callback: (img: HTMLImageElement | null) => void) => {
+      const img = new Image();
+      if (useCrossOrigin) {
+        img.crossOrigin = 'anonymous';
+      }
+      const timer = setTimeout(() => {
+        img.onload = null;
+        img.onerror = null;
+        callback(null);
+      }, 3000);
 
-    const fallback = () => {
-      const palette = hashPalette(coverArtUrl);
-      colorCache.set(coverArtUrl, palette);
-      resolve(palette);
+      img.onload = () => {
+        clearTimeout(timer);
+        callback(img);
+      };
+
+      img.onerror = () => {
+        clearTimeout(timer);
+        callback(null);
+      };
+
+      img.src = url;
     };
 
-    const timer = setTimeout(fallback, 1500); // 1.5s timeout safety
-
-    img.onload = () => {
-      clearTimeout(timer);
+    const processLoadedImage = (img: HTMLImageElement) => {
       try {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) {
-          fallback();
+          fallbackToHash();
           return;
         }
 
-        const size = 36;
+        const size = 64;
         canvas.width = size;
         canvas.height = size;
         ctx.drawImage(img, 0, 0, size, size);
 
         const imgData = ctx.getImageData(0, 0, size, size).data;
-        const colorBuckets: Array<{ r: number; g: number; b: number; count: number; sat: number }> = [];
+        const colorBuckets: Array<{
+          r: number;
+          g: number;
+          b: number;
+          count: number;
+          sat: number;
+          lum: number;
+        }> = [];
 
-        // Sample pixels, grouping similar colors
+        // Quantize colors into 16-level buckets
         for (let i = 0; i < imgData.length; i += 4) {
           const r = imgData[i];
           const g = imgData[i + 1];
           const b = imgData[i + 2];
           const a = imgData[i + 3];
 
-          if (a < 128) continue; // Ignore transparent pixels
+          if (a < 100) continue; // Skip transparent background
 
-          // Calculate perceived brightness and saturation
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-          const sat = max === 0 ? 0 : (max - min) / max;
-
-          // Exclude extreme near-blacks, near-whites, and low-saturation washed grays
-          if (brightness < 25 || brightness > 235 || sat < 0.2) continue;
-
-          // Find or create bucket (quantize to 32 steps)
-          const qr = Math.round(r / 32) * 32;
-          const qg = Math.round(g / 32) * 32;
-          const qb = Math.round(b / 32) * 32;
+          const hsl = rgbToHsl(r, g, b);
+          const qr = Math.round(r / 16) * 16;
+          const qg = Math.round(g / 16) * 16;
+          const qb = Math.round(b / 16) * 16;
 
           let found = false;
           for (const bkt of colorBuckets) {
-            if (Math.abs(bkt.r - qr) < 28 && Math.abs(bkt.g - qg) < 28 && Math.abs(bkt.b - qb) < 28) {
+            if (Math.abs(bkt.r - qr) <= 24 && Math.abs(bkt.g - qg) <= 24 && Math.abs(bkt.b - qb) <= 24) {
               bkt.count++;
               found = true;
               break;
             }
           }
           if (!found) {
-            colorBuckets.push({ r: qr, g: qg, b: qb, count: 1, sat });
+            colorBuckets.push({
+              r: qr,
+              g: qg,
+              b: qb,
+              count: 1,
+              sat: hsl.s,
+              lum: hsl.l,
+            });
           }
         }
 
         if (colorBuckets.length === 0) {
-          fallback();
+          fallbackToHash();
           return;
         }
 
-        // Sort by saturation-weighted frequency
-        colorBuckets.sort((a, b) => b.count * (1 + b.sat * 2) - a.count * (1 + a.sat * 2));
+        // 1. Sort by raw frequency for DOMINANT color
+        const frequencySorted = [...colorBuckets].sort((a, b) => b.count - a.count);
+        const dominantBkt = frequencySorted[0];
 
-        const primaryRgb = colorBuckets[0];
-        const secondaryRgb = colorBuckets.length > 1 ? colorBuckets[1] : {
-          r: Math.min(255, primaryRgb.r + 40),
-          g: Math.max(0, primaryRgb.g - 30),
-          b: Math.min(255, primaryRgb.b + 50),
-        };
+        // 2. Sort by saturation-weighted vibrancy score for ACCENT color
+        const vibrantSorted = [...colorBuckets].sort((a, b) => {
+          // Score rewards saturation & moderate lightness over pure black/white
+          const penaltyA = a.lum < 0.1 || a.lum > 0.92 ? 0.15 : 1.0;
+          const penaltyB = b.lum < 0.1 || b.lum > 0.92 ? 0.15 : 1.0;
+          const scoreA = a.count * Math.pow(1 + a.sat * 2.5, 2) * penaltyA;
+          const scoreB = b.count * Math.pow(1 + b.sat * 2.5, 2) * penaltyB;
+          return scoreB - scoreA;
+        });
 
-        const hex1 = rgbToHex(primaryRgb.r, primaryRgb.g, primaryRgb.b);
-        const hex2 = rgbToHex(secondaryRgb.r, secondaryRgb.g, secondaryRgb.b);
+        // Select primary accent: prefer vibrant color if saturation > 0.2, else fallback to dominant
+        let primaryBkt = vibrantSorted[0];
+        if (!primaryBkt || primaryBkt.sat < 0.15) {
+          primaryBkt = dominantBkt;
+        }
+
+        // Tune Primary RGB for eye-pleasing vibrancy
+        let primaryHsl = rgbToHsl(primaryBkt.r, primaryBkt.g, primaryBkt.b);
+        if (primaryHsl.s < 0.3) primaryHsl.s = Math.min(0.7, primaryHsl.s + 0.35);
+        if (primaryHsl.l < 0.25) primaryHsl.l = 0.38;
+        if (primaryHsl.l > 0.75) primaryHsl.l = 0.58;
+
+        const tunedPrimary = hslToRgb(primaryHsl.h, primaryHsl.s, primaryHsl.l);
+
+        // Select distinct secondary accent
+        let secondaryBkt = vibrantSorted.find(
+          (bkt) =>
+            Math.abs(bkt.r - primaryBkt.r) + Math.abs(bkt.g - primaryBkt.g) + Math.abs(bkt.b - primaryBkt.b) > 70
+        );
+
+        let tunedSecondary: { r: number; g: number; b: number };
+        if (secondaryBkt) {
+          let secHsl = rgbToHsl(secondaryBkt.r, secondaryBkt.g, secondaryBkt.b);
+          if (secHsl.s < 0.3) secHsl.s = Math.min(0.7, secHsl.s + 0.35);
+          if (secHsl.l < 0.25) secHsl.l = 0.35;
+          if (secHsl.l > 0.75) secHsl.l = 0.55;
+          tunedSecondary = hslToRgb(secHsl.h, secHsl.s, secHsl.l);
+        } else {
+          // Analogous/Complementary offset
+          const secH = (primaryHsl.h + 0.12) % 1.0;
+          tunedSecondary = hslToRgb(secH, Math.min(0.85, primaryHsl.s + 0.1), Math.max(0.42, primaryHsl.l));
+        }
+
+        const hex1 = rgbToHex(tunedPrimary.r, tunedPrimary.g, tunedPrimary.b);
+        const hex2 = rgbToHex(tunedSecondary.r, tunedSecondary.g, tunedSecondary.b);
+        const rgbStr = `${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}`;
+        const secRgbStr = `${tunedSecondary.r}, ${tunedSecondary.g}, ${tunedSecondary.b}`;
+
+        const lum = (0.299 * tunedPrimary.r + 0.587 * tunedPrimary.g + 0.114 * tunedPrimary.b) / 255;
+        const textOnAccent = lum > 0.62 ? '#080c15' : '#ffffff';
 
         const palette: DynamicThemeColors = {
           primary: hex1,
           secondary: hex2,
-          glow: `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.4)`,
-          bgGradient: `radial-gradient(circle at 50% 25%, rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.32) 0%, #080c14 85%)`,
+          glow: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.45)`,
+          glowIntense: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.85)`,
+          bgGradient: `radial-gradient(ellipse 80% 60% at 50% 12%, rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.42) 0%, rgba(${tunedSecondary.r}, ${tunedSecondary.g}, ${tunedSecondary.b}, 0.22) 48%, rgba(6, 9, 17, 0.96) 88%)`,
+          rgb: rgbStr,
+          secondaryRgb: secRgbStr,
+          surface: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.14)`,
+          surfaceActive: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.28)`,
+          border: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.32)`,
+          borderActive: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.70)`,
+          scrollbarThumb: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.45)`,
+          scrollbarThumbHover: hex1,
+          scrollbarTrack: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.05)`,
+          textOnAccent,
+          isLightArtwork: lum > 0.65,
         };
 
         colorCache.set(coverArtUrl, palette);
         resolve(palette);
-      } catch (err) {
-        // Tainted canvas on remote images without Access-Control-Allow-Origin
-        fallback();
+      } catch {
+        fallbackToHash();
       }
     };
 
-    img.onerror = () => {
-      clearTimeout(timer);
-      fallback();
+    const fallbackToHash = () => {
+      const palette = hashPalette(coverArtUrl);
+      colorCache.set(coverArtUrl, palette);
+      resolve(palette);
     };
 
-    img.src = coverArtUrl;
+    // Attempt 1: Direct CORS load for data/blob URLs or CORS-enabled CDNs
+    if (coverArtUrl.startsWith('data:') || coverArtUrl.startsWith('blob:')) {
+      loadImage(coverArtUrl, false, (img) => {
+        if (img) processLoadedImage(img);
+        else fallbackToHash();
+      });
+    } else if (coverArtUrl.startsWith('http://') || coverArtUrl.startsWith('https://')) {
+      // Direct load first
+      loadImage(coverArtUrl, true, (img) => {
+        if (img) {
+          processLoadedImage(img);
+        } else {
+          // Attempt 2 via image proxy
+          const proxyUrl = `/api/remote/image-proxy?url=${encodeURIComponent(coverArtUrl)}`;
+          loadImage(proxyUrl, false, (proxyImg) => {
+            if (proxyImg) processLoadedImage(proxyImg);
+            else fallbackToHash();
+          });
+        }
+      });
+    } else {
+      loadImage(coverArtUrl, false, (img) => {
+        if (img) processLoadedImage(img);
+        else fallbackToHash();
+      });
+    }
   });
 }
 
@@ -161,6 +327,35 @@ function rgbToHex(r: number, g: number, b: number): string {
   const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
   const toHex = (n: number) => clamp(n).toString(16).padStart(2, '0');
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      case b:
+        h = (r - g) / d + 4;
+        break;
+    }
+    h /= 6;
+  }
+  return { h, s, l };
 }
 
 function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
@@ -184,3 +379,4 @@ function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: n
   }
   return { r: Math.round(r * 255), g: Math.round(g * 255), b: Math.round(b * 255) };
 }
+
