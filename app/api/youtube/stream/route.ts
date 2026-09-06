@@ -119,7 +119,9 @@ function getFallbackProceduralAudio(videoId: string): AudioCacheEntry {
 }
 
 async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer; contentType: string } | null> {
-  const ytdlpPath = path.join(process.cwd(), 'bin', 'yt-dlp');
+  const libYtdlpPath = path.join(process.cwd(), 'lib', 'bin', 'yt-dlp');
+  const rootYtdlpPath = path.join(process.cwd(), 'bin', 'yt-dlp');
+  const ytdlpPath = fs.existsSync(libYtdlpPath) ? libYtdlpPath : rootYtdlpPath;
   if (!fs.existsSync(ytdlpPath)) return null;
 
   return new Promise((resolve) => {

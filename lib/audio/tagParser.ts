@@ -491,8 +491,8 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
     if (cachedBlob && cachedBlob.size > 50000 && !cachedBlob.type.startsWith('text/')) {
       audioArrayBuffer = await cachedBlob.arrayBuffer();
     }
-  } catch (err) {
-    console.warn('IndexedDB check skipped:', err);
+  } catch {
+    // IndexedDB cache unavailable, proceed to stream fetch
   }
 
   // 2. Otherwise fetch audio stream buffer
@@ -504,11 +504,9 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
         if (buf.byteLength > 50000) {
           audioArrayBuffer = buf;
         }
-      } else {
-        console.warn(`Direct fetch failed with status ${res.status}`);
       }
-    } catch (err) {
-      console.warn('Direct fetch failed, trying fallback:', err);
+    } catch {
+      // Direct stream unavailable
     }
   }
 
@@ -580,8 +578,8 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
           }
         }
       }
-    } catch (e) {
-      console.warn('Could not load cover art image for embedding:', e);
+    } catch {
+      // Cover art image could not be embedded, proceed without custom art
     }
   }
 

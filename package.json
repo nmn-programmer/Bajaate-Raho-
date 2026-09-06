@@ -7,7 +7,6 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "postinstall": "node -e \"const fs=require('fs'); if(!fs.existsSync('./bin')) fs.mkdirSync('./bin', {recursive:true});\"",
     "clean": "next clean"
   },
   "dependencies": {

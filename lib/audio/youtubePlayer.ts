@@ -168,8 +168,8 @@ class YouTubePlayerManager {
           startSeconds: startSeconds,
         });
       }
-    } catch (err) {
-      console.warn('[YouTube Player] Error loading video:', err);
+    } catch {
+      // Ignored: Player state transitioning
     }
   }
 
@@ -177,8 +177,8 @@ class YouTubePlayerManager {
     if (this.player && this.isPlayerReady) {
       try {
         this.player.playVideo();
-      } catch (err) {
-        console.warn('[YouTube Player] Play error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -188,8 +188,8 @@ class YouTubePlayerManager {
       try {
         this.player.pauseVideo();
         this.stopSyncTimer();
-      } catch (err) {
-        console.warn('[YouTube Player] Pause error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -199,8 +199,8 @@ class YouTubePlayerManager {
       try {
         this.player.stopVideo();
         this.stopSyncTimer();
-      } catch (err) {
-        console.warn('[YouTube Player] Stop error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -209,8 +209,8 @@ class YouTubePlayerManager {
     if (this.player && this.isPlayerReady) {
       try {
         this.player.seekTo(seconds, true);
-      } catch (err) {
-        console.warn('[YouTube Player] Seek error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -220,8 +220,8 @@ class YouTubePlayerManager {
       try {
         const ytVol = Math.max(0, Math.min(100, Math.round(volume0to1 * 100)));
         this.player.setVolume(ytVol);
-      } catch (err) {
-        console.warn('[YouTube Player] Set volume error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -230,8 +230,8 @@ class YouTubePlayerManager {
     if (this.player && this.isPlayerReady) {
       try {
         this.player.mute();
-      } catch (err) {
-        console.warn('[YouTube Player] Mute error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -240,8 +240,8 @@ class YouTubePlayerManager {
     if (this.player && this.isPlayerReady) {
       try {
         this.player.unMute();
-      } catch (err) {
-        console.warn('[YouTube Player] Unmute error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }
@@ -250,8 +250,8 @@ class YouTubePlayerManager {
     if (this.player && this.isPlayerReady) {
       try {
         this.player.setPlaybackRate(rate);
-      } catch (err) {
-        console.warn('[YouTube Player] Set playback rate error:', err);
+      } catch {
+        // Ignored: Player state transitioning
       }
     }
   }

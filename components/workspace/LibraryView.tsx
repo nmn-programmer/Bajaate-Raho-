@@ -167,6 +167,9 @@ export function LibraryView() {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  // Multi-select track states and Range selection ref
+  const lastSelectedIndexRef = useRef<number | null>(null);
+
   const handleSelectAll = () => {
     if (selectedTaggingTrackIds.length === sortedTracks.length) {
       actions.setSelectedTaggingTracks([]);
@@ -175,20 +178,30 @@ export function LibraryView() {
     }
   };
 
-  const handleToggleSelect = (id: string) => {
-    if (selectedTaggingTrackIds.includes(id)) {
-      actions.setSelectedTaggingTracks(selectedTaggingTrackIds.filter((i) => i !== id));
+  const handleToggleSelect = (id: string, idx?: number, isAlt?: boolean) => {
+    if (isAlt && lastSelectedIndexRef.current !== null && idx !== undefined && sortedTracks) {
+      const start = Math.min(lastSelectedIndexRef.current, idx);
+      const end = Math.max(lastSelectedIndexRef.current, idx);
+      const rangeIds = sortedTracks.slice(start, end + 1).map((t) => t.id);
+      actions.setSelectedTaggingTracks(Array.from(new Set([...selectedTaggingTrackIds, ...rangeIds])));
     } else {
-      actions.setSelectedTaggingTracks([...selectedTaggingTrackIds, id]);
+      if (selectedTaggingTrackIds.includes(id)) {
+        actions.setSelectedTaggingTracks(selectedTaggingTrackIds.filter((i) => i !== id));
+      } else {
+        actions.setSelectedTaggingTracks([...selectedTaggingTrackIds, id]);
+      }
+      if (idx !== undefined) {
+        lastSelectedIndexRef.current = idx;
+      }
     }
   };
 
   // Long press handler for touch / mouse selection
-  const handleTouchStart = (trackId: string) => {
+  const handleTouchStart = (trackId: string, idx?: number) => {
     isLongPressTriggeredRef.current = false;
     longPressTimerRef.current = setTimeout(() => {
       isLongPressTriggeredRef.current = true;
-      handleToggleSelect(trackId);
+      handleToggleSelect(trackId, idx, false);
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(50);
       }
@@ -702,14 +715,14 @@ export function LibraryView() {
                       width: '100%',
                       transform: `translateY(${virtualRow.start}px)`,
                     }}
-                    onMouseDown={() => handleTouchStart(track.id)}
+                    onMouseDown={() => handleTouchStart(track.id, idx)}
                     onMouseUp={handleTouchEnd}
-                    onTouchStart={() => handleTouchStart(track.id)}
+                    onTouchStart={() => handleTouchStart(track.id, idx)}
                     onTouchEnd={handleTouchEnd}
-                    onClick={() => {
+                    onClick={(e) => {
                       if (isLongPressTriggeredRef.current) return;
                       if (selectedTaggingTrackIds.length > 0) {
-                        handleToggleSelect(track.id);
+                        handleToggleSelect(track.id, idx, e.altKey);
                       } else {
                         actions.playTrack(track, sortedTracks);
                       }
@@ -728,7 +741,7 @@ export function LibraryView() {
                         className="w-8 text-center shrink-0"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleToggleSelect(track.id);
+                          handleToggleSelect(track.id, idx, (e.nativeEvent as any).altKey);
                         }}
                       >
                         <input

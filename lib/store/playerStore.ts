@@ -51,6 +51,8 @@ async function safeFetchJson<T = any>(url: string, options?: RequestInit): Promi
   return data as T;
 }
 
+const silentCatch = () => {};
+
 export const SYSTEM_FAVORITES_PLAYLIST_ID = 'pl-favorites';
 
 export function ensureSystemFavoritesPlaylist(playlists: Playlist[], tracks: Track[]): Playlist[] {
@@ -115,7 +117,9 @@ async function safePlayAudio(audioEl: HTMLAudioElement): Promise<boolean> {
     updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     return true;
   } catch (err: any) {
-    console.warn('Playback play() caught gracefully:', err?.name || err);
+    if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') {
+      console.warn('Playback play() caught gracefully:', err?.name || err);
+    }
     updateState({ isPlaying: false, isBuffering: false });
     if (err?.name === 'NotAllowedError') {
       notify.info('Autoplay Paused', 'Click play to start audio playback');
@@ -410,7 +414,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
           currentTime: curTime,
           activeTab: globalState.activeTab,
           savedAt: new Date().toISOString(),
-        }).catch(console.warn);
+        }).catch(silentCatch);
       }
     });
 
@@ -430,7 +434,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
           currentTime: globalAudioElement.currentTime,
           activeTab: globalState.activeTab,
           savedAt: new Date().toISOString(),
-        }).catch(console.warn);
+        }).catch(silentCatch);
       }
     });
 
@@ -443,7 +447,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
             currentTime: globalState.currentTime || globalAudioElement.currentTime,
             activeTab: globalState.activeTab,
             savedAt: new Date().toISOString(),
-          }).catch(console.warn);
+          }).catch(silentCatch);
         }
       });
     }
@@ -611,7 +615,7 @@ export const playerStoreActions = {
       // Load Playlists
       const rawPlaylists = (savedPlaylists && savedPlaylists.length > 0) ? savedPlaylists : (!isInitialized ? INITIAL_PLAYLISTS : []);
       const syncedPlaylists = ensureSystemFavoritesPlaylist(rawPlaylists, rawTracks);
-      await audioStorage.savePlaylists(syncedPlaylists).catch(console.warn);
+      await audioStorage.savePlaylists(syncedPlaylists).catch(silentCatch);
 
       updateState({
         tracks: rawTracks,
@@ -620,18 +624,6 @@ export const playerStoreActions = {
         isPlaying: false,
         cachedOfflineTrackIds: cachedIds,
       });
-
-      // Auto-extract and cache any pre-existing uncached YouTube tracks in the background
-      const uncachedYtTracks = rawTracks.filter(
-        (t: Track) => (t.source === 'youtube' || t.youtubeId) && !cachedIds.includes(t.id)
-      );
-      if (uncachedYtTracks.length > 0) {
-        setTimeout(() => {
-          uncachedYtTracks.forEach((ytTrack: Track) => {
-            playerStoreActions.cacheTrackOffline(ytTrack.id).catch(console.warn);
-          });
-        }, 3000);
-      }
 
       if (!isInitialized) {
         await audioStorage.setStorageInitialized();
@@ -699,7 +691,7 @@ export const playerStoreActions = {
           extractArtworkColors(activeTrack.coverArt).then((dynColors) => {
             updateState({ dynamicColors: dynColors });
             applyThemeVariablesToDocument(dynColors);
-          }).catch(console.warn);
+          }).catch(silentCatch);
         }
 
         const audioEl = getGlobalAudioElement();
@@ -781,7 +773,7 @@ export const playerStoreActions = {
       currentTime: globalState.currentTime,
       activeTab: tab,
       savedAt: new Date().toISOString(),
-    }).catch(console.warn);
+    }).catch(silentCatch);
   },
 
   setSearchQuery(q: string) {
@@ -871,7 +863,7 @@ export const playerStoreActions = {
     }
 
     // Automatically extract audio in background & save to IndexedDB local offline vault
-    playerStoreActions.cacheTrackOffline(targetTrack.id).catch(console.warn);
+    playerStoreActions.cacheTrackOffline(targetTrack.id).catch(silentCatch);
   },
 
   async playTrack(track: Track, newQueue?: Track[], startTime?: number) {
@@ -914,7 +906,7 @@ export const playerStoreActions = {
     extractArtworkColors(track.coverArt || '').then((dynColors) => {
       updateState({ dynamicColors: dynColors });
       applyThemeVariablesToDocument(dynColors);
-    }).catch(console.warn);
+    }).catch(silentCatch);
 
     updateState({
       currentTrack: track,
@@ -931,7 +923,7 @@ export const playerStoreActions = {
       queue: targetQueue,
       currentTrackId: track.id,
       currentTime: initialSeekTime,
-    }).catch(console.warn);
+    }).catch(silentCatch);
 
     // Real LUFS volume normalization (Issue 12)
     if (globalState.audioSettings.volumeNormalization) {
@@ -945,7 +937,7 @@ export const playerStoreActions = {
           track.replayGainLUFS = lufs;
           audioEngine.setTrackMeasuredLUFS(lufs);
           await audioStorage.updateTrack(track);
-        }).catch(console.warn);
+        }).catch(silentCatch);
       }
     }
 
@@ -1131,11 +1123,11 @@ export const playerStoreActions = {
         audioEl.currentTime = targetTime;
         updateState({ currentTime: targetTime });
         if (globalState.isPlaying && audioEl.paused) {
-          audioEl.play().catch(console.warn);
+          safePlayAudio(audioEl);
         }
       }
-    } catch (err) {
-      console.warn('Seek error:', err);
+    } catch {
+      // Seek boundary ignored
     }
   },
 
@@ -1161,7 +1153,7 @@ export const playerStoreActions = {
     if (repeatMode === 'one' && autoTriggered) {
       playerStoreActions.seekTo(0);
       const audioEl = getGlobalAudioElement();
-      audioEl?.play().catch(console.warn);
+      if (audioEl) safePlayAudio(audioEl);
       return;
     }
 
@@ -1207,7 +1199,7 @@ export const playerStoreActions = {
             queue: newQueue,
             currentTrackId: fallbackMatches[0].id,
             currentTime: 0,
-          }).catch(console.warn);
+          }).catch(silentCatch);
 
           notify.info('Endless Radio Mode', `Added ${fallbackMatches.length} similar tracks based on "${seedTrack.title}"`);
           playerStoreActions.playTrack(fallbackMatches[0]);
@@ -1289,7 +1281,7 @@ export const playerStoreActions = {
           queue: shuffledQueue,
           currentTrackId: prev.currentTrack.id,
           currentTime: prev.currentTime,
-        }).catch(console.warn);
+        }).catch(silentCatch);
         return { shuffle: true, queue: shuffledQueue };
       }
       return { shuffle: nextShuffle };
@@ -1314,7 +1306,7 @@ export const playerStoreActions = {
       equalizerGains: [...preset.gains],
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   setEqualizerBandGain(bandIdx: number, gainDb: number) {
@@ -1327,7 +1319,7 @@ export const playerStoreActions = {
       equalizerGains: newGains,
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   toggleEqualizer(enabled: boolean) {
@@ -1337,7 +1329,7 @@ export const playerStoreActions = {
       equalizerEnabled: enabled,
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   toggleVolumeNormalization(enabled: boolean) {
@@ -1347,7 +1339,7 @@ export const playerStoreActions = {
       volumeNormalization: enabled,
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   toggleKaraoke(enabled: boolean) {
@@ -1357,7 +1349,7 @@ export const playerStoreActions = {
       karaokeVocalSuppressor: enabled,
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   setAudioSettings(partial: Partial<AudioEngineSettings>) {
@@ -1378,7 +1370,7 @@ export const playerStoreActions = {
       audioEngine.setEqGains(nextSettings.equalizerGains);
     }
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   setVisualizerMode(mode: 'bars' | 'wave' | 'circle' | 'spectrum') {
@@ -1387,7 +1379,7 @@ export const playerStoreActions = {
       visualizerMode: mode,
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   setPlaybackSpeed(speed: number) {
@@ -1401,7 +1393,7 @@ export const playerStoreActions = {
       playbackSpeed: speed,
     };
     updateState({ audioSettings: nextSettings });
-    audioStorage.saveAudioSettings(nextSettings).catch(console.warn);
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
   setCustomization(partial: Partial<CustomizationSettings>) {
@@ -1410,7 +1402,7 @@ export const playerStoreActions = {
       ...partial,
     };
     updateState({ customization: nextCustomization });
-    audioStorage.saveCustomizationSettings(nextCustomization).catch(console.warn);
+    audioStorage.saveCustomizationSettings(nextCustomization).catch(silentCatch);
 
     // Apply data-theme and data-color-mode immediately to DOM
     if (typeof document !== 'undefined') {
@@ -1452,7 +1444,7 @@ export const playerStoreActions = {
       queue: nextQueue,
       currentTrackId: globalState.currentTrack?.id || null,
       currentTime: globalState.currentTime,
-    }).catch(console.warn);
+    }).catch(silentCatch);
   },
 
   removeFromQueue(trackId: string) {
@@ -1463,7 +1455,7 @@ export const playerStoreActions = {
         queue: nextQueue,
         currentTrackId: prev.currentTrack?.id || null,
         currentTime: prev.currentTime,
-      }).catch(console.warn);
+      }).catch(silentCatch);
       return { queue: nextQueue };
     });
   },
@@ -1475,7 +1467,7 @@ export const playerStoreActions = {
       queue: newQueue,
       currentTrackId: globalState.currentTrack?.id || null,
       currentTime: globalState.currentTime,
-    }).catch(console.warn);
+    }).catch(silentCatch);
   },
 
   clearQueue() {
@@ -1486,7 +1478,7 @@ export const playerStoreActions = {
       queue: nextQueue,
       currentTrackId: globalState.currentTrack?.id || null,
       currentTime: globalState.currentTime,
-    }).catch(console.warn);
+    }).catch(silentCatch);
   },
 
   addToQueue(track: Track | Track[]) {
@@ -1501,7 +1493,7 @@ export const playerStoreActions = {
         queue: nextQueue,
         currentTrackId: prev.currentTrack?.id || null,
         currentTime: prev.currentTime,
-      }).catch(console.warn);
+      }).catch(silentCatch);
       return { queue: nextQueue };
     });
   },
@@ -1577,7 +1569,7 @@ export const playerStoreActions = {
       queue: nextQueue,
       currentTrackId: nextCurrentTrack?.id || null,
       currentTime: 0,
-    }).catch(console.warn);
+    }).catch(silentCatch);
 
     // Auto-play next track if active playing track was deleted
     if (shouldAutoPlayNext && nextCurrentTrack) {
@@ -1653,7 +1645,7 @@ export const playerStoreActions = {
       currentTime: 0,
       activeTab: globalState.activeTab,
       savedAt: new Date().toISOString(),
-    }).catch(console.warn);
+    }).catch(silentCatch);
 
     // Auto-play next track if active playing track was deleted
     if (shouldAutoPlayNext && nextCurrentTrack) {
@@ -2485,11 +2477,11 @@ export const playerStoreActions = {
     if (!track) return;
     const isFav = !track.isFavorite;
     const updatedTrack = { ...track, isFavorite: isFav };
-    audioStorage.updateTrack(updatedTrack).catch(console.warn);
+    audioStorage.updateTrack(updatedTrack).catch(silentCatch);
 
     const nextTracks = globalState.tracks.map((t) => (t.id === trackId ? updatedTrack : t));
     const syncedPlaylists = ensureSystemFavoritesPlaylist(globalState.playlists, nextTracks);
-    audioStorage.savePlaylists(syncedPlaylists).catch(console.warn);
+    audioStorage.savePlaylists(syncedPlaylists).catch(silentCatch);
 
     updateState({
       tracks: nextTracks,
@@ -2623,7 +2615,7 @@ export const playerStoreActions = {
       const nextTracks = globalState.tracks.map((t) => {
         if (newTrackIds.includes(t.id)) {
           const updated = { ...t, isFavorite: true };
-          audioStorage.updateTrack(updated).catch(console.warn);
+          audioStorage.updateTrack(updated).catch(silentCatch);
           return updated;
         }
         return t;
@@ -2662,7 +2654,7 @@ export const playerStoreActions = {
         const isFav = favSet.has(t.id);
         if (t.isFavorite !== isFav) {
           const updated = { ...t, isFavorite: isFav };
-          audioStorage.updateTrack(updated).catch(console.warn);
+          audioStorage.updateTrack(updated).catch(silentCatch);
           return updated;
         }
         return t;
@@ -2693,7 +2685,7 @@ export const playerStoreActions = {
       const nextTracks = globalState.tracks.map((t) => {
         if (removeSet.has(t.id)) {
           const updated = { ...t, isFavorite: false };
-          audioStorage.updateTrack(updated).catch(console.warn);
+          audioStorage.updateTrack(updated).catch(silentCatch);
           return updated;
         }
         return t;
@@ -2941,7 +2933,7 @@ export const playerStoreActions = {
           const nextTracks = globalState.tracks.map((t) => {
             if (matchedTrackIds.includes(t.id)) {
               const updated = { ...t, isFavorite: true };
-              audioStorage.updateTrack(updated).catch(console.warn);
+              audioStorage.updateTrack(updated).catch(silentCatch);
               return updated;
             }
             return t;
@@ -3003,7 +2995,7 @@ export const playerStoreActions = {
       const nextTracks = globalState.tracks.map((t) => {
         if (matchedTrackIds.includes(t.id)) {
           const updated = { ...t, isFavorite: true };
-          audioStorage.updateTrack(updated).catch(console.warn);
+          audioStorage.updateTrack(updated).catch(silentCatch);
           return updated;
         }
         return t;

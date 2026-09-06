@@ -57,8 +57,8 @@ class MediaSessionManager {
       navigator.mediaSession.setActionHandler('stop', () => {
         callbacks.onPause();
       });
-    } catch (err) {
-      console.warn('Failed to attach MediaSession action handlers:', err);
+    } catch {
+      // Ignored if browser mediaSession does not support certain actions
     }
   }
 
@@ -89,8 +89,8 @@ class MediaSessionManager {
           })),
         });
       }
-    } catch (err) {
-      console.warn('MediaSession metadata update failed:', err);
+    } catch {
+      // MediaSession metadata update ignored if not supported by browser
     }
   }
 

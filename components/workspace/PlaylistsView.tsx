@@ -186,10 +186,12 @@ export function PlaylistsView() {
   // Multi-select track states and Range selection ref
   const [showBatchAddToOtherModal, setShowBatchAddToOtherModal] = useState(false);
   const lastSelectedIndexRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isLongPressTriggeredRef = useRef<boolean>(false);
 
   // Multi-select track actions
-  const toggleTrackSelect = (id: string, idx?: number, isShift?: boolean) => {
-    if (isShift && lastSelectedIndexRef.current !== null && idx !== undefined && selectedPlaylistTracks) {
+  const toggleTrackSelect = (id: string, idx?: number, isAlt?: boolean) => {
+    if (isAlt && lastSelectedIndexRef.current !== null && idx !== undefined && selectedPlaylistTracks) {
       const start = Math.min(lastSelectedIndexRef.current, idx);
       const end = Math.max(lastSelectedIndexRef.current, idx);
       const rangeIds = selectedPlaylistTracks.slice(start, end + 1).map((t) => t.id);
@@ -201,6 +203,24 @@ export function PlaylistsView() {
       if (idx !== undefined) {
         lastSelectedIndexRef.current = idx;
       }
+    }
+  };
+
+  const handleTouchStart = (trackId: string, idx: number) => {
+    isLongPressTriggeredRef.current = false;
+    longPressTimerRef.current = setTimeout(() => {
+      isLongPressTriggeredRef.current = true;
+      toggleTrackSelect(trackId, idx, false);
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(50);
+      }
+    }, 550);
+  };
+
+  const handleTouchEnd = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
     }
   };
 
@@ -671,6 +691,24 @@ export function PlaylistsView() {
               </button>
 
               <button
+                onClick={() => {
+                  if (selectedTrackIds.length === selectedPlaylistTracks.length) {
+                    setSelectedTrackIds([]);
+                  } else {
+                    setSelectedTrackIds(selectedPlaylistTracks.map((t) => t.id));
+                  }
+                }}
+                className={`flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold transition-all ${
+                  selectedTrackIds.length > 0
+                    ? 'border-orange-500 bg-orange-500/20 text-orange-300'
+                    : 'border-slate-800 bg-slate-950 hover:bg-slate-800 text-slate-300'
+                }`}
+              >
+                <CheckCircle className="h-4 w-4 text-orange-400" />
+                <span>{selectedTrackIds.length > 0 ? `${selectedTrackIds.length} Selected` : 'Select'}</span>
+              </button>
+
+              <button
                 onClick={() => actions.togglePlaylistOffline(selectedPlaylist.id)}
                 className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all ${
                   selectedPlaylist.isOfflineAvailable
@@ -789,7 +827,7 @@ export function PlaylistsView() {
                 />
                 <span>Select All ({selectedPlaylistTracks.length})</span>
               </div>
-              <span className="hidden sm:inline">Shift + Click for Range Selection</span>
+              <span className="hidden sm:inline">Alt + Click for Range Selection</span>
             </div>
           )}
 
@@ -809,9 +847,18 @@ export function PlaylistsView() {
                 return (
                   <div
                     key={tr.id}
+                    onMouseDown={() => handleTouchStart(tr.id, idx)}
+                    onMouseUp={handleTouchEnd}
+                    onTouchStart={() => handleTouchStart(tr.id, idx)}
+                    onTouchEnd={handleTouchEnd}
                     onClick={(e) => {
+                      if (isLongPressTriggeredRef.current) return;
                       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
-                      toggleTrackSelect(tr.id, idx, e.shiftKey);
+                      if (selectedTrackIds.length > 0) {
+                        toggleTrackSelect(tr.id, idx, e.altKey);
+                      } else {
+                        actions.playTrack(tr, selectedPlaylistTracks);
+                      }
                     }}
                     className={`flex items-center justify-between p-3 rounded-2xl border transition-all group cursor-pointer content-visibility-auto ${
                       isPlayingThis
@@ -822,14 +869,16 @@ export function PlaylistsView() {
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={(e) => {
-                          toggleTrackSelect(tr.id, idx, (e.nativeEvent as any).shiftKey);
-                        }}
-                        className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer"
-                      />
+                      {selectedTrackIds.length > 0 && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => {
+                            toggleTrackSelect(tr.id, idx, (e.nativeEvent as any).altKey);
+                          }}
+                          className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer"
+                        />
+                      )}
 
                       <span className="text-xs font-mono font-bold text-slate-500 w-5 text-center">
                         {idx + 1}

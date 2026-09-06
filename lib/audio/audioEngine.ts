@@ -103,14 +103,16 @@ export class WebAudioEngine {
       });
 
       this.rebuildAudioGraph();
-    } catch (err) {
-      console.warn('AudioContext initialization failed or already initialized', err);
+    } catch {
+      // AudioContext already initialized or blocked until gesture
     }
   }
 
   public resume() {
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch((e) => console.warn('Could not resume audio context:', e));
+      this.ctx.resume().catch(() => {
+        // Will be resumed on next user interaction gesture
+      });
     }
   }
 
