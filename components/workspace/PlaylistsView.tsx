@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
+import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 
 export function PlaylistsView() {
   const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
@@ -422,12 +423,12 @@ export function PlaylistsView() {
           }}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
             activeTab === 'ai_prompt'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 shadow-md shadow-orange-500/20'
+              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md shadow-emerald-500/20'
               : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
-          <Sparkles className="h-4 w-4 text-orange-400" />
-          <span>AI Prompt Creator</span>
+          <Sparkles className="h-4 w-4 text-emerald-400" />
+          <span>AI Sharded Auto-Playlist</span>
         </button>
 
         <button
@@ -446,89 +447,15 @@ export function PlaylistsView() {
         </button>
       </div>
 
-      {/* TAB 1: AI Prompt Creator */}
+      {/* TAB 1: AI Parallel Sharded Auto-Playlist Creator */}
       {activeTab === 'ai_prompt' && (
-        <div className="rounded-3xl border border-orange-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-orange-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
-                <Sparkles className="h-5 w-5 animate-pulse" />
-                <span>Natural Language AI Playlist Creator</span>
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Tell Gemini AI what vibe, activity, or lyrical theme you want. AI selects and sequences tracks from your library!
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
-                AI Prompt Request
-              </label>
-              <textarea
-                rows={3}
-                placeholder='e.g., "Build a 45-minute calm acoustic playlist for studying", or "Create a playlist containing only lyrical Bollywood songs", or "High BPM synthwave drivemix"...'
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-4 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none resize-none shadow-inner"
-              />
-            </div>
-
-            {/* Scope Restriction Picker */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                Source Scope Selection (Optional)
-              </label>
-              <p className="text-[11px] text-slate-500">
-                Choose whether to pull from the entire catalog or restrict to specific existing playlists:
-              </p>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  onClick={() => setSelectedSourcePlaylistIds([])}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                    selectedSourcePlaylistIds.length === 0
-                      ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40'
-                      : 'bg-slate-900 text-slate-400 border border-slate-800'
-                  }`}
-                >
-                  Entire Library Catalog ({tracks.length} Songs)
-                </button>
-
-                {playlists.map((pl) => {
-                  const isSelected = selectedSourcePlaylistIds.includes(pl.id);
-                  return (
-                    <button
-                      key={pl.id}
-                      onClick={() =>
-                        setSelectedSourcePlaylistIds((prev) =>
-                          isSelected ? prev.filter((i) => i !== pl.id) : [...prev, pl.id]
-                        )
-                      }
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                        isSelected
-                          ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40'
-                          : 'bg-slate-900 text-slate-400 border border-slate-800'
-                      }`}
-                    >
-                      {isSelected ? '✓ ' : '+ '}
-                      {pl.name} ({pl.trackIds.length})
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              onClick={handleGenerateAiPromptPlaylist}
-              disabled={isAiProcessing || !aiPrompt.trim()}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-6 py-3 text-xs font-extrabold text-slate-950 shadow-xl shadow-orange-500/25 active:scale-98 transition-all disabled:opacity-50"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>{isAiProcessing ? 'Generating AI Playlist...' : 'Generate AI Playlist'}</span>
-            </button>
-          </div>
+        <div className="rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-emerald-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
+          <ParallelShardedPlaylistGenerator
+            onPlaylistCreated={(playlistId) => {
+              setSelectedPlaylistId(playlistId);
+              setActiveTab('all');
+            }}
+          />
         </div>
       )}
 

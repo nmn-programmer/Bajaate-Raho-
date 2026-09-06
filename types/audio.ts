@@ -18,6 +18,7 @@ export interface TrackMetadata {
   musicalKey?: string;
   replayGainLUFS?: number;
   comment?: string;
+  lrcLyrics?: string;
 }
 
 export interface Track extends TrackMetadata {

@@ -463,6 +463,16 @@ function FullScreenPlayerModal() {
             <span>{audioFormatInfo.label}</span>
           </button>
 
+          {/* Smart Song Assistant */}
+          <button
+            onClick={() => actions.openSongAssistant(track)}
+            className="flex items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 text-xs font-bold text-orange-400 hover:bg-orange-500/20 hover:border-orange-500/60 transition-all shadow-md active:scale-95"
+            title="Open Smart Song Assistant (Diff & Karaoke Preview)"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Smart Assistant</span>
+          </button>
+
           {/* Queue Drawer Button */}
           <button
             onClick={() => setShowQueueDrawer((prev) => !prev)}
@@ -564,6 +574,23 @@ function FullScreenPlayerModal() {
                       ))}
                     </div>
                   </div>
+
+                  {/* Smart Song Assistant Action */}
+                  <button
+                    onClick={() => {
+                      actions.openSongAssistant(track);
+                      setShowUtilityDropdown(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl bg-orange-500/10 border border-orange-500/30 px-3 py-2 text-orange-300 hover:bg-orange-500/20 transition-all font-semibold"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-3.5 w-3.5 text-orange-400" />
+                      <span>Smart Song Assistant...</span>
+                    </div>
+                    <span className="text-[10px] uppercase font-mono text-orange-400 font-bold">
+                      Diff & Preview
+                    </span>
+                  </button>
 
                   {/* Equalizer Quick Launcher */}
                   <button
@@ -702,6 +729,20 @@ function FullScreenPlayerModal() {
                 className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
               >
                 <Sliders className="h-4 w-4 text-purple-400" /> 10-Band EQ
+              </button>
+
+              {/* Mobile Smart Assistant Button */}
+              <button
+                onClick={() => {
+                  actions.openSongAssistant(track);
+                  setShowMobileMenu(false);
+                }}
+                className="flex items-center justify-between col-span-2 rounded-xl border border-orange-500/40 bg-orange-500/10 px-3 py-2.5 text-xs font-bold text-orange-300 hover:bg-orange-500/20"
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-orange-400" /> ✨ Smart Song Assistant
+                </span>
+                <span className="text-[10px] font-mono text-orange-400">DIFF & PREVIEW</span>
               </button>
             </div>
 

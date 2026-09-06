@@ -84,14 +84,13 @@ function MetadataForm({
           </div>
         </div>
 
-        {/* AI Auto-Enrich Button */}
+        {/* Smart Song Assistant Button */}
         <button
           onClick={onAiAutoEnrich}
-          disabled={isAiProcessing}
-          className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
         >
-          <Sparkles className={`h-4 w-4 ${isAiProcessing ? 'animate-spin' : ''}`} />
-          <span>AI Auto-Enrich</span>
+          <Sparkles className="h-4 w-4" />
+          <span>✨ Smart Assistant...</span>
         </button>
       </div>
 
@@ -249,12 +248,7 @@ export function TaggingQueueView() {
 
   const handleAiAutoEnrich = async () => {
     if (!activeTrack) return;
-    try {
-      await actions.runAiFingerprint(activeTrack);
-      notify.success('AI enrichment applied', activeTrack.title);
-    } catch {
-      notify.error('Failed to auto-enrich track tags');
-    }
+    actions.openSongAssistant(activeTrack);
   };
 
   const handleWriteBackToRemote = async () => {

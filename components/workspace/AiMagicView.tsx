@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
+import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 import {
   Sparkles,
   Search,
@@ -13,6 +14,7 @@ import {
   X,
   Music2,
   Zap,
+  Layers,
 } from 'lucide-react';
 
 export function AiMagicView() {
@@ -22,6 +24,7 @@ export function AiMagicView() {
     apiKeyConfig: s.apiKeyConfig,
   }));
 
+  const [magicMode, setMagicMode] = useState<'sharded_playlist' | 'vibe_search'>('sharded_playlist');
   const [vibeQuery, setVibeQuery] = useState('');
   const [isSearchingVibe, setIsSearchingVibe] = useState(false);
   const [vibeResults, setVibeResults] = useState<any[]>([]);
@@ -149,13 +152,46 @@ export function AiMagicView() {
             <h2 className="text-base font-bold text-white">Gemini Acoustic Intelligence & AI Magic</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Semantic vibe discovery and natural language music search queries powered by Gemini 2.5.
+            Distributed Map-Reduce playlist generation, acoustic feature extraction, and vibe discovery.
           </p>
+        </div>
+
+        {/* Mode Switcher Tabs */}
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+          <button
+            onClick={() => setMagicMode('sharded_playlist')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              magicMode === 'sharded_playlist'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Parallel Auto-Playlist (Map-Reduce)</span>
+          </button>
+          <button
+            onClick={() => setMagicMode('vibe_search')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              magicMode === 'vibe_search'
+                ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5 text-orange-400" />
+            <span>Semantic Vibe Search</span>
+          </button>
         </div>
       </div>
 
-      {/* Semantic Vibe Search Section */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+      {magicMode === 'sharded_playlist' ? (
+        <ParallelShardedPlaylistGenerator
+          onPlaylistCreated={(playlistId) => {
+            actions.setActiveTab('playlists');
+          }}
+        />
+      ) : (
+        /* Semantic Vibe Search Section */
+        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Search className="h-5 w-5 text-orange-400" />
           <h3 className="text-base font-bold text-white">Semantic Vibe & Mood Search</h3>
@@ -287,6 +323,7 @@ export function AiMagicView() {
           </div>
         )}
       </div>
+      )}
 
       {/* Save Vibe Results to Playlist Modal */}
       {isPlaylistModalOpen && (

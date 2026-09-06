@@ -38,9 +38,9 @@ export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
 /**
  * Extract basic ID3v1 / ID3v2 header metadata from an ArrayBuffer
  */
-export function extractId3Metadata(buffer: ArrayBuffer): Partial<TrackMetadata> & { coverArt?: string } {
+export function extractId3Metadata(buffer: ArrayBuffer): Partial<Track> & { coverArt?: string } {
   const bytes = new Uint8Array(buffer);
-  const metadata: Partial<TrackMetadata> & { coverArt?: string } = {};
+  const metadata: Partial<Track> & { coverArt?: string } = {};
 
   try {
     // Check ID3v2 tag: starts with "ID3"
@@ -77,6 +77,16 @@ export function extractId3Metadata(buffer: ArrayBuffer): Partial<TrackMetadata> 
           else if (frameId === 'TBPM') metadata.bpm = parseInt(text, 10) || undefined;
         } else if (frameId === 'TCON') {
           metadata.genre = decodeId3Text(frameData);
+        } else if (frameId === 'USLT') {
+          try {
+            const lrc = extractUsltLyrics(frameData);
+            if (lrc) {
+              metadata.lrcLyrics = lrc;
+              metadata.parsedLyrics = parseLrcLyrics(lrc);
+            }
+          } catch {
+            // Ignore USLT decode error
+          }
         } else if (frameId === 'APIC') {
           // Attached Picture
           try {
@@ -109,6 +119,32 @@ function decodeId3Text(bytes: Uint8Array): string {
   } else {
     // UTF-8
     return new TextDecoder('utf-8').decode(data).replace(/\0+$/, '');
+  }
+}
+
+function extractUsltLyrics(bytes: Uint8Array): string | null {
+  if (bytes.length < 5) return null;
+  const encoding = bytes[0];
+  let offset = 4; // skip encoding (1) + lang (3)
+  if (encoding === 1 || encoding === 2) {
+    while (offset < bytes.length - 1 && !(bytes[offset] === 0 && bytes[offset + 1] === 0)) {
+      offset += 2;
+    }
+    offset += 2;
+  } else {
+    while (offset < bytes.length && bytes[offset] !== 0) {
+      offset++;
+    }
+    offset++;
+  }
+  if (offset >= bytes.length) return null;
+  const lyricBytes = bytes.subarray(offset);
+  if (encoding === 0) {
+    return new TextDecoder('latin1').decode(lyricBytes).replace(/\0+$/, '');
+  } else if (encoding === 1 || encoding === 2) {
+    return new TextDecoder('utf-16').decode(lyricBytes).replace(/\0+$/, '');
+  } else {
+    return new TextDecoder('utf-8').decode(lyricBytes).replace(/\0+$/, '');
   }
 }
 
@@ -317,6 +353,34 @@ export function writeId3v2TagsToAudio(
       frames.push(frame);
     };
 
+    const createUsltFrame = (lyrics: string) => {
+      if (!lyrics) return;
+      const textBytes = new TextEncoder().encode(lyrics);
+      const frameDataSize = 1 + 3 + 1 + textBytes.length;
+      const frameData = new Uint8Array(frameDataSize);
+      frameData[0] = 3; // UTF-8
+      frameData[1] = 0x65; // 'e'
+      frameData[2] = 0x6e; // 'n'
+      frameData[3] = 0x67; // 'g'
+      frameData[4] = 0; // null terminator for descriptor
+      frameData.set(textBytes, 5);
+
+      const frameHeader = new Uint8Array(10);
+      frameHeader[0] = 0x55; // U
+      frameHeader[1] = 0x53; // S
+      frameHeader[2] = 0x4c; // L
+      frameHeader[3] = 0x54; // T
+      frameHeader[4] = (frameData.length >> 24) & 0xff;
+      frameHeader[5] = (frameData.length >> 16) & 0xff;
+      frameHeader[6] = (frameData.length >> 8) & 0xff;
+      frameHeader[7] = frameData.length & 0xff;
+
+      const frame = new Uint8Array(10 + frameData.length);
+      frame.set(frameHeader, 0);
+      frame.set(frameData, 10);
+      frames.push(frame);
+    };
+
     if (metadata.title) createTextFrame('TIT2', metadata.title);
     if (metadata.artist) createTextFrame('TPE1', metadata.artist);
     if (metadata.album) createTextFrame('TALB', metadata.album);
@@ -325,6 +389,7 @@ export function writeId3v2TagsToAudio(
     if (metadata.bpm) createTextFrame('TBPM', metadata.bpm.toString());
     if (metadata.musicalKey) createTextFrame('TKEY', metadata.musicalKey);
     if (metadata.comment) createCommentFrame(metadata.comment);
+    if (metadata.lrcLyrics) createUsltFrame(metadata.lrcLyrics);
 
     // Attached Picture (APIC) - strictly validate that image is authentic JPEG or PNG
     if (coverArtImageBytes && coverArtImageBytes.length > 500) {
@@ -529,6 +594,7 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
     bpm: track.bpm,
     musicalKey: track.musicalKey,
     comment: `Downloaded via Bajaate Raho! (${(track.source || 'youtube').toUpperCase()})`,
+    lrcLyrics: track.lrcLyrics,
   };
 
   const checkU8 = new Uint8Array(audioArrayBuffer.slice(0, 12));

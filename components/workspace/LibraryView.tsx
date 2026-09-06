@@ -991,18 +991,16 @@ export function LibraryView() {
                   <span>Download Audio File</span>
                 </button>
 
-                {/* AI Identify */}
+                {/* Unified Smart Song Assistant */}
                 <button
                   onClick={() => {
-                    actions.identifyTrackWithAI(activeMenuTrack.id);
-                    notify.info('AI Identification started', activeMenuTrack.title);
+                    actions.openSongAssistant(activeMenuTrack);
                     setActiveMenuTrack(null);
                   }}
-                  disabled={isAiProcessing}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-orange-500/10 text-orange-400 hover:text-orange-300 transition-colors font-semibold"
                 >
-                  <Sparkles className="h-4 w-4 text-pink-400" />
-                  <span>AI Fingerprint & Lyrics Rescan</span>
+                  <Sparkles className="h-4 w-4 text-orange-400" />
+                  <span>✨ Smart Assistant...</span>
                 </button>
 
                 {/* View Song Information Details */}

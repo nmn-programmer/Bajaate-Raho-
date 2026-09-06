@@ -156,6 +156,8 @@ export interface PlayerState {
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
   isYouTubeImportModalOpen: boolean;
+  isSongAssistantModalOpen: boolean;
+  songAssistantTargetTrack: Track | null;
   isLeftSidebarCollapsed: boolean;
   isRightPanelOpen: boolean;
   rightPanelTab: 'now_playing' | 'queue' | 'lyrics';
@@ -247,6 +249,8 @@ let globalState: PlayerState = {
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
   isYouTubeImportModalOpen: false,
+  isSongAssistantModalOpen: false,
+  songAssistantTargetTrack: null,
   isLeftSidebarCollapsed: false,
   isRightPanelOpen: true,
   rightPanelTab: 'now_playing',
@@ -2419,6 +2423,8 @@ export const playerStoreActions = {
               bpm: extractedMeta.bpm,
               duration: trackDuration,
               coverArt: extractedMeta.coverArt || generateProceduralCoverArt(trackTitle, trackArtist),
+              lrcLyrics: extractedMeta.lrcLyrics,
+              parsedLyrics: extractedMeta.parsedLyrics,
               url: objectUrl,
               format: fileExt,
               fileSize: file.size,
@@ -3153,6 +3159,64 @@ export const playerStoreActions = {
 
   clearAiTaskHistory() {
     updateState({ aiTaskHistory: [] });
+  },
+
+  openSongAssistant(track: Track) {
+    updateState({
+      isSongAssistantModalOpen: true,
+      songAssistantTargetTrack: track,
+    });
+  },
+
+  closeSongAssistant() {
+    updateState({
+      isSongAssistantModalOpen: false,
+      songAssistantTargetTrack: null,
+    });
+  },
+
+  async applySongAssistantUpdates(trackId: string, updates: Partial<Track>) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (!track) return;
+
+    let nextParsedLyrics = track.parsedLyrics;
+    if (updates.lrcLyrics !== undefined) {
+      nextParsedLyrics = parseLrcLyrics(updates.lrcLyrics);
+    } else if (updates.parsedLyrics !== undefined) {
+      nextParsedLyrics = updates.parsedLyrics;
+    }
+
+    const updated: Track = {
+      ...track,
+      ...updates,
+      parsedLyrics: nextParsedLyrics,
+      tagsDirty: true,
+      aiIdentified: true,
+      aiConfidence: updates.aiConfidence ?? track.aiConfidence ?? 96,
+    };
+
+    await audioStorage.updateTrack(updated);
+
+    let nextColors = globalState.dynamicColors;
+    if (updates.coverArt && updates.coverArt !== track.coverArt && globalState.currentTrack?.id === trackId) {
+      try {
+        nextColors = await extractArtworkColors(updates.coverArt);
+        applyThemeVariablesToDocument(nextColors);
+      } catch (e) {
+        console.warn('Theme color extraction warning:', e);
+      }
+    }
+
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
+      queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
+      currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+      dynamicColors: nextColors,
+      isSongAssistantModalOpen: false,
+      songAssistantTargetTrack: null,
+    }));
+
+    notify.success('Track Enriched', 'Updated metadata and synchronized lyrics saved.');
   },
 };
 

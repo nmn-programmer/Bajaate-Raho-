@@ -64,6 +64,9 @@ const YouTubeImportModal = dynamic(() => import('@/components/modals/YouTubeImpo
 const CommandSearchModal = dynamic(() => import('@/components/modals/CommandSearchModal').then((m) => m.CommandSearchModal), {
   ssr: false,
 });
+const SmartSongAssistantModal = dynamic(() => import('@/components/modals/SmartSongAssistantModal').then((m) => m.SmartSongAssistantModal), {
+  ssr: false,
+});
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
@@ -265,6 +268,9 @@ export default function HomePage() {
         isOpen={isCommandSearchOpen}
         onClose={() => setIsCommandSearchOpen(false)}
       />
+
+      {/* Unified Smart Song Assistant Modal */}
+      <SmartSongAssistantModal />
     </div>
   );
 }
