@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  output: 'standalone',
+  // output: 'standalone',
   transpilePackages: ['motion'],
   // Custom headers to prevent HTTP caching of Service Worker and Workbox scripts
   async headers() {

@@ -2515,6 +2515,10 @@ export const playerStoreActions = {
     return playerStoreActions.addUploadedLocalFiles(files);
   },
 
+  async importLocalFiles(files: FileList | File[]) {
+    return playerStoreActions.addUploadedLocalFiles(files);
+  },
+
   toggleFavorite(trackId: string) {
     triggerHaptic(25);
     const track = globalState.tracks.find((t) => t.id === trackId);

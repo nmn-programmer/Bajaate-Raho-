@@ -571,7 +571,6 @@ export function HomeView() {
                   <div className="flex items-center gap-3.5">
                     {/* Cover Art with Play Overlay */}
                     <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-md">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={cover}
                         alt={pl.name}
@@ -683,7 +682,6 @@ export function HomeView() {
               {/* Cover Artwork & Specs */}
               <div className="flex items-center gap-4">
                 <div className="relative h-24 w-24 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-2xl border border-white/10 shadow-xl bg-slate-950">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={spotlightTrack.coverArt}
                     alt={spotlightTrack.title}
@@ -835,7 +833,6 @@ export function HomeView() {
                 >
                   {/* Square Cover Art */}
                   <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={track.coverArt} alt={track.title} className="h-full w-full object-cover" />
                     {isItemPlaying && (
                       <div className="absolute inset-0 flex items-center justify-center bg-black/40">
@@ -1053,7 +1050,6 @@ export function HomeView() {
 
                     {/* Small Cover */}
                     <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={track.coverArt} alt={track.title} className="h-full w-full object-cover" />
                       {isItemPlaying && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/40">
@@ -1151,7 +1147,6 @@ export function HomeView() {
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={track.coverArt} alt={track.title} className="h-full w-full object-cover" />
                       </div>
                       <div className="min-w-0">
@@ -1223,7 +1218,6 @@ export function HomeView() {
               >
                 {/* Square Artwork */}
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm mb-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={track.coverArt}
                     alt={track.title}
@@ -1282,7 +1276,6 @@ export function HomeView() {
                 className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm mb-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={album.coverArt}
                     alt={album.album}
@@ -1329,7 +1322,6 @@ export function HomeView() {
                 className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
               >
                 <div className="relative h-16 w-16 overflow-hidden rounded-full bg-slate-950 border border-white/10 shadow-md mb-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={artist.coverArt}
                     alt={artist.artist}
