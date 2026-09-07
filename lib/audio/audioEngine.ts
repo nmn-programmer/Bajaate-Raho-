@@ -544,8 +544,9 @@ export class WebAudioEngine {
         console.warn('BPM autocorrelation fallback:', e);
       }
 
-      // 3. Extract three 4-second slices (at 15%, 50%, 75% mark)
+      // 3. Extract robust 6-second audio slices (at 15%, 50%, 75% mark) at 16kHz mono for high-fidelity smart identification and lyric transcription
       const targetSampleRate = 16000;
+      const actualSliceDuration = Math.min(6.0, Math.max(3.0, sliceDurationSec));
       const points: Array<{ label: 'intro_verse' | 'chorus_drop' | 'climax_bridge'; ratio: number }> = [
         { label: 'intro_verse', ratio: 0.15 },
         { label: 'chorus_drop', ratio: 0.50 },
@@ -560,8 +561,8 @@ export class WebAudioEngine {
       }> = [];
 
       for (const pt of points) {
-        const sliceStartSec = Math.max(0, Math.min(totalDuration - sliceDurationSec, totalDuration * pt.ratio));
-        const sliceDuration = Math.min(sliceDurationSec, Math.max(1, totalDuration - sliceStartSec));
+        const sliceStartSec = Math.max(0, Math.min(totalDuration - actualSliceDuration, totalDuration * pt.ratio));
+        const sliceDuration = Math.min(actualSliceDuration, Math.max(0.5, totalDuration - sliceStartSec));
 
         const offlineRenderCtx = new OfflineAudioContext(1, targetSampleRate * sliceDuration, targetSampleRate);
         const bufferSource = offlineRenderCtx.createBufferSource();

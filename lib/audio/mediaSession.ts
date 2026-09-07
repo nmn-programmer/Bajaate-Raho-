@@ -78,12 +78,15 @@ class MediaSessionManager {
       if (this.currentTrackId !== track.id || !navigator.mediaSession.metadata) {
         this.currentTrackId = track.id;
         const artworkSizes = ['96x96', '128x128', '192x192', '256x256', '384x384', '512x512'];
+        const isDataUri = track.coverArt && track.coverArt.startsWith('data:');
+        const validCoverArt = isDataUri || !track.coverArt ? `https://picsum.photos/seed/${encodeURIComponent(track.title || 'music')}/512/512` : track.coverArt;
+
         navigator.mediaSession.metadata = new MediaMetadata({
           title: track.title,
           artist: track.artist,
           album: track.album || 'Bajaate Raho Collection',
           artwork: artworkSizes.map((sizes) => ({
-            src: track.coverArt,
+            src: validCoverArt,
             sizes,
             type: 'image/jpeg',
           })),
