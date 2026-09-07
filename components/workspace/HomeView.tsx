@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
-import { notify } from '@/components/NotificationToast';
+import { notify } from '@/lib/toast';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Play,
