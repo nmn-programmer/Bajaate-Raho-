@@ -359,7 +359,7 @@ export function HomeView() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    actions.importLocalFiles(Array.from(files));
+    actions.importLocalAudioFiles(Array.from(files));
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
