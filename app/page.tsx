@@ -9,6 +9,7 @@ import { RightContextPanel } from '@/components/RightContextPanel';
 import { MiniPlayer } from '@/components/player/MiniPlayer';
 import { FullScreenPlayer } from '@/components/player/FullScreenPlayer';
 import { MobileNavBar } from '@/components/MobileNavBar';
+import { HomeView } from '@/components/workspace/HomeView';
 import { LibraryView } from '@/components/workspace/LibraryView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
@@ -149,14 +150,14 @@ export default function HomePage() {
         const cur = currentTrackRef.current;
         if (cur) actions.cacheTrackOffline(cur.id);
       } else if (!isMeta && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
-        const tabMap: Record<string, 'library' | 'drives' | 'ai_magic' | 'tagging' | 'playlists' | 'equalizer' | 'keys' | 'offline' | 'settings'> = {
-          '1': 'library',
-          '2': 'drives',
-          '3': 'ai_magic',
-          '4': 'tagging',
-          '5': 'playlists',
-          '6': 'equalizer',
-          '7': 'keys',
+        const tabMap: Record<string, 'home' | 'library' | 'playlists' | 'ai_magic' | 'tagging' | 'drives' | 'equalizer' | 'offline' | 'settings'> = {
+          '1': 'home',
+          '2': 'library',
+          '3': 'playlists',
+          '4': 'ai_magic',
+          '5': 'tagging',
+          '6': 'drives',
+          '7': 'equalizer',
           '8': 'offline',
           '9': 'settings',
         };
@@ -176,6 +177,9 @@ export default function HomePage() {
   const renderActiveView = () => {
     return (
       <div className="w-full">
+        <div style={{ display: activeTab === 'home' ? 'block' : 'none' }}>
+          <HomeView />
+        </div>
         <div style={{ display: activeTab === 'library' ? 'block' : 'none' }}>
           <LibraryView />
         </div>

@@ -22,6 +22,52 @@ export function AnimatedNavIcon({
   const animated = !reduceMotion;
 
   switch (tabId) {
+    case 'home':
+      return (
+        <div className={`relative flex items-center justify-center ${className}`}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="w-full h-full"
+          >
+            {/* Roof Peak */}
+            <motion.path
+              d="M3 10.5L12 3l9 7.5"
+              animate={
+                animated && (isActive || isHovered)
+                  ? { y: [0, -1.5, 0] }
+                  : { y: 0 }
+              }
+              transition={{ duration: 0.5, repeat: isActive ? Infinity : 0, repeatType: 'reverse' }}
+            />
+            {/* House Body */}
+            <motion.path
+              d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"
+              animate={
+                animated && (isActive || isHovered)
+                  ? { scale: [1, 1.05, 1] }
+                  : { scale: 1 }
+              }
+              transition={{ duration: 0.5, delay: 0.1, repeat: isActive ? Infinity : 0, repeatType: 'reverse' }}
+            />
+            {/* Center Door / Sonic Heart */}
+            <motion.path
+              d="M10 21v-6a2 2 0 0 1 4 0v6"
+              animate={
+                animated && isActive
+                  ? { strokeWidth: [2, 2.5, 2] }
+                  : { strokeWidth: 2 }
+              }
+              transition={{ duration: 0.6, repeat: isActive ? Infinity : 0 }}
+            />
+          </svg>
+        </div>
+      );
+
     case 'library':
       return (
         <div className={`relative flex items-center justify-center ${className}`}>

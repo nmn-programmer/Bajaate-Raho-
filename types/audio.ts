@@ -114,6 +114,8 @@ export interface Playlist {
   ruleMatchMode?: 'all' | 'any'; // AND vs OR
   sourcePlaylistIds?: string[];
   isOfflineAvailable?: boolean;
+  isPinned?: boolean;
+  pinnedAt?: number;
   createdAt: string;
   updatedAt: string;
 }

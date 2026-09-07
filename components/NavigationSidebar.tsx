@@ -36,6 +36,7 @@ export function NavigationSidebar() {
   const [isYoutubeHovered, setIsYoutubeHovered] = useState(false);
 
   const navItems: NavItem[] = [
+    { id: 'home', label: 'Home & For You' },
     { id: 'library', label: 'Audio Library', badge: tracks.length },
     { id: 'playlists', label: 'Playlists', badge: playlists.length },
     { id: 'ai_magic', label: 'AI Magic & Vibes' },

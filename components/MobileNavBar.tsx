@@ -11,9 +11,9 @@ export function MobileNavBar() {
   }));
 
   const tabs: Array<{ id: PlayerState['activeTab']; label: string }> = [
+    { id: 'home', label: 'Home' },
     { id: 'library', label: 'Library' },
     { id: 'playlists', label: 'Playlists' },
-    { id: 'drives', label: 'Drives' },
     { id: 'ai_magic', label: 'AI Magic' },
     { id: 'settings', label: 'Settings' },
   ];

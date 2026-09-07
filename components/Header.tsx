@@ -36,7 +36,7 @@ export function Header() {
         <div className="flex items-center gap-3">
           <div
             id="brand-logo"
-            onClick={() => actions.setActiveTab('library')}
+            onClick={() => actions.setActiveTab('home')}
             className="flex cursor-pointer items-center gap-2.5 transition-transform hover:scale-105"
           >
             {/* Animated Equalizer Boombox Icon */}

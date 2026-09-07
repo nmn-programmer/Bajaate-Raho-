@@ -156,7 +156,7 @@ export interface PlayerState {
   history: Track[];
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
-  activeTab: 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+  activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
   isFullPlayerOpen: boolean;
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
@@ -191,7 +191,7 @@ export interface PlayerState {
   lastLeftOffSession: {
     track: Track;
     currentTime: number;
-    activeTab: 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+    activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
     savedAt: string;
     dismissed?: boolean;
   } | null;
@@ -251,7 +251,7 @@ let globalState: PlayerState = {
   history: [],
   shuffle: false,
   repeatMode: 'all',
-  activeTab: 'library',
+  activeTab: 'home',
   isFullPlayerOpen: false,
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
@@ -668,7 +668,7 @@ export const playerStoreActions = {
       // Restore Persisted Queue & Last Left Off State from IndexedDB
       isRehydratingStorage = true;
       if (savedQueueState) {
-        const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'library';
+        const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'home';
         const restoredQueue = (savedQueueState.queue && savedQueueState.queue.length > 0) ? savedQueueState.queue : rawTracks;
         const activeTrack = savedQueueState.currentTrackId
           ? restoredQueue.find((t: Track) => t.id === savedQueueState.currentTrackId) || restoredQueue[0]
@@ -2645,6 +2645,25 @@ export const playerStoreActions = {
     updateState((prev) => ({
       playlists: ensureSystemFavoritesPlaylist(prev.playlists.filter((p) => p.id !== id), prev.tracks),
     }));
+  },
+
+  async togglePinPlaylist(playlistId: string) {
+    const pl = globalState.playlists.find((p) => p.id === playlistId);
+    if (!pl) return;
+    const isNowPinned = !pl.isPinned;
+    const updated: Playlist = {
+      ...pl,
+      isPinned: isNowPinned,
+      pinnedAt: isNowPinned ? Date.now() : undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    const synced = ensureSystemFavoritesPlaylist(
+      globalState.playlists.map((p) => (p.id === playlistId ? updated : p)),
+      globalState.tracks
+    );
+    await audioStorage.savePlaylists(synced);
+    updateState({ playlists: synced });
+    notify.success(isNowPinned ? 'Pinned to Home' : 'Unpinned from Home', pl.name);
   },
 
   async addTrackToPlaylist(playlistId: string, trackId: string | string[]) {

@@ -32,6 +32,8 @@ import {
   Share2,
   Heart,
   Lock,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
@@ -999,6 +1001,13 @@ export function PlaylistsView() {
                     </div>
                   )}
 
+                  {pl.isPinned && (
+                    <div className="absolute top-2.5 right-2.5 rounded-full bg-orange-500/90 backdrop-blur-md px-2 py-0.5 text-[10px] font-extrabold text-slate-950 flex items-center gap-1 shadow-md">
+                      <Pin className="h-3 w-3 fill-current" />
+                      Pinned
+                    </div>
+                  )}
+
                   <div className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-xl shadow-orange-500/40 opacity-0 group-hover:opacity-100 transition-opacity transform group-hover:scale-105">
                     <Play className="h-5 w-5 fill-current ml-0.5" />
                   </div>
@@ -1015,6 +1024,18 @@ export function PlaylistsView() {
                   <span className="font-mono">{count} Tracks</span>
 
                   <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      onClick={() => actions.togglePinPlaylist(pl.id)}
+                      className={`p-1.5 rounded-lg transition-colors ${
+                        pl.isPinned
+                          ? 'text-orange-400 bg-orange-500/10 hover:bg-orange-500/20'
+                          : 'text-slate-500 hover:text-white hover:bg-slate-800'
+                      }`}
+                      title={pl.isPinned ? 'Unpin from Home' : 'Pin to Home'}
+                    >
+                      {pl.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                    </button>
+
                     <button
                       onClick={() => actions.duplicatePlaylist(pl.id)}
                       className="p-1.5 text-slate-500 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
