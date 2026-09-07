@@ -1,7 +1,7 @@
-import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog } from '@/types/audio';
+import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification } from '@/types/audio';
 
 const DB_NAME = 'bajaate_raho_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export class AudioStorageDB {
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -50,6 +50,13 @@ export class AudioStorageDB {
           if (!db.objectStoreNames.contains('failoverLogs')) {
             const logStore = db.createObjectStore('failoverLogs', { keyPath: 'id' });
             logStore.createIndex('timestamp', 'timestamp', { unique: false });
+          }
+
+          // Fingerprint & Smart Identification Cache (Pillar 5)
+          if (!db.objectStoreNames.contains('fingerprintCache')) {
+            const fpStore = db.createObjectStore('fingerprintCache', { keyPath: 'fingerprintHash' });
+            fpStore.createIndex('durationSec', 'durationSec', { unique: false });
+            fpStore.createIndex('timestamp', 'timestamp', { unique: false });
           }
         };
 
@@ -485,6 +492,77 @@ export class AudioStorageDB {
         logs.sort((a: KeyFailoverLog, b: KeyFailoverLog) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
         resolve(logs);
       };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Fingerprint & Smart Identification Cache (Pillar 5) ---
+  async cacheSongIdentification(item: CachedIdentification): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readwrite');
+      const store = tx.objectStore('fingerprintCache');
+      const request = store.put(item);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getCachedIdentification(fingerprintHash: string): Promise<CachedIdentification | null> {
+    if (!fingerprintHash) return null;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readonly');
+      const store = tx.objectStore('fingerprintCache');
+      const request = store.get(fingerprintHash);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async findCachedIdentification(
+    fingerprint: string,
+    durationSec: number,
+    toleranceSec: number = 3
+  ): Promise<CachedIdentification | null> {
+    if (!fingerprint) return null;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readonly');
+      const store = tx.objectStore('fingerprintCache');
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const list: CachedIdentification[] = request.result || [];
+        // Match by exact fingerprint or duration within tolerance
+        const match = list.find((item) => {
+          if (item.fingerprint === fingerprint) return true;
+          const durDiff = Math.abs(item.durationSec - durationSec);
+          return durDiff <= toleranceSec && item.fingerprint.slice(0, 32) === fingerprint.slice(0, 32);
+        });
+        resolve(match || null);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async clearFingerprintCache(): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readwrite');
+      const store = tx.objectStore('fingerprintCache');
+      const request = store.clear();
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getFingerprintCacheCount(): Promise<number> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readonly');
+      const store = tx.objectStore('fingerprintCache');
+      const request = store.count();
+      request.onsuccess = () => resolve(request.result || 0);
       request.onerror = () => reject(request.error);
     });
   }

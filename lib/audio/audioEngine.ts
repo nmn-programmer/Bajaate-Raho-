@@ -1,7 +1,13 @@
 // Web Audio API Engine for Bajaate Raho!
 import { EqualizerPreset } from '@/types/audio';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
-import { generateChromaprintFingerprint, queryAcoustId } from '@/lib/audio/chromaprint';
+import { generateChromaprintFingerprint, queryAcoustId, computeFingerprintHash } from '@/lib/audio/chromaprint';
+import {
+  separateHarmonicPercussive,
+  normalizeAudio,
+  setupAcousticDspFilterGraph,
+  detectPreciseBpmFromPercussive,
+} from '@/lib/audio/audioDsp';
 
 export const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -544,7 +550,7 @@ export class WebAudioEngine {
         console.warn('BPM autocorrelation fallback:', e);
       }
 
-      // 3. Extract robust 6-second audio slices (at 15%, 50%, 75% mark) at 16kHz mono for high-fidelity smart identification and lyric transcription
+      // 3. Extract robust 6-second audio slices (at 15%, 50%, 75% mark) at 16kHz mono with Studio DSP & HPSS
       const targetSampleRate = 16000;
       const actualSliceDuration = Math.min(6.0, Math.max(3.0, sliceDurationSec));
       const points: Array<{ label: 'intro_verse' | 'chorus_drop' | 'climax_bridge'; ratio: number }> = [
@@ -560,6 +566,10 @@ export class WebAudioEngine {
         energyRms: number;
       }> = [];
 
+      let combinedHprRatio = 1.0;
+      let combinedTransientDensity = 0;
+      let precisePercussiveBpm = detectedBpm;
+
       for (const pt of points) {
         const sliceStartSec = Math.max(0, Math.min(totalDuration - actualSliceDuration, totalDuration * pt.ratio));
         const sliceDuration = Math.min(actualSliceDuration, Math.max(0.5, totalDuration - sliceStartSec));
@@ -567,20 +577,39 @@ export class WebAudioEngine {
         const offlineRenderCtx = new OfflineAudioContext(1, targetSampleRate * sliceDuration, targetSampleRate);
         const bufferSource = offlineRenderCtx.createBufferSource();
         bufferSource.buffer = audioBuffer;
-        bufferSource.connect(offlineRenderCtx.destination);
+
+        // Apply Studio DSP Filter Graph: 80Hz Highpass + 10kHz Lowpass + 2.8kHz Vocal EQ + Dynamics Compressor
+        const dspOutput = setupAcousticDspFilterGraph(offlineRenderCtx, bufferSource);
+        dspOutput.connect(offlineRenderCtx.destination);
         bufferSource.start(0, sliceStartSec, sliceDuration);
 
         const renderedSlice = await offlineRenderCtx.startRendering();
-        const sliceSamples = renderedSlice.getChannelData(0);
+        const rawSliceSamples = renderedSlice.getChannelData(0);
+
+        // Apply Harmonic-Percussive Source Separation (HPSS) to isolate clean vocals and chord progressions
+        const hpssResult = separateHarmonicPercussive(rawSliceSamples, targetSampleRate);
+        combinedHprRatio = (combinedHprRatio + hpssResult.hprRatio) / 2;
+        combinedTransientDensity = Math.max(combinedTransientDensity, hpssResult.transientDensity);
+
+        // If chorus or climax, refine BPM from the isolated percussive transients
+        if (pt.label === 'chorus_drop') {
+          const refinedBpm = detectPreciseBpmFromPercussive(hpssResult.percussiveSamples, targetSampleRate);
+          if (refinedBpm >= 65 && refinedBpm <= 185) {
+            precisePercussiveBpm = refinedBpm;
+          }
+        }
+
+        // Normalize the isolated harmonic (vocal/melody) audio samples to target -0.8 dBFS peak
+        const normalizedHarmonicSamples = normalizeAudio(hpssResult.harmonicSamples);
 
         // Compute RMS
         let sum = 0;
-        for (let i = 0; i < sliceSamples.length; i++) {
-          sum += sliceSamples[i] * sliceSamples[i];
+        for (let i = 0; i < normalizedHarmonicSamples.length; i++) {
+          sum += normalizedHarmonicSamples[i] * normalizedHarmonicSamples[i];
         }
-        const energyRms = Math.round(Math.sqrt(sum / sliceSamples.length) * 100) / 100;
+        const energyRms = Math.round(Math.sqrt(sum / normalizedHarmonicSamples.length) * 100) / 100;
 
-        const wavBlob = this.encodeWAV(sliceSamples, targetSampleRate);
+        const wavBlob = this.encodeWAV(normalizedHarmonicSamples, targetSampleRate);
         const base64 = await this.blobToBase64(wavBlob);
 
         snippets.push({
@@ -594,9 +623,11 @@ export class WebAudioEngine {
       // 4. Generate Chromaprint acoustic fingerprint hash and query AcoustID
       let acoustIdMatch: { matched: boolean; title?: string; artist?: string; album?: string; score?: number } = { matched: false };
       let chromaprintFingerprint = '';
+      let fingerprintHash = '';
       try {
         const fpResult = generateChromaprintFingerprint(channelData, srcSampleRate, totalDuration);
         chromaprintFingerprint = fpResult.fingerprint;
+        fingerprintHash = fpResult.fingerprintHash || computeFingerprintHash(fpResult.fingerprint, fpResult.duration);
         acoustIdMatch = await queryAcoustId(fpResult.fingerprint, fpResult.duration);
       } catch (fpErr) {
         console.warn('Chromaprint/AcoustID generation error:', fpErr);
@@ -605,10 +636,15 @@ export class WebAudioEngine {
       return {
         snippets,
         vocalOnsetEstimateSec: vocalOnsetSec,
-        detectedBpm,
+        detectedBpm: precisePercussiveBpm,
         durationSec: Math.round(totalDuration),
         fingerprint: chromaprintFingerprint,
+        fingerprintHash,
         acoustIdMatch,
+        hpssMetrics: {
+          hprRatio: Math.round(combinedHprRatio * 100) / 100,
+          transientDensity: Math.round(combinedTransientDensity * 10) / 10,
+        },
       };
     } catch (err) {
       console.warn('Multi-point acoustic analysis fallback:', err);
@@ -618,7 +654,9 @@ export class WebAudioEngine {
         detectedBpm: 120,
         durationSec: 180,
         fingerprint: '',
+        fingerprintHash: '',
         acoustIdMatch: { matched: false },
+        hpssMetrics: { hprRatio: 1.0, transientDensity: 0 },
       };
     }
   }

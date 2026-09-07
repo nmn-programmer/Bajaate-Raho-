@@ -166,6 +166,41 @@ export interface KeyFailoverLog {
   modelUsed?: string;
 }
 
+export interface CachedIdentification {
+  fingerprintHash: string;
+  fingerprint: string;
+  durationSec: number;
+  title: string;
+  artist: string;
+  album?: string;
+  year?: number;
+  genre?: string;
+  bpm?: number;
+  energy?: number;
+  musicalKey?: string;
+  lrcLyrics?: string;
+  coverArtUrl?: string;
+  verifiedSource: string;
+  confidence: number;
+  timestamp: number;
+  hpssMetrics?: {
+    hprRatio: number;
+    transientDensity: number;
+  };
+}
+
+export interface IdentificationPipelineMetrics {
+  cachedHit: boolean;
+  fingerprintHash?: string;
+  acoustIdMatched?: boolean;
+  hpssApplied: boolean;
+  hprRatio?: number;
+  dspFiltered: boolean;
+  verifiedBy?: string;
+  confidence: number;
+  latencyMs: number;
+}
+
 export interface AiTaskInfo {
   id: string;
   name: string;

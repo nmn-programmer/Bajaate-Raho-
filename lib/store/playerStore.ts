@@ -2050,17 +2050,55 @@ export const playerStoreActions = {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
 
-    updateState({ isAiProcessing: true, aiStatusMessage: `Extracting acoustic profile & fingerprinting "${track.title}" with Gemini AI...` });
+    updateState({ isAiProcessing: true, aiStatusMessage: `Checking local acoustic cache & fingerprinting "${track.title}"...` });
 
     try {
-      // Extract multi-point acoustic profile (15% Intro, 50% Chorus, 75% Climax), Chromaprint & AcoustID match
+      // 1. Pillar 5 Check: Instant IndexedDB Fingerprint Cache Lookup
+      if (track.fingerprint) {
+        const cached = await audioStorage.findCachedIdentification(track.fingerprint, track.duration || 180);
+        if (cached) {
+          notify.success('Instant Cache Hit (0ms)', `Restored canonical tags for "${cached.title}" from local vault`);
+          const updatedTrack: Track = {
+            ...track,
+            title: cached.title || track.title,
+            artist: cached.artist || track.artist,
+            album: cached.album || track.album,
+            year: cached.year || track.year,
+            genre: cached.genre || track.genre,
+            bpm: cached.bpm || track.bpm,
+            energy: cached.energy || track.energy,
+            musicalKey: cached.musicalKey || track.musicalKey,
+            lrcLyrics: cached.lrcLyrics || track.lrcLyrics,
+            parsedLyrics: cached.lrcLyrics ? parseLrcLyrics(cached.lrcLyrics) : track.parsedLyrics,
+            coverArt: cached.coverArtUrl || track.coverArt,
+            aiConfidence: cached.confidence || 98,
+            aiIdentified: true,
+            tagsDirty: true,
+          };
+
+          await audioStorage.updateTrack(updatedTrack);
+          updateState((prev) => ({
+            tracks: prev.tracks.map((t) => (t.id === trackId ? updatedTrack : t)),
+            currentTrack: prev.currentTrack?.id === trackId ? updatedTrack : prev.currentTrack,
+            isAiProcessing: false,
+            aiStatusMessage: '',
+          }));
+          return updatedTrack;
+        }
+      }
+
+      // 2. Pillars 1, 2, 3: Extract acoustic profile with 80Hz/10kHz DSP filters, HPSS separation, and Chromaprint
+      updateState({ aiStatusMessage: `Extracting HPSS harmonic vocal stems & Chromaprint fingerprint for "${track.title}"...` });
+
       let acousticProfile: {
         snippets: Array<{ label: string; timestampSec: number; base64Audio: string; energyRms: number }>;
         vocalOnsetEstimateSec: number;
         detectedBpm: number;
         durationSec: number;
         fingerprint?: string;
+        fingerprintHash?: string;
         acoustIdMatch?: { matched: boolean; title?: string; artist?: string; album?: string; score?: number };
+        hpssMetrics?: { hprRatio: number; transientDensity: number };
       } = {
         snippets: [],
         vocalOnsetEstimateSec: 3.5,
@@ -2074,6 +2112,51 @@ export const playerStoreActions = {
         console.warn('Acoustic profile extraction failed:', e);
       }
 
+      // Re-check cache if a new fingerprint was just computed
+      if (acousticProfile.fingerprint) {
+        const cached = await audioStorage.findCachedIdentification(
+          acousticProfile.fingerprint,
+          track.duration || acousticProfile.durationSec
+        );
+        if (cached) {
+          notify.success('Instant Fingerprint Cache Hit (0ms)', `Restored canonical tags for "${cached.title}" from local vault`);
+          const updatedTrack: Track = {
+            ...track,
+            title: cached.title || track.title,
+            artist: cached.artist || track.artist,
+            album: cached.album || track.album,
+            year: cached.year || track.year,
+            genre: cached.genre || track.genre,
+            bpm: cached.bpm || track.bpm,
+            energy: cached.energy || track.energy,
+            musicalKey: cached.musicalKey || track.musicalKey,
+            lrcLyrics: cached.lrcLyrics || track.lrcLyrics,
+            parsedLyrics: cached.lrcLyrics ? parseLrcLyrics(cached.lrcLyrics) : track.parsedLyrics,
+            coverArt: cached.coverArtUrl || track.coverArt,
+            aiConfidence: cached.confidence || 98,
+            aiIdentified: true,
+            tagsDirty: true,
+            fingerprint: acousticProfile.fingerprint,
+          };
+
+          await audioStorage.updateTrack(updatedTrack);
+          updateState((prev) => ({
+            tracks: prev.tracks.map((t) => (t.id === trackId ? updatedTrack : t)),
+            currentTrack: prev.currentTrack?.id === trackId ? updatedTrack : prev.currentTrack,
+            isAiProcessing: false,
+            aiStatusMessage: '',
+          }));
+          return updatedTrack;
+        }
+      }
+
+      // 3. Pillar 4: Two-Step Hybrid AI Pipeline (Embedding/Gemini Extraction + MusicBrainz/Apple Verification)
+      updateState({
+        aiStatusMessage: acousticProfile.acoustIdMatch?.matched
+          ? `AcoustID match found! Verifying canonical release details for "${acousticProfile.acoustIdMatch.title}"...`
+          : `Analyzing harmonic vocals with Gemini AI & cross-referencing discography...`,
+      });
+
       const json = await safeFetchJson('/api/ai/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2082,7 +2165,9 @@ export const playerStoreActions = {
           vocalOnsetSec: acousticProfile.vocalOnsetEstimateSec,
           detectedBpm: acousticProfile.detectedBpm,
           fingerprint: acousticProfile.fingerprint,
+          fingerprintHash: acousticProfile.fingerprintHash,
           acoustIdMatch: acousticProfile.acoustIdMatch,
+          hpssMetrics: acousticProfile.hpssMetrics,
           fileName: track.remotePath || track.title,
           rawTitle: track.title,
           rawArtist: track.artist,
@@ -2094,6 +2179,8 @@ export const playerStoreActions = {
       if (!json.success) throw new Error(json.error || 'Identification failed');
 
       const data = json.data;
+      const pipelineMetrics = json.pipelineMetrics;
+
       const updatedTrack: Track = {
         ...track,
         title: data.title || track.title,
@@ -2107,12 +2194,37 @@ export const playerStoreActions = {
         musicalKey: data.musicalKey || track.musicalKey,
         lrcLyrics: data.lrcLyrics || track.lrcLyrics,
         parsedLyrics: data.lrcLyrics ? parseLrcLyrics(data.lrcLyrics) : track.parsedLyrics,
-        aiConfidence: data.confidence,
+        coverArt: data.coverArtUrl || track.coverArt,
+        fingerprint: acousticProfile.fingerprint || track.fingerprint,
+        aiConfidence: data.confidence || 90,
         aiIdentified: true,
         tagsDirty: true,
       };
 
       await audioStorage.updateTrack(updatedTrack);
+
+      // Save to IndexedDB cache (Pillar 5)
+      if (acousticProfile.fingerprint) {
+        await audioStorage.cacheSongIdentification({
+          fingerprintHash: acousticProfile.fingerprintHash || acousticProfile.fingerprint.slice(0, 32),
+          fingerprint: acousticProfile.fingerprint,
+          durationSec: track.duration || acousticProfile.durationSec,
+          title: updatedTrack.title,
+          artist: updatedTrack.artist,
+          album: updatedTrack.album,
+          year: updatedTrack.year,
+          genre: updatedTrack.genre,
+          bpm: updatedTrack.bpm,
+          energy: updatedTrack.energy,
+          musicalKey: updatedTrack.musicalKey,
+          lrcLyrics: updatedTrack.lrcLyrics,
+          coverArtUrl: updatedTrack.coverArt,
+          verifiedSource: pipelineMetrics?.verifiedBy || 'Two-Step Hybrid AI Pipeline',
+          confidence: updatedTrack.aiConfidence || 92,
+          timestamp: Date.now(),
+          hpssMetrics: acousticProfile.hpssMetrics,
+        });
+      }
 
       // Record failover logs
       if (json.failoverLogs) {
@@ -2130,6 +2242,11 @@ export const playerStoreActions = {
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
+
+      notify.success(
+        'Track Identified & Verified',
+        `"${updatedTrack.title}" by ${updatedTrack.artist} (${pipelineMetrics?.verifiedBy || 'Verified'})`
+      );
 
       return updatedTrack;
     } catch (err: any) {

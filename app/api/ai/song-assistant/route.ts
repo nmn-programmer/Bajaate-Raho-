@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFailover';
 import { ApiKeyConfig } from '@/types/audio';
 import { cleanTrackMetadata } from '@/lib/audio/metadataSanitizer';
+import { AcoustIdResult } from '@/lib/audio/chromaprint';
 
 interface SongAssistantRequest {
   trackId: string;
@@ -19,6 +20,16 @@ interface SongAssistantRequest {
   };
   userInputLyrics?: string;
   audioSnippetBase64?: string;
+  multiPointSnippets?: Array<{
+    label: string;
+    timestampSec: number;
+    base64Audio: string;
+    energyRms: number;
+  }>;
+  hpssMetrics?: { hprRatio: number; transientDensity: number };
+  fingerprint?: string;
+  acoustIdMatch?: AcoustIdResult;
+  duration?: number;
   keyConfig?: ApiKeyConfig;
 }
 
@@ -60,10 +71,15 @@ export async function POST(req: NextRequest) {
       options,
       userInputLyrics,
       audioSnippetBase64,
+      multiPointSnippets,
+      hpssMetrics,
+      fingerprint,
+      acoustIdMatch,
+      duration,
       keyConfig,
     } = body;
 
-    if (!trackId || (!currentTitle && !userInputLyrics && !audioSnippetBase64)) {
+    if (!trackId || (!currentTitle && !userInputLyrics && !audioSnippetBase64 && !multiPointSnippets?.length)) {
       return NextResponse.json(
         { success: false, error: 'Missing required track identifiers or search query.' },
         { status: 400 }
@@ -83,11 +99,22 @@ export async function POST(req: NextRequest) {
     let confidenceScore = 85;
     const sourcesList: string[] = [];
 
+    // If AcoustID already resolved an exact match, prefill
+    if (acoustIdMatch?.matched) {
+      if (acoustIdMatch.title) targetTitle = acoustIdMatch.title;
+      if (acoustIdMatch.artist) targetArtist = acoustIdMatch.artist;
+      if (acoustIdMatch.album) resolvedAlbum = acoustIdMatch.album;
+      if (acoustIdMatch.year) resolvedYear = acoustIdMatch.year;
+      if (acoustIdMatch.genre) resolvedGenre = acoustIdMatch.genre;
+      sourcesList.push('AcoustID & MusicBrainz Fingerprint Match');
+    }
+
     const needsAiMetadataResolution =
       options.extractMetadata ||
       options.extractAcoustics ||
       Boolean(userInputLyrics?.trim()) ||
-      Boolean(audioSnippetBase64);
+      Boolean(audioSnippetBase64) ||
+      Boolean(multiPointSnippets?.length);
 
     let aiFailoverResult: any = null;
 
@@ -97,6 +124,30 @@ export async function POST(req: NextRequest) {
         aiFailoverResult = await executeWithFailover(
           keyConfig,
           async (ai, modelName) => {
+            const audioParts: any[] = [];
+            if (multiPointSnippets && multiPointSnippets.length > 0) {
+              for (const snip of multiPointSnippets) {
+                if (snip.base64Audio) {
+                  audioParts.push({
+                    text: `[HPSS Harmonic Audio Slice: ${snip.label} at ~${snip.timestampSec}s, RMS: ${snip.energyRms}]`,
+                  });
+                  audioParts.push({
+                    inlineData: {
+                      mimeType: 'audio/wav',
+                      data: snip.base64Audio,
+                    },
+                  });
+                }
+              }
+            } else if (audioSnippetBase64 && audioSnippetBase64 !== 'active_playback_context') {
+              audioParts.push({
+                inlineData: {
+                  mimeType: 'audio/wav',
+                  data: audioSnippetBase64,
+                },
+              });
+            }
+
             const prompt = `You are a World-Class Audio Archivist, Musicologist, and Canonical Discography Matcher for the "Smart Identifier" audio system.
 Identify and verify the official canonical music metadata, authentic release details, and acoustic attributes for this track:
 
@@ -104,8 +155,10 @@ Cleaned Search Title: "${targetTitle || 'Unknown'}"
 Cleaned Artist: "${targetArtist || 'Unknown'}"
 Album Hint: "${resolvedAlbum || 'Unknown'}"
 Raw Original Title: "${currentTitle}"
+${acoustIdMatch?.matched ? `[Exact AcoustID Database Match: "${acoustIdMatch.title}" by "${acoustIdMatch.artist}"]` : ''}
 ${userInputLyrics ? `User Remembered Lyrics / Phonetic Clues: "${userInputLyrics.trim()}"` : ''}
-${audioSnippetBase64 ? 'Note: An audio snippet was provided for acoustic identification.' : ''}
+${hpssMetrics ? `Acoustic Harmonic-Percussive Ratio: ${hpssMetrics.hprRatio}` : ''}
+${duration ? `Track Duration: ${Math.round(duration)} seconds` : ''}
 
 Instructions:
 1. Search Google for official discography (Spotify, Apple Music, Genius, MusicBrainz, Discogs) to resolve:
@@ -138,7 +191,7 @@ Instructions:
 
             const response = await ai.models.generateContent({
               model: modelName,
-              contents: prompt,
+              contents: audioParts.length > 0 ? { parts: [...audioParts, { text: prompt }] } : prompt,
               config: {
                 tools: [{ googleSearch: {} }],
               },
