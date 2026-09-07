@@ -788,7 +788,7 @@ export function PlaylistsView() {
                 </button>
 
                 <button
-                  onClick={() => setShowBatchAddToOtherModal(true)}
+                  onClick={() => actions.openAddToPlaylistModal(selectedTrackIds)}
                   className="flex items-center gap-1.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 px-3 py-1.5 font-bold text-cyan-300 transition-all"
                   title="Add selected tracks to another playlist"
                 >

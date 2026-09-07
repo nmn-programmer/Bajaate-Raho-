@@ -307,8 +307,7 @@ export function AiMagicView() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedTrackForPlaylist(track);
-                          setIsPlaylistModalOpen(true);
+                          actions.openAddToPlaylistModal(track);
                         }}
                         title="Add to Playlist"
                         className="rounded-lg p-1.5 text-slate-400 hover:text-orange-400 hover:bg-slate-800 transition-colors"

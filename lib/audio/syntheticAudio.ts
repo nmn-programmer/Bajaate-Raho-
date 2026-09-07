@@ -1,7 +1,11 @@
 // Synthetic High-Quality Audio Generator for Bajaate Raho!
 // Generates fallback PCM WAV audio blobs on the fly so playback and timestamp seeking NEVER fail.
 
-export function generateSyntheticAudioWavUrl(title: string = 'Synthetic Beat', durationSec: number = 180, bpm: number = 120): string {
+export function generateSyntheticAudioWavBlob(
+  title: string = 'Synthetic Beat',
+  durationSec: number = 180,
+  bpm: number = 120
+): Blob | null {
   try {
     const sampleRate = 22050; // Lightweight 22.05kHz stereo for fast in-memory generation
     const numChannels = 2;
@@ -80,10 +84,15 @@ export function generateSyntheticAudioWavUrl(title: string = 'Synthetic Beat', d
       offset += 4;
     }
 
-    const blob = new Blob([buffer], { type: 'audio/wav' });
-    return URL.createObjectURL(blob);
+    return new Blob([buffer], { type: 'audio/wav' });
   } catch (err) {
-    console.warn('Failed to generate synthetic audio WAV:', err);
-    return '';
+    console.warn('Failed to generate synthetic audio WAV blob:', err);
+    return null;
   }
+}
+
+export function generateSyntheticAudioWavUrl(title: string = 'Synthetic Beat', durationSec: number = 180, bpm: number = 120): string {
+  const blob = generateSyntheticAudioWavBlob(title, durationSec, bpm);
+  if (!blob) return '';
+  return URL.createObjectURL(blob);
 }

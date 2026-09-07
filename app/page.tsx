@@ -67,6 +67,9 @@ const CommandSearchModal = dynamic(() => import('@/components/modals/CommandSear
 const SmartSongAssistantModal = dynamic(() => import('@/components/modals/SmartSongAssistantModal').then((m) => m.SmartSongAssistantModal), {
   ssr: false,
 });
+const AddToPlaylistModal = dynamic(() => import('@/components/modals/AddToPlaylistModal').then((m) => m.AddToPlaylistModal), {
+  ssr: false,
+});
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
@@ -269,8 +272,11 @@ export default function HomePage() {
         onClose={() => setIsCommandSearchOpen(false)}
       />
 
-      {/* Unified Smart Song Assistant Modal */}
+      {/* Unified Smart Song Assistant / Smart Identifier Modal */}
       <SmartSongAssistantModal />
+
+      {/* Unified Add to Playlist Modal */}
+      <AddToPlaylistModal />
     </div>
   );
 }

@@ -267,7 +267,7 @@ export function ParallelShardedPlaylistGenerator({
             }}
             disabled={isGenerating}
             placeholder={ROTATING_PLACEHOLDERS[placeholderIndex]}
-            className="w-full pl-11 pr-32 py-3.5 rounded-xl bg-zinc-900/80 border border-white/10 text-white placeholder-zinc-500 text-sm md:text-base focus:outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20 transition backdrop-blur-sm shadow-inner"
+            className="w-full pl-11 pr-32 py-3.5 rounded-xl bg-zinc-900/80 border border-white/10 text-white placeholder-zinc-500 text-sm md:text-base focus:outline-none focus:border-emerald-500/60 focus:ring-2 focus:ring-emerald-500/20 transition backdrop-blur-sm shadow-sm"
           />
           <div className="absolute inset-y-0 right-2 flex items-center gap-1.5">
             {prompt && !isGenerating && (

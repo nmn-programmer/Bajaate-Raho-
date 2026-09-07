@@ -680,7 +680,7 @@ export function SettingsView() {
                         : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
                     }`}
                   >
-                    <div className="relative flex h-8 w-12 rounded-xl overflow-hidden shadow-inner border border-white/10">
+                    <div className="relative flex h-8 w-12 rounded-xl overflow-hidden shadow-sm border border-white/10">
                       <div className="w-1/2 h-full" style={{ backgroundColor: th.primary }} />
                       <div className="w-1/2 h-full" style={{ backgroundColor: th.secondary }} />
                       {th.isDynamic && (

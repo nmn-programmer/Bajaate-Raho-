@@ -398,7 +398,7 @@ function FullScreenPlayerModal() {
         </div>
 
         {/* Desktop View Mode Selector Pills (Hidden on Mobile) */}
-        <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-inner">
+        <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-sm">
           <button
             onClick={() => setStageMode('art')}
             className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
@@ -575,7 +575,7 @@ function FullScreenPlayerModal() {
                     </div>
                   </div>
 
-                  {/* Smart Song Assistant Action */}
+                  {/* Smart Identifier Action */}
                   <button
                     onClick={() => {
                       actions.openSongAssistant(track);
@@ -585,10 +585,27 @@ function FullScreenPlayerModal() {
                   >
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-3.5 w-3.5 text-orange-400" />
-                      <span>Smart Song Assistant...</span>
+                      <span>Smart Identifier...</span>
                     </div>
                     <span className="text-[10px] uppercase font-mono text-orange-400 font-bold">
                       Diff & Preview
+                    </span>
+                  </button>
+
+                  {/* Add to Playlist Action */}
+                  <button
+                    onClick={() => {
+                      actions.openAddToPlaylistModal(track);
+                      setShowUtilityDropdown(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                  >
+                    <div className="flex items-center gap-2">
+                      <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
+                      <span>Add to Playlist...</span>
+                    </div>
+                    <span className="text-[10px] uppercase font-mono text-slate-400">
+                      Unified
                     </span>
                   </button>
 
@@ -1165,7 +1182,9 @@ function FullScreenPlayerModal() {
           {/* Right Actions: Add to Playlist */}
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setShowPlaylistModal(true)}
+              onClick={() => {
+                if (track) actions.openAddToPlaylistModal(track);
+              }}
               className="flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white hover:border-slate-500 transition-all active:scale-95 shadow-md"
               title="Add to Playlist"
             >
@@ -1369,73 +1388,6 @@ function FullScreenPlayerModal() {
               </div>
 
               <EqualizerView />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* 7. PLAYLIST SELECTION MODAL */}
-      <AnimatePresence>
-        {showPlaylistModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4 text-slate-200"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <FolderPlus className="h-5 w-5 text-orange-400" />
-                  <h2 className="text-base font-extrabold text-white">Add to Playlist</h2>
-                </div>
-                <button
-                  onClick={() => setShowPlaylistModal(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              {/* Create New Playlist Input */}
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="New playlist name..."
-                  value={newPlaylistName}
-                  onChange={(e) => setNewPlaylistName(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-orange-500"
-                />
-                <button
-                  onClick={() => {
-                    handleCreateAndAddPlaylist();
-                    setShowPlaylistModal(false);
-                  }}
-                  className="rounded-xl bg-orange-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-orange-400 transition-all"
-                >
-                  Create & Add
-                </button>
-              </div>
-
-              {/* Playlist List */}
-              <div className="max-h-60 overflow-y-auto space-y-2 py-2 scrollbar-spotify">
-                {playlists.map((pl) => (
-                  <button
-                    key={pl.id}
-                    onClick={() => {
-                      handleAddToPlaylist(pl.id);
-                      setShowPlaylistModal(false);
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-800/40 p-3 text-left hover:border-orange-500/60 hover:bg-slate-800/80 transition-all group"
-                  >
-                    <div>
-                      <p className="text-xs font-bold text-slate-200 group-hover:text-orange-400">{pl.name}</p>
-                      <p className="text-[10px] text-slate-400">{pl.trackIds.length} tracks</p>
-                    </div>
-                    <Plus className="h-4 w-4 text-slate-400 group-hover:text-orange-400" />
-                  </button>
-                ))}
-              </div>
             </motion.div>
           </div>
         )}

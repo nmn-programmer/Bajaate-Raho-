@@ -496,14 +496,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black tracking-tight text-white">
-                  Smart Song Assistant
+                  Smart Identifier
                 </h2>
                 <span className="rounded-full border border-orange-500/40 bg-orange-500/10 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-orange-400">
-                  Unified AI & Discography Hub
+                  AI Discography & Lyrics Engine
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Official Studio Artwork • LRC Karaoke Sync • Grounded Metadata • Acoustic DSP
+                Studio Artwork (1400px) • LRC Karaoke Sync • Grounded Metadata • Acoustic DSP
               </p>
             </div>
           </div>
