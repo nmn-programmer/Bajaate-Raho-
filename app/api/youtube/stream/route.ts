@@ -127,10 +127,14 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
     try {
       const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
 
-      // Method A: Direct stream URL extraction with yt-dlp
+      // Method A: Direct stream URL extraction with yt-dlp (invoking via python3 if needed to prevent permission errors)
       try {
-        const rawUrlOutput = execSync(`"${ytdlpPath}" --no-warnings -g -f "bestaudio[ext=m4a]/bestaudio/best" "https://www.youtube.com/watch?v=${videoId}"`, {
-          timeout: 15000,
+        const cmd = fs.existsSync(ytdlpPath)
+          ? `python3 "${ytdlpPath}" --no-warnings -g -f "ba/b" "https://www.youtube.com/watch?v=${videoId}"`
+          : `yt-dlp --no-warnings -g -f "ba/b" "https://www.youtube.com/watch?v=${videoId}"`;
+
+        const rawUrlOutput = execSync(cmd, {
+          timeout: 18000,
           stdio: ['ignore', 'pipe', 'ignore'],
         }).toString().trim();
         const directUrl = rawUrlOutput.split('\n').map((l) => l.trim()).find((l) => l.startsWith('http'));
@@ -155,7 +159,7 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
           const timeout = setTimeout(() => {
             try { ffmpeg.kill(); } catch {}
             resolve(null);
-          }, 30000);
+          }, 35000);
 
           ffmpeg.on('close', () => {
             clearTimeout(timeout);
@@ -179,12 +183,10 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
       }
 
       // Method B: Pipe raw stdout directly through ffmpeg
-      const ytdlp = spawn(ytdlpPath, [
-        '--no-warnings',
-        '-f', 'bestaudio[ext=m4a]/bestaudio/best',
-        '-o', '-',
-        `https://www.youtube.com/watch?v=${videoId}`
-      ]);
+      const isFile = fs.existsSync(ytdlpPath);
+      const ytdlp = isFile
+        ? spawn('python3', [ytdlpPath, '--no-warnings', '-f', 'ba/b', '-o', '-', `https://www.youtube.com/watch?v=${videoId}`])
+        : spawn(ytdlpPath, ['--no-warnings', '-f', 'ba/b', '-o', '-', `https://www.youtube.com/watch?v=${videoId}`]);
 
       const ffmpeg = spawn(ffmpegPath, [
         '-i', 'pipe:0',
