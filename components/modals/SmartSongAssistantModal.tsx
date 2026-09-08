@@ -435,10 +435,11 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       // Sanitize acoustic snippets to prevent exceeding Vercel 4.5MB payload limit
       const sanitizedSnippets = acousticProfile?.snippets
         ? acousticProfile.snippets.slice(0, 2).map((s) => ({
-            position: s.position,
             label: s.label,
-            base64Wav: s.base64Wav && s.base64Wav.length < 700000 ? s.base64Wav : '',
-          })).filter((s) => Boolean(s.base64Wav))
+            timestampSec: s.timestampSec,
+            base64Audio: s.base64Audio && s.base64Audio.length < 700000 ? s.base64Audio : '',
+            energyRms: s.energyRms,
+          })).filter((s) => Boolean(s.base64Audio))
         : undefined;
 
       let response = await fetch('/api/ai/song-assistant', {
