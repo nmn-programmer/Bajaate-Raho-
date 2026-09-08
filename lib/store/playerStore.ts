@@ -2030,12 +2030,12 @@ export const playerStoreActions = {
 
       for (const candidateUrl of candidates) {
         try {
-          const res = await fetch(candidateUrl, { signal: AbortSignal.timeout(7000) });
+          const res = await fetch(candidateUrl, { signal: AbortSignal.timeout(30000) });
           if (res.ok) {
             const candidateBlob = await res.blob();
             if (
               candidateBlob &&
-              candidateBlob.size > 500 &&
+              candidateBlob.size > 20000 &&
               !candidateBlob.type.includes('html') &&
               !candidateBlob.type.includes('json')
             ) {
@@ -2048,16 +2048,8 @@ export const playerStoreActions = {
         }
       }
 
-      // 3. Resilient fallback: if network/remote streams failed or offline, generate synthetic audio blob
-      if (!blob || blob.size < 500) {
-        const synth = generateSyntheticAudioWavBlob(track.title, track.duration || 180, track.bpm || 120);
-        if (synth) {
-          blob = synth;
-        }
-      }
-
-      if (!blob || blob.size < 44) {
-        throw new Error('Unable to construct valid audio cache blob.');
+      if (!blob || blob.size < 20000) {
+        throw new Error('Unable to extract full audio stream for offline caching.');
       }
 
       await audioStorage.cacheTrackAudio(trackId, blob);
@@ -2072,11 +2064,11 @@ export const playerStoreActions = {
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
-      notify.success('Offline Ready', `"${track.title}" cached in offline vault`);
+      notify.success('Offline Ready', `"${track.title}" stored forever on your device`);
     } catch (err: any) {
       console.error('Offline caching failed:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
-      notify.error('Offline Cache Notice', `Could not cache "${track.title}" offline`);
+      notify.error('Offline Cache Notice', `Could not extract audio for "${track.title}"`);
     }
   },
 

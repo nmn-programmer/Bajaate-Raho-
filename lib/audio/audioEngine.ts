@@ -480,7 +480,9 @@ export class WebAudioEngine {
     detectedBpm: number;
     durationSec: number;
     fingerprint?: string;
+    fingerprintHash?: string;
     acoustIdMatch?: { matched: boolean; title?: string; artist?: string; album?: string; score?: number };
+    hpssMetrics?: { hprRatio: number; transientDensity: number };
   }> {
     let tempCtx: AudioContext | null = null;
     try {

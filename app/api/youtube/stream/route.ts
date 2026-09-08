@@ -121,17 +121,16 @@ function getFallbackProceduralAudio(videoId: string): AudioCacheEntry {
 async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer; contentType: string } | null> {
   const libYtdlpPath = path.join(process.cwd(), 'lib', 'bin', 'yt-dlp');
   const rootYtdlpPath = path.join(process.cwd(), 'bin', 'yt-dlp');
-  const ytdlpPath = fs.existsSync(libYtdlpPath) ? libYtdlpPath : rootYtdlpPath;
-  if (!fs.existsSync(ytdlpPath)) return null;
+  const ytdlpPath = fs.existsSync(libYtdlpPath) ? libYtdlpPath : fs.existsSync(rootYtdlpPath) ? rootYtdlpPath : 'yt-dlp';
 
   return new Promise((resolve) => {
     try {
       const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
 
-      // Method A: Direct URL lookup
+      // Method A: Direct stream URL extraction with yt-dlp
       try {
-        const rawUrlOutput = execSync(`"${ytdlpPath}" --no-warnings -g -f ba/b "https://www.youtube.com/watch?v=${videoId}"`, {
-          timeout: 10000,
+        const rawUrlOutput = execSync(`"${ytdlpPath}" --no-warnings -g -f "bestaudio[ext=m4a]/bestaudio/best" "https://www.youtube.com/watch?v=${videoId}"`, {
+          timeout: 15000,
           stdio: ['ignore', 'pipe', 'ignore'],
         }).toString().trim();
         const directUrl = rawUrlOutput.split('\n').map((l) => l.trim()).find((l) => l.startsWith('http'));
@@ -156,7 +155,7 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
           const timeout = setTimeout(() => {
             try { ffmpeg.kill(); } catch {}
             resolve(null);
-          }, 20000);
+          }, 30000);
 
           ffmpeg.on('close', () => {
             clearTimeout(timeout);
@@ -176,13 +175,13 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
           return;
         }
       } catch {
-        // Direct URL lookup failed, try piping fallback
+        // Direct URL lookup failed, try piping directly
       }
 
-      // Method B: Fallback stdout piping
+      // Method B: Pipe raw stdout directly through ffmpeg
       const ytdlp = spawn(ytdlpPath, [
         '--no-warnings',
-        '-f', 'ba/b',
+        '-f', 'bestaudio[ext=m4a]/bestaudio/best',
         '-o', '-',
         `https://www.youtube.com/watch?v=${videoId}`
       ]);
@@ -205,7 +204,7 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
       const timeout = setTimeout(() => {
         try { ytdlp.kill(); ffmpeg.kill(); } catch {}
         resolve(null);
-      }, 25000);
+      }, 35000);
 
       ffmpeg.on('close', () => {
         clearTimeout(timeout);
@@ -384,12 +383,12 @@ async function fetchRealAudioStream(videoId: string): Promise<{ buffer: Buffer; 
   return null;
 }
 
-async function getAudioEntry(videoId: string): Promise<AudioCacheEntry> {
+async function getAudioEntry(videoId: string): Promise<AudioCacheEntry | null> {
   if (audioBufferCache.has(videoId)) {
     return audioBufferCache.get(videoId)!;
   }
 
-  // Resolving real track stream
+  // Resolving real track stream via yt-dlp / Cobalt / Piped / Invidious
   const realStream = await fetchRealAudioStream(videoId);
   if (realStream && realStream.buffer.length > 50000) {
     if (audioBufferCache.size >= MAX_CACHE_SIZE) {
@@ -400,10 +399,8 @@ async function getAudioEntry(videoId: string): Promise<AudioCacheEntry> {
     return realStream;
   }
 
-  // High fidelity procedural fallback to prevent 502 HTTP errors
-  const fallback = getFallbackProceduralAudio(videoId);
-  audioBufferCache.set(videoId, fallback);
-  return fallback;
+  // Return null if real audio stream could not be extracted
+  return null;
 }
 
 const CORS_HEADERS: Record<string, string> = {

@@ -333,7 +333,7 @@ export function TaggingQueueView() {
   const handleApplyBatchTags = async () => {
     const ids = Array.from(checkedTrackIds);
     if (!ids.length) {
-      notify.warn('No tracks selected', 'Please check at least one track to update.');
+      notify.warning('No tracks selected', 'Please check at least one track to update.');
       return;
     }
 
@@ -392,7 +392,7 @@ export function TaggingQueueView() {
 
   const handleBatchRemoteSync = async () => {
     const ids = Array.from(checkedTrackIds);
-    const remoteTracks = tracks.filter((t) => ids.includes(t.id) && (t.remotePath || t.driveId));
+    const remoteTracks = tracks.filter((t) => ids.includes(t.id) && (t.remotePath || t.sourceDriveId));
     if (!remoteTracks.length) {
       notify.info('No Remote Tracks', 'None of the selected tracks belong to a connected cloud/remote drive.');
       return;
@@ -477,7 +477,7 @@ export function TaggingQueueView() {
 
   const hasSelection = checkedTrackIds.size > 0;
   const selectedRemoteCount = useMemo(
-    () => tracks.filter((t) => checkedTrackIds.has(t.id) && (t.remotePath || t.driveId)).length,
+    () => tracks.filter((t) => checkedTrackIds.has(t.id) && (t.remotePath || t.sourceDriveId)).length,
     [tracks, checkedTrackIds]
   );
   const selectedDirtyCount = useMemo(
