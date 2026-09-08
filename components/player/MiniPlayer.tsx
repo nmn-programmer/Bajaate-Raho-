@@ -132,7 +132,9 @@ export function MiniPlayer() {
             <img
               src={track.coverArt}
               alt={track.title}
-              loading="lazy"
+              width={44}
+              height={44}
+              loading="eager"
               decoding="async"
               className={`h-full w-full object-cover transition-transform ${
                 isPlaying ? 'scale-105' : ''

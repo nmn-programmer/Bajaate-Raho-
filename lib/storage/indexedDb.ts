@@ -566,6 +566,17 @@ export class AudioStorageDB {
       request.onerror = () => reject(request.error);
     });
   }
+
+  async clearAudioCache(): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readwrite');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.clear();
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
 }
 
 export const audioStorage = new AudioStorageDB();

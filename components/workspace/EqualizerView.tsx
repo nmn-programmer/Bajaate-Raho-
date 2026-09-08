@@ -174,11 +174,10 @@ export function EqualizerView() {
                     step={1}
                     value={gain}
                     onChange={(e) => handleBandChange(idx, parseInt(e.target.value))}
-                    className="h-36 w-full cursor-pointer accent-orange-500 appearance-none bg-slate-800/80 rounded-lg"
+                    className="h-36 w-full cursor-pointer accent-orange-500 bg-slate-800/80 rounded-lg"
                     style={{
                       writingMode: 'vertical-lr',
                       direction: 'rtl',
-                      WebkitAppearance: 'slider-vertical',
                     }}
                   />
                 </div>

@@ -228,9 +228,10 @@ export class WebAudioEngine {
    * Offline LUFS analysis for an audio file/blob
    */
   public async analyzeLUFS(audioSrc: string | Blob): Promise<number> {
+    let offlineCtx: AudioContext | null = null;
     try {
       const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const offlineCtx = new AudioCtxClass();
+      offlineCtx = new AudioCtxClass();
 
       let arrayBuffer: ArrayBuffer;
       if (typeof audioSrc === 'string') {
@@ -271,6 +272,12 @@ export class WebAudioEngine {
     } catch (err) {
       console.warn('Loudness analysis fallback to standard -14 LUFS:', err);
       return -14;
+    } finally {
+      if (offlineCtx) {
+        try {
+          offlineCtx.close();
+        } catch {}
+      }
     }
   }
 
@@ -400,9 +407,10 @@ export class WebAudioEngine {
    * Extract 5-10 second audio snippet as base64 PCM/WAV for AI Fingerprinting
    */
   public async extractAudioSnippet(audioSrc: string | Blob, durationSeconds: number = 8): Promise<{ base64Audio: string; sampleRate: number; channels: number }> {
+    let offlineCtx: AudioContext | null = null;
     try {
       const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const offlineCtx = new AudioCtxClass();
+      offlineCtx = new AudioCtxClass();
 
       let arrayBuffer: ArrayBuffer;
       if (typeof audioSrc === 'string') {
@@ -441,6 +449,12 @@ export class WebAudioEngine {
         sampleRate: 16000,
         channels: 1,
       };
+    } finally {
+      if (offlineCtx) {
+        try {
+          offlineCtx.close();
+        } catch {}
+      }
     }
   }
 
@@ -468,9 +482,10 @@ export class WebAudioEngine {
     fingerprint?: string;
     acoustIdMatch?: { matched: boolean; title?: string; artist?: string; album?: string; score?: number };
   }> {
+    let tempCtx: AudioContext | null = null;
     try {
       const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const tempCtx = new AudioCtxClass();
+      tempCtx = new AudioCtxClass();
 
       let arrayBuffer: ArrayBuffer;
       if (typeof audioSrc === 'string') {
@@ -658,6 +673,12 @@ export class WebAudioEngine {
         acoustIdMatch: { matched: false },
         hpssMetrics: { hprRatio: 1.0, transientDensity: 0 },
       };
+    } finally {
+      if (tempCtx) {
+        try {
+          tempCtx.close();
+        } catch {}
+      }
     }
   }
 
@@ -696,6 +717,29 @@ export class WebAudioEngine {
     }
 
     return new Blob([buffer], { type: 'audio/wav' });
+  }
+
+  getAudioDiagnostics(): {
+    state: AudioContextState | 'uninitialized';
+    sampleRate: number;
+    baseLatency?: number;
+    outputLatency?: number;
+    currentTime: number;
+  } {
+    if (!this.ctx) {
+      return {
+        state: 'uninitialized',
+        sampleRate: 44100,
+        currentTime: 0,
+      };
+    }
+    return {
+      state: this.ctx.state,
+      sampleRate: this.ctx.sampleRate,
+      baseLatency: (this.ctx as any).baseLatency,
+      outputLatency: (this.ctx as any).outputLatency,
+      currentTime: this.ctx.currentTime,
+    };
   }
 
   private blobToBase64(blob: Blob): Promise<string> {

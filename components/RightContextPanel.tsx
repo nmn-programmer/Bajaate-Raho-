@@ -69,7 +69,9 @@ export function RightContextPanel() {
           <img
             src={track.coverArt}
             alt={track.title}
-            loading="lazy"
+            width={320}
+            height={320}
+            loading="eager"
             decoding="async"
             className="w-full aspect-square object-cover transition-transform duration-500 group-hover:scale-105"
           />

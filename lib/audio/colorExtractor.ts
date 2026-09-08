@@ -61,8 +61,8 @@ export function hashPalette(str: string): DynamicThemeColors {
   const hue1 = Math.abs(hash % 360);
   const hue2 = (hue1 + 40 + ((hash >> 3) % 80)) % 360;
 
-  const rgb1 = hslToRgb(hue1 / 360, 0.85, 0.52);
-  const rgb2 = hslToRgb(hue2 / 360, 0.80, 0.46);
+  const rgb1 = hslToRgb(hue1 / 360, 0.85, 0.55);
+  const rgb2 = hslToRgb(hue2 / 360, 0.80, 0.48);
 
   const hex1 = rgbToHex(rgb1.r, rgb1.g, rgb1.b);
   const hex2 = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
@@ -227,13 +227,24 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
           primaryBkt = dominantBkt;
         }
 
-        // Tune Primary RGB for eye-pleasing vibrancy
+        // Tune Primary RGB for vibrant atmosphere with a strict safe readability & contrast floor
         let primaryHsl = rgbToHsl(primaryBkt.r, primaryBkt.g, primaryBkt.b);
-        if (primaryHsl.s < 0.3) primaryHsl.s = Math.min(0.7, primaryHsl.s + 0.35);
-        if (primaryHsl.l < 0.25) primaryHsl.l = 0.38;
-        if (primaryHsl.l > 0.75) primaryHsl.l = 0.58;
+        if (primaryHsl.s < 0.35) primaryHsl.s = Math.min(0.85, primaryHsl.s + 0.35);
+        // Guarantee atmosphere color is never too dark (min lightness 0.50) nor washed out (max 0.68)
+        primaryHsl.l = Math.max(0.50, Math.min(0.68, primaryHsl.l));
 
-        const tunedPrimary = hslToRgb(primaryHsl.h, primaryHsl.s, primaryHsl.l);
+        let tunedPrimary = hslToRgb(primaryHsl.h, primaryHsl.s, primaryHsl.l);
+
+        // Calculate relative luminance and ensure safe contrast floor against dark theme (>= 0.28)
+        let relLum = (0.2126 * tunedPrimary.r + 0.7152 * tunedPrimary.g + 0.0722 * tunedPrimary.b) / 255;
+        if (relLum < 0.28) {
+          const boostFactor = Math.min(1.6, Math.max(1.1, 0.28 / Math.max(relLum, 0.1)));
+          tunedPrimary = {
+            r: Math.min(255, Math.round(tunedPrimary.r * boostFactor)),
+            g: Math.min(255, Math.round(tunedPrimary.g * boostFactor)),
+            b: Math.min(255, Math.round(tunedPrimary.b * boostFactor)),
+          };
+        }
 
         // Select distinct secondary accent
         let secondaryBkt = vibrantSorted.find(
@@ -244,14 +255,13 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
         let tunedSecondary: { r: number; g: number; b: number };
         if (secondaryBkt) {
           let secHsl = rgbToHsl(secondaryBkt.r, secondaryBkt.g, secondaryBkt.b);
-          if (secHsl.s < 0.3) secHsl.s = Math.min(0.7, secHsl.s + 0.35);
-          if (secHsl.l < 0.25) secHsl.l = 0.35;
-          if (secHsl.l > 0.75) secHsl.l = 0.55;
+          if (secHsl.s < 0.35) secHsl.s = Math.min(0.80, secHsl.s + 0.35);
+          secHsl.l = Math.max(0.46, Math.min(0.64, secHsl.l));
           tunedSecondary = hslToRgb(secHsl.h, secHsl.s, secHsl.l);
         } else {
-          // Analogous/Complementary offset
+          // Analogous/Complementary offset with safe lightness floor
           const secH = (primaryHsl.h + 0.12) % 1.0;
-          tunedSecondary = hslToRgb(secH, Math.min(0.85, primaryHsl.s + 0.1), Math.max(0.42, primaryHsl.l));
+          tunedSecondary = hslToRgb(secH, Math.min(0.85, primaryHsl.s + 0.1), Math.max(0.48, primaryHsl.l));
         }
 
         const hex1 = rgbToHex(tunedPrimary.r, tunedPrimary.g, tunedPrimary.b);

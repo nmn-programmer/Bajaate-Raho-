@@ -54,6 +54,9 @@ async function safeFetchJson<T = any>(url: string, options?: RequestInit): Promi
 
 const silentCatch = () => {};
 
+// Global tracker for active ObjectURL to prevent memory leaks and dead blob references
+let activeBlobUrlRef: string | null = null;
+
 export const SYSTEM_FAVORITES_PLAYLIST_ID = 'pl-favorites';
 
 export function ensureSystemFavoritesPlaylist(playlists: Playlist[], tracks: Track[]): Playlist[] {
@@ -703,22 +706,44 @@ export const playerStoreActions = {
         if (audioEl) {
           audioEl.pause();
           if (activeTrack && activeTrack.url) {
-            audioEl.src = activeTrack.url;
-            const applyInitialSeek = () => {
-              try {
-                if (restoredTime > 0 && Math.abs(audioEl.currentTime - restoredTime) > 0.5) {
-                  audioEl.currentTime = restoredTime;
-                }
-              } catch (e) {
-                // Browser might reject seek until loaded
-              }
-            };
+            const isLocalBlob =
+              activeTrack.url.startsWith('blob:') ||
+              activeTrack.url.startsWith('local://') ||
+              activeTrack.isOfflineCached ||
+              activeTrack.source === 'local_dir';
 
-            if (audioEl.readyState >= 1) {
-              applyInitialSeek();
-            } else {
-              audioEl.addEventListener('loadedmetadata', applyInitialSeek, { once: true });
-              audioEl.addEventListener('canplay', applyInitialSeek, { once: true });
+            if (isLocalBlob) {
+              // Safely resolve fresh Blob URL from IndexedDB instead of assigning dead ephemeral URL
+              audioStorage.getCachedTrackAudio(activeTrack.id).then((cachedBlob) => {
+                if (cachedBlob && cachedBlob.size > 1000 && !cachedBlob.type.startsWith('text/')) {
+                  if (activeBlobUrlRef) {
+                    try { URL.revokeObjectURL(activeBlobUrlRef); } catch {}
+                  }
+                  activeBlobUrlRef = URL.createObjectURL(cachedBlob);
+                  audioEl.src = activeBlobUrlRef;
+                  if (restoredTime > 0) {
+                    audioEl.currentTime = restoredTime;
+                  }
+                }
+              }).catch(silentCatch);
+            } else if (activeTrack.url.startsWith('http')) {
+              audioEl.src = activeTrack.url;
+              const applyInitialSeek = () => {
+                try {
+                  if (restoredTime > 0 && Math.abs(audioEl.currentTime - restoredTime) > 0.5) {
+                    audioEl.currentTime = restoredTime;
+                  }
+                } catch (e) {
+                  // Browser might reject seek until loaded
+                }
+              };
+
+              if (audioEl.readyState >= 1) {
+                applyInitialSeek();
+              } else {
+                audioEl.addEventListener('loadedmetadata', applyInitialSeek, { once: true });
+                audioEl.addEventListener('canplay', applyInitialSeek, { once: true });
+              }
             }
           }
         }
@@ -887,21 +912,53 @@ export const playerStoreActions = {
       }
     }
 
-    // Check if offline cached version exists
+    // Revoke previous active blob URL to prevent heap bloat
+    if (activeBlobUrlRef) {
+      try {
+        URL.revokeObjectURL(activeBlobUrlRef);
+      } catch {}
+      activeBlobUrlRef = null;
+    }
+
+    // Check if offline cached version exists or track is a local file
     let playUrl = track.url;
     let isOfflineCached = false;
-    if (globalState.cachedOfflineTrackIds.includes(track.id)) {
+
+    const isLocalOrCached =
+      globalState.cachedOfflineTrackIds.includes(track.id) ||
+      track.source === 'local_dir' ||
+      track.isOfflineCached ||
+      track.url?.startsWith('blob:') ||
+      track.url?.startsWith('local://');
+
+    if (isLocalOrCached) {
       const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
-      if (cachedBlob && cachedBlob.size > 50000 && !cachedBlob.type.startsWith('text/')) {
+      if (cachedBlob && cachedBlob.size > 1000 && !cachedBlob.type.startsWith('text/')) {
         playUrl = URL.createObjectURL(cachedBlob);
+        activeBlobUrlRef = playUrl;
         isOfflineCached = true;
-      } else if (cachedBlob && cachedBlob.size <= 50000) {
+      } else if (cachedBlob && cachedBlob.size <= 1000) {
         // Evict empty or corrupted blob
-        console.warn(`[Player] Evicting corrupted cached audio (${cachedBlob.size} bytes, type ${cachedBlob.type}) for ${track.title}`);
+        console.warn(`[Player] Evicting corrupted cached audio (${cachedBlob.size} bytes) for ${track.title}`);
         await audioStorage.removeCachedTrackAudio(track.id);
         const nextCachedIds = globalState.cachedOfflineTrackIds.filter((id) => id !== track.id);
         updateState({ cachedOfflineTrackIds: nextCachedIds });
       }
+    }
+
+    // Safety guard against expired ephemeral blob URLs
+    if (playUrl?.startsWith('blob:') && !isOfflineCached) {
+      console.warn(`[Player] Stale ephemeral blob URL encountered without cached audio for "${track.title}".`);
+      notify.error('Audio Unavailable', `The audio file for "${track.title}" is not available in browser memory. Please re-import this track.`);
+      updateState({
+        isPlaying: false,
+        playbackError: {
+          trackId: track.id,
+          trackTitle: track.title,
+          message: `Audio file unavailable for "${track.title}". Please re-import this track.`,
+        },
+      });
+      return;
     }
 
     const targetQueue = newQueue || globalState.queue;
@@ -1011,7 +1068,7 @@ export const playerStoreActions = {
     } else {
       youtubePlayer.pause();
 
-      if (!audioEl.src || !audioEl.src.endsWith(playUrl)) {
+      if (audioEl.src !== playUrl) {
         audioEl.src = playUrl;
       }
       audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
@@ -2477,8 +2534,38 @@ export const playerStoreActions = {
 
     const drive = globalState.remoteDrives.find((d) => d.id === track.sourceDriveId);
 
-    if (drive && drive.writeBackEnabled === false) {
-      throw new Error(`Write-back is disabled for remote drive "${drive.name}" in Settings.`);
+    if (!drive) {
+      // Local file or demo track: embed ID3v2 tags into stored audio blob & mark clean
+      try {
+        const cachedBlob = await audioStorage.getCachedTrackAudio(trackId);
+        if (cachedBlob && cachedBlob.size > 1000) {
+          const buf = await cachedBlob.arrayBuffer();
+          const taggedBuf = writeId3v2TagsToAudio(buf, {
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            year: track.year,
+            genre: track.genre,
+            bpm: track.bpm,
+            musicalKey: track.musicalKey,
+          });
+          const newBlob = new Blob([taggedBuf], { type: cachedBlob.type || 'audio/mpeg' });
+          await audioStorage.cacheTrackAudio(trackId, newBlob);
+        }
+      } catch (embErr) {
+        console.warn('Local ID3 tag embedding notice:', embErr);
+      }
+
+      const cleanTrack = { ...track, tagsDirty: false };
+      await audioStorage.updateTrack(cleanTrack);
+
+      updateState((prev) => ({
+        tracks: prev.tracks.map((t) => (t.id === trackId ? cleanTrack : t)),
+        currentTrack: prev.currentTrack?.id === trackId ? cleanTrack : prev.currentTrack,
+        isAiProcessing: false,
+        aiStatusMessage: '',
+      }));
+      return;
     }
 
     updateState({ isAiProcessing: true, aiStatusMessage: `Writing updated ID3 tags back to ${drive ? drive.name : 'storage'}...` });
@@ -2567,6 +2654,9 @@ export const playerStoreActions = {
               }
             } catch {
               // fallback duration
+            } finally {
+              // Immediately revoke temporary objectUrl used for duration check
+              try { URL.revokeObjectURL(objectUrl); } catch {}
             }
 
             const fileExt = (file.name.split('.').pop()?.toLowerCase() || 'mp3') as any;
@@ -2578,9 +2668,10 @@ export const playerStoreActions = {
 
             const trackTitle = extractedMeta.title || file.name.replace(/\.[^/.]+$/, '');
             const trackArtist = extractedMeta.artist || 'Unknown Artist';
+            const trackId = `local-file-${Date.now()}-${globalIdx}-${Math.random().toString(36).slice(2, 6)}`;
 
             const track: Track = {
-              id: `local-file-${Date.now()}-${globalIdx}-${Math.random().toString(36).slice(2, 6)}`,
+              id: trackId,
               title: trackTitle,
               artist: trackArtist,
               album: extractedMeta.album || folderAlbum,
@@ -2591,7 +2682,7 @@ export const playerStoreActions = {
               coverArt: extractedMeta.coverArt || generateProceduralCoverArt(trackTitle, trackArtist),
               lrcLyrics: extractedMeta.lrcLyrics,
               parsedLyrics: extractedMeta.parsedLyrics,
-              url: objectUrl,
+              url: `local://${trackId}`,
               format: fileExt,
               fileSize: file.size,
               source: 'local_dir',
@@ -2661,19 +2752,136 @@ export const playerStoreActions = {
     }
   },
 
-  updateTrackMetadataLocally(trackId: string, metadata: Partial<TrackMetadata>) {
+  updateTrackMetadataLocally(trackId: string, metadata: Partial<TrackMetadata>, markClean: boolean = false) {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
     const updated: Track = {
       ...track,
       ...metadata,
-      tagsDirty: true,
+      tagsDirty: !markClean,
     };
     audioStorage.updateTrack(updated);
     updateState((prev) => ({
       tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
       currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
     }));
+  },
+
+  async saveTrackMetadataLocally(trackId: string, metadata?: Partial<TrackMetadata>) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (!track) return;
+    const updated: Track = {
+      ...track,
+      ...(metadata || {}),
+      tagsDirty: false,
+    };
+
+    // If local track, embed ID3v2 tags into stored blob
+    if (track.source === 'local_dir' || track.isOfflineCached) {
+      try {
+        const cachedBlob = await audioStorage.getCachedTrackAudio(trackId);
+        if (cachedBlob && cachedBlob.size > 1000) {
+          const buf = await cachedBlob.arrayBuffer();
+          const taggedBuf = writeId3v2TagsToAudio(buf, {
+            title: updated.title,
+            artist: updated.artist,
+            album: updated.album,
+            year: updated.year,
+            genre: updated.genre,
+            bpm: updated.bpm,
+            musicalKey: updated.musicalKey,
+          });
+          const newBlob = new Blob([taggedBuf], { type: cachedBlob.type || 'audio/mpeg' });
+          await audioStorage.cacheTrackAudio(trackId, newBlob);
+        }
+      } catch (embErr) {
+        console.warn('ID3 tag embedding notice:', embErr);
+      }
+    }
+
+    await audioStorage.updateTrack(updated);
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
+      currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+    }));
+    notify.success('Tags Saved Locally', updated.title);
+  },
+
+  async saveAllDirtyTracks() {
+    const dirtyTracks = globalState.tracks.filter((t) => t.tagsDirty);
+    if (dirtyTracks.length === 0) {
+      notify.info('Nothing to Save', 'All track tags are already up-to-date.');
+      return;
+    }
+
+    updateState({ isAiProcessing: true, aiStatusMessage: `Saving ${dirtyTracks.length} tracks to storage...` });
+    try {
+      const updatedList: Track[] = [];
+      for (const track of dirtyTracks) {
+        const cleanTrack: Track = { ...track, tagsDirty: false };
+        if (track.source === 'local_dir' || track.isOfflineCached) {
+          try {
+            const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
+            if (cachedBlob && cachedBlob.size > 1000) {
+              const buf = await cachedBlob.arrayBuffer();
+              const taggedBuf = writeId3v2TagsToAudio(buf, {
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                year: track.year,
+                genre: track.genre,
+                bpm: track.bpm,
+                musicalKey: track.musicalKey,
+              });
+              const newBlob = new Blob([taggedBuf], { type: cachedBlob.type || 'audio/mpeg' });
+              await audioStorage.cacheTrackAudio(track.id, newBlob);
+            }
+          } catch (e) {}
+        }
+        await audioStorage.updateTrack(cleanTrack);
+        updatedList.push(cleanTrack);
+      }
+
+      const updatedMap = new Map(updatedList.map((t) => [t.id, t]));
+      updateState((prev) => ({
+        tracks: prev.tracks.map((t) => updatedMap.get(t.id) || t),
+        currentTrack: prev.currentTrack && updatedMap.has(prev.currentTrack.id) ? updatedMap.get(prev.currentTrack.id)! : prev.currentTrack,
+        isAiProcessing: false,
+        aiStatusMessage: '',
+      }));
+      notify.success('All Tags Saved', `Persisted changes for ${dirtyTracks.length} tracks.`);
+    } catch (err: any) {
+      updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Save Failed', err?.message || 'Could not save all tracks');
+    }
+  },
+
+  async batchUpdateTrackTags(trackIds: string[], metadata: Partial<TrackMetadata>, markClean: boolean = false) {
+    if (!trackIds.length) return;
+    const cleanUpdates = Object.fromEntries(
+      Object.entries(metadata).filter(([_, v]) => v !== undefined && v !== '')
+    );
+
+    const updatedTracks: Track[] = [];
+    for (const id of trackIds) {
+      const t = globalState.tracks.find((x) => x.id === id);
+      if (t) {
+        const updated: Track = {
+          ...t,
+          ...cleanUpdates,
+          tagsDirty: !markClean,
+        };
+        await audioStorage.updateTrack(updated);
+        updatedTracks.push(updated);
+      }
+    }
+
+    const updatedMap = new Map(updatedTracks.map((t) => [t.id, t]));
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => updatedMap.get(t.id) || t),
+      currentTrack: prev.currentTrack && updatedMap.has(prev.currentTrack.id) ? updatedMap.get(prev.currentTrack.id)! : prev.currentTrack,
+    }));
+    notify.success('Batch Tags Applied', `Updated ${trackIds.length} tracks.`);
   },
 
   setSelectedTaggingTracks(ids: string[]) {
@@ -2857,6 +3065,10 @@ export const playerStoreActions = {
     const next = globalState.playlists.map((p) => (p.id === playlistId ? updated : p));
     await audioStorage.savePlaylists(next);
     updateState({ playlists: next });
+  },
+
+  async reorderPlaylistTracks(playlistId: string, newTrackIds: string[]) {
+    return this.updatePlaylistTracks(playlistId, newTrackIds);
   },
 
   async removeTrackFromPlaylist(playlistId: string, trackId: string | string[]) {

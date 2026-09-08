@@ -80,8 +80,8 @@ export function parseJsonFromAiResponse<T>(text: string | null | undefined): T {
 export async function executeWithFailover<T>(
   keyConfig: ApiKeyConfig | null | undefined,
   task: (ai: GoogleGenAI, modelName: string) => Promise<T>,
-  preferredModel: string = 'gemini-3.8-flash',
-  fallbackModel: string = 'gemini-3.1-flash-lite'
+  preferredModel: string = 'gemini-3.5-flash',
+  fallbackModel: string = 'gemini-2.5-flash'
 ): Promise<FailoverExecutionResult<T>> {
   const failoverLogs: KeyFailoverLog[] = [];
 

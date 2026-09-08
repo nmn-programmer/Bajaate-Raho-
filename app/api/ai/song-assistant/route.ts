@@ -40,6 +40,7 @@ interface ItunesSongResult {
   artworkUrl100?: string;
   releaseDate?: string;
   primaryGenreName?: string;
+  trackTimeMillis?: number;
 }
 
 interface DeezerTrackResult {
@@ -47,6 +48,7 @@ interface DeezerTrackResult {
   artist?: { name?: string; picture_xl?: string };
   album?: { title?: string; cover_xl?: string; cover_big?: string; cover_medium?: string };
   bpm?: number;
+  duration?: number;
 }
 
 interface LrclibResponse {
@@ -199,8 +201,8 @@ Instructions:
 
             return parseJsonFromAiResponse<any>(response.text);
           },
-          'gemini-3.8-flash',
-          'gemini-3.1-flash-lite'
+          'gemini-3.5-flash',
+          'gemini-2.5-flash'
         );
 
         if (aiFailoverResult?.data) {
@@ -262,7 +264,28 @@ Instructions:
         if (res.ok) {
           const itunesData: { resultCount: number; results: ItunesSongResult[] } = await res.json();
           if (itunesData.results && itunesData.results.length > 0) {
-            const bestMatch = itunesData.results[0];
+            let bestMatch = itunesData.results[0];
+
+            // Tier 3 Duration Cross-Referencing: Match track duration within ±3 seconds to prevent picking wrong edits
+            if (duration && duration > 0) {
+              const exactDurationMatch = itunesData.results.find((item) => {
+                if (!item.trackTimeMillis) return false;
+                const itemDurSec = item.trackTimeMillis / 1000;
+                return Math.abs(itemDurSec - duration) <= 3.0;
+              });
+
+              if (exactDurationMatch) {
+                bestMatch = exactDurationMatch;
+              } else {
+                // Find closest duration match if exact ±3s wasn't met
+                bestMatch = [...itunesData.results].sort((a, b) => {
+                  const diffA = a.trackTimeMillis ? Math.abs(a.trackTimeMillis / 1000 - duration) : 9999;
+                  const diffB = b.trackTimeMillis ? Math.abs(b.trackTimeMillis / 1000 - duration) : 9999;
+                  return diffA - diffB;
+                })[0];
+              }
+            }
+
             if (bestMatch.artworkUrl100) {
               const highResUrl = bestMatch.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1400x1400bb.');
               const previewUrl = bestMatch.artworkUrl100.replace(/\/\d+x\d+bb\./, '/400x400bb.');
@@ -313,7 +336,26 @@ Instructions:
         if (deezerRes.ok) {
           const deezerData = await deezerRes.json();
           if (deezerData?.data && deezerData.data.length > 0) {
-            const dzTrack: DeezerTrackResult = deezerData.data[0];
+            let dzTrack: DeezerTrackResult = deezerData.data[0];
+
+            // Tier 3 Duration Cross-Referencing: Match track duration within ±3 seconds
+            if (duration && duration > 0) {
+              const exactDurationMatch = deezerData.data.find((item: DeezerTrackResult) => {
+                if (!item.duration) return false;
+                return Math.abs(item.duration - duration) <= 3.0;
+              });
+
+              if (exactDurationMatch) {
+                dzTrack = exactDurationMatch;
+              } else {
+                dzTrack = [...deezerData.data].sort((a: DeezerTrackResult, b: DeezerTrackResult) => {
+                  const diffA = a.duration ? Math.abs(a.duration - duration) : 9999;
+                  const diffB = b.duration ? Math.abs(b.duration - duration) : 9999;
+                  return diffA - diffB;
+                })[0];
+              }
+            }
+
             const coverXl = dzTrack.album?.cover_xl || dzTrack.album?.cover_big;
             if (coverXl) {
               alternativesList.push({
@@ -558,8 +600,8 @@ Instructions:
 
               return parseJsonFromAiResponse<any>(response.text);
             },
-            'gemini-3.8-flash',
-            'gemini-3.1-flash-lite'
+            'gemini-3.5-flash',
+            'gemini-2.5-flash'
           );
 
           if (aiLyricsResult?.data?.syncedLyrics) {

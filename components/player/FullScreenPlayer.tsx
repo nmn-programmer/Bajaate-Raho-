@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
@@ -1221,12 +1221,15 @@ function FullScreenPlayerModal() {
               </button>
             </div>
 
-            {/* Queue Track List with Drag and Drop Reordering */}
-            <div className="flex-1 overflow-y-auto py-4 space-y-2 scrollbar-spotify">
+            {/* Queue Track List with Motion Hold and Drag Reordering */}
+            <Reorder.Group
+              axis="y"
+              values={queue}
+              onReorder={(newQueue) => actions.reorderQueue(newQueue)}
+              className="flex-1 overflow-y-auto py-4 space-y-2 scrollbar-spotify"
+            >
               {queue.map((qTrack, idx) => {
                 const isCurrent = qTrack.id === track.id;
-                const isDragging = draggedQueueIdx === idx;
-                const isDragOver = dragOverQueueIdx === idx && draggedQueueIdx !== idx;
 
                 const handleMoveQueueItem = (fromIdx: number, toIdx: number) => {
                   if (toIdx < 0 || toIdx >= queue.length) return;
@@ -1237,52 +1240,38 @@ function FullScreenPlayerModal() {
                 };
 
                 return (
-                  <div
+                  <Reorder.Item
                     key={qTrack.id}
-                    draggable
-                    onDragStart={(e) => {
-                      setDraggedQueueIdx(idx);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', String(idx));
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      if (dragOverQueueIdx !== idx) {
-                        setDragOverQueueIdx(idx);
-                      }
-                    }}
-                    onDragEnd={() => {
-                      setDraggedQueueIdx(null);
-                      setDragOverQueueIdx(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggedQueueIdx !== null && draggedQueueIdx !== idx) {
-                        handleMoveQueueItem(draggedQueueIdx, idx);
-                      }
-                      setDraggedQueueIdx(null);
-                      setDragOverQueueIdx(null);
-                    }}
-                    onClick={() => actions.playTrack(qTrack)}
-                    className={`group flex items-center justify-between rounded-2xl p-2.5 border transition-all cursor-grab active:cursor-grabbing ${
-                      isDragging
-                        ? 'opacity-40 scale-95 border-orange-500/80 bg-orange-500/10'
-                        : isDragOver
-                        ? 'border-2 border-orange-400 bg-orange-500/20 scale-[1.02] shadow-lg shadow-orange-500/20'
-                        : isCurrent
+                    value={qTrack}
+                    className={`group flex items-center justify-between rounded-2xl p-2.5 border transition-all select-none ${
+                      isCurrent
                         ? 'border-orange-500/80 bg-orange-500/15 text-white shadow-md'
                         : 'border-slate-800/60 bg-slate-900/60 text-slate-300 hover:bg-slate-800/80 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 overflow-hidden">
-                      {/* Drag Grip handle */}
-                      <div className="text-slate-600 hover:text-slate-300 transition-colors p-1 cursor-grab">
+                    <div
+                      onClick={() => actions.playTrack(qTrack)}
+                      className="flex items-center gap-2.5 overflow-hidden flex-1 cursor-pointer"
+                    >
+                      {/* Touch & pointer drag grip handle */}
+                      <div
+                        className="text-slate-500 hover:text-orange-400 transition-colors p-1 cursor-grab active:cursor-grabbing touch-none shrink-0"
+                        title="Hold and drag to reorder"
+                      >
                         <GripVertical className="h-4 w-4" />
                       </div>
 
                       <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800 overflow-hidden">
                         {qTrack.coverArt ? (
-                          <img src={qTrack.coverArt} alt={qTrack.title} className="h-full w-full object-cover" />
+                          <img
+                            src={qTrack.coverArt}
+                            alt={qTrack.title}
+                            width={40}
+                            height={40}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
                           <Music2 className="h-5 w-5 text-slate-500" />
                         )}
@@ -1293,7 +1282,7 @@ function FullScreenPlayerModal() {
                         )}
                       </div>
 
-                      <div className="truncate">
+                      <div className="truncate min-w-0">
                         <p className={`text-xs font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-slate-200'}`}>
                           {qTrack.title}
                         </p>
@@ -1301,7 +1290,7 @@ function FullScreenPlayerModal() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0 ml-2">
                       {/* Move Up/Down Quick Controls */}
                       <div className="hidden group-hover:flex items-center gap-0.5">
                         {idx > 0 && (
@@ -1341,10 +1330,10 @@ function FullScreenPlayerModal() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                  </div>
+                  </Reorder.Item>
                 );
               })}
-            </div>
+            </Reorder.Group>
 
             <div className="border-t border-slate-800/80 pt-3 flex items-center justify-between">
               <button

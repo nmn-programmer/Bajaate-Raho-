@@ -426,7 +426,22 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         setLoadingStepText('Connecting to LRCLIB for line-by-line synchronized lyrics...');
       }
 
-      const response = await fetch('/api/ai/song-assistant', {
+      // Sanitize cover art: avoid sending massive base64 strings (> 50KB) over HTTP API
+      const sanitizedCoverArt =
+        track.coverArt && track.coverArt.startsWith('http')
+          ? track.coverArt
+          : undefined;
+
+      // Sanitize acoustic snippets to prevent exceeding Vercel 4.5MB payload limit
+      const sanitizedSnippets = acousticProfile?.snippets
+        ? acousticProfile.snippets.slice(0, 2).map((s) => ({
+            position: s.position,
+            label: s.label,
+            base64Wav: s.base64Wav && s.base64Wav.length < 700000 ? s.base64Wav : '',
+          })).filter((s) => Boolean(s.base64Wav))
+        : undefined;
+
+      let response = await fetch('/api/ai/song-assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -435,12 +450,12 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
           currentArtist: track.artist,
           currentAlbum: track.album,
           youtubeId: track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : undefined),
-          currentCoverArt: track.coverArt,
+          currentCoverArt: sanitizedCoverArt,
           sourceUrl: track.sourceUrl,
           options,
           userInputLyrics: userInputLyrics.trim() || undefined,
           audioSnippetBase64: useSnippetAnalysis ? 'active_playback_context' : undefined,
-          multiPointSnippets: acousticProfile?.snippets,
+          multiPointSnippets: sanitizedSnippets,
           hpssMetrics: acousticProfile?.hpssMetrics,
           fingerprint: acousticProfile?.fingerprint || track.fingerprint,
           acoustIdMatch: acousticProfile?.acoustIdMatch,
@@ -449,9 +464,43 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         }),
       });
 
+      // Gracefully recover from 413 Payload Too Large with lightweight metadata lookup
+      if (response.status === 413) {
+        console.warn('Payload exceeded server limit (413). Retrying with lightweight metadata request...');
+        setLoadingStepText('Audio payload large — fallback to Apple Music & Google Search Grounding...');
+        response = await fetch('/api/ai/song-assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            trackId: track.id,
+            currentTitle: track.title,
+            currentArtist: track.artist,
+            currentAlbum: track.album,
+            youtubeId: track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : undefined),
+            options,
+            userInputLyrics: userInputLyrics.trim() || undefined,
+            fingerprint: acousticProfile?.fingerprint || track.fingerprint,
+            duration: track.duration || acousticProfile?.durationSec,
+            keyConfig: apiKeyConfig,
+          }),
+        });
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Server error');
+        let errorMsg = `Assistant request failed (${response.status})`;
+        try {
+          const errJson = JSON.parse(errorText);
+          if (errJson.error) errorMsg = errJson.error;
+        } catch {
+          if (errorText.length < 150) errorMsg = errorText;
+        }
+        throw new Error(errorMsg);
+      }
+
       const data: AssistantResult = await response.json();
 
-      if (!response.ok || !data.success) {
+      if (!data.success) {
         throw new Error((data as any)?.error || 'Assistant failed to analyze track.');
       }
 

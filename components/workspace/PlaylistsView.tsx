@@ -34,7 +34,9 @@ import {
   Lock,
   Pin,
   PinOff,
+  GripVertical,
 } from 'lucide-react';
+import { Reorder } from 'motion/react';
 
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
@@ -183,6 +185,12 @@ export function PlaylistsView() {
     list[targetIdx] = temp;
 
     await actions.updatePlaylistTracks(selectedPlaylist.id, list);
+  };
+
+  const handleReorderPlaylistTracks = async (newOrder: Track[]) => {
+    if (!selectedPlaylist) return;
+    const newTrackIds = newOrder.map((t) => t.id);
+    await (actions as any).reorderPlaylistTracks(selectedPlaylist.id, newTrackIds);
   };
 
   // Multi-select track states and Range selection ref
@@ -834,35 +842,28 @@ export function PlaylistsView() {
           )}
 
           {/* Playlist Track Table */}
-          <div className="space-y-1.5">
-            {selectedPlaylistTracks.length === 0 ? (
-              <div className="p-12 text-center bg-slate-950/40 rounded-3xl border border-slate-800/80">
-                <Music className="mx-auto h-10 w-10 text-slate-600 mb-3" />
-                <p className="text-base font-bold text-slate-300">Playlist is empty</p>
-                <p className="text-xs text-slate-500 mt-1">Tap &quot;Add Songs&quot; to pick tracks from your library.</p>
-              </div>
-            ) : (
-              selectedPlaylistTracks.map((tr, idx) => {
+          {selectedPlaylistTracks.length === 0 ? (
+            <div className="p-12 text-center bg-slate-950/40 rounded-3xl border border-slate-800/80">
+              <Music className="mx-auto h-10 w-10 text-slate-600 mb-3" />
+              <p className="text-base font-bold text-slate-300">Playlist is empty</p>
+              <p className="text-xs text-slate-500 mt-1">Tap &quot;Add Songs&quot; to pick tracks from your library.</p>
+            </div>
+          ) : (
+            <Reorder.Group
+              axis="y"
+              values={selectedPlaylistTracks}
+              onReorder={handleReorderPlaylistTracks}
+              className="space-y-1.5"
+            >
+              {selectedPlaylistTracks.map((tr, idx) => {
                 const isSelected = selectedTrackIds.includes(tr.id);
                 const isPlayingThis = currentTrack?.id === tr.id;
 
                 return (
-                  <div
+                  <Reorder.Item
                     key={tr.id}
-                    onMouseDown={() => handleTouchStart(tr.id, idx)}
-                    onMouseUp={handleTouchEnd}
-                    onTouchStart={() => handleTouchStart(tr.id, idx)}
-                    onTouchEnd={handleTouchEnd}
-                    onClick={(e) => {
-                      if (isLongPressTriggeredRef.current) return;
-                      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
-                      if (selectedTrackIds.length > 0) {
-                        toggleTrackSelect(tr.id, idx, e.altKey);
-                      } else {
-                        actions.playTrack(tr, selectedPlaylistTracks);
-                      }
-                    }}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all group cursor-pointer content-visibility-auto ${
+                    value={tr}
+                    className={`group flex items-center justify-between p-3 rounded-2xl border transition-all select-none content-visibility-auto ${
                       isPlayingThis
                         ? 'bg-orange-500/15 border-orange-500/40'
                         : isSelected
@@ -870,25 +871,57 @@ export function PlaylistsView() {
                         : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      onMouseDown={() => handleTouchStart(tr.id, idx)}
+                      onMouseUp={handleTouchEnd}
+                      onTouchStart={() => handleTouchStart(tr.id, idx)}
+                      onTouchEnd={handleTouchEnd}
+                      onClick={(e) => {
+                        if (isLongPressTriggeredRef.current) return;
+                        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
+                        if (selectedTrackIds.length > 0) {
+                          toggleTrackSelect(tr.id, idx, e.altKey);
+                        } else {
+                          actions.playTrack(tr, selectedPlaylistTracks);
+                        }
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
+                    >
+                      {/* Hold & Drag Handle with 44x44px Touch Ergonomics & Haptics */}
+                      <div
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+                            navigator.vibrate(15);
+                          }
+                        }}
+                        className="cursor-grab active:cursor-grabbing flex items-center justify-center min-w-[44px] min-h-[44px] -ml-2 text-slate-500 hover:text-orange-400 touch-none shrink-0 transition-colors"
+                        title="Hold and drag to reorder"
+                      >
+                        <GripVertical className="h-4 w-4 pointer-events-none" />
+                      </div>
+
                       {selectedTrackIds.length > 0 && (
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={(e) => {
+                            e.stopPropagation();
                             toggleTrackSelect(tr.id, idx, (e.nativeEvent as any).altKey);
                           }}
-                          className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer"
+                          className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
                         />
                       )}
 
-                      <span className="text-xs font-mono font-bold text-slate-500 w-5 text-center">
+                      <span className="text-xs font-mono font-bold text-slate-500 w-5 text-center shrink-0">
                         {idx + 1}
                       </span>
 
                       <img
                         src={tr.coverArt}
                         alt={tr.title}
+                        width={40}
+                        height={40}
                         loading="lazy"
                         decoding="async"
                         className="h-10 w-10 rounded-xl object-cover shrink-0 border border-slate-800"
@@ -921,7 +954,7 @@ export function PlaylistsView() {
                       <button
                         onClick={() => handleMoveTrackOrder(idx, 'up')}
                         disabled={idx === 0}
-                        className="p-1.5 text-slate-500 hover:text-white disabled:opacity-30 rounded hover:bg-slate-900"
+                        className="hidden sm:block p-1.5 text-slate-500 hover:text-white disabled:opacity-30 rounded hover:bg-slate-900"
                         title="Move up"
                       >
                         <ArrowUp className="h-4 w-4" />
@@ -930,7 +963,7 @@ export function PlaylistsView() {
                       <button
                         onClick={() => handleMoveTrackOrder(idx, 'down')}
                         disabled={idx === selectedPlaylistTracks.length - 1}
-                        className="p-1.5 text-slate-500 hover:text-white disabled:opacity-30 rounded hover:bg-slate-900"
+                        className="hidden sm:block p-1.5 text-slate-500 hover:text-white disabled:opacity-30 rounded hover:bg-slate-900"
                         title="Move down"
                       >
                         <ArrowDown className="h-4 w-4" />
@@ -944,11 +977,11 @@ export function PlaylistsView() {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
-                  </div>
+                  </Reorder.Item>
                 );
-              })
-            )}
-          </div>
+              })}
+            </Reorder.Group>
+          )}
         </div>
       ) : (
         /* Playlist Grid Overview */
