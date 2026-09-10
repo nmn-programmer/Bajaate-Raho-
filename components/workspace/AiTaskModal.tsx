@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Dialog } from '@/components/ui/Dialog';
+import { Button } from '@/components/ui/Button';
 import {
   Sparkles,
   CheckCircle2,
@@ -28,22 +30,22 @@ export function AiTaskModal() {
     failoverLogs: s.failoverLogs || [],
   }));
 
-  if (!isAiTaskModalOpen) return null;
-
   const isRunning = aiTask?.status === 'running' || isAiProcessing;
   const isCompleted = aiTask?.status === 'completed';
   const isFailed = aiTask?.status === 'failed';
   const isKeyExhaustion = !!aiTask?.isKeyExhaustion;
 
   return (
-    <div
-      id="ai-task-monitor-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={() => actions.closeAiTaskModal()}
+    <Dialog
+      isOpen={isAiTaskModalOpen}
+      onClose={() => actions.closeAiTaskModal()}
+      ariaLabel="AI Operations Monitor"
+      showCloseButton={false}
+      className="p-0 max-w-xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/95 shadow-2xl backdrop-blur-2xl text-slate-100 max-h-[90vh] flex flex-col"
     >
       <div
-        className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl text-slate-100 max-h-[90vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
+        id="ai-task-monitor-modal"
+        className="relative w-full p-6 flex flex-col h-full overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-800/80">
@@ -306,15 +308,18 @@ export function AiTaskModal() {
             <KeyRound className="h-3.5 w-3.5" />
             <span>Manage API Keys</span>
           </button>
-          <button
+          <Button
             id="close-ai-task-modal-done-btn"
+            type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => actions.closeAiTaskModal()}
-            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold transition-colors"
+            className="px-4 font-bold text-xs"
           >
             Close Monitor
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

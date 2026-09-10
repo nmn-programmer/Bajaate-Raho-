@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import {
   ListPlus,
@@ -15,6 +14,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { notify } from '@/lib/toast';
+import { Dialog } from '@/components/ui/Dialog';
+import { Button } from '@/components/ui/Button';
 
 export function AddToPlaylistModal() {
   const [isOpen, actions] = usePlayerStore((s) => s.isAddToPlaylistModalOpen);
@@ -57,8 +58,6 @@ export function AddToPlaylistModal() {
       )[0]
     );
   }, [playlists]);
-
-  if (!isOpen || targetTrackIds.length === 0) return null;
 
   const handleTogglePlaylist = async (playlistId: string) => {
     const pl = playlists.find((p) => p.id === playlistId);
@@ -104,49 +103,47 @@ export function AddToPlaylistModal() {
   };
 
   return (
-    <AnimatePresence>
+    <Dialog
+      isOpen={Boolean(isOpen && targetTrackIds.length > 0)}
+      onClose={() => actions.closeAddToPlaylistModal()}
+      ariaLabel="Add to Playlist"
+      showCloseButton={false}
+      className="p-0 sm:max-w-lg max-h-[85vh] sm:rounded-3xl rounded-t-3xl border-slate-800/90 bg-slate-900/95 overflow-hidden flex flex-col"
+    >
       <div
-        id="add-to-playlist-backdrop"
-        onClick={() => actions.closeAddToPlaylistModal()}
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200"
+        id="add-to-playlist-container"
+        className="relative flex flex-col w-full h-full overflow-hidden text-slate-100"
       >
-        <motion.div
-          id="add-to-playlist-container"
-          onClick={(e) => e.stopPropagation()}
-          initial={{ opacity: 0, y: 30, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 30, scale: 0.98 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="relative flex flex-col w-full sm:max-w-lg max-h-[85vh] sm:rounded-3xl rounded-t-3xl border border-slate-800/90 bg-slate-900/95 shadow-2xl overflow-hidden text-slate-100"
-        >
-          {/* HEADER */}
-          <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-4 bg-slate-950/60 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/20">
-                <ListPlus className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-base font-bold tracking-tight text-white truncate">
-                  Add to Playlist
-                </h3>
-                <p className="text-xs text-slate-400 truncate">
-                  {isMultiple
-                    ? `${targetTrackIds.length} tracks selected`
-                    : targetTrack
-                    ? `${targetTrack.title} • ${targetTrack.artist}`
-                    : 'Select destination playlist'}
-                </p>
-              </div>
+        {/* HEADER */}
+        <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-4 bg-slate-950/60 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/20">
+              <ListPlus className="h-5 w-5" aria-hidden="true" />
             </div>
-
-            <button
-              id="close-add-to-playlist-modal-btn"
-              onClick={() => actions.closeAddToPlaylistModal()}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-800 bg-slate-900 text-slate-400 hover:text-white hover:border-slate-700 transition-colors"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold tracking-tight text-white truncate">
+                Add to Playlist
+              </h3>
+              <p className="text-xs text-slate-400 truncate">
+                {isMultiple
+                  ? `${targetTrackIds.length} tracks selected`
+                  : targetTrack
+                  ? `${targetTrack.title} • ${targetTrack.artist}`
+                  : 'Select destination playlist'}
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            id="close-add-to-playlist-modal-btn"
+            onClick={() => actions.closeAddToPlaylistModal()}
+            aria-label="Close dialog"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-800 bg-slate-900 text-slate-400 hover:text-white hover:border-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-colors"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
 
           {/* QUICK TARGET TRACK PREVIEW */}
           {targetTrack && !isMultiple && (
@@ -312,15 +309,19 @@ export function AddToPlaylistModal() {
             <span className="text-[11px] text-slate-500">
               Tap any playlist to toggle add / remove
             </span>
-            <button
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => actions.closeAddToPlaylistModal()}
-              className="px-4 py-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition-colors"
+              className="px-4 text-xs font-bold"
             >
               Done
-            </button>
+            </Button>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+        </div>
+    </Dialog>
   );
 }
+
+export default AddToPlaylistModal;

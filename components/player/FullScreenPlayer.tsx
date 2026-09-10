@@ -2,8 +2,9 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
+import { Dialog } from '@/components/ui/Dialog';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
@@ -83,7 +84,6 @@ function FullScreenPlayerModal() {
     {
       currentTrack: track,
       cachedOfflineTrackIds,
-      currentTime,
       duration,
       queue,
       dynamicColors,
@@ -103,7 +103,6 @@ function FullScreenPlayerModal() {
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
-    currentTime: s.currentTime,
     duration: s.duration,
     queue: s.queue,
     dynamicColors: s.dynamicColors,
@@ -119,6 +118,8 @@ function FullScreenPlayerModal() {
     isMuted: s.isMuted,
     customization: s.customization,
   }));
+
+  const currentTime = useCurrentTime();
 
   // Master Stage Mode: 'art' (Artwork & Specs) | 'visualizer' (Full Screen Spectrum) | 'lyrics' (Karaoke Synced Lyrics)
   const [stageMode, setStageMode] = useState<'art' | 'visualizer' | 'lyrics'>('art');
@@ -353,6 +354,9 @@ function FullScreenPlayerModal() {
 
   return (
     <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Full-screen audio player"
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.96 }}
@@ -1354,83 +1358,47 @@ function FullScreenPlayerModal() {
       </AnimatePresence>
 
       {/* 6. EQUALIZER MODAL SHEET */}
-      <AnimatePresence>
-        {showEqModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-2xl rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <Sliders className="h-5 w-5 text-orange-400" />
-                  <h2 className="text-base font-extrabold text-white">Studio 10-Band Equalizer</h2>
-                </div>
-                <button
-                  onClick={() => setShowEqModal(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <EqualizerView />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <Dialog
+        isOpen={showEqModal}
+        onClose={() => setShowEqModal(false)}
+        title="Studio 10-Band Equalizer"
+        ariaLabel="Studio 10-Band Equalizer"
+        className="w-full max-w-2xl rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4"
+      >
+        <EqualizerView />
+      </Dialog>
 
       {/* 8. AUDIO SPEC INSPECTOR MODAL */}
-      <AnimatePresence>
-        {showSpecModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4 text-slate-200"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <Info className="h-5 w-5 text-emerald-400" />
-                  <h2 className="text-base font-extrabold text-white">Audio Spec Inspector</h2>
-                </div>
-                <button
-                  onClick={() => setShowSpecModal(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2 text-xs font-mono">
-                <div className="flex justify-between py-1 border-b border-slate-800">
-                  <span className="text-slate-400">Codec / Format</span>
-                  <span className="text-emerald-400 font-bold">{track.format?.toUpperCase() || 'MP3'}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-800">
-                  <span className="text-slate-400">Bitrate Spec</span>
-                  <span className="text-slate-200 font-bold">{audioFormatInfo.label}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-800">
-                  <span className="text-slate-400">Audio Source</span>
-                  <span className="text-slate-200 font-bold">{track.source || 'Local / Web'}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-800">
-                  <span className="text-slate-400">BPM Cadence</span>
-                  <span className="text-orange-400 font-bold">{track.bpm ? `${track.bpm} BPM` : 'Analyzed'}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-800">
-                  <span className="text-slate-400">Harmonic Key</span>
-                  <span className="text-purple-400 font-bold">{track.musicalKey || 'C Major'}</span>
-                </div>
-              </div>
-            </motion.div>
+      <Dialog
+        isOpen={showSpecModal}
+        onClose={() => setShowSpecModal(false)}
+        title="Audio Spec Inspector"
+        ariaLabel="Audio Spec Inspector"
+        className="w-full max-w-sm rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4 text-slate-200"
+      >
+        <div className="space-y-2 text-xs font-mono">
+          <div className="flex justify-between py-1 border-b border-slate-800">
+            <span className="text-slate-400">Codec / Format</span>
+            <span className="text-emerald-400 font-bold">{track.format?.toUpperCase() || 'MP3'}</span>
           </div>
-        )}
-      </AnimatePresence>
+          <div className="flex justify-between py-1 border-b border-slate-800">
+            <span className="text-slate-400">Bitrate Spec</span>
+            <span className="text-slate-200 font-bold">{audioFormatInfo.label}</span>
+          </div>
+          <div className="flex justify-between py-1 border-b border-slate-800">
+            <span className="text-slate-400">Audio Source</span>
+            <span className="text-slate-200 font-bold">{track.source || 'Local / Web'}</span>
+          </div>
+          <div className="flex justify-between py-1 border-b border-slate-800">
+            <span className="text-slate-400">BPM Cadence</span>
+            <span className="text-orange-400 font-bold">{track.bpm ? `${track.bpm} BPM` : 'Analyzed'}</span>
+          </div>
+          <div className="flex justify-between py-1 border-b border-slate-800">
+            <span className="text-slate-400">Harmonic Key</span>
+            <span className="text-purple-400 font-bold">{track.musicalKey || 'C Major'}</span>
+          </div>
+        </div>
+      </Dialog>
     </motion.div>
   );
 }

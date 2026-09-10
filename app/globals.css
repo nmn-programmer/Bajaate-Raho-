@@ -325,16 +325,68 @@ html[data-theme="adaptive_atmosphere"] {
   scroll-behavior: auto !important;
 }
 
+/* Accessible keyboard focus indicator across all interactive elements */
+:focus-visible {
+  outline: 2px solid var(--track-accent-color, #f97316);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .reduce-motion .glass-panel,
 .reduce-motion .glass-pill,
-.reduce-motion [class*="backdrop-blur"] {
+.reduce-motion [class*="backdrop-blur"],
+.no-blur .glass-panel,
+.no-blur .glass-pill,
+.no-blur [class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+.no-ambient-glow [class*="shadow-orange-"],
+.no-ambient-glow [class*="shadow-rose-"],
+.no-ambient-glow [class*="shadow-red-"],
+.no-ambient-glow [class*="shadow-purple-"],
+.no-ambient-glow [class*="shadow-2xl"] {
+  box-shadow: none !important;
+}
+
+.no-parallax {
+  transform: none !important;
+  perspective: none !important;
 }
 
 .reduce-motion .animate-spin-slow,
 .reduce-motion [class*="animate-wave-"] {
   animation: none !important;
+}
+
+/* Accessibility Focus Rings & Skip Link */
+:focus-visible {
+  outline: 2px solid var(--track-accent-color, #f97316) !important;
+  outline-offset: 2px !important;
+  border-radius: inherit;
+}
+
+.skip-to-content {
+  position: absolute;
+  top: -100%;
+  left: 1rem;
+  z-index: 9999;
+  padding: 0.5rem 1rem;
+  background-color: var(--track-accent-color, #f97316);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.875rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  transition: top 0.2s ease-in-out;
+}
+
+.skip-to-content:focus {
+  top: 1rem;
 }
 
 /* Suppress unwanted Next.js dev overlay indicator and popup badges */

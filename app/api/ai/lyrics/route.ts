@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFailover';
 import { ApiKeyConfig } from '@/types/audio';
 import { cleanTrackMetadata } from '@/lib/audio/metadataSanitizer';
+import {
+  searchLrclibWithArtistVerification,
+  computeAlgorithmicLrcTimestamps,
+} from '@/lib/audio/lyricsService';
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,41 +31,90 @@ export async function POST(req: NextRequest) {
     const sanitized = cleanTrackMetadata(title, artist, album);
     const cleanTitle = sanitized.cleanTitle || title;
     const cleanArtist = sanitized.cleanArtist || artist;
+    const totalSec = duration && duration > 0 ? duration : 180;
+    const onsetSec = typeof vocalOnsetSec === 'number' && vocalOnsetSec > 0 ? vocalOnsetSec : 3.5;
+    const onsetMinutes = Math.floor(onsetSec / 60).toString().padStart(2, '0');
+    const onsetRemainderSec = (onsetSec % 60).toFixed(2).padStart(5, '0');
+    const onsetFormatted = `${onsetMinutes}:${onsetRemainderSec}`;
 
+    // STEP 1: LRCLIB First Pipeline with strict Artist-Verification (Finding 2 & 3)
+    try {
+      const { lrclibData, source: lrclibSource } = await searchLrclibWithArtistVerification(
+        cleanArtist,
+        cleanTitle,
+        totalSec
+      );
+
+      if (lrclibData?.syncedLyrics) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            lrcLyrics: lrclibData.syncedLyrics,
+            plainLyrics:
+              lrclibData.plainLyrics ||
+              lrclibData.syncedLyrics.replace(/\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g, '').trim(),
+            songStory: `Verified synchronized lyrics retrieved directly from LRCLIB community database.`,
+            source: lrclibSource,
+            isEstimatedSync: false,
+          },
+          keyUsed: 'LRCLIB Direct',
+          keyLabel: 'LRCLIB Database',
+          modelUsed: 'lrclib-direct',
+          failoverLogs: [],
+          distributionStrategy: 'community_database',
+          activeKeysCount: 1,
+        });
+      }
+
+      // If LRCLIB had authentic plain lyrics but no synced LRC, compute honest algorithmic pacing
+      if (lrclibData?.plainLyrics) {
+        const computed = computeAlgorithmicLrcTimestamps(lrclibData.plainLyrics, totalSec, onsetSec);
+        return NextResponse.json({
+          success: true,
+          data: {
+            lrcLyrics: computed.lrcLyrics,
+            plainLyrics: lrclibData.plainLyrics,
+            songStory: `Authentic lyrics retrieved from LRCLIB. Line timing algorithmically paced across ${totalSec}s from vocal onset [${onsetFormatted}].`,
+            source: `${lrclibSource} (Algorithmic Pacing)`,
+            isEstimatedSync: true,
+          },
+          keyUsed: 'LRCLIB Heuristic Pacing',
+          keyLabel: 'LRCLIB + DSP Anchor',
+          modelUsed: 'dsp-algorithmic-pacing',
+          failoverLogs: [],
+          distributionStrategy: 'community_database',
+          activeKeysCount: 1,
+        });
+      }
+    } catch (lrclibErr) {
+      console.warn('LRCLIB lookup warning in /api/ai/lyrics:', lrclibErr);
+    }
+
+    // STEP 2: Grounded Search via Gemini for authentic plain lyrics + Algorithmic Pacing
+    // (We do NOT ask the model to fabricate [mm:ss.xx] timestamps)
     const result = await executeWithFailover(
       keyConfig,
       async (ai, modelName) => {
-        const totalSec = duration || 180;
-        const onsetSec = vocalOnsetSec || 3.5;
-        const onsetMinutes = Math.floor(onsetSec / 60).toString().padStart(2, '0');
-        const onsetRemainderSec = (onsetSec % 60).toFixed(2).padStart(5, '0');
-        const onsetFormatted = `${onsetMinutes}:${onsetRemainderSec}`;
-
-        const prompt = `You are an elite Synchronized Lyrics Transcriber, Karaoke Engineer, and Discography Master.
-Search Google for the verified, official lyrics, release details, and discography for:
+        const prompt = `You are an elite Musicologist, Audio Tagging, and Lyrics Archivist.
+Search Google for the authentic, verified lyrics and background story for:
 Song Title: "${cleanTitle}"
 Artist: "${cleanArtist}"
 Album: "${album || 'Single'}"
 Total Duration: ${totalSec} seconds
-Detected First Vocal Onset Timestamp: ~[${onsetFormatted}]
+Detected First Vocal Onset: ~[${onsetFormatted}]
 ${detectedBpm ? `Detected Tempo: ~${detectedBpm} BPM` : ''}
 
 Strict Instructions:
-1. Search and retrieve the canonical, official lyrics for this specific track and artist (via Genius, Musixmatch, Spotify). Do not hallucinate or guess lyrics.
-2. Formulate perfectly synchronized LRC format lyrics with standard millisecond timestamps [mm:ss.xx] on every line.
-3. The first line of vocal lyrics should begin close to the detected vocal onset time: [${onsetFormatted}].
-4. Pacing: Space timestamps realistically according to verse, pre-chorus, chorus, bridge, and outro progression across the ${totalSec}s duration.
-5. If the song is in Hindi, Japanese, Korean, Spanish, French, etc., provide the native script alongside romanized English transliteration.
-6. Provide plainLyrics (all lines without timestamp tags) and a short songStory explaining the lyrical theme and musical origin.
+1. Search and retrieve the authentic, verified plain lyrics for this track via Genius, Musixmatch, Spotify, or official song releases. Do NOT invent or guess lyrics.
+2. If the song is in Hindi, Japanese, Korean, Spanish, French, etc., provide the native script alongside romanized transliteration.
+3. Provide a brief songStory explaining the background, composers, or musical origins.
 
 Return ONLY a valid JSON object matching this schema:
 {
-  "lrcLyrics": "[00:04.50] First line of lyrics\n[00:08.20] Second line...",
-  "plainLyrics": "First line of lyrics\nSecond line...",
+  "plainLyrics": "First line of lyrics\nSecond line of lyrics\nThird line...",
   "songStory": "Musical background and story of the song"
 }`;
 
-        // Use Google Search Grounding to verify official discography and transcripts
         const response = await ai.models.generateContent({
           model: modelName,
           contents: prompt,
@@ -71,15 +124,29 @@ Return ONLY a valid JSON object matching this schema:
         });
 
         const text = response.text;
-        return parseJsonFromAiResponse<any>(text);
+        return parseJsonFromAiResponse<{ plainLyrics: string; songStory?: string }>(text);
       },
       'gemini-3.5-flash',
-      'gemini-2.5-flash'
+      'gemini-3.1-flash-lite'
     );
+
+    const aiData = result.data || { plainLyrics: '', songStory: '' };
+    const plainLyrics = aiData.plainLyrics || '';
+
+    // Compute honest, mathematically consistent timestamps instead of model hallucinations
+    const computedSync = computeAlgorithmicLrcTimestamps(plainLyrics, totalSec, onsetSec);
 
     return NextResponse.json({
       success: true,
-      data: result.data,
+      data: {
+        lrcLyrics: computedSync.lrcLyrics,
+        plainLyrics,
+        songStory:
+          aiData.songStory ||
+          `Lyrics grounded via Google Search. Line pacing algorithmically mapped across ${totalSec}s.`,
+        source: 'Gemini Search Grounding (Algorithmic Pacing)',
+        isEstimatedSync: true,
+      },
       keyUsed: result.keyUsed,
       keyLabel: result.keyLabel,
       modelUsed: result.modelUsed,

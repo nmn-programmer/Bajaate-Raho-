@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import {
   Play,
   Pause,
@@ -24,7 +24,6 @@ export function MiniPlayer() {
   const [
     {
       currentTrack: track,
-      currentTime,
       duration,
       isPlaying,
       shuffle,
@@ -39,7 +38,6 @@ export function MiniPlayer() {
     actions,
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
-    currentTime: s.currentTime,
     duration: s.duration,
     isPlaying: s.isPlaying,
     shuffle: s.shuffle,
@@ -51,6 +49,8 @@ export function MiniPlayer() {
     rightPanelTab: s.rightPanelTab,
     dynamicColors: s.dynamicColors,
   }));
+
+  const currentTime = useCurrentTime();
 
   const [isScrubbing, setIsScrubbing] = React.useState(false);
   const [scrubTime, setScrubTime] = React.useState<number | null>(null);
@@ -101,6 +101,8 @@ export function MiniPlayer() {
   return (
     <div
       id="mini-audio-player"
+      role="region"
+      aria-label="Audio playback controls"
       className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-2xl transition-all shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
       style={{
         boxShadow: `0 -6px 24px ${dynamicColors.glow}`,
@@ -109,10 +111,24 @@ export function MiniPlayer() {
       {/* Precision Progress Seek Bar with Drag & Touch Scrubbing */}
       <div
         id="player-progress-bar"
+        role="slider"
+        tabIndex={0}
+        aria-label="Seek track position"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(displayTime)}
+        aria-valuetext={`${formatTime(displayTime)} of ${formatTime(duration)}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="group relative h-2 w-full cursor-pointer bg-slate-800/80 hover:h-3 transition-all select-none touch-none"
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') {
+            actions.seekTo(Math.min(duration, currentTime + 5));
+          } else if (e.key === 'ArrowLeft') {
+            actions.seekTo(Math.max(0, currentTime - 5));
+          }
+        }}
+        className="group relative h-2 w-full cursor-pointer bg-slate-800/80 hover:h-3 transition-all select-none touch-none focus:outline-none focus:ring-2 focus:ring-orange-500"
       >
         <div
           className="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 group-hover:brightness-125 transition-all relative"
@@ -131,7 +147,7 @@ export function MiniPlayer() {
           <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-slate-800 shadow-md">
             <img
               src={track.coverArt}
-              alt={track.title}
+              alt={`${track.title} by ${track.artist}`}
               width={44}
               height={44}
               loading="eager"
@@ -159,14 +175,18 @@ export function MiniPlayer() {
 
           {/* Quick Favorite on Desktop */}
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               actions.toggleFavorite(track.id);
             }}
+            aria-label={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-pressed={Boolean(track.isFavorite)}
             className="hidden sm:block p-1 text-slate-400 hover:text-rose-400"
           >
             <Heart
               className={`h-4 w-4 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`}
+              aria-hidden="true"
             />
           </button>
         </div>
@@ -176,59 +196,72 @@ export function MiniPlayer() {
           <div className="flex items-center gap-2 sm:gap-4">
             {/* Shuffle */}
             <button
+              type="button"
               onClick={() => actions.toggleShuffle()}
+              aria-label="Toggle shuffle queue"
+              aria-pressed={Boolean(shuffle)}
               title="Shuffle Queue"
               className={`hidden sm:block p-1.5 transition-colors ${
                 shuffle ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Shuffle className="h-4 w-4" />
+              <Shuffle className="h-4 w-4" aria-hidden="true" />
             </button>
 
             {/* Previous */}
             <button
+              type="button"
               onClick={() => actions.prevTrack()}
+              aria-label="Previous track"
               title="Previous Track"
               className="p-1.5 text-slate-300 hover:text-white active:scale-90 transition-transform"
             >
-              <SkipBack className="h-5 w-5" />
+              <SkipBack className="h-5 w-5" aria-hidden="true" />
             </button>
 
             {/* Play / Pause Primary Button */}
             <button
+              type="button"
               id="btn-main-play-pause"
               onClick={() => actions.togglePlayPause()}
+              aria-label={isPlaying ? 'Pause playback' : 'Start playback'}
+              aria-pressed={isPlaying}
               title={isPlaying ? 'Pause' : 'Play'}
               className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/30 hover:scale-105 active:scale-95 transition-all"
             >
-              {isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current ml-0.5" />}
+              {isPlaying ? <Pause className="h-5 w-5 fill-current" aria-hidden="true" /> : <Play className="h-5 w-5 fill-current ml-0.5" aria-hidden="true" />}
             </button>
 
             {/* Next */}
             <button
+              type="button"
               onClick={() => actions.nextTrack()}
+              aria-label="Next track"
               title="Next Track"
               className="p-1.5 text-slate-300 hover:text-white active:scale-90 transition-transform"
             >
-              <SkipForward className="h-5 w-5" />
+              <SkipForward className="h-5 w-5" aria-hidden="true" />
             </button>
 
             {/* Repeat */}
             <button
+              type="button"
               onClick={() => actions.cycleRepeatMode()}
+              aria-label={`Cycle repeat mode, current: ${repeatMode}`}
+              aria-pressed={repeatMode !== 'off'}
               title={`Repeat: ${repeatMode}`}
               className={`hidden sm:block p-1.5 transition-colors ${
                 repeatMode !== 'off' ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
-              {repeatMode === 'one' ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
+              {repeatMode === 'one' ? <Repeat1 className="h-4 w-4" aria-hidden="true" /> : <Repeat className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
 
           {/* Time indicator */}
-          <div className="hidden md:flex items-center gap-2 text-[10px] font-mono text-slate-400">
+          <div className="hidden md:flex items-center gap-2 text-[10px] font-mono text-slate-400" aria-label="Playback time">
             <span>{formatTime(currentTime)}</span>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <span>{formatTime(duration)}</span>
           </div>
         </div>
@@ -237,7 +270,10 @@ export function MiniPlayer() {
         <div className="flex items-center gap-2 sm:gap-2.5">
           {/* Quick Lyrics toggle */}
           <button
+            type="button"
             onClick={() => actions.toggleLyrics()}
+            aria-label="Toggle synced karaoke lyrics"
+            aria-pressed={Boolean(isLyricsOpen)}
             title="Toggle Synced Karaoke Lyrics"
             className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
               isLyricsOpen
@@ -245,13 +281,16 @@ export function MiniPlayer() {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Mic2 className="h-3.5 w-3.5" />
+            <Mic2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="text-[11px]">Lyrics</span>
           </button>
 
           {/* Quick Queue toggle */}
           <button
+            type="button"
             onClick={() => actions.setRightPanelTab('queue')}
+            aria-label="Toggle up next queue"
+            aria-pressed={isRightPanelOpen && rightPanelTab === 'queue'}
             title="Toggle Up Next Queue"
             className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
               isRightPanelOpen && rightPanelTab === 'queue'
@@ -259,20 +298,23 @@ export function MiniPlayer() {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <ListMusic className="h-3.5 w-3.5" />
+            <ListMusic className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="text-[11px]">Queue</span>
           </button>
 
           {/* Volume Control */}
           <div className="hidden lg:flex items-center gap-2">
             <button
+              type="button"
               onClick={() => actions.toggleMute()}
+              aria-label={isMuted || volume === 0 ? 'Unmute volume' : 'Mute volume'}
+              aria-pressed={Boolean(isMuted || volume === 0)}
               className="text-slate-400 hover:text-white transition-colors"
             >
               {isMuted || volume === 0 ? (
-                <VolumeX className="h-4 w-4 text-rose-400" />
+                <VolumeX className="h-4 w-4 text-rose-400" aria-hidden="true" />
               ) : (
-                <Volume2 className="h-4 w-4" />
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
             <input
@@ -280,6 +322,7 @@ export function MiniPlayer() {
               min={0}
               max={1}
               step={0.01}
+              aria-label="Volume"
               value={isMuted ? 0 : volume}
               onChange={(e) => actions.setVolume(parseFloat(e.target.value))}
               className="h-1.5 w-20 cursor-pointer accent-orange-500 bg-slate-800 rounded-lg"
@@ -288,13 +331,15 @@ export function MiniPlayer() {
 
           {/* Mobile Swipe Up / Expand Full Player Button */}
           <button
+            type="button"
             id="btn-expand-fullplayer"
             onClick={() => actions.toggleFullPlayer(true)}
+            aria-label="Expand full screen player and visualizer"
             className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
             title="Expand Full Screen Player & Visualizer"
           >
-            <ChevronUp className="h-4 w-4 md:hidden text-orange-400" />
-            <Maximize2 className="h-3.5 w-3.5 hidden md:block" />
+            <ChevronUp className="h-4 w-4 md:hidden text-orange-400" aria-hidden="true" />
+            <Maximize2 className="h-3.5 w-3.5 hidden md:block" aria-hidden="true" />
             <span className="hidden sm:inline">Expand</span>
           </button>
         </div>

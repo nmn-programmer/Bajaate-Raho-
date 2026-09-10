@@ -1,6 +1,6 @@
 {
   "name": "ai-studio-applet",
-  "version": "2.2.0",
+  "version": "2.5.0",
   "private": true,
   "packageManager": "npm@10.8.2",
   "engines": {
@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1121.0",
-    "@distube/ytdl-core": "^4.16.12",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -29,14 +28,12 @@
     "lucide-react": "^0.553.0",
     "motion": "^12.23.24",
     "next": "^15.4.9",
-    "play-dl": "^1.9.7",
     "postcss": "^8.5.6",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.3.1",
-    "webdav": "^5.10.0",
-    "ytdl-core": "^4.11.5"
+    "webdav": "^5.10.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.11",

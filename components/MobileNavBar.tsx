@@ -21,14 +21,17 @@ export function MobileNavBar() {
   const reduceMotion = Boolean(customization?.reduceMotion);
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/95 backdrop-blur-xl px-2 py-1.5 justify-around items-center">
+    <nav aria-label="Mobile Navigation" className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/95 backdrop-blur-xl px-2 py-1.5 justify-around items-center">
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
           <button
+            type="button"
             key={tab.id}
             id={`mobile-tab-${tab.id}`}
             onClick={() => actions.setActiveTab(tab.id)}
+            aria-label={tab.label}
+            aria-current={isActive ? 'page' : undefined}
             className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all duration-200 ${
               isActive ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-slate-200'
             }`}

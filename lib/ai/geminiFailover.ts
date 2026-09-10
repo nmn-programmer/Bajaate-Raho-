@@ -81,7 +81,7 @@ export async function executeWithFailover<T>(
   keyConfig: ApiKeyConfig | null | undefined,
   task: (ai: GoogleGenAI, modelName: string) => Promise<T>,
   preferredModel: string = 'gemini-3.5-flash',
-  fallbackModel: string = 'gemini-2.5-flash'
+  fallbackModel: string = 'gemini-3.1-flash-lite'
 ): Promise<FailoverExecutionResult<T>> {
   const failoverLogs: KeyFailoverLog[] = [];
 

@@ -3,6 +3,8 @@
 import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
+import { notify } from '@/lib/toast';
+import { Dialog } from '@/components/ui';
 import {
   KeyRound,
   ShieldCheck,
@@ -34,6 +36,7 @@ export function ApiKeyManagerView() {
   const [isTestingAll, setIsTestingAll] = useState(false);
   const [jsonExportString, setJsonExportString] = useState('');
   const [showJsonModal, setShowJsonModal] = useState(false);
+  const [showClearModal, setShowClearModal] = useState(false);
   const [jsonImportText, setJsonImportText] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -175,8 +178,9 @@ export function ApiKeyManagerView() {
       setPrimaryKeyInput(importedConfig.primaryKey || '');
       setShowJsonModal(false);
       setJsonImportText('');
+      notify.success('Configuration Imported', 'API Key configuration loaded successfully.');
     } catch (err: any) {
-      alert(`Invalid JSON Config: ${err.message}`);
+      notify.error('Invalid JSON Config', err.message || 'Failed to parse JSON configuration file.');
     }
   };
 
@@ -356,12 +360,7 @@ export function ApiKeyManagerView() {
           <div className="flex items-center gap-2">
             {(apiKeyConfig.fallbackKeys.length > 0 || apiKeyConfig.primaryKey) && (
               <button
-                onClick={() => {
-                  if (window.confirm('Are you sure you want to delete all stored API keys?')) {
-                    actions.clearAllApiKeys();
-                    setPrimaryKeyInput('');
-                  }
-                }}
+                onClick={() => setShowClearModal(true)}
                 className="flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-400 transition-colors"
               >
                 <Trash2 className="h-3 w-3" />
@@ -517,7 +516,7 @@ export function ApiKeyManagerView() {
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  {log.latencyMs ? `${log.latencyMs}ms • ` : ''}{log.modelUsed || 'gemini-3.8-flash'}
+                  {log.latencyMs ? `${log.latencyMs}ms • ` : ''}{log.modelUsed || 'gemini-3.5-flash'}
                 </div>
               </div>
             ))
@@ -561,7 +560,7 @@ export function ApiKeyManagerView() {
                   <button
                     onClick={() => {
                       navigator.clipboard.writeText(jsonExportString);
-                      alert('Configuration copied to clipboard!');
+                      notify.success('Copied to clipboard', 'API Key configuration copied.');
                     }}
                     className="flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-bold text-white transition-all"
                   >
@@ -648,6 +647,33 @@ export function ApiKeyManagerView() {
           </div>
         </div>
       )}
+      {/* Clear Keys Confirmation Dialog */}
+      <Dialog
+        isOpen={showClearModal}
+        onClose={() => setShowClearModal(false)}
+        title="Delete All API Keys?"
+        description="Are you sure you want to delete all stored API keys? This action cannot be undone."
+      >
+        <div className="flex items-center justify-end gap-2 pt-4">
+          <button
+            onClick={() => setShowClearModal(false)}
+            className="rounded-xl px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => {
+              actions.clearAllApiKeys();
+              setPrimaryKeyInput('');
+              setShowClearModal(false);
+              notify.success('Keys Cleared', 'All stored API keys have been removed.');
+            }}
+            className="rounded-xl bg-rose-500 hover:bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition-all"
+          >
+            Delete All
+          </button>
+        </div>
+      </Dialog>
     </div>
   );
 }

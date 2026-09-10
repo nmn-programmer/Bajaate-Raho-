@@ -1,0 +1,911 @@
+import { Track } from '@/types/audio';
+import {
+  INITIAL_TRACKS,
+  INITIAL_PLAYLISTS,
+} from '@/lib/data/initialCatalog';
+import { audioStorage } from '@/lib/storage/indexedDb';
+import { audioEngine } from '@/lib/audio/audioEngine';
+import { youtubePlayer } from '@/lib/audio/youtubePlayer';
+import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
+import { mediaSessionManager } from '@/lib/audio/mediaSession';
+import { notify } from '@/lib/toast';
+import {
+  globalState,
+  updateState,
+  getGlobalAudioElement,
+  safePlayAudio,
+  preCacheUpcomingTracks,
+  triggerHaptic,
+  silentCatch,
+  ensureSystemFavoritesPlaylist,
+  playerStoreActions,
+  DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_CUSTOMIZATION,
+  activeBlobUrlRef,
+  setActiveBlobUrlRef,
+  sleepTimerTimeoutId,
+  setSleepTimerTimeoutId,
+  setIsRehydratingStorage,
+  setConsecutiveErrorCount,
+} from '../core';
+
+export const playbackActions = {
+  async initFromStorage() {
+    if (typeof window === 'undefined') return;
+
+    // Failsafe watchdog timer: guarantees isStorageLoaded becomes true within 2.5 seconds max
+    const watchdogTimer = setTimeout(() => {
+      if (!globalState.isStorageLoaded) {
+        console.warn('Storage load watchdog triggered: forcing isStorageLoaded = true');
+        updateState({
+          isStorageLoaded: true,
+          tracks: globalState.tracks.length > 0 ? globalState.tracks : INITIAL_TRACKS,
+          queue: globalState.queue.length > 0 ? globalState.queue : INITIAL_TRACKS,
+        });
+      }
+    }, 2500);
+
+    try {
+      // Connect online/offline listeners
+      updateState({ isOnline: navigator.onLine });
+      window.addEventListener('online', () => updateState({ isOnline: true }));
+      window.addEventListener('offline', () => updateState({ isOnline: false }));
+
+      // Single batched IndexedDB read transaction with 2s timeout
+      const initialData = await Promise.race([
+        audioStorage.getInitialAppState(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('IndexedDB init timeout')), 2000)),
+      ]).catch((err) => {
+        console.warn('IndexedDB initial app state load fallback:', err);
+        return {
+          isInitialized: false,
+          apiKeyConfig: null,
+          remoteDrives: [],
+          tracks: INITIAL_TRACKS,
+          playlists: INITIAL_PLAYLISTS,
+          cachedTrackIds: [],
+          audioSettings: null,
+          customizationSettings: null,
+          queueState: null,
+        };
+      });
+
+      const {
+        isInitialized,
+        apiKeyConfig: savedKeys,
+        remoteDrives: savedDrives,
+        tracks: initialSavedTracks,
+        playlists: savedPlaylists,
+        cachedTrackIds: cachedIds,
+        audioSettings: savedAudioSettings,
+        customizationSettings: savedCustomization,
+        queueState: savedQueueState,
+      } = initialData as any;
+
+      // Load API keys
+      if (savedKeys) updateState({ apiKeyConfig: savedKeys });
+
+      // Load Remote Drives
+      if (savedDrives && savedDrives.length > 0) {
+        updateState({ remoteDrives: savedDrives });
+      } else if (!isInitialized) {
+        // Will be initialized if needed
+      } else {
+        updateState({ remoteDrives: [] });
+      }
+
+      // Load Tracks
+      let savedTracks = initialSavedTracks;
+      
+      // Auto-migrate old Pixabay or SoundHelix URLs to stable /api/stream endpoints
+      let migrationPerformed = false;
+      if (savedTracks && savedTracks.length > 0) {
+        savedTracks = savedTracks.map((track: Track) => {
+          if (track.source === 'youtube' || track.youtubeId) {
+            const yId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
+            if (yId && (!track.url || !track.url.startsWith('/api/youtube/stream'))) {
+              migrationPerformed = true;
+              return { ...track, url: `/api/youtube/stream?v=${yId}`, format: 'wav' };
+            }
+          }
+          if (track.url && (track.url.includes('pixabay.com') || track.url.includes('pixabay.co') || track.url.includes('soundhelix.com'))) {
+            const correspondingInitial = INITIAL_TRACKS.find((init) => init.id === track.id);
+            if (correspondingInitial) {
+              migrationPerformed = true;
+              return { ...track, url: correspondingInitial.url };
+            }
+          }
+          return track;
+        });
+        if (migrationPerformed) {
+          await audioStorage.saveTracks(savedTracks);
+        }
+      }
+
+      let rawTracks = (savedTracks && savedTracks.length > 0) ? savedTracks : (!isInitialized ? INITIAL_TRACKS : []);
+      if (!savedTracks || savedTracks.length === 0) {
+        if (!isInitialized) await audioStorage.saveTracks(INITIAL_TRACKS);
+      }
+
+      // One-time cleanup for unverified legacy cache
+      let effectiveCachedIds: string[] = cachedIds || [];
+      try {
+        const unverifiedIds = await audioStorage.getUnverifiedCachedTrackIds();
+        if (unverifiedIds.length > 0) {
+          await Promise.all(unverifiedIds.map((id) => audioStorage.removeCachedTrackAudio(id)));
+          const unverifiedSet = new Set(unverifiedIds);
+          rawTracks = rawTracks.map((t: Track) =>
+            unverifiedSet.has(t.id) ? { ...t, isOfflineCached: false } : t
+          );
+          await audioStorage.saveTracks(rawTracks);
+          effectiveCachedIds = effectiveCachedIds.filter((id) => !unverifiedSet.has(id));
+        }
+      } catch (e) {
+        console.warn('Unverified offline-cache cleanup skipped:', e);
+      }
+
+      // Load Playlists
+      const rawPlaylists = (savedPlaylists && savedPlaylists.length > 0) ? savedPlaylists : (!isInitialized ? INITIAL_PLAYLISTS : []);
+      const syncedPlaylists = ensureSystemFavoritesPlaylist(rawPlaylists, rawTracks);
+      await audioStorage.savePlaylists(syncedPlaylists).catch(silentCatch);
+
+      updateState({
+        tracks: rawTracks,
+        queue: rawTracks,
+        playlists: syncedPlaylists,
+        isPlaying: false,
+        cachedOfflineTrackIds: effectiveCachedIds,
+      });
+
+      if (!isInitialized) {
+        await audioStorage.setStorageInitialized();
+      }
+
+      // Load Audio Settings & Customization
+      if (savedAudioSettings) {
+        updateState({ audioSettings: { ...DEFAULT_AUDIO_SETTINGS, ...savedAudioSettings } });
+      }
+
+      if (savedCustomization) {
+        updateState({
+          customization: {
+            ...DEFAULT_CUSTOMIZATION,
+            ...savedCustomization,
+            reduceMotion: Boolean(savedCustomization.reduceMotion ?? false),
+          },
+        });
+      }
+
+      // Apply saved theme and color mode to documentElement
+      if (typeof document !== 'undefined') {
+        const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
+        const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-color-mode', colorMode);
+        if (colorMode === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.remove('light');
+          document.documentElement.classList.add('dark');
+        }
+        applyThemeVariablesToDocument(globalState.dynamicColors);
+      }
+
+      // Restore Persisted Queue & Last Left Off State from IndexedDB
+      setIsRehydratingStorage(true);
+      if (savedQueueState) {
+        const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'home';
+        const restoredQueue = (savedQueueState.queue && savedQueueState.queue.length > 0) ? savedQueueState.queue : rawTracks;
+        const activeTrack = savedQueueState.currentTrackId
+          ? restoredQueue.find((t: Track) => t.id === savedQueueState.currentTrackId) || restoredQueue[0]
+          : restoredQueue[0];
+
+        const restoredTime = savedQueueState.currentTime || 0;
+
+        updateState({
+          activeTab: restoredTab,
+          queue: restoredQueue,
+          currentTrack: activeTrack,
+          currentTime: restoredTime,
+          duration: activeTrack?.duration || globalState.duration || 180,
+          isPlaying: false,
+          lastLeftOffSession: activeTrack && restoredTime > 2 ? {
+            track: activeTrack,
+            currentTime: restoredTime,
+            activeTab: restoredTab,
+            savedAt: savedQueueState.savedAt || new Date().toISOString(),
+            dismissed: false,
+          } : null,
+        });
+
+        if (activeTrack?.coverArt) {
+          extractArtworkColors(activeTrack.coverArt).then((dynColors) => {
+            updateState({ dynamicColors: dynColors });
+            applyThemeVariablesToDocument(dynColors);
+          }).catch(silentCatch);
+        }
+
+        const audioEl = getGlobalAudioElement();
+        if (audioEl) {
+          audioEl.pause();
+          if (activeTrack && activeTrack.url) {
+            const isLocalBlob =
+              activeTrack.url.startsWith('blob:') ||
+              activeTrack.url.startsWith('local://') ||
+              activeTrack.isOfflineCached ||
+              activeTrack.source === 'local_dir';
+
+            if (isLocalBlob) {
+              audioStorage.getCachedTrackAudioEntry(activeTrack.id).then((cachedEntry) => {
+                if (cachedEntry && cachedEntry.verified && cachedEntry.blob.size > 1000 && !cachedEntry.blob.type.startsWith('text/')) {
+                  if (activeBlobUrlRef) {
+                    try { URL.revokeObjectURL(activeBlobUrlRef); } catch {}
+                  }
+                  const newBlob = URL.createObjectURL(cachedEntry.blob);
+                  setActiveBlobUrlRef(newBlob);
+                  audioEl.src = newBlob;
+                  if (restoredTime > 0) {
+                    audioEl.currentTime = restoredTime;
+                  }
+                } else if (activeTrack.url && activeTrack.url.startsWith('http')) {
+                  audioEl.src = activeTrack.url;
+                  if (restoredTime > 0) {
+                    const applyRestoredSeek = () => {
+                      try {
+                        audioEl.currentTime = restoredTime;
+                      } catch {}
+                    };
+                    if (audioEl.readyState >= 1) {
+                      applyRestoredSeek();
+                    } else {
+                      audioEl.addEventListener('loadedmetadata', applyRestoredSeek, { once: true });
+                      audioEl.addEventListener('canplay', applyRestoredSeek, { once: true });
+                    }
+                  }
+                }
+              }).catch(silentCatch);
+            } else if (activeTrack.url.startsWith('http')) {
+              audioEl.src = activeTrack.url;
+              const applyInitialSeek = () => {
+                try {
+                  if (restoredTime > 0 && Math.abs(audioEl.currentTime - restoredTime) > 0.5) {
+                    audioEl.currentTime = restoredTime;
+                  }
+                } catch (e) {
+                  // Browser might reject seek until loaded
+                }
+              };
+
+              if (audioEl.readyState >= 1) {
+                applyInitialSeek();
+              } else {
+                audioEl.addEventListener('loadedmetadata', applyInitialSeek, { once: true });
+                audioEl.addEventListener('canplay', applyInitialSeek, { once: true });
+              }
+            }
+          }
+        }
+      } else {
+        updateState({ isPlaying: false });
+        const audioEl = getGlobalAudioElement();
+        if (audioEl) {
+          audioEl.pause();
+        }
+      }
+      setTimeout(() => {
+        setIsRehydratingStorage(false);
+      }, 500);
+
+      // Load Failover Logs
+      const logs = await audioStorage.getFailoverLogs();
+      if (logs) updateState({ failoverLogs: logs.slice(0, 50) });
+
+      // Init Audio Engine
+      const audioEl = getGlobalAudioElement();
+      if (audioEl) {
+        audioEngine.init(audioEl);
+        audioEngine.setMasterVolume(globalState.volume);
+        audioEngine.setEqGains(globalState.audioSettings.equalizerGains);
+        audioEngine.setEqEnabled(globalState.audioSettings.equalizerEnabled);
+        audioEngine.setVolumeNormalization(globalState.audioSettings.volumeNormalization, globalState.audioSettings.targetLUFS);
+      }
+
+      // Set up Media Session API Handlers (Issue 6)
+      mediaSessionManager.setupHandlers({
+        onPlay: () => playerStoreActions.togglePlayPause(),
+        onPause: () => playerStoreActions.togglePlayPause(),
+        onPrev: () => playerStoreActions.prevTrack(),
+        onNext: () => playerStoreActions.nextTrack(),
+        onSeekTo: (time) => playerStoreActions.seekTo(time),
+        onSeekBackward: (offset) => playerStoreActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
+        onSeekForward: (offset) => playerStoreActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
+      });
+
+      if (globalState.currentTrack) {
+        mediaSessionManager.updateMetadata(globalState.currentTrack, false);
+      }
+      clearTimeout(watchdogTimer);
+      updateState({ isStorageLoaded: true });
+    } catch (err) {
+      console.warn('Could not initialize from IndexedDB:', err);
+      clearTimeout(watchdogTimer);
+      updateState({ isStorageLoaded: true });
+    }
+  },
+
+  async playTrack(track: Track, newQueue?: Track[], startTime?: number) {
+    const audioEl = getGlobalAudioElement();
+    if (!audioEl) return;
+
+    audioEngine.resume();
+
+    // Crossfade: If music currently playing and crossfade > 0, smoothly fade out
+    const crossfadeSec = globalState.audioSettings.crossfadeDuration || 0;
+    if (crossfadeSec > 0 && globalState.isPlaying) {
+      try {
+        await audioEngine.fadeOut(Math.min(1.2, crossfadeSec));
+      } catch (e) {
+        // Continue if interrupted
+      }
+    }
+
+    // Revoke previous active blob URL to prevent heap bloat
+    if (activeBlobUrlRef) {
+      try {
+        URL.revokeObjectURL(activeBlobUrlRef);
+      } catch {}
+      setActiveBlobUrlRef(null);
+    }
+
+    // Check if offline cached version exists or track is a local file
+    let playUrl = track.url;
+    let isOfflineCached = false;
+
+    const isLocalOrCached =
+      globalState.cachedOfflineTrackIds.includes(track.id) ||
+      track.source === 'local_dir' ||
+      track.isOfflineCached ||
+      track.url?.startsWith('blob:') ||
+      track.url?.startsWith('local://');
+
+    if (isLocalOrCached) {
+      const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
+      if (cachedEntry && cachedEntry.verified && cachedEntry.blob.size > 1000 && !cachedEntry.blob.type.startsWith('text/')) {
+        playUrl = URL.createObjectURL(cachedEntry.blob);
+        setActiveBlobUrlRef(playUrl);
+        isOfflineCached = true;
+      } else if (cachedEntry && !cachedEntry.verified) {
+        console.warn(`[Player] Ignoring unverified cached audio for "${track.title}"; will re-fetch from source.`);
+      } else if (cachedEntry && cachedEntry.blob.size <= 1000) {
+        console.warn(`[Player] Evicting corrupted cached audio (${cachedEntry.blob.size} bytes) for ${track.title}`);
+        await audioStorage.removeCachedTrackAudio(track.id);
+        const nextCachedIds = globalState.cachedOfflineTrackIds.filter((id) => id !== track.id);
+        updateState({ cachedOfflineTrackIds: nextCachedIds });
+      }
+    }
+
+    // Safety guard against expired ephemeral blob URLs
+    if (playUrl?.startsWith('blob:') && !isOfflineCached) {
+      console.warn(`[Player] Stale ephemeral blob URL encountered without cached audio for "${track.title}".`);
+      notify.error('Audio Unavailable', `The audio file for "${track.title}" is not available in browser memory. Please re-import this track.`);
+      updateState({
+        isPlaying: false,
+        playbackError: {
+          trackId: track.id,
+          trackTitle: track.title,
+          message: `Audio file unavailable for "${track.title}". Please re-import this track.`,
+        },
+      });
+      return;
+    }
+
+    const targetQueue = newQueue || globalState.queue;
+    const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
+
+    // Real client-side canvas pixel sampling color extractor
+    extractArtworkColors(track.coverArt || '').then((dynColors) => {
+      updateState({ dynamicColors: dynColors });
+      applyThemeVariablesToDocument(dynColors);
+    }).catch(silentCatch);
+
+    updateState({
+      currentTrack: track,
+      queue: targetQueue,
+      isPlaying: true,
+      currentTime: initialSeekTime,
+      duration: track.duration || 180,
+      activeLyricIndex: 0,
+      playbackError: null,
+    });
+
+    // Persist queue to IndexedDB
+    audioStorage.saveQueueState({
+      queue: targetQueue,
+      currentTrackId: track.id,
+      currentTime: initialSeekTime,
+    }).catch(silentCatch);
+
+    // Real LUFS volume normalization
+    if (globalState.audioSettings.volumeNormalization) {
+      if (track.replayGainLUFS !== undefined) {
+        audioEngine.setTrackMeasuredLUFS(track.replayGainLUFS);
+      } else if (track.source === 'youtube' || track.youtubeId) {
+        track.replayGainLUFS = -14;
+        audioEngine.setTrackMeasuredLUFS(-14);
+      } else {
+        audioEngine.analyzeLUFS(playUrl).then(async (lufs) => {
+          track.replayGainLUFS = lufs;
+          audioEngine.setTrackMeasuredLUFS(lufs);
+          await audioStorage.updateTrack(track);
+        }).catch(silentCatch);
+      }
+    }
+
+    // Gapless pre-buffering for the upcoming track in queue
+    if (globalState.audioSettings.gaplessPlayback) {
+      const currIdx = targetQueue.findIndex((t) => t.id === track.id);
+      const nextIdx = currIdx + 1 < targetQueue.length ? currIdx + 1 : 0;
+      const nextTrack = targetQueue[nextIdx];
+      if (nextTrack && nextTrack.url && nextTrack.source !== 'youtube' && !nextTrack.youtubeId) {
+        audioEngine.preBufferTrack(nextTrack.url);
+      }
+    }
+
+    // Background pre-caching for next 2 tracks into IndexedDB during idle time
+    preCacheUpcomingTracks(track, targetQueue);
+
+    const isYouTubeTrack = Boolean(
+      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
+    );
+
+    updateState({ activePlaybackEngine: isYouTubeTrack ? 'youtube-iframe' : 'html5' });
+
+    if (isYouTubeTrack) {
+      const ytId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
+      if (audioEl) {
+        audioEl.pause();
+      }
+
+      youtubePlayer.setCallbacks({
+        onTimeUpdate: (curTime, dur) => {
+          const durationSec = dur || track.duration || 180;
+          updateState({
+            currentTime: curTime,
+            duration: isNaN(durationSec) ? globalState.duration : durationSec,
+          });
+          mediaSessionManager.updatePosition(curTime, durationSec, globalState.audioSettings.playbackSpeed || 1.0);
+        },
+        onPlay: () => {
+          setConsecutiveErrorCount(0);
+          mediaSessionManager.updateMetadata(track, true);
+          updateState({ isPlaying: true, isBuffering: false, playbackError: null });
+        },
+        onPause: () => {
+          mediaSessionManager.updateMetadata(track, false);
+          updateState({ isPlaying: false });
+        },
+        onEnded: () => {
+          playerStoreActions.nextTrack?.(true);
+        },
+        onBuffering: (buffering) => {
+          updateState({ isBuffering: buffering });
+        },
+        onError: (err) => {
+          console.warn('YouTube playback error:', err);
+          notify.error('YouTube Playback Notice', `Skipping "${track.title}" due to playback limits`);
+          playerStoreActions.nextTrack?.(true);
+        },
+      });
+
+      youtubePlayer.loadAndPlayVideo(ytId, initialSeekTime, true);
+      youtubePlayer.setVolume(globalState.isMuted ? 0 : globalState.volume);
+      youtubePlayer.setPlaybackRate(globalState.audioSettings.playbackSpeed || 1.0);
+      if (globalState.isMuted) {
+        youtubePlayer.mute();
+      } else {
+        youtubePlayer.unMute();
+      }
+    } else {
+      youtubePlayer.pause();
+
+      if (audioEl.src !== playUrl) {
+        audioEl.src = playUrl;
+      }
+      audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
+      audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
+
+      if (initialSeekTime > 0) {
+        const applySeek = () => {
+          try {
+            audioEl.currentTime = initialSeekTime;
+          } catch (e) {
+            // Handled
+          }
+        };
+        if (audioEl.readyState >= 1) {
+          applySeek();
+        } else {
+          audioEl.addEventListener('loadedmetadata', applySeek, { once: true });
+          audioEl.addEventListener('canplay', applySeek, { once: true });
+        }
+      }
+      
+      const playedSuccessfully = await safePlayAudio(audioEl);
+      if (playedSuccessfully && crossfadeSec > 0) {
+        audioEngine.fadeIn(Math.min(1.2, crossfadeSec));
+      }
+    }
+
+    mediaSessionManager.updateMetadata(track, true);
+
+    const updatedTrack = {
+      ...track,
+      lastPlayedAt: Date.now(),
+      playCount: (track.playCount || 0) + 1,
+    };
+    await audioStorage.updateTrack(updatedTrack);
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
+      history: [track, ...prev.history.filter((h) => h.id !== track.id)].slice(0, 30),
+    }));
+  },
+
+  togglePlayPause() {
+    audioEngine.resume();
+    const curTrack = globalState.currentTrack;
+    let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
+
+    if (isYouTubeTrack && curTrack) {
+      const expectedYtId = curTrack.youtubeId || (curTrack.id.startsWith('yt_') ? curTrack.id.replace('yt_', '') : '');
+      if (!expectedYtId || youtubePlayer.getLoadedVideoId() !== expectedYtId) {
+        isYouTubeTrack = false;
+        updateState({ activePlaybackEngine: 'html5' });
+      }
+    }
+
+    if (isYouTubeTrack && curTrack) {
+      if (globalState.isPlaying) {
+        youtubePlayer.pause();
+        updateState({ isPlaying: false });
+      } else {
+        youtubePlayer.play();
+        updateState({ isPlaying: true });
+      }
+      return;
+    }
+
+    const audioEl = getGlobalAudioElement();
+    if (!audioEl) return;
+    youtubePlayer.pause();
+
+    if (globalState.isPlaying) {
+      audioEl.pause();
+      updateState({ isPlaying: false });
+    } else {
+      if (!globalState.currentTrack && globalState.tracks.length > 0) {
+        playerStoreActions.playTrack(globalState.tracks[0]);
+      } else if (globalState.currentTrack) {
+        const curTrack = globalState.currentTrack;
+        const curTime = globalState.currentTime || 0;
+        const targetSrc = curTrack.url;
+        if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank' || (!audioEl.src.endsWith(targetSrc) && audioEl.src !== targetSrc && !audioEl.src.startsWith('blob:'))) {
+          playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
+        } else {
+          if (curTime > 0 && Math.abs(audioEl.currentTime - curTime) > 0.5) {
+            try {
+              audioEl.currentTime = curTime;
+            } catch (e) {
+              // Ignore seek error
+            }
+          }
+          safePlayAudio(audioEl).then((success) => {
+            if (!success) {
+              playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
+            }
+          });
+        }
+      }
+    }
+  },
+
+  seekTo(timeInSec: number) {
+    audioEngine.resume();
+    const curTrack = globalState.currentTrack;
+    let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
+    const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
+
+    if (isYouTubeTrack && curTrack) {
+      const expectedYtId = curTrack.youtubeId || (curTrack.id.startsWith('yt_') ? curTrack.id.replace('yt_', '') : '');
+      if (!expectedYtId || youtubePlayer.getLoadedVideoId() !== expectedYtId) {
+        isYouTubeTrack = false;
+        updateState({ activePlaybackEngine: 'html5' });
+      }
+    }
+
+    if (isYouTubeTrack) {
+      youtubePlayer.seekTo(targetTime);
+      updateState({ currentTime: targetTime });
+      return;
+    }
+
+    const audioEl = getGlobalAudioElement();
+    if (!audioEl) return;
+    try {
+      if (isFinite(targetTime)) {
+        audioEl.currentTime = targetTime;
+        updateState({ currentTime: targetTime });
+        if (globalState.isPlaying && audioEl.paused) {
+          safePlayAudio(audioEl);
+        }
+      }
+    } catch {
+      // Seek boundary ignored
+    }
+  },
+
+  nextTrack(autoTriggered = false) {
+    const { queue, currentTrack, repeatMode, audioSettings } = globalState;
+    if (!currentTrack || queue.length === 0) return;
+
+    if (autoTriggered && audioSettings.sleepTimerDuration === -1) {
+      updateState((prev) => ({
+        isPlaying: false,
+        audioSettings: {
+          ...prev.audioSettings,
+          sleepTimerDuration: null,
+          sleepTimerEndAt: null,
+        },
+      }));
+      const audioEl = getGlobalAudioElement();
+      audioEl?.pause();
+      return;
+    }
+
+    if (repeatMode === 'one' && autoTriggered) {
+      playerStoreActions.seekTo(0);
+      const audioEl = getGlobalAudioElement();
+      if (audioEl) safePlayAudio(audioEl);
+      return;
+    }
+
+    triggerHaptic(20);
+    const currentIndex = queue.findIndex((t) => t.id === currentTrack.id);
+    let nextIndex = currentIndex + 1;
+
+    if (nextIndex >= queue.length) {
+      if (repeatMode === 'all') {
+        nextIndex = 0;
+      } else if (globalState.isEndlessRadioEnabled) {
+        const seedTrack = currentTrack;
+        const queuedIds = new Set(queue.map((t) => t.id));
+        const candidateTracks = globalState.tracks.filter((t) => !queuedIds.has(t.id));
+
+        const scored = candidateTracks.map((cand) => {
+          let score = 0;
+          if (seedTrack.genre && cand.genre && cand.genre.toLowerCase().includes(seedTrack.genre.toLowerCase())) {
+            score += 40;
+          }
+          if (seedTrack.mood && cand.mood) {
+            const overlap = cand.mood.filter((m) => seedTrack.mood?.includes(m)).length;
+            score += overlap * 25;
+          }
+          if (seedTrack.energy !== undefined && cand.energy !== undefined) {
+            const diff = Math.abs(seedTrack.energy - cand.energy);
+            if (diff < 0.3) score += 20;
+          }
+          if (seedTrack.bpm && cand.bpm) {
+            const bpmDiff = Math.abs(seedTrack.bpm - cand.bpm);
+            if (bpmDiff < 20) score += 15;
+          }
+          return { track: cand, score };
+        });
+
+        scored.sort((a, b) => b.score - a.score);
+        const bestMatches = scored.filter((s) => s.score > 0).slice(0, 4).map((s) => s.track);
+        const fallbackMatches = bestMatches.length > 0 ? bestMatches : candidateTracks.slice(0, 3);
+
+        if (fallbackMatches.length > 0) {
+          const newQueue = [...queue, ...fallbackMatches];
+          updateState({ queue: newQueue });
+          audioStorage.saveQueueState({
+            queue: newQueue,
+            currentTrackId: fallbackMatches[0].id,
+            currentTime: 0,
+          }).catch(silentCatch);
+
+          notify.info('Endless Radio Mode', `Added ${fallbackMatches.length} similar tracks based on "${seedTrack.title}"`);
+          playerStoreActions.playTrack(fallbackMatches[0]);
+          return;
+        }
+      }
+
+      if (repeatMode === 'off' && autoTriggered) {
+        updateState({ isPlaying: false });
+        return;
+      }
+      nextIndex = 0;
+    }
+
+    const nextTrackItem = queue[nextIndex];
+    if (nextTrackItem) {
+      playerStoreActions.playTrack(nextTrackItem);
+    }
+  },
+
+  prevTrack() {
+    const { queue, currentTrack, currentTime } = globalState;
+    if (!currentTrack || queue.length === 0) return;
+
+    if (currentTime > 3) {
+      playerStoreActions.seekTo(0);
+      return;
+    }
+
+    const currentIndex = queue.findIndex((t) => t.id === currentTrack.id);
+    const prevIndex = (currentIndex - 1 + queue.length) % queue.length;
+    const prevTrackItem = queue[prevIndex];
+    if (prevTrackItem) {
+      playerStoreActions.playTrack(prevTrackItem);
+    }
+  },
+
+  setVolume(vol: number) {
+    const audioEl = getGlobalAudioElement();
+    const clamped = Math.max(0, Math.min(1, vol));
+    if (audioEl) {
+      audioEl.volume = clamped;
+    }
+    youtubePlayer.setVolume(clamped);
+    audioEngine.setMasterVolume(clamped);
+    updateState({ volume: clamped, isMuted: clamped === 0 });
+  },
+
+  toggleMute() {
+    const audioEl = getGlobalAudioElement();
+    const nextMuted = !globalState.isMuted;
+    if (audioEl) {
+      audioEl.volume = nextMuted ? 0 : globalState.volume;
+    }
+    if (nextMuted) {
+      youtubePlayer.mute();
+    } else {
+      youtubePlayer.unMute();
+      youtubePlayer.setVolume(globalState.volume);
+    }
+    audioEngine.setMasterVolume(nextMuted ? 0 : globalState.volume);
+    updateState({ isMuted: nextMuted });
+  },
+
+  toggleShuffle() {
+    updateState((prev) => {
+      const nextShuffle = !prev.shuffle;
+      if (nextShuffle && prev.currentTrack) {
+        const currentIdx = prev.queue.findIndex((t) => t.id === prev.currentTrack!.id);
+        const played = prev.queue.slice(0, currentIdx >= 0 ? currentIdx + 1 : 0);
+        const remaining = prev.queue.slice(currentIdx >= 0 ? currentIdx + 1 : 0);
+        // Fisher-Yates shuffle on remaining queue tail
+        for (let i = remaining.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
+        }
+        const shuffledQueue = [...played, ...remaining];
+        audioStorage.saveQueueState({
+          queue: shuffledQueue,
+          currentTrackId: prev.currentTrack.id,
+          currentTime: prev.currentTime,
+        }).catch(silentCatch);
+        return { shuffle: true, queue: shuffledQueue };
+      }
+      return { shuffle: nextShuffle };
+    });
+  },
+
+  cycleRepeatMode() {
+    const modes: Array<'off' | 'all' | 'one'> = ['off', 'all', 'one'];
+    const curIdx = modes.indexOf(globalState.repeatMode);
+    const next = modes[(curIdx + 1) % modes.length];
+    updateState({ repeatMode: next });
+  },
+
+  clearPlaybackError() {
+    updateState({ playbackError: null });
+  },
+
+  retryPlayback() {
+    const track = globalState.currentTrack;
+    if (track) {
+      updateState({ playbackError: null });
+      playerStoreActions.playTrack(track);
+    }
+  },
+
+  setSleepTimer(durationSecs: number | null) {
+    if (sleepTimerTimeoutId) {
+      clearTimeout(sleepTimerTimeoutId);
+      setSleepTimerTimeoutId(null);
+    }
+
+    if (durationSecs === null) {
+      updateState((prev) => ({
+        audioSettings: {
+          ...prev.audioSettings,
+          sleepTimerDuration: null,
+          sleepTimerEndAt: null,
+        },
+      }));
+      return;
+    }
+
+    if (durationSecs === -1) {
+      updateState((prev) => ({
+        audioSettings: {
+          ...prev.audioSettings,
+          sleepTimerDuration: -1,
+          sleepTimerEndAt: null,
+        },
+      }));
+      return;
+    }
+
+    const endAt = Date.now() + durationSecs * 1000;
+    updateState((prev) => ({
+      audioSettings: {
+        ...prev.audioSettings,
+        sleepTimerDuration: durationSecs,
+        sleepTimerEndAt: endAt,
+      },
+    }));
+
+    const timeout = setTimeout(() => {
+      const audioEl = getGlobalAudioElement();
+      if (audioEl) {
+        let currentVol = globalState.volume;
+        const fadeInterval = setInterval(() => {
+          currentVol = Math.max(0, currentVol - 0.1);
+          audioEl.volume = currentVol;
+          if (currentVol <= 0.05) {
+            clearInterval(fadeInterval);
+            audioEl.pause();
+            audioEl.volume = globalState.volume;
+            updateState((prev) => ({
+              isPlaying: false,
+              audioSettings: {
+                ...prev.audioSettings,
+                sleepTimerDuration: null,
+                sleepTimerEndAt: null,
+              },
+            }));
+          }
+        }, 80);
+      }
+    }, durationSecs * 1000);
+    setSleepTimerTimeoutId(timeout);
+  },
+
+  async resumeLastLeftOff() {
+    const session = globalState.lastLeftOffSession;
+    if (!session || !session.track) return;
+
+    if (session.activeTab && session.activeTab !== globalState.activeTab) {
+      playerStoreActions.setActiveTab(session.activeTab);
+    }
+
+    await playerStoreActions.playTrack(session.track, globalState.queue, session.currentTime);
+
+    updateState((prev) => ({
+      lastLeftOffSession: prev.lastLeftOffSession ? { ...prev.lastLeftOffSession, dismissed: true } : null,
+    }));
+
+    notify.success(
+      'Resumed Playback',
+      `Continuing "${session.track.title}" from ${Math.floor(session.currentTime / 60)}:${Math.floor(session.currentTime % 60).toString().padStart(2, '0')}`
+    );
+  },
+
+  dismissLastLeftOffBanner() {
+    updateState((prev) => ({
+      lastLeftOffSession: prev.lastLeftOffSession ? { ...prev.lastLeftOffSession, dismissed: true } : null,
+    }));
+  },
+};

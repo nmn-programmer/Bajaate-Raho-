@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
+import { VirtualizedTrackList } from '@/components/ui';
 import {
   Tag,
   Sparkles,
@@ -728,66 +729,42 @@ export function TaggingQueueView() {
             </button>
           </div>
 
-          {/* Track List */}
-          <div className="max-h-[600px] overflow-y-auto space-y-1.5 pr-1">
-            {displayedTracks.map((track) => {
-              const isSelected = activeTrack?.id === track.id;
-              const isChecked = checkedTrackIds.has(track.id);
-              return (
-                <div
-                  key={track.id}
-                  onClick={() => handleSelectTrack(track)}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border p-2.5 transition-all ${
-                    isSelected
-                      ? 'border-orange-500/60 bg-orange-500/10'
-                      : isChecked
-                      ? 'border-orange-500/30 bg-slate-900/70'
-                      : 'border-slate-800/80 bg-slate-900/30 hover:border-slate-700 hover:bg-slate-900/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <button
-                      onClick={(e) => toggleCheckTrack(track.id, e)}
-                      className="p-1 text-slate-400 hover:text-orange-400 transition-colors"
-                      title={isChecked ? 'Unselect' : 'Select for batch action'}
-                    >
-                      {isChecked ? (
-                        <CheckSquare className="h-4 w-4 text-orange-400" />
-                      ) : (
-                        <Square className="h-4 w-4 text-slate-600" />
-                      )}
-                    </button>
-                    <img
-                      src={track.coverArt}
-                      alt={track.title}
-                      width={40}
-                      height={40}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                    />
-                    <div className="min-w-0">
-                      <p className={`truncate text-xs font-bold ${isSelected ? 'text-orange-400' : 'text-white'}`}>
-                        {track.title}
-                      </p>
-                      <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                    {track.tagsDirty ? (
-                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-400">
-                        DIRTY
-                      </span>
-                    ) : (
-                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400">
-                        SYNCED
-                      </span>
-                    )}
-                  </div>
+          {/* Virtualized Track List */}
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 overflow-hidden">
+            <VirtualizedTrackList
+              tracks={displayedTracks}
+              currentTrackId={activeTrack?.id}
+              selectedTrackIds={Array.from(checkedTrackIds)}
+              showCheckbox={true}
+              maxHeight="600px"
+              itemHeight={56}
+              emptyMessage="No tracks matched search criteria"
+              onSelectTrack={(track) => handleSelectTrack(track)}
+              onToggleSelect={(trackId, _idx, _isAlt) => {
+                setCheckedTrackIds((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(trackId)) {
+                    next.delete(trackId);
+                  } else {
+                    next.add(trackId);
+                  }
+                  return next;
+                });
+              }}
+              rightAction={(track) => (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {track.tagsDirty ? (
+                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-400">
+                      DIRTY
+                    </span>
+                  ) : (
+                    <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400">
+                      SYNCED
+                    </span>
+                  )}
                 </div>
-              );
-            })}
+              )}
+            />
           </div>
         </div>
 

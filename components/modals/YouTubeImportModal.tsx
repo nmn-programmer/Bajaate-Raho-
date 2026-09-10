@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
+import { Dialog } from '@/components/ui/Dialog';
 import {
   Youtube,
   Link,
@@ -36,6 +37,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
   const [editedTitle, setEditedTitle] = useState('');
   const [editedArtist, setEditedArtist] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // Sample quick URLs for user convenience
   const sampleUrls = [
@@ -156,23 +158,23 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
-      onClick={handleModalClose}
+    <Dialog
+      isOpen={isOpen}
+      onClose={handleModalClose}
+      ariaLabel="Import YouTube Songs"
+      showCloseButton={false}
+      initialFocusRef={inputRef}
+      className="max-w-lg overflow-hidden rounded-3xl border border-slate-800/80 bg-gradient-to-b from-slate-900/95 via-slate-900/90 to-slate-950 p-5 sm:p-7 shadow-2xl shadow-rose-950/20"
     >
-      <div
-        id="youtube-import-modal"
-        className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-slate-800/80 bg-gradient-to-b from-slate-900/95 via-slate-900/90 to-slate-950 p-5 sm:p-7 shadow-2xl shadow-rose-950/20"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div id="youtube-import-modal" className="relative w-full">
         {/* Glowing Top Ambient Line */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-500 via-orange-500 to-rose-500" />
+        <div className="absolute -top-5 sm:-top-7 -left-5 sm:-left-7 -right-5 sm:-right-7 h-1 bg-gradient-to-r from-red-500 via-orange-500 to-rose-500" />
 
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-red-600 to-rose-500 text-white shadow-lg shadow-red-500/25">
-              <Youtube className="h-6 w-6" />
+              <Youtube className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
@@ -188,23 +190,26 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
           </div>
 
           <button
+            type="button"
             id="btn-close-youtube-modal"
             onClick={handleModalClose}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800 transition-all"
+            aria-label="Close dialog"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-all"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* URL Input Form */}
         <form onSubmit={handleFetchMetadata} className="space-y-4">
           <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+            <label htmlFor="youtube-url-input" className="block text-xs font-bold uppercase tracking-wider text-slate-400">
               YouTube or YouTube Music Link
             </label>
             <div className="relative">
-              <Link className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Link className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" aria-hidden="true" />
               <input
+                ref={inputRef}
                 id="youtube-url-input"
                 type="text"
                 value={inputUrl}
@@ -427,6 +432,6 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 }

@@ -20,16 +20,17 @@ interface NavItem {
 
 export function NavigationSidebar() {
   const [
-    { tracks, playlists, remoteDrives, cachedOfflineTrackIds, activeTab, isLeftSidebarCollapsed, customization },
+    { trackCount, dirtyTagsCount, playlistsCount, remoteDrivesCount, offlineCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
     actions,
   ] = usePlayerStore((s) => ({
-    tracks: s.tracks,
-    playlists: s.playlists,
-    remoteDrives: s.remoteDrives,
-    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
+    trackCount: s.tracks.length,
+    dirtyTagsCount: s.tracks.filter((t) => t.tagsDirty).length,
+    playlistsCount: s.playlists.length,
+    remoteDrivesCount: s.remoteDrives.length,
+    offlineCount: s.cachedOfflineTrackIds.length,
     activeTab: s.activeTab,
     isLeftSidebarCollapsed: s.isLeftSidebarCollapsed,
-    customization: s.customization,
+    reduceMotion: Boolean(s.customization?.reduceMotion),
   }));
 
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
@@ -37,17 +38,16 @@ export function NavigationSidebar() {
 
   const navItems: NavItem[] = [
     { id: 'home', label: 'Home & For You' },
-    { id: 'library', label: 'Audio Library', badge: tracks.length },
-    { id: 'playlists', label: 'Playlists', badge: playlists.length },
+    { id: 'library', label: 'Audio Library', badge: trackCount },
+    { id: 'playlists', label: 'Playlists', badge: playlistsCount },
     { id: 'ai_magic', label: 'AI Magic & Vibes' },
-    { id: 'tagging', label: 'Batch Tagging', badge: tracks.filter((t) => t.tagsDirty).length || undefined },
-    { id: 'drives', label: 'Drives & Storage', badge: remoteDrives.length },
-    { id: 'offline', label: 'Offline Vault', badge: cachedOfflineTrackIds.length || undefined },
+    { id: 'tagging', label: 'Batch Tagging', badge: dirtyTagsCount || undefined },
+    { id: 'drives', label: 'Drives & Storage', badge: remoteDrivesCount },
+    { id: 'offline', label: 'Offline Vault', badge: offlineCount || undefined },
     { id: 'settings', label: 'Settings & DSP' },
   ];
 
   const isCollapsed = isLeftSidebarCollapsed;
-  const reduceMotion = Boolean(customization?.reduceMotion);
 
   return (
     <aside
@@ -65,34 +65,40 @@ export function NavigationSidebar() {
             </span>
           )}
           <button
+            type="button"
             id="btn-toggle-left-sidebar"
             onClick={() => actions.toggleLeftSidebar()}
+            aria-label={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Navigation Sidebar'}
+            aria-expanded={!isCollapsed}
             title={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Sidebar'}
             className={`flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800/80 hover:text-white transition-all active:scale-95 ${
               isCollapsed ? 'mx-auto' : ''
             }`}
           >
             {isCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4 text-orange-400" />
+              <PanelLeftOpen className="h-4 w-4 text-orange-400" aria-hidden="true" />
             ) : (
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
         </div>
 
         {/* Main Nav Items List */}
-        <nav className="space-y-1 relative">
+        <nav aria-label="Primary Navigation" className="space-y-1 relative">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             const isHovered = hoveredTab === item.id;
 
             return (
               <button
+                type="button"
                 key={item.id}
                 id={`nav-tab-${item.id}`}
                 onClick={() => actions.setActiveTab(item.id)}
                 onMouseEnter={() => setHoveredTab(item.id)}
                 onMouseLeave={() => setHoveredTab(null)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={`${item.label}${item.badge !== undefined ? ` (${item.badge})` : ''}`}
                 title={isCollapsed ? item.label : undefined}
                 className={`group relative flex w-full items-center rounded-xl text-xs font-semibold transition-all duration-200 ${
                   isCollapsed
@@ -131,7 +137,7 @@ export function NavigationSidebar() {
 
                 {/* Small indicator dot in collapsed mode if badge exists */}
                 {isCollapsed && item.badge !== undefined && (
-                  <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-orange-500" />
+                  <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-orange-500" aria-hidden="true" />
                 )}
               </button>
             );
@@ -141,10 +147,12 @@ export function NavigationSidebar() {
         {/* Quick Import Action */}
         <div className="pt-1">
           <button
+            type="button"
             id="btn-sidebar-import-youtube"
             onClick={() => actions.openYouTubeImportModal()}
             onMouseEnter={() => setIsYoutubeHovered(true)}
             onMouseLeave={() => setIsYoutubeHovered(false)}
+            aria-label="Import Audio via YouTube Link"
             title="Import Audio via YouTube Link"
             className={`flex w-full items-center rounded-xl border border-red-500/30 bg-gradient-to-r from-red-500/10 via-rose-500/10 to-orange-500/10 hover:from-red-500/20 hover:to-rose-500/20 text-xs font-bold text-red-400 hover:text-red-300 transition-all shadow-sm active:scale-95 group ${
               isCollapsed ? 'justify-center p-3' : 'justify-between px-3 py-2'
@@ -160,7 +168,7 @@ export function NavigationSidebar() {
               />
               {!isCollapsed && <span>Import YouTube Songs</span>}
             </div>
-            {!isCollapsed && <Plus className="h-3.5 w-3.5 text-red-400" />}
+            {!isCollapsed && <Plus className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />}
           </button>
         </div>
 

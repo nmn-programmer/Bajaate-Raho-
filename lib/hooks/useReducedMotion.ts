@@ -26,20 +26,44 @@ function getServerSnapshot() {
  * Synchronizes the 'reduce-motion' class on <html> for CSS keyframes, transitions, and backdrop-blur suppression.
  */
 export function useReducedMotion(): boolean {
-  const [reduceMotionSetting] = usePlayerStore((s) => s.customization.reduceMotion);
+  const [customization] = usePlayerStore((s) => s.customization);
   const osPrefersReducedMotion = useSyncExternalStore(
     subscribeMediaQuery,
     getMediaQuerySnapshot,
     getServerSnapshot
   );
 
-  const isReducedMotion = Boolean(reduceMotionSetting ?? false) || osPrefersReducedMotion;
+  const isBatterySaver = Boolean(customization?.powerSaverMode || customization?.batterySaverPreset);
+  const isReducedMotion = Boolean(
+    customization?.reduceMotion ||
+    customization?.enableTransitionAnimations === false ||
+    isBatterySaver ||
+    osPrefersReducedMotion
+  );
+  const isNoBlur = Boolean(
+    customization?.enableBackdropBlur === false ||
+    customization?.disableBlur ||
+    isBatterySaver
+  );
+  const isNoAmbientGlow = Boolean(
+    customization?.enableAmbientGlow === false ||
+    customization?.disableAmbientGlow ||
+    isBatterySaver
+  );
+  const isNoParallax = Boolean(
+    customization?.enableParallax === false ||
+    customization?.disableParallax ||
+    isBatterySaver
+  );
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('reduce-motion', isReducedMotion);
+      document.documentElement.classList.toggle('no-blur', isNoBlur);
+      document.documentElement.classList.toggle('no-ambient-glow', isNoAmbientGlow);
+      document.documentElement.classList.toggle('no-parallax', isNoParallax);
     }
-  }, [isReducedMotion]);
+  }, [isReducedMotion, isNoBlur, isNoAmbientGlow, isNoParallax]);
 
   return isReducedMotion;
 }

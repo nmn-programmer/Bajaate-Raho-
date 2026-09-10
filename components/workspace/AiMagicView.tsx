@@ -81,10 +81,19 @@ export function AiMagicView() {
         throw new Error('Server returned non-JSON response');
       }
 
-      if (json.success && json.results) {
-        setVibeResults(json.results);
+      if (json.success && Array.isArray(json.results)) {
+        // Enforce the relevance floor on the client as well (Finding 9)
+        const filtered = json.results.filter((r: any) => {
+          const score = typeof r.score === 'number' ? r.score : (r.similarityScore ? r.similarityScore * 100 : 0);
+          return score >= 55;
+        });
+        setVibeResults(filtered);
         setVibeExplanation(json.explanation || 'Matches found based on audio vibe & energy analysis.');
-        notify.success('AI semantic match complete', `Found ${json.results.length} tracks`);
+        if (filtered.length > 0) {
+          notify.success('AI semantic match complete', `Found ${filtered.length} track${filtered.length > 1 ? 's' : ''}`);
+        } else {
+          notify.info('No strong matches', 'No tracks met the 55% relevance threshold. Try refining your query.');
+        }
       } else {
         notify.info('No matching vibes found', json.error || 'Try refining your query');
       }
@@ -241,7 +250,7 @@ export function AiMagicView() {
         </div>
 
         {/* Results Area */}
-        {vibeResults.length > 0 && (
+        {vibeResults.length > 0 ? (
           <div className="space-y-3 pt-3 border-t border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs font-bold text-white flex items-center gap-2">
@@ -296,13 +305,13 @@ export function AiMagicView() {
                         </p>
                         <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
                         <p className="text-[10px] text-orange-300/80 italic line-clamp-1 mt-0.5">
-                          {res.matchReason}
+                          {res.matchReason || res.reason || 'Vibe match'}
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0 ml-2">
                       <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-400">
-                        {Math.round((res.similarityScore || 0.9) * 100)}%
+                        {Math.round(typeof res.score === 'number' ? res.score : (res.similarityScore || 0.9) * 100)}%
                       </span>
                       <button
                         onClick={(e) => {
@@ -320,7 +329,12 @@ export function AiMagicView() {
               })}
             </div>
           </div>
-        )}
+        ) : vibeExplanation && !isSearchingVibe ? (
+          <div className="pt-3 border-t border-slate-800 text-center py-6 text-slate-400 text-xs">
+            <p className="font-semibold text-slate-300">No tracks met the 55% relevance threshold</p>
+            <p className="text-[11px] text-slate-500 mt-1">{vibeExplanation}</p>
+          </div>
+        ) : null}
       </div>
       )}
 

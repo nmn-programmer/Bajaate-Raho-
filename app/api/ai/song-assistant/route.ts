@@ -3,6 +3,15 @@ import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFai
 import { ApiKeyConfig } from '@/types/audio';
 import { cleanTrackMetadata } from '@/lib/audio/metadataSanitizer';
 import { AcoustIdResult } from '@/lib/audio/chromaprint';
+import {
+  verifyTrackWithItunes,
+  verifyTrackWithDeezer,
+  checkCrossSourceAgreement,
+} from '@/lib/audio/catalogVerification';
+import {
+  searchLrclibWithArtistVerification,
+  computeAlgorithmicLrcTimestamps,
+} from '@/lib/audio/lyricsService';
 
 interface SongAssistantRequest {
   trackId: string;
@@ -120,7 +129,7 @@ export async function POST(req: NextRequest) {
 
     let aiFailoverResult: any = null;
 
-    // STEP 1: If metadata, acoustics, lyric hints, or audio snippet provided -> Run Gemini 3.8 Flash with Google Search Grounding
+    // STEP 1: If metadata, acoustics, lyric hints, or audio snippet provided -> Run Gemini with Google Search Grounding
     if (needsAiMetadataResolution) {
       try {
         aiFailoverResult = await executeWithFailover(
@@ -202,7 +211,7 @@ Instructions:
             return parseJsonFromAiResponse<any>(response.text);
           },
           'gemini-3.5-flash',
-          'gemini-2.5-flash'
+          'gemini-3.1-flash-lite'
         );
 
         if (aiFailoverResult?.data) {
@@ -218,7 +227,13 @@ Instructions:
           if (typeof aiData.confidenceScore === 'number') {
             confidenceScore = Math.min(99, Math.max(45, Math.round(aiData.confidenceScore)));
           }
-          sourcesList.push('Gemini 3.8 Flash (Search Grounding)');
+          // Finding 11: Dynamic provenance label from actual modelUsed
+          const usedModel = (aiFailoverResult.modelUsed || 'gemini-3.5-flash')
+            .replace('gemini-', 'Gemini ')
+            .replace(/-flash/g, ' Flash')
+            .replace(/-pro/g, ' Pro')
+            .replace(/-lite/g, ' Lite');
+          sourcesList.push(`${usedModel} (Search Grounding)`);
         }
       } catch (err: any) {
         console.warn('Gemini metadata resolution warning:', err?.message || err);
@@ -240,6 +255,10 @@ Instructions:
       }>;
     } | null = null;
 
+    // Track verification matches for cross-source consensus check (Finding 5)
+    let itunesMatch: any = null;
+    let deezerMatch: any = null;
+
     if (options.extractArtwork) {
       const alternativesList: Array<{
         url: string;
@@ -249,144 +268,61 @@ Instructions:
         label: string;
       }> = [];
 
-      // 2A: Query Apple Music / iTunes CDN for 1400x1400 Studio Master Cover Art using cleaned query
+      // 2A: Query Apple Music / iTunes CDN for 1400x1400 Studio Master Cover Art using unified verification (Finding 4)
       try {
-        const queryTerm = targetArtist ? `${targetArtist} ${targetTitle}` : targetTitle;
-        const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
-          queryTerm
-        )}&entity=song&limit=4`;
+        itunesMatch = await verifyTrackWithItunes(targetTitle, targetArtist, duration);
+        if (itunesMatch && itunesMatch.coverArtUrl) {
+          artworkResult = {
+            url: itunesMatch.coverArtUrl,
+            previewUrl: itunesMatch.coverArtUrl.replace('/1400x1400bb.', '/400x400bb.'),
+            source: 'Apple Music / iTunes CDN',
+            dimensions: '1400×1400',
+          };
+          sourcesList.push('Apple Music');
 
-        const res = await fetch(itunesUrl, {
-          headers: { 'User-Agent': 'BajaateRahoAudioIdentifier/2.0' },
-          signal: AbortSignal.timeout(6000),
-        });
+          alternativesList.push({
+            url: itunesMatch.coverArtUrl,
+            previewUrl: itunesMatch.coverArtUrl.replace('/1400x1400bb.', '/400x400bb.'),
+            source: 'Apple Music',
+            dimensions: '1400×1400',
+            label: 'Apple Music Studio Master (1400×1400)',
+          });
 
-        if (res.ok) {
-          const itunesData: { resultCount: number; results: ItunesSongResult[] } = await res.json();
-          if (itunesData.results && itunesData.results.length > 0) {
-            let bestMatch = itunesData.results[0];
-
-            // Tier 3 Duration Cross-Referencing: Match track duration within ±3 seconds to prevent picking wrong edits
-            if (duration && duration > 0) {
-              const exactDurationMatch = itunesData.results.find((item) => {
-                if (!item.trackTimeMillis) return false;
-                const itemDurSec = item.trackTimeMillis / 1000;
-                return Math.abs(itemDurSec - duration) <= 3.0;
-              });
-
-              if (exactDurationMatch) {
-                bestMatch = exactDurationMatch;
-              } else {
-                // Find closest duration match if exact ±3s wasn't met
-                bestMatch = [...itunesData.results].sort((a, b) => {
-                  const diffA = a.trackTimeMillis ? Math.abs(a.trackTimeMillis / 1000 - duration) : 9999;
-                  const diffB = b.trackTimeMillis ? Math.abs(b.trackTimeMillis / 1000 - duration) : 9999;
-                  return diffA - diffB;
-                })[0];
-              }
-            }
-
-            if (bestMatch.artworkUrl100) {
-              const highResUrl = bestMatch.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1400x1400bb.');
-              const previewUrl = bestMatch.artworkUrl100.replace(/\/\d+x\d+bb\./, '/400x400bb.');
-
-              artworkResult = {
-                url: highResUrl,
-                previewUrl,
-                source: 'Apple Music / iTunes CDN',
-                dimensions: '1400×1400',
-              };
-              sourcesList.push('Apple Music');
-
-              alternativesList.push({
-                url: highResUrl,
-                previewUrl,
-                source: 'Apple Music',
-                dimensions: '1400×1400',
-                label: 'Apple Music Studio Master (1400×1400)',
-              });
-
-              // Backfill album or year if missing
-              if (!resolvedAlbum && bestMatch.collectionName) {
-                resolvedAlbum = bestMatch.collectionName;
-              }
-              if (!resolvedYear && bestMatch.releaseDate) {
-                const yr = parseInt(bestMatch.releaseDate.slice(0, 4), 10);
-                if (!isNaN(yr)) resolvedYear = yr;
-              }
-              if (!resolvedGenre && bestMatch.primaryGenreName) {
-                resolvedGenre = bestMatch.primaryGenreName;
-              }
-            }
-          }
+          if (!resolvedAlbum && itunesMatch.album) resolvedAlbum = itunesMatch.album;
+          if (!resolvedYear && itunesMatch.year) resolvedYear = itunesMatch.year;
+          if (!resolvedGenre && itunesMatch.genre) resolvedGenre = itunesMatch.genre;
         }
       } catch (err: any) {
-        console.warn('iTunes artwork fetch warning:', err?.message || err);
+        console.warn('iTunes verification warning:', err?.message || err);
       }
 
-      // 2B: Query Deezer Public API for 1000x1000 Album Art & Discography
+      // 2B: Query Deezer Public API for 1000x1000 Album Art & Discography using unified verification (Finding 4)
       try {
-        const deezerQuery = targetArtist ? `${targetArtist} ${targetTitle}` : targetTitle;
-        const deezerRes = await fetch(
-          `https://api.deezer.com/search?q=${encodeURIComponent(deezerQuery)}&limit=3`,
-          {
-            signal: AbortSignal.timeout(5000),
+        deezerMatch = await verifyTrackWithDeezer(targetTitle, targetArtist, duration);
+        if (deezerMatch && deezerMatch.coverArtUrl) {
+          alternativesList.push({
+            url: deezerMatch.coverArtUrl,
+            previewUrl: deezerMatch.coverArtUrl,
+            source: 'Deezer High-Res CDN',
+            dimensions: '1000×1000',
+            label: 'Deezer Master Album Cover (1000×1000)',
+          });
+          sourcesList.push('Deezer CDN');
+
+          if (!artworkResult) {
+            artworkResult = {
+              url: deezerMatch.coverArtUrl,
+              previewUrl: deezerMatch.coverArtUrl,
+              source: 'Deezer Master Cover',
+              dimensions: '1000×1000',
+            };
           }
-        );
-        if (deezerRes.ok) {
-          const deezerData = await deezerRes.json();
-          if (deezerData?.data && deezerData.data.length > 0) {
-            let dzTrack: DeezerTrackResult = deezerData.data[0];
 
-            // Tier 3 Duration Cross-Referencing: Match track duration within ±3 seconds
-            if (duration && duration > 0) {
-              const exactDurationMatch = deezerData.data.find((item: DeezerTrackResult) => {
-                if (!item.duration) return false;
-                return Math.abs(item.duration - duration) <= 3.0;
-              });
-
-              if (exactDurationMatch) {
-                dzTrack = exactDurationMatch;
-              } else {
-                dzTrack = [...deezerData.data].sort((a: DeezerTrackResult, b: DeezerTrackResult) => {
-                  const diffA = a.duration ? Math.abs(a.duration - duration) : 9999;
-                  const diffB = b.duration ? Math.abs(b.duration - duration) : 9999;
-                  return diffA - diffB;
-                })[0];
-              }
-            }
-
-            const coverXl = dzTrack.album?.cover_xl || dzTrack.album?.cover_big;
-            if (coverXl) {
-              alternativesList.push({
-                url: coverXl,
-                previewUrl: dzTrack.album?.cover_medium || coverXl,
-                source: 'Deezer High-Res CDN',
-                dimensions: '1000×1000',
-                label: 'Deezer Master Album Cover (1000×1000)',
-              });
-              sourcesList.push('Deezer CDN');
-
-              if (!artworkResult) {
-                artworkResult = {
-                  url: coverXl,
-                  previewUrl: dzTrack.album?.cover_medium || coverXl,
-                  source: 'Deezer Master Cover',
-                  dimensions: '1000×1000',
-                };
-              }
-
-              if (!resolvedAlbum && dzTrack.album?.title) {
-                resolvedAlbum = dzTrack.album.title;
-              }
-              if (!resolvedBpm && dzTrack.bpm) {
-                resolvedBpm = Math.round(dzTrack.bpm);
-              }
-            }
-          }
+          if (!resolvedAlbum && deezerMatch.album) resolvedAlbum = deezerMatch.album;
+          if (!resolvedBpm && deezerMatch.bpm) resolvedBpm = deezerMatch.bpm;
         }
       } catch (deezerErr: any) {
-        console.warn('Deezer artwork fetch note:', deezerErr?.message || deezerErr);
+        console.warn('Deezer verification warning:', deezerErr?.message || deezerErr);
       }
 
       // 2C: AI-verified cover art from Google Search Grounding if found
@@ -490,103 +426,71 @@ Instructions:
       }
     }
 
-    // STEP 3: Synchronized Lyrics via LRCLIB Multi-Step API with Gemini 3.8 Flash Fallback
-    let lyricsResult: { syncedLyrics?: string; plainLyrics?: string; source: string } | null = null;
+    // STEP 3: Synchronized Lyrics via LRCLIB with Artist Verification & Algorithmic Sync (Findings 2 & 3)
+    let lyricsResult: {
+      syncedLyrics?: string;
+      plainLyrics?: string;
+      source: string;
+      isEstimatedSync?: boolean;
+    } | null = null;
+
     if (options.extractLyrics) {
       try {
-        let lrclibData: LrclibResponse | null = null;
+        const { lrclibData, source: lrclibSource } = await searchLrclibWithArtistVerification(
+          targetArtist,
+          targetTitle,
+          duration
+        );
 
-        // Try exact match with cleaned artist & title
-        if (targetArtist && targetTitle) {
-          const lrclibGetUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
-            targetArtist
-          )}&track_name=${encodeURIComponent(targetTitle)}`;
-
-          const lrclibRes = await fetch(lrclibGetUrl, {
-            headers: {
-              'User-Agent': 'BajaateRahoAudioIdentifier/2.0 (https://github.com/bajaate-raho)',
-            },
-            signal: AbortSignal.timeout(5000),
-          });
-
-          if (lrclibRes.ok) {
-            lrclibData = await lrclibRes.json();
-          }
-        }
-
-        // If not found or missing synced lyrics, try LRCLIB search queries
-        if (!lrclibData || !lrclibData.syncedLyrics) {
-          const queriesToTry = [
-            targetArtist ? `${targetArtist} ${targetTitle}` : targetTitle,
-            targetTitle,
-            currentTitle,
-          ];
-
-          for (const q of queriesToTry) {
-            if (!q || q.length < 2) continue;
-            try {
-              const searchRes = await fetch(
-                `https://lrclib.net/api/search?q=${encodeURIComponent(q.trim())}`,
-                {
-                  headers: {
-                    'User-Agent': 'BajaateRahoAudioIdentifier/2.0 (https://github.com/bajaate-raho)',
-                  },
-                  signal: AbortSignal.timeout(4500),
-                }
-              );
-              if (searchRes.ok) {
-                const searchResults: LrclibResponse[] = await searchRes.json();
-                if (Array.isArray(searchResults) && searchResults.length > 0) {
-                  const syncedMatch = searchResults.find((r) => Boolean(r.syncedLyrics));
-                  if (syncedMatch) {
-                    lrclibData = syncedMatch;
-                    break;
-                  } else if (!lrclibData && searchResults[0]?.plainLyrics) {
-                    lrclibData = searchResults[0];
-                  }
-                }
-              }
-            } catch (sErr) {
-              // Continue to next query
-            }
-          }
-        }
-
-        if (lrclibData && (lrclibData.syncedLyrics || lrclibData.plainLyrics)) {
+        if (lrclibData?.syncedLyrics) {
           lyricsResult = {
-            syncedLyrics: lrclibData.syncedLyrics || undefined,
-            plainLyrics: lrclibData.plainLyrics || undefined,
-            source: 'LRCLIB Community Database',
+            syncedLyrics: lrclibData.syncedLyrics,
+            plainLyrics:
+              lrclibData.plainLyrics ||
+              lrclibData.syncedLyrics.replace(/\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g, '').trim(),
+            source: lrclibSource,
+            isEstimatedSync: false,
           };
           sourcesList.push('LRCLIB Synced Lyrics');
-          if (lrclibData.syncedLyrics) {
-            confidenceScore = Math.max(confidenceScore, 95);
-          }
+          confidenceScore = Math.max(confidenceScore, 95);
+        } else if (lrclibData?.plainLyrics) {
+          // Authentic plain lyrics with algorithmic pacing
+          const computed = computeAlgorithmicLrcTimestamps(
+            lrclibData.plainLyrics,
+            duration || 180,
+            3.5
+          );
+          lyricsResult = {
+            syncedLyrics: computed.lrcLyrics,
+            plainLyrics: lrclibData.plainLyrics,
+            source: `${lrclibSource} (Algorithmic Sync)`,
+            isEstimatedSync: true,
+          };
+          sourcesList.push('LRCLIB Lyrics (Algorithmic Pacing)');
+          confidenceScore = Math.max(confidenceScore, 90);
         }
       } catch (err: any) {
-        console.warn('LRCLIB API lyrics fetch warning:', err?.message || err);
+        console.warn('LRCLIB lyrics fetch warning:', err?.message || err);
       }
 
-      // If LRCLIB had no synced lyrics, invoke Gemini 3.8 Flash with Google Search Grounding for exact lyrics
-      if (!lyricsResult || !lyricsResult.syncedLyrics) {
+      // If LRCLIB had no lyrics, invoke Gemini 3.5 Flash with Google Search Grounding for authentic PLAIN lyrics
+      if (!lyricsResult || !lyricsResult.plainLyrics) {
         try {
           const aiLyricsResult = await executeWithFailover(
             keyConfig,
             async (ai, modelName) => {
-              const lyricsPrompt = `You are an elite Musicologist, Karaoke Engineer, and Lyrics Synchronizer for "Smart Identifier".
-Search Google for the authentic, official lyrics for this song and format them with synchronized line timestamps:
+              const lyricsPrompt = `You are an elite Musicologist and Lyrics Archivist.
+Search Google for the authentic, verified plain lyrics for this song:
 
 Song Title: "${targetTitle}"
 Artist: "${targetArtist}"
 ${userInputLyrics ? `User Remembered Lyrics Clue: "${userInputLyrics.trim()}"` : ''}
 
 Instructions:
-1. Search Google (Genius, Musixmatch, Spotify Lyrics, AZLyrics) for authentic official lyrics.
-2. Provide synchronized LRC format with [mm:ss.xx] timestamps on every line (e.g. [00:12.45] First lyric line).
-3. If the song is in Hindi / Punjabi / Spanish / etc., provide the native script alongside romanized English.
-4. Return ONLY a valid JSON object matching this schema:
+1. Search Google (Genius, Musixmatch, Spotify Lyrics, AZLyrics) for authentic official lyrics. Do NOT fabricate or invent lyrics.
+2. If the song is in Hindi / Punjabi / Spanish / etc., provide the native script alongside romanized English.
+3. Return ONLY a valid JSON object matching this schema:
 {
-  "syncedLyrics": "[00:08.50]First line of song\n[00:13.20]Second line of song...",
   "plainLyrics": "First line of song\nSecond line of song..."
 }`;
 
@@ -601,22 +505,52 @@ Instructions:
               return parseJsonFromAiResponse<any>(response.text);
             },
             'gemini-3.5-flash',
-            'gemini-2.5-flash'
+            'gemini-3.1-flash-lite'
           );
 
-          if (aiLyricsResult?.data?.syncedLyrics) {
+          if (aiLyricsResult?.data?.plainLyrics) {
+            const computed = computeAlgorithmicLrcTimestamps(
+              aiLyricsResult.data.plainLyrics,
+              duration || 180,
+              3.5
+            );
+            const usedLyricsModel = (aiLyricsResult.modelUsed || 'gemini-3.5-flash')
+              .replace('gemini-', 'Gemini ')
+              .replace(/-flash/g, ' Flash')
+              .replace(/-pro/g, ' Pro')
+              .replace(/-lite/g, ' Lite');
             lyricsResult = {
-              syncedLyrics: aiLyricsResult.data.syncedLyrics,
-              plainLyrics: aiLyricsResult.data.plainLyrics || aiLyricsResult.data.syncedLyrics.replace(/\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g, '').trim(),
-              source: 'Gemini 3.8 Flash (Grounded Transcription)',
+              syncedLyrics: computed.lrcLyrics,
+              plainLyrics: aiLyricsResult.data.plainLyrics,
+              source: `${usedLyricsModel} (Algorithmic Pacing)`,
+              isEstimatedSync: true,
             };
-            sourcesList.push('Gemini AI Lyrics');
-            confidenceScore = Math.max(confidenceScore, 92);
+            sourcesList.push(`${usedLyricsModel} Lyrics`);
+            confidenceScore = Math.max(confidenceScore, 88);
           }
         } catch (aiLyricsErr: any) {
           console.warn('Gemini lyrics generation fallback warning:', aiLyricsErr?.message || aiLyricsErr);
         }
       }
+    }
+
+    // Finding 5: Cross-Source Agreement Check across Gemini, iTunes, Deezer, and AcoustId
+    const crossCheck = checkCrossSourceAgreement({
+      originalArtist: currentArtist,
+      originalTitle: currentTitle,
+      geminiArtist: targetArtist,
+      geminiTitle: targetTitle,
+      itunesArtist: itunesMatch?.artist,
+      itunesTitle: itunesMatch?.title,
+      deezerArtist: deezerMatch?.artist,
+      deezerTitle: deezerMatch?.title,
+      acoustIdArtist: body.acoustIdMatch?.artist,
+      acoustIdTitle: body.acoustIdMatch?.title,
+      baseConfidence: confidenceScore,
+    });
+    confidenceScore = crossCheck.finalConfidenceScore;
+    if (crossCheck.agreementStatus === 'disputed' && crossCheck.disputeNotes.length > 0) {
+      sourcesList.push(`Notice: Disputed candidate metadata (${crossCheck.disputeNotes[0]})`);
     }
 
     // Determine finalized source summary string

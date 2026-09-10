@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
+import { Dialog } from '@/components/ui/Dialog';
 import {
   Search,
   Music,
@@ -280,27 +280,21 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/80 p-4 pt-16 sm:pt-24 backdrop-blur-md"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -12 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative flex w-full max-w-2xl flex-col rounded-2xl border border-slate-800/90 bg-slate-900 shadow-2xl shadow-black/80 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={handleKeyDown}
-          >
-            {/* Top Search Input Box */}
-            <div className="flex items-center border-b border-slate-800 px-4 py-3.5 gap-3 bg-slate-950/60">
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Spotlight Command Search"
+      showCloseButton={false}
+      initialFocusRef={inputRef}
+      overlayClassName="items-start pt-16 sm:pt-24"
+      className="p-0 max-w-2xl bg-slate-900 border-slate-800/90 shadow-black/80 overflow-hidden"
+    >
+      <div
+        className="relative flex w-full flex-col overflow-hidden"
+        onKeyDown={handleKeyDown}
+      >
+        {/* Top Search Input Box */}
+        <div className="flex items-center border-b border-slate-800 px-4 py-3.5 gap-3 bg-slate-950/60">
           <Search className="h-5 w-5 text-orange-400 shrink-0" />
           <input
             ref={inputRef}
@@ -529,9 +523,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
           </div>
           <span className="font-semibold text-orange-400/80">Bajaate Raho Spotlight Search</span>
         </div>
-      </motion.div>
-    </motion.div>
-  )}
-</AnimatePresence>
+      </div>
+    </Dialog>
   );
 }

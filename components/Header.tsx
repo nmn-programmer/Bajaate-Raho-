@@ -56,7 +56,7 @@ export function Header() {
                   Bajaate <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v2.2.0
+                  v2.5.0
                 </span>
                 <span className="hidden sm:inline-block rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
                   AI HI-FI
@@ -72,17 +72,19 @@ export function Header() {
         {/* Global Spotlight Search & Command Trigger Bar */}
         <div className="relative flex-1 max-w-md hidden sm:block">
           <button
+            type="button"
             id="global-search-trigger"
             onClick={() => {
               window.dispatchEvent(new CustomEvent('open-command-search'));
             }}
+            aria-label="Open spotlight search and command palette"
             className="flex w-full items-center justify-between rounded-xl bg-slate-900/90 border border-slate-800/80 py-2 pl-3.5 pr-2.5 text-xs text-slate-400 hover:border-orange-500/60 hover:text-slate-200 transition-all text-left shadow-sm group"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <Search className="h-4 w-4 text-orange-400 shrink-0 group-hover:scale-110 transition-transform" />
+              <Search className="h-4 w-4 text-orange-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
               <span className="truncate">Search songs, playlists, DSP & AI tools...</span>
             </div>
-            <kbd className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[10px] font-mono text-slate-400">
+            <kbd className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[10px] font-mono text-slate-400" aria-label="Command K">
               ⌘K
             </kbd>
           </button>
@@ -92,19 +94,21 @@ export function Header() {
         <div className="flex items-center gap-2">
           {/* Dark / Light Mode Toggle */}
           <button
+            type="button"
             id="btn-header-theme-toggle"
             onClick={() =>
               actions.setCustomization({
                 colorMode: customization.colorMode === 'light' ? 'dark' : 'light',
               })
             }
+            aria-label={`Switch to ${customization.colorMode === 'light' ? 'Dark' : 'Light'} Mode`}
             title={`Switch to ${customization.colorMode === 'light' ? 'Dark' : 'Light'} Mode`}
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-white transition-all active:scale-95"
           >
             {customization.colorMode === 'light' ? (
-              <Sun className="h-4 w-4 text-amber-400" />
+              <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
             ) : (
-              <Moon className="h-4 w-4 text-slate-300" />
+              <Moon className="h-4 w-4 text-slate-300" aria-hidden="true" />
             )}
           </button>
 
@@ -123,8 +127,11 @@ export function Header() {
 
           {/* Right Context Panel Toggle */}
           <button
+            type="button"
             id="btn-header-toggle-right-panel"
             onClick={() => actions.toggleRightPanel()}
+            aria-label={isRightPanelOpen ? 'Collapse side panel' : 'Expand side panel with track info, queue and lyrics'}
+            aria-expanded={isRightPanelOpen}
             title={isRightPanelOpen ? 'Collapse Side Panel' : 'Expand Side Panel (Track Info, Queue & Lyrics)'}
             className={`flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-all active:scale-95 ${
               isRightPanelOpen
@@ -133,11 +140,11 @@ export function Header() {
             }`}
           >
             {isRightPanelOpen ? (
-              <PanelRightClose className="h-4 w-4" />
+              <PanelRightClose className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <PanelRightOpen className="h-4 w-4 text-orange-400" />
+              <PanelRightOpen className="h-4 w-4 text-orange-400" aria-hidden="true" />
             )}
-            <span className="hidden lg:inline text-[11px]">{isRightPanelOpen ? 'Panel' : 'Panel'}</span>
+            <span className="hidden lg:inline text-[11px]">Panel</span>
           </button>
         </div>
       </div>

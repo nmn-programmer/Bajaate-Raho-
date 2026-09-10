@@ -40,6 +40,7 @@ import { Reorder } from 'motion/react';
 
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
+import { VirtualizedTrackList } from '@/components/ui';
 
 export function PlaylistsView() {
   const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
@@ -1433,28 +1434,15 @@ export function PlaylistsView() {
               />
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 divide-y divide-slate-800/40">
-              {addModalTracks.map((tr) => {
-                const isAdded = selectedPlaylist.trackIds.includes(tr.id);
-                return (
-                  <div
-                    key={tr.id}
-                    className="flex items-center justify-between p-2 rounded-xl hover:bg-slate-950 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={tr.coverArt}
-                        alt={tr.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-9 w-9 rounded-lg object-cover shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate">{tr.title}</p>
-                        <p className="text-[11px] text-slate-400 truncate">{tr.artist}</p>
-                      </div>
-                    </div>
-
+            <div className="flex-1 overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-950/40">
+              <VirtualizedTrackList
+                tracks={addModalTracks}
+                maxHeight="50vh"
+                itemHeight={52}
+                emptyMessage="No songs matched search"
+                rightAction={(tr) => {
+                  const isAdded = selectedPlaylist.trackIds.includes(tr.id);
+                  return (
                     <button
                       onClick={() =>
                         isAdded
@@ -1469,9 +1457,9 @@ export function PlaylistsView() {
                     >
                       {isAdded ? 'Added ✓' : 'Add +'}
                     </button>
-                  </div>
-                );
-              })}
+                  );
+                }}
+              />
             </div>
           </div>
         </div>

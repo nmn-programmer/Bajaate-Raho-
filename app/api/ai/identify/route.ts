@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFailover';
 import { ApiKeyConfig, IdentificationPipelineMetrics } from '@/types/audio';
 import { queryAcoustId, AcoustIdResult } from '@/lib/audio/chromaprint';
+import {
+  verifyTrackWithItunes,
+  checkCrossSourceAgreement,
+} from '@/lib/audio/catalogVerification';
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
@@ -183,56 +187,61 @@ Return strictly a valid JSON object matching the schema:
 
     const identifiedData = result.data || {};
 
-    // STEP 3: Verification Against Canonical MusicBrainz / Apple Music Store (Anti-Hallucination)
+    // STEP 3: Verification Against Canonical Apple Music Store & Cross-Source Consensus (Finding 4 & 5)
     let verifiedSource = resolvedAcoustId?.matched ? 'AcoustID + MusicBrainz' : 'Gemini 3.5 Flash';
     let verifiedCoverArt: string | undefined;
 
     const candidateTitle = identifiedData.title || rawTitle || fileName;
     const candidateArtist = identifiedData.artist || rawArtist;
 
+    let itunesMatch: any = null;
     if (candidateTitle) {
       try {
-        const queryTerm = candidateArtist ? `${candidateArtist} ${candidateTitle}` : candidateTitle;
-        const itunesRes = await fetch(
-          `https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&entity=song&limit=3`,
-          {
-            headers: { 'User-Agent': 'BajaateRahoAcousticIdentifier/2.2' },
-            signal: AbortSignal.timeout(4000),
+        // Finding 4: Standardize on rigorous ±3.0s window with closest-candidate fallback
+        itunesMatch = await verifyTrackWithItunes(candidateTitle, candidateArtist, duration);
+
+        if (itunesMatch && (itunesMatch.isExactDurationMatch || !duration)) {
+          // Confirmed canonical match on iTunes
+          verifiedSource = resolvedAcoustId?.matched
+            ? 'AcoustID + Apple Music + MusicBrainz'
+            : 'Apple Music CDN + Discogs Grounding';
+
+          identifiedData.title = itunesMatch.title || identifiedData.title;
+          identifiedData.artist = itunesMatch.artist || identifiedData.artist;
+          if (itunesMatch.album) identifiedData.album = itunesMatch.album;
+          if (itunesMatch.genre) identifiedData.genre = itunesMatch.genre;
+          if (itunesMatch.year) identifiedData.year = itunesMatch.year;
+          if (itunesMatch.coverArtUrl) {
+            verifiedCoverArt = itunesMatch.coverArtUrl;
+            identifiedData.coverArtUrl = verifiedCoverArt;
           }
-        );
-
-        if (itunesRes.ok) {
-          const itunesJson = await itunesRes.json();
-          if (itunesJson.results && itunesJson.results.length > 0) {
-            const best = itunesJson.results[0];
-            const trackDurSec = (best.trackTimeMillis || 0) / 1000;
-            const durMatch = !duration || Math.abs(trackDurSec - duration) <= 25;
-
-            if (durMatch || resolvedAcoustId?.matched) {
-              // Confirmed canonical match
-              verifiedSource = resolvedAcoustId?.matched
-                ? 'AcoustID + Apple Music + MusicBrainz'
-                : 'Apple Music CDN + Discogs Grounding';
-
-              identifiedData.title = best.trackName || identifiedData.title;
-              identifiedData.artist = best.artistName || identifiedData.artist;
-              if (best.collectionName) identifiedData.album = best.collectionName;
-              if (best.primaryGenreName) identifiedData.genre = best.primaryGenreName;
-              if (best.releaseDate) {
-                const yr = parseInt(best.releaseDate.slice(0, 4), 10);
-                if (!isNaN(yr)) identifiedData.year = yr;
-              }
-              if (best.artworkUrl100) {
-                verifiedCoverArt = best.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1400x1400bb.');
-                identifiedData.coverArtUrl = verifiedCoverArt;
-              }
-              identifiedData.confidence = Math.min(99, Math.max(identifiedData.confidence || 85, 96));
-            }
-          }
+          identifiedData.confidence = Math.min(99, Math.max(identifiedData.confidence || 85, 96));
+        } else if (itunesMatch?.coverArtUrl && !identifiedData.coverArtUrl) {
+          verifiedCoverArt = itunesMatch.coverArtUrl;
+          identifiedData.coverArtUrl = verifiedCoverArt;
         }
       } catch (verErr) {
         console.warn('Metadata verification lookup note:', verErr);
       }
+    }
+
+    // Finding 5: Cross-Source Agreement Check across AcoustID, Gemini, and Apple Music
+    const agreement = checkCrossSourceAgreement({
+      originalArtist: rawArtist,
+      originalTitle: rawTitle,
+      geminiArtist: identifiedData.artist,
+      geminiTitle: identifiedData.title,
+      itunesArtist: itunesMatch?.artist,
+      itunesTitle: itunesMatch?.title,
+      acoustIdArtist: resolvedAcoustId?.artist,
+      acoustIdTitle: resolvedAcoustId?.title,
+      baseConfidence: identifiedData.confidence || 85,
+    });
+
+    identifiedData.confidence = agreement.finalConfidenceScore;
+    if (agreement.agreementStatus === 'disputed') {
+      verifiedSource = `${verifiedSource} (Disputed Match: ${agreement.disputeNotes[0] || 'conflicting artist records'})`;
+      identifiedData.summary = `Notice: Multiple candidate matches found across audio catalogs. ${agreement.disputeNotes.join('; ')}. Please verify.`;
     }
 
     const latencyMs = Date.now() - startTime;

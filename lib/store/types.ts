@@ -1,0 +1,66 @@
+import {
+  Track,
+  Playlist,
+  RemoteDriveConfig,
+  ApiKeyConfig,
+  AudioEngineSettings,
+  CustomizationSettings,
+  KeyFailoverLog,
+  AiTaskInfo,
+} from '@/types/audio';
+import { DynamicThemeColors } from '@/lib/audio/colorExtractor';
+
+export interface PlayerState {
+  tracks: Track[];
+  currentTrack: Track | null;
+  isPlaying: boolean;
+  isBuffering: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  isMuted: boolean;
+  queue: Track[];
+  history: Track[];
+  shuffle: boolean;
+  repeatMode: 'off' | 'all' | 'one';
+  activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+  isFullPlayerOpen: boolean;
+  isLyricsOpen: boolean;
+  isEqualizerModalOpen: boolean;
+  isYouTubeImportModalOpen: boolean;
+  isAddToPlaylistModalOpen: boolean;
+  addToPlaylistTarget: { track?: Track | null; trackIds: string[] } | null;
+  isSongAssistantModalOpen: boolean;
+  songAssistantTargetTrack: Track | null;
+  isLeftSidebarCollapsed: boolean;
+  isRightPanelOpen: boolean;
+  rightPanelTab: 'now_playing' | 'queue' | 'lyrics';
+  activeLyricIndex: number;
+  dynamicColors: DynamicThemeColors;
+  audioSettings: AudioEngineSettings;
+  customization: CustomizationSettings;
+  apiKeyConfig: ApiKeyConfig;
+  remoteDrives: RemoteDriveConfig[];
+  playlists: Playlist[];
+  failoverLogs: KeyFailoverLog[];
+  cachedOfflineTrackIds: string[];
+  searchQuery: string;
+  selectedTaggingTrackIds: string[];
+  isAiProcessing: boolean;
+  aiStatusMessage: string;
+  isAiTaskModalOpen: boolean;
+  aiTask: AiTaskInfo | null;
+  aiTaskHistory: AiTaskInfo[];
+  isEndlessRadioEnabled: boolean;
+  isOnline: boolean;
+  isStorageLoaded: boolean;
+  playbackError: { trackId: string; trackTitle: string; message: string } | null;
+  activePlaybackEngine: 'html5' | 'youtube-iframe';
+  lastLeftOffSession: {
+    track: Track;
+    currentTime: number;
+    activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+    savedAt: string;
+    dismissed?: boolean;
+  } | null;
+}

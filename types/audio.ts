@@ -129,7 +129,18 @@ export interface CustomizationSettings {
   autoFetchLyrics: boolean;
   crossfadeDuration: number; // 0 - 12 seconds
   visualizerBars: number; // 32, 64, 128
-  reduceMotion: boolean; // master performance toggle, disables visualizer rAF loop, animations & heavy blur
+  reduceMotion: boolean; // master motion & animation reducer
+  enableBackdropBlur?: boolean; // glassmorphism GPU blur effects (default true)
+  enableAmbientGlow?: boolean; // dynamic-color glow/gradient mesh (default true)
+  enableVisualizer?: boolean; // live audio analyser render loop (default true)
+  enableTransitionAnimations?: boolean; // view/modal transition animations (default true)
+  enableParallax?: boolean; // 3D tilts and parallax offsets (default true)
+  backgroundSyncEnabled?: boolean; // remote-drive background sync & pre-caching (default true)
+  powerSaverMode?: boolean; // unified battery & power saver preset
+  disableBlur?: boolean; // legacy alias
+  disableAmbientGlow?: boolean; // legacy alias
+  disableParallax?: boolean; // legacy alias
+  batterySaverPreset?: boolean; // legacy alias
 }
 
 export interface EqualizerPreset {

@@ -1,0 +1,550 @@
+import {
+  Track,
+  Playlist,
+  AudioEngineSettings,
+  CustomizationSettings,
+} from '@/types/audio';
+import {
+  INITIAL_TRACKS,
+  INITIAL_REMOTE_DRIVES,
+  INITIAL_API_KEY_CONFIG,
+  INITIAL_PLAYLISTS,
+} from '@/lib/data/initialCatalog';
+import { audioStorage } from '@/lib/storage/indexedDb';
+import { audioEngine } from '@/lib/audio/audioEngine';
+import { mediaSessionManager } from '@/lib/audio/mediaSession';
+import { notify } from '@/lib/toast';
+import { PlayerState } from './types';
+
+export let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
+export function setSleepTimerTimeoutId(id: ReturnType<typeof setTimeout> | null) {
+  sleepTimerTimeoutId = id;
+}
+
+export let autoSkipTimeoutId: ReturnType<typeof setTimeout> | null = null;
+export function setAutoSkipTimeoutId(id: ReturnType<typeof setTimeout> | null) {
+  autoSkipTimeoutId = id;
+}
+
+export let consecutiveErrorCount = 0;
+export function setConsecutiveErrorCount(count: number) {
+  consecutiveErrorCount = count;
+}
+export function incrementConsecutiveErrorCount(): number {
+  consecutiveErrorCount++;
+  return consecutiveErrorCount;
+}
+
+export async function safeFetchJson<T = any>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let data: any;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    const strippedText = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!res.ok) {
+      throw new Error(`Server returned error (${res.status} ${res.statusText}): ${strippedText.slice(0, 160) || 'Internal Server Error'}`);
+    }
+    throw new Error(`Invalid response received from server: ${strippedText.slice(0, 160)}`);
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.error || `Request failed with status ${res.status}`);
+  }
+
+  return data as T;
+}
+
+export const silentCatch = () => {};
+
+// Global tracker for active ObjectURL to prevent memory leaks and dead blob references
+export let activeBlobUrlRef: string | null = null;
+export function setActiveBlobUrlRef(url: string | null) {
+  activeBlobUrlRef = url;
+}
+
+export const SYSTEM_FAVORITES_PLAYLIST_ID = 'pl-favorites';
+
+export function ensureSystemFavoritesPlaylist(playlists: Playlist[], tracks: Track[]): Playlist[] {
+  const favTrackIds = tracks.filter((t) => t.isFavorite).map((t) => t.id);
+  let favPl = playlists.find((p) => p.id === SYSTEM_FAVORITES_PLAYLIST_ID || p.isFavorites || p.isSystem);
+
+  if (!favPl) {
+    favPl = {
+      id: SYSTEM_FAVORITES_PLAYLIST_ID,
+      name: 'Favorites',
+      description: 'Your collection of liked songs',
+      coverArt: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
+      trackIds: favTrackIds,
+      isSystem: true,
+      isFavorites: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } else {
+    const combinedIds = Array.from(new Set([...favPl.trackIds, ...favTrackIds])).filter((id) => {
+      const tr = tracks.find((t) => t.id === id);
+      return tr ? tr.isFavorite !== false : true;
+    });
+
+    favPl = {
+      ...favPl,
+      id: SYSTEM_FAVORITES_PLAYLIST_ID,
+      name: 'Favorites',
+      trackIds: combinedIds,
+      isSystem: true,
+      isFavorites: true,
+    };
+  }
+
+  const customPlaylists = playlists.filter((p) => p.id !== SYSTEM_FAVORITES_PLAYLIST_ID && !p.isFavorites && !p.isSystem);
+  return [favPl, ...customPlaylists];
+}
+
+export async function safePlayAudio(audioEl: HTMLAudioElement): Promise<boolean> {
+  try {
+    audioEngine.resume();
+    if (audioEl.readyState < 2 && audioEl.src && audioEl.src !== '' && audioEl.src !== 'about:blank') {
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (!done) {
+            done = true;
+            audioEl.removeEventListener('canplay', finish);
+            audioEl.removeEventListener('canplaythrough', finish);
+            audioEl.removeEventListener('error', finish);
+            resolve();
+          }
+        };
+        audioEl.addEventListener('canplay', finish, { once: true });
+        audioEl.addEventListener('canplaythrough', finish, { once: true });
+        audioEl.addEventListener('error', finish, { once: true });
+        setTimeout(finish, 1200);
+      });
+    }
+
+    await audioEl.play();
+    updateState({ isPlaying: true, isBuffering: false, playbackError: null });
+    return true;
+  } catch (err: any) {
+    if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') {
+      console.warn('Playback play() caught gracefully:', err?.name || err);
+    }
+    updateState({ isPlaying: false, isBuffering: false });
+    if (err?.name === 'NotAllowedError') {
+      notify.info('Autoplay Paused', 'Click play to start audio playback');
+    }
+    return false;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  const resumeAudioContextOnUserGesture = () => {
+    audioEngine.resume();
+    window.removeEventListener('click', resumeAudioContextOnUserGesture);
+    window.removeEventListener('keydown', resumeAudioContextOnUserGesture);
+    window.removeEventListener('touchstart', resumeAudioContextOnUserGesture);
+    window.removeEventListener('pointerdown', resumeAudioContextOnUserGesture);
+  };
+  window.addEventListener('click', resumeAudioContextOnUserGesture, { passive: true });
+  window.addEventListener('keydown', resumeAudioContextOnUserGesture, { passive: true });
+  window.addEventListener('touchstart', resumeAudioContextOnUserGesture, { passive: true });
+  window.addEventListener('pointerdown', resumeAudioContextOnUserGesture, { passive: true });
+}
+
+export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
+  theme: 'orange_flame',
+  colorMode: 'dark',
+  compactDensity: false,
+  hapticFeedback: true,
+  keepScreenAwake: false,
+  autoFetchLyrics: true,
+  crossfadeDuration: 1.5,
+  visualizerBars: 64,
+  reduceMotion: false,
+  disableBlur: false,
+  disableAmbientGlow: false,
+  disableParallax: false,
+  batterySaverPreset: false,
+};
+
+export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
+  volumeNormalization: true,
+  targetLUFS: -14,
+  gaplessPlayback: true,
+  preBufferSeconds: 5,
+  karaokeVocalSuppressor: false,
+  equalizerEnabled: true,
+  equalizerPreset: 'electronic',
+  equalizerGains: [5, 4, 2, 0, -1, 2, 3, 4, 5, 4],
+  crossfadeDuration: 1.5,
+  visualizerMode: 'bars',
+  playbackSpeed: 1.0,
+  sleepTimerDuration: null,
+  sleepTimerEndAt: null,
+};
+
+export function triggerHaptic(durationMs = 25) {
+  if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      if (globalState.customization?.hapticFeedback) {
+        navigator.vibrate(durationMs);
+      }
+    } catch {
+      // Haptics unsupported or blocked
+    }
+  }
+}
+
+// Global Store State
+export let globalState: PlayerState = {
+  tracks: INITIAL_TRACKS,
+  currentTrack: INITIAL_TRACKS[0],
+  isPlaying: false,
+  isBuffering: false,
+  currentTime: 0,
+  duration: INITIAL_TRACKS[0].duration || 185,
+  volume: 0.85,
+  isMuted: false,
+  queue: INITIAL_TRACKS,
+  history: [],
+  shuffle: false,
+  repeatMode: 'all',
+  activeTab: 'home',
+  isFullPlayerOpen: false,
+  isLyricsOpen: false,
+  isEqualizerModalOpen: false,
+  isYouTubeImportModalOpen: false,
+  isAddToPlaylistModalOpen: false,
+  addToPlaylistTarget: null,
+  isSongAssistantModalOpen: false,
+  songAssistantTargetTrack: null,
+  isLeftSidebarCollapsed: false,
+  isRightPanelOpen: true,
+  rightPanelTab: 'now_playing',
+  activeLyricIndex: 0,
+  dynamicColors: {
+    primary: '#f97316',
+    secondary: '#f43f5e',
+    glow: 'rgba(249, 115, 22, 0.45)',
+    glowIntense: 'rgba(249, 115, 22, 0.85)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
+    rgb: '249, 115, 22',
+    secondaryRgb: '244, 63, 94',
+    surface: 'rgba(249, 115, 22, 0.14)',
+    surfaceActive: 'rgba(249, 115, 22, 0.28)',
+    border: 'rgba(249, 115, 22, 0.32)',
+    borderActive: 'rgba(249, 115, 22, 0.70)',
+    scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
+    scrollbarThumbHover: '#f97316',
+    scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
+    textOnAccent: '#ffffff',
+  },
+  audioSettings: DEFAULT_AUDIO_SETTINGS,
+  customization: DEFAULT_CUSTOMIZATION,
+  apiKeyConfig: INITIAL_API_KEY_CONFIG,
+  remoteDrives: INITIAL_REMOTE_DRIVES,
+  playlists: INITIAL_PLAYLISTS,
+  failoverLogs: [],
+  cachedOfflineTrackIds: [],
+  searchQuery: '',
+  selectedTaggingTrackIds: [],
+  isAiProcessing: false,
+  aiStatusMessage: '',
+  isAiTaskModalOpen: false,
+  aiTask: null,
+  aiTaskHistory: [],
+  isEndlessRadioEnabled: true,
+  isOnline: true,
+  isStorageLoaded: false,
+  activePlaybackEngine: 'html5',
+  playbackError: null,
+  lastLeftOffSession: null,
+};
+
+export const listeners = new Set<() => void>();
+export const timeListeners = new Set<() => void>();
+export let currentTimeVersion = 0;
+
+export function emitChange() {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+export function emitTimeChange() {
+  for (const listener of timeListeners) {
+    listener();
+  }
+}
+
+export function subscribeCurrentTime(onTimeChange: () => void) {
+  timeListeners.add(onTimeChange);
+  return () => {
+    timeListeners.delete(onTimeChange);
+  };
+}
+
+export function getCurrentTime(): number {
+  return globalState.currentTime;
+}
+
+export function getGlobalState(): PlayerState {
+  return globalState;
+}
+
+export function updateState(updater: Partial<PlayerState> | ((prev: PlayerState) => Partial<PlayerState>)) {
+  const next = typeof updater === 'function' ? updater(globalState) : updater;
+  globalState = { ...globalState, ...next };
+  if ('currentTime' in next) {
+    currentTimeVersion++;
+    emitTimeChange();
+  }
+  emitChange();
+}
+
+export function preCacheUpcomingTracks(currentTrack: Track, queue: Track[]) {
+  if (typeof window === 'undefined') return;
+  const currIdx = queue.findIndex((t) => t.id === currentTrack.id);
+  if (currIdx === -1) return;
+
+  const upcomingTracks: Track[] = [];
+  for (let offset = 1; offset <= 2; offset++) {
+    const nextIdx = (currIdx + offset) % queue.length;
+    const candidate = queue[nextIdx];
+    if (
+      candidate &&
+      candidate.url &&
+      !candidate.source?.includes('youtube') &&
+      !candidate.youtubeId &&
+      !globalState.cachedOfflineTrackIds.includes(candidate.id)
+    ) {
+      upcomingTracks.push(candidate);
+    }
+  }
+
+  if (upcomingTracks.length === 0) return;
+
+  const runCaching = () => {
+    upcomingTracks.forEach(async (t) => {
+      try {
+        const streamUrl = (t.source === 'youtube' || t.youtubeId) && (!t.url || !t.url.startsWith('blob:'))
+          ? `/api/youtube/stream?v=${t.youtubeId || t.id.replace('yt_', '')}`
+          : t.url;
+        if (!streamUrl) return;
+        const res = await fetch(streamUrl);
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) return;
+        await audioStorage.cacheTrackAudio(t.id, blob);
+        const updatedTrack = { ...t, isOfflineCached: true };
+        await audioStorage.updateTrack(updatedTrack);
+        const cachedIds = await audioStorage.getCachedTrackIds();
+        updateState((prev) => ({
+          tracks: prev.tracks.map((tr) => (tr.id === t.id ? updatedTrack : tr)),
+          cachedOfflineTrackIds: cachedIds,
+        }));
+      } catch {
+        // Silent background fallback
+      }
+    });
+  };
+
+  if ('requestIdleCallback' in window) {
+    (window as any).requestIdleCallback(runCaching, { timeout: 4000 });
+  } else {
+    setTimeout(runCaching, 2000);
+  }
+}
+
+// Global reference for actions so slices can cross-invoke without circular dependency bottlenecks
+export const playerStoreActions: any = {};
+export function registerActions(actions: any) {
+  Object.assign(playerStoreActions, actions);
+}
+
+// Global HTML5 Audio Element reference
+export let globalAudioElement: HTMLAudioElement | null = null;
+export let lastSessionSavedTime = 0;
+export let isRehydratingStorage = false;
+export function setIsRehydratingStorage(val: boolean) {
+  isRehydratingStorage = val;
+}
+
+export function getGlobalAudioElement(): HTMLAudioElement | null {
+  if (typeof window === 'undefined') return null;
+  if (!globalAudioElement) {
+    globalAudioElement = new Audio();
+    globalAudioElement.preload = 'metadata';
+    globalAudioElement.crossOrigin = 'anonymous';
+
+    globalAudioElement.addEventListener('timeupdate', () => {
+      if (!globalAudioElement || isRehydratingStorage) return;
+      const curTime = globalAudioElement.currentTime;
+      const knownDuration = globalState.currentTrack?.duration || globalState.duration;
+      const elDuration = globalAudioElement.duration;
+      const elDurationIsSane =
+        elDuration && isFinite(elDuration) && elDuration > 1 &&
+        (!knownDuration || elDuration >= knownDuration * 0.5);
+      const dur = elDurationIsSane ? elDuration : (knownDuration || 1);
+
+      // Update active lyrics index
+      let lyricIdx = 0;
+      if (globalState.currentTrack?.parsedLyrics && globalState.currentTrack.parsedLyrics.length > 0) {
+        const offset = globalState.currentTrack.lyricsSyncOffsetMs || 0;
+        const curMs = (curTime * 1000) + offset;
+        const lyrics = globalState.currentTrack.parsedLyrics;
+        for (let i = 0; i < lyrics.length; i++) {
+          if (lyrics[i].timeMs <= curMs) {
+            lyricIdx = i;
+          } else {
+            break;
+          }
+        }
+      }
+
+      mediaSessionManager.updatePosition(curTime, dur, globalAudioElement.playbackRate || 1.0);
+
+      // Finding B1: Isolate high-frequency currentTime ticks from the main store's fan-out
+      globalState.currentTime = curTime;
+      currentTimeVersion++;
+      emitTimeChange();
+
+      // Only emit to main store if duration or activeLyricIndex actually changed
+      const durChanged = !isNaN(dur) && Math.abs(dur - globalState.duration) > 0.5;
+      const lyricChanged = lyricIdx !== globalState.activeLyricIndex;
+      if (durChanged || lyricChanged) {
+        updateState({
+          duration: isNaN(dur) ? globalState.duration : dur,
+          activeLyricIndex: lyricIdx,
+        });
+      }
+
+      // Throttle session save to IndexedDB every 3 seconds while playing
+      if (globalState.isPlaying && Math.abs(curTime - lastSessionSavedTime) >= 3) {
+        lastSessionSavedTime = curTime;
+        audioStorage.saveQueueState({
+          queue: globalState.queue,
+          currentTrackId: globalState.currentTrack?.id || null,
+          currentTime: curTime,
+          activeTab: globalState.activeTab,
+          savedAt: new Date().toISOString(),
+        }).catch(silentCatch);
+      }
+    });
+
+    globalAudioElement.addEventListener('play', () => {
+      consecutiveErrorCount = 0;
+      mediaSessionManager.updateMetadata(globalState.currentTrack, true);
+      updateState({ isPlaying: true, isBuffering: false, playbackError: null });
+    });
+
+    globalAudioElement.addEventListener('pause', () => {
+      mediaSessionManager.updateMetadata(globalState.currentTrack, false);
+      updateState({ isPlaying: false });
+      if (globalAudioElement && !isRehydratingStorage) {
+        audioStorage.saveQueueState({
+          queue: globalState.queue,
+          currentTrackId: globalState.currentTrack?.id || null,
+          currentTime: globalAudioElement.currentTime,
+          activeTab: globalState.activeTab,
+          savedAt: new Date().toISOString(),
+        }).catch(silentCatch);
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', () => {
+        if (globalAudioElement && !isRehydratingStorage) {
+          audioStorage.saveQueueState({
+            queue: globalState.queue,
+            currentTrackId: globalState.currentTrack?.id || null,
+            currentTime: globalState.currentTime || globalAudioElement.currentTime,
+            activeTab: globalState.activeTab,
+            savedAt: new Date().toISOString(),
+          }).catch(silentCatch);
+        }
+      });
+    }
+
+    globalAudioElement.addEventListener('waiting', () => {
+      if (globalState.isPlaying) {
+        updateState({ isBuffering: true });
+      }
+    });
+
+    globalAudioElement.addEventListener('playing', () => {
+      consecutiveErrorCount = 0;
+      updateState({ isBuffering: false, playbackError: null });
+    });
+
+    globalAudioElement.addEventListener('ended', () => {
+      playerStoreActions.nextTrack?.(true);
+    });
+
+    globalAudioElement.addEventListener('error', (e) => {
+      console.warn('Audio element error encountered:', e);
+      const track = globalState.currentTrack;
+
+      if (!globalState.isPlaying) {
+        updateState({
+          isBuffering: false,
+          playbackError: null,
+        });
+        return;
+      }
+
+      consecutiveErrorCount++;
+
+      updateState({
+        isPlaying: false,
+        isBuffering: false,
+        playbackError: track
+          ? {
+              trackId: track.id,
+              trackTitle: track.title,
+              message: `Audio playback failed for "${track.title}". Auto-skipping...`,
+            }
+          : null,
+      });
+
+      const maxErrors = Math.max(1, globalState.queue.length || globalState.tracks.length || 1);
+      if (consecutiveErrorCount <= maxErrors) {
+        if (track) {
+          notify.error(`Skipped "${track.title}"`, 'Audio stream unavailable — skipping to next song');
+        }
+        if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
+        autoSkipTimeoutId = setTimeout(() => {
+          playerStoreActions.nextTrack?.(true);
+        }, 700);
+      } else {
+        consecutiveErrorCount = 0;
+        notify.error('Playback Halted', 'Multiple audio streams failed to load.');
+      }
+    });
+  }
+  return globalAudioElement;
+}
+
+export function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a) as (keyof T)[];
+  const keysB = Object.keys(b) as (keyof T)[];
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !Object.is(a[k], b[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function subscribe(onStoreChange: () => void) {
+  listeners.add(onStoreChange);
+  return () => {
+    listeners.delete(onStoreChange);
+  };
+}

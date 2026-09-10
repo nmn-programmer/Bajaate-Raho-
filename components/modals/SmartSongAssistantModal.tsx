@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion } from 'motion/react';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import { Track, SyncedLyricLine } from '@/types/audio';
+import { Dialog } from '@/components/ui/Dialog';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors } from '@/lib/audio/colorExtractor';
 import { audioEngine } from '@/lib/audio/audioEngine';
@@ -76,7 +77,6 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   const [
     {
       currentTrack,
-      currentTime,
       isPlaying,
       dynamicColors,
       apiKeyConfig,
@@ -84,11 +84,12 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     actions,
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
-    currentTime: s.currentTime,
     isPlaying: s.isPlaying,
     dynamicColors: s.dynamicColors,
     apiKeyConfig: s.apiKeyConfig,
   }));
+
+  const currentTime = useCurrentTime();
 
   // Stages: 'configure' | 'diff'
   const [stage, setStage] = useState<'configure' | 'diff'>('configure');
@@ -706,14 +707,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   const isLowConfidence = result ? result.confidenceScore < 70 : false;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-8 bg-slate-950/80 backdrop-blur-xl animate-in fade-in duration-200">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
-        className="relative flex flex-col w-full max-w-4xl max-h-[92vh] rounded-3xl border border-slate-800/90 bg-slate-900/95 shadow-2xl shadow-orange-500/10 overflow-hidden text-slate-100"
-      >
+    <Dialog
+      isOpen={true}
+      onClose={onClose}
+      ariaLabel="Smart Identifier AI Discography & Lyrics Engine"
+      showCloseButton={false}
+      className="p-0 max-w-4xl max-h-[92vh] rounded-3xl border-slate-800/90 bg-slate-900/95 shadow-2xl shadow-orange-500/10 overflow-hidden flex flex-col"
+    >
+      <div className="relative flex flex-col w-full h-full overflow-hidden text-slate-100">
         {/* MODAL HEADER */}
         <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-4 bg-slate-950/60 shrink-0">
           <div className="flex items-center gap-3">
@@ -1615,8 +1616,8 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
             </div>
           )}
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </Dialog>
   );
 }
 

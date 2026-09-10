@@ -208,7 +208,7 @@ export async function queryAcoustId(
               `https://musicbrainz.org/ws/2/recording/${recording.id}?inc=genres+tags+isrcs&fmt=json`,
               {
                 headers: {
-                  'User-Agent': 'BajaateRahoMusicApp/2.2.0 ( contact@bajaate-raho.app )',
+                  'User-Agent': 'BajaateRahoMusicApp/2.5.0 ( contact@bajaate-raho.app )',
                 },
               }
             );

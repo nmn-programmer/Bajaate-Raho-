@@ -14,6 +14,11 @@ import { LibraryView } from '@/components/workspace/LibraryView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
+import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
+import { YouTubeImportModal } from '@/components/modals/YouTubeImportModal';
+import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
+import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
+import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
 
 const ViewSkeleton = () => (
   <div className="space-y-4 animate-pulse p-4">
@@ -53,22 +58,6 @@ const PlaylistsView = dynamic(() => import('@/components/workspace/PlaylistsView
 });
 const SettingsView = dynamic(() => import('@/components/workspace/SettingsView').then((m) => m.SettingsView), {
   loading: () => <ViewSkeleton />,
-  ssr: false,
-});
-
-const KeyboardShortcutsModal = dynamic(() => import('@/components/modals/KeyboardShortcutsModal').then((m) => m.KeyboardShortcutsModal), {
-  ssr: false,
-});
-const YouTubeImportModal = dynamic(() => import('@/components/modals/YouTubeImportModal').then((m) => m.YouTubeImportModal), {
-  ssr: false,
-});
-const CommandSearchModal = dynamic(() => import('@/components/modals/CommandSearchModal').then((m) => m.CommandSearchModal), {
-  ssr: false,
-});
-const SmartSongAssistantModal = dynamic(() => import('@/components/modals/SmartSongAssistantModal').then((m) => m.SmartSongAssistantModal), {
-  ssr: false,
-});
-const AddToPlaylistModal = dynamic(() => import('@/components/modals/AddToPlaylistModal').then((m) => m.AddToPlaylistModal), {
   ssr: false,
 });
 
@@ -213,6 +202,11 @@ export default function HomePage() {
 
   return (
     <div className="relative flex h-screen h-[100dvh] w-screen max-w-[100vw] flex-col overflow-hidden bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white">
+      {/* Skip to Main Content Accessibility Landmark */}
+      <a href="#center-workspace-scroll" className="skip-to-content">
+        Skip to main content
+      </a>
+
       {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art) */}
       <div
         id="ambient-artwork-glow"
@@ -220,9 +214,9 @@ export default function HomePage() {
       />
 
       {/* Top App Header */}
-      <div className="relative z-30 shrink-0">
+      <header role="banner" className="relative z-30 shrink-0">
         <Header />
-      </div>
+      </header>
 
       {/* Main Responsive 3-Pane Body (Left Nav, Center Workspace, Right Context) */}
       <div className="relative z-10 flex flex-1 min-h-0 overflow-hidden pb-24 md:pb-20">
@@ -232,7 +226,9 @@ export default function HomePage() {
         {/* Center Workspace: Dynamic Tab View with Delegated Inner Scrolling */}
         <main
           id="center-workspace-scroll"
-          className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify"
+          role="main"
+          tabIndex={-1}
+          className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify focus:outline-none"
         >
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
             <ResumeLeftOffBanner />
@@ -243,7 +239,9 @@ export default function HomePage() {
         </main>
 
         {/* Right Pane: Spotify-Grade Collapsible Context Panel (Track Info, Queue & Synced Lyrics) */}
-        <RightContextPanel />
+        <aside aria-label="Context and Lyrics Panel" className="shrink-0">
+          <RightContextPanel />
+        </aside>
       </div>
 
       {/* Persistent Mini-Player (Pinned Bottom Bar) */}
