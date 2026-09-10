@@ -1,6 +1,6 @@
 {
   "name": "ai-studio-applet",
-  "version": "2.5.1",
+  "version": "2.7.0",
   "private": true,
   "packageManager": "npm@10.8.2",
   "engines": {

@@ -496,7 +496,7 @@ export function PlaylistsView() {
       )}
 
       {/* TAB 2: Dynamic Rule Engine */}
-      {activeTab === 'rules' && (
+      {!selectedPlaylist && activeTab === 'rules' && (
         <div className="rounded-3xl border border-purple-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-purple-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
           <div className="flex items-start justify-between gap-3">
             <div>

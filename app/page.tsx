@@ -231,7 +231,6 @@ export default function HomePage() {
           className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify focus:outline-none"
         >
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
-            <ResumeLeftOffBanner />
             {selectedArtist ? (
               <ArtistDetailView artistName={selectedArtist} />
             ) : (
@@ -253,6 +252,9 @@ export default function HomePage() {
 
       {/* Mobile-Only Bottom Navigation Tabs */}
       <MobileNavBar />
+
+      {/* Floating Continue From Last Left Off Modal with Countdown Loop */}
+      <ResumeLeftOffBanner />
 
       {/* Full-Screen Player Canvas Modal (For Gestures, Lyrics, & Vinyl Artwork) */}
       <FullScreenPlayer />

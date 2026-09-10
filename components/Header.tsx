@@ -56,10 +56,7 @@ export function Header() {
                   Bajaate <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v2.5.1
-                </span>
-                <span className="hidden sm:inline-block rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
-                  AI HI-FI
+                  v2.7.0
                 </span>
               </div>
               <p className="hidden md:block text-[11px] text-slate-400 leading-tight">

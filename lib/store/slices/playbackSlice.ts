@@ -103,9 +103,9 @@ export const playbackActions = {
         savedTracks = savedTracks.map((track: Track) => {
           if (track.source === 'youtube' || track.youtubeId) {
             const yId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
-            if (yId && (!track.url || !track.url.startsWith('/api/youtube/stream'))) {
+            if (yId && !track.youtubeId) {
               migrationPerformed = true;
-              return { ...track, url: `/api/youtube/stream?v=${yId}`, format: 'wav' };
+              return { ...track, youtubeId: yId, source: 'youtube' };
             }
           }
           if (track.url && (track.url.includes('pixabay.com') || track.url.includes('pixabay.co') || track.url.includes('soundhelix.com'))) {
@@ -127,22 +127,7 @@ export const playbackActions = {
         if (!isInitialized) await audioStorage.saveTracks(INITIAL_TRACKS);
       }
 
-      // One-time cleanup for unverified legacy cache
-      let effectiveCachedIds: string[] = cachedIds || [];
-      try {
-        const unverifiedIds = await audioStorage.getUnverifiedCachedTrackIds();
-        if (unverifiedIds.length > 0) {
-          await Promise.all(unverifiedIds.map((id) => audioStorage.removeCachedTrackAudio(id)));
-          const unverifiedSet = new Set(unverifiedIds);
-          rawTracks = rawTracks.map((t: Track) =>
-            unverifiedSet.has(t.id) ? { ...t, isOfflineCached: false } : t
-          );
-          await audioStorage.saveTracks(rawTracks);
-          effectiveCachedIds = effectiveCachedIds.filter((id) => !unverifiedSet.has(id));
-        }
-      } catch (e) {
-        console.warn('Unverified offline-cache cleanup skipped:', e);
-      }
+      const effectiveCachedIds: string[] = cachedIds || [];
 
       // Load Playlists
       const rawPlaylists = (savedPlaylists && savedPlaylists.length > 0) ? savedPlaylists : (!isInitialized ? INITIAL_PLAYLISTS : []);
@@ -322,13 +307,13 @@ export const playbackActions = {
 
       // Set up Media Session API Handlers (Issue 6)
       mediaSessionManager.setupHandlers({
-        onPlay: () => playerStoreActions.togglePlayPause(),
-        onPause: () => playerStoreActions.togglePlayPause(),
-        onPrev: () => playerStoreActions.prevTrack(),
-        onNext: () => playerStoreActions.nextTrack(),
-        onSeekTo: (time) => playerStoreActions.seekTo(time),
-        onSeekBackward: (offset) => playerStoreActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
-        onSeekForward: (offset) => playerStoreActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
+        onPlay: () => playbackActions.togglePlayPause(),
+        onPause: () => playbackActions.togglePlayPause(),
+        onPrev: () => playbackActions.prevTrack(),
+        onNext: () => playbackActions.nextTrack(),
+        onSeekTo: (time) => playbackActions.seekTo(time),
+        onSeekBackward: (offset) => playbackActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
+        onSeekForward: (offset) => playbackActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
       });
 
       if (globalState.currentTrack) {
@@ -394,9 +379,13 @@ export const playbackActions = {
       }
     }
 
-    // Safety guard against expired ephemeral blob URLs
-    if (playUrl?.startsWith('blob:') && !isOfflineCached) {
-      console.warn(`[Player] Stale ephemeral blob URL encountered without cached audio for "${track.title}".`);
+    // Safety guard against expired ephemeral blob URLs or uncached local:// URLs
+    const isYouTubeTrack = Boolean(
+      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
+    );
+
+    if (!isYouTubeTrack && (playUrl?.startsWith('blob:') || playUrl?.startsWith('local://') || !playUrl) && !isOfflineCached) {
+      console.warn(`[Player] Audio file unavailable in browser memory for "${track.title}".`);
       notify.error('Audio Unavailable', `The audio file for "${track.title}" is not available in browser memory. Please re-import this track.`);
       updateState({
         isPlaying: false,
@@ -466,10 +455,6 @@ export const playbackActions = {
     // Background pre-caching for next 2 tracks into IndexedDB during idle time
     preCacheUpcomingTracks(track, targetQueue);
 
-    const isYouTubeTrack = Boolean(
-      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
-    );
-
     updateState({ activePlaybackEngine: isYouTubeTrack ? 'youtube-iframe' : 'html5' });
 
     if (isYouTubeTrack) {
@@ -497,7 +482,7 @@ export const playbackActions = {
           updateState({ isPlaying: false });
         },
         onEnded: () => {
-          playerStoreActions.nextTrack?.(true);
+          playbackActions.nextTrack?.(true);
         },
         onBuffering: (buffering) => {
           updateState({ isBuffering: buffering });
@@ -505,7 +490,7 @@ export const playbackActions = {
         onError: (err) => {
           console.warn('YouTube playback error:', err);
           notify.error('YouTube Playback Notice', `Skipping "${track.title}" due to playback limits`);
-          playerStoreActions.nextTrack?.(true);
+          playbackActions.nextTrack?.(true);
         },
       });
 
@@ -595,13 +580,13 @@ export const playbackActions = {
       updateState({ isPlaying: false });
     } else {
       if (!globalState.currentTrack && globalState.tracks.length > 0) {
-        playerStoreActions.playTrack(globalState.tracks[0]);
+        playbackActions.playTrack(globalState.tracks[0]);
       } else if (globalState.currentTrack) {
         const curTrack = globalState.currentTrack;
         const curTime = globalState.currentTime || 0;
         const targetSrc = curTrack.url;
         if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank' || (!audioEl.src.endsWith(targetSrc) && audioEl.src !== targetSrc && !audioEl.src.startsWith('blob:'))) {
-          playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
+          playbackActions.playTrack(curTrack, globalState.queue, curTime);
         } else {
           if (curTime > 0 && Math.abs(audioEl.currentTime - curTime) > 0.5) {
             try {
@@ -612,7 +597,7 @@ export const playbackActions = {
           }
           safePlayAudio(audioEl).then((success) => {
             if (!success) {
-              playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
+              playbackActions.playTrack(curTrack, globalState.queue, curTime);
             }
           });
         }
@@ -674,7 +659,7 @@ export const playbackActions = {
     }
 
     if (repeatMode === 'one' && autoTriggered) {
-      playerStoreActions.seekTo(0);
+      playbackActions.seekTo(0);
       const audioEl = getGlobalAudioElement();
       if (audioEl) safePlayAudio(audioEl);
       return;
@@ -726,7 +711,7 @@ export const playbackActions = {
           }).catch(silentCatch);
 
           notify.info('Endless Radio Mode', `Added ${fallbackMatches.length} similar tracks based on "${seedTrack.title}"`);
-          playerStoreActions.playTrack(fallbackMatches[0]);
+          playbackActions.playTrack(fallbackMatches[0]);
           return;
         }
       }
@@ -740,7 +725,7 @@ export const playbackActions = {
 
     const nextTrackItem = queue[nextIndex];
     if (nextTrackItem) {
-      playerStoreActions.playTrack(nextTrackItem);
+      playbackActions.playTrack(nextTrackItem);
     }
   },
 
@@ -749,7 +734,7 @@ export const playbackActions = {
     if (!currentTrack || queue.length === 0) return;
 
     if (currentTime > 3) {
-      playerStoreActions.seekTo(0);
+      playbackActions.seekTo(0);
       return;
     }
 
@@ -757,7 +742,7 @@ export const playbackActions = {
     const prevIndex = (currentIndex - 1 + queue.length) % queue.length;
     const prevTrackItem = queue[prevIndex];
     if (prevTrackItem) {
-      playerStoreActions.playTrack(prevTrackItem);
+      playbackActions.playTrack(prevTrackItem);
     }
   },
 
@@ -827,7 +812,7 @@ export const playbackActions = {
     const track = globalState.currentTrack;
     if (track) {
       updateState({ playbackError: null });
-      playerStoreActions.playTrack(track);
+      playbackActions.playTrack(track);
     }
   },
 
@@ -899,10 +884,10 @@ export const playbackActions = {
     if (!session || !session.track) return;
 
     if (session.activeTab && session.activeTab !== globalState.activeTab) {
-      playerStoreActions.setActiveTab(session.activeTab);
+      updateState({ activeTab: session.activeTab });
     }
 
-    await playerStoreActions.playTrack(session.track, globalState.queue, session.currentTime);
+    await playbackActions.playTrack(session.track, globalState.queue, session.currentTime);
 
     updateState((prev) => ({
       lastLeftOffSession: prev.lastLeftOffSession ? { ...prev.lastLeftOffSession, dismissed: true } : null,

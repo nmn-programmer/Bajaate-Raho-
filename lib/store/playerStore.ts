@@ -9,6 +9,7 @@ import {
   currentTimeVersion,
   subscribeCurrentTime,
   getCurrentTime,
+  registerActions,
 } from './core';
 
 // Slices
@@ -35,6 +36,9 @@ export const playerStoreActions = {
   ...playlistsActions,
   ...aiActions,
 };
+
+// Register actions into global core so cross-slice callbacks can execute seamlessly
+registerActions(playerStoreActions);
 
 export function shallowEqual<T>(a: T, b: T): boolean {
   if (Object.is(a, b)) return true;
