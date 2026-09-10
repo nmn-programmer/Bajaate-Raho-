@@ -6,7 +6,7 @@ import {
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
-import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
+import { extractArtworkColors, applyThemeVariablesToDocument, getFixedThemeColors } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
 import {
@@ -177,9 +177,19 @@ export const playbackActions = {
       }
 
       // Apply saved theme and color mode to documentElement
+      const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
+      const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
+      if (theme !== 'adaptive_atmosphere') {
+        const fixed = getFixedThemeColors(theme);
+        updateState({ dynamicColors: fixed });
+        if (typeof document !== 'undefined') {
+          applyThemeVariablesToDocument(fixed);
+        }
+      } else if (typeof document !== 'undefined') {
+        applyThemeVariablesToDocument(globalState.dynamicColors);
+      }
+
       if (typeof document !== 'undefined') {
-        const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
-        const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.setAttribute('data-color-mode', colorMode);
         if (colorMode === 'light') {
@@ -189,7 +199,6 @@ export const playbackActions = {
           document.documentElement.classList.remove('light');
           document.documentElement.classList.add('dark');
         }
-        applyThemeVariablesToDocument(globalState.dynamicColors);
       }
 
       // Restore Persisted Queue & Last Left Off State from IndexedDB
@@ -219,7 +228,7 @@ export const playbackActions = {
           } : null,
         });
 
-        if (activeTrack?.coverArt) {
+        if (activeTrack?.coverArt && globalState.customization.theme === 'adaptive_atmosphere') {
           extractArtworkColors(activeTrack.coverArt).then((dynColors) => {
             updateState({ dynamicColors: dynColors });
             applyThemeVariablesToDocument(dynColors);
@@ -403,11 +412,13 @@ export const playbackActions = {
     const targetQueue = newQueue || globalState.queue;
     const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
 
-    // Real client-side canvas pixel sampling color extractor
-    extractArtworkColors(track.coverArt || '').then((dynColors) => {
-      updateState({ dynamicColors: dynColors });
-      applyThemeVariablesToDocument(dynColors);
-    }).catch(silentCatch);
+    // Real client-side canvas pixel sampling color extractor (only if adaptive atmosphere is active)
+    if (globalState.customization.theme === 'adaptive_atmosphere') {
+      extractArtworkColors(track.coverArt || '').then((dynColors) => {
+        updateState({ dynamicColors: dynColors });
+        applyThemeVariablesToDocument(dynColors);
+      }).catch(silentCatch);
+    }
 
     updateState({
       currentTrack: track,

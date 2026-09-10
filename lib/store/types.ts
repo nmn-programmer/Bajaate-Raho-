@@ -24,6 +24,8 @@ export interface PlayerState {
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
   activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+  selectedArtist: string | null;
+  previousTabForArtist: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings' | null;
   isFullPlayerOpen: boolean;
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;

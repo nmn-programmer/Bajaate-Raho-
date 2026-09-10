@@ -37,6 +37,9 @@ import {
   Sliders,
   Sparkle,
   Layers,
+  Search,
+  X,
+  Users,
 } from 'lucide-react';
 
 export function HomeView() {
@@ -74,6 +77,11 @@ export function HomeView() {
 
   const [selectedMixCategory, setSelectedMixCategory] = useState<string>('all');
   const [pinMenuPlaylistId, setPinMenuPlaylistId] = useState<string | null>(null);
+
+  // Artist Discovery States
+  const [isBrowseAllArtistsOpen, setIsBrowseAllArtistsOpen] = useState(false);
+  const [artistSearchQuery, setArtistSearchQuery] = useState('');
+  const [artistSortBy, setArtistSortBy] = useState<'tracks' | 'alpha' | 'duration'>('tracks');
 
   // 1. Calculate time-of-day greeting dynamically
   useEffect(() => {
@@ -288,24 +296,47 @@ export function HomeView() {
     return Array.from(map.values()).slice(0, 8);
   }, [tracks]);
 
-  // 10. Artists Grouping
-  const artistsList = useMemo(() => {
-    const map = new Map<string, { artist: string; coverArt: string; tracks: Track[] }>();
+  // 10. Artists Grouping (Full catalog and top ranked)
+  const allArtistsList = useMemo(() => {
+    const map = new Map<string, { artist: string; coverArt: string; tracks: Track[]; totalDuration: number }>();
     tracks.forEach((t) => {
-      const artistName = t.artist || 'Unknown Artist';
+      const artistName = (t.artist || 'Unknown Artist').trim();
       if (!map.has(artistName)) {
         map.set(artistName, {
           artist: artistName,
-          coverArt: t.coverArt,
+          coverArt: t.coverArt || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&auto=format&fit=crop&q=80',
           tracks: [t],
+          totalDuration: t.duration || 0,
         });
       } else {
         const item = map.get(artistName)!;
         item.tracks.push(t);
+        item.totalDuration += (t.duration || 0);
       }
     });
-    return Array.from(map.values()).slice(0, 8);
+    return Array.from(map.values()).sort((a, b) => b.tracks.length - a.tracks.length);
   }, [tracks]);
+
+  const topArtistsList = useMemo(() => {
+    return allArtistsList.slice(0, 6);
+  }, [allArtistsList]);
+
+  const filteredAllArtists = useMemo(() => {
+    let list = allArtistsList;
+    if (artistSearchQuery.trim()) {
+      const q = artistSearchQuery.toLowerCase().trim();
+      list = list.filter((a) => a.artist.toLowerCase().includes(q));
+    }
+    return [...list].sort((a, b) => {
+      if (artistSortBy === 'alpha') {
+        return a.artist.localeCompare(b.artist);
+      }
+      if (artistSortBy === 'duration') {
+        return b.totalDuration - a.totalDuration;
+      }
+      return b.tracks.length - a.tracks.length;
+    });
+  }, [allArtistsList, artistSearchQuery, artistSortBy]);
 
   // 11. Top Spotlight Track
   const spotlightTrack = useMemo(() => {
@@ -1311,15 +1342,28 @@ export function HomeView() {
               <h2 className="text-base font-extrabold text-white tracking-tight">
                 Top Artists
               </h2>
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+                {allArtistsList.length}
+              </span>
             </div>
+            {allArtistsList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsBrowseAllArtistsOpen(true)}
+                className="flex items-center gap-1.5 text-xs font-semibold text-orange-400 hover:text-orange-300 transition-colors"
+              >
+                <span>Browse All</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {artistsList.slice(0, 6).map((artist, idx) => (
+            {topArtistsList.map((artist, idx) => (
               <div
                 key={idx}
-                onClick={() => handlePlayMix(artist.tracks, `${artist.artist} Radio`)}
-                className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
+                onClick={() => actions.openArtist(artist.artist)}
+                className="group relative flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
               >
                 <div className="relative h-16 w-16 overflow-hidden rounded-full bg-slate-950 border border-white/10 shadow-md mb-2">
                   <img
@@ -1327,7 +1371,14 @@ export function HomeView() {
                     alt={artist.artist}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
                   />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePlayMix(artist.tracks, artist.artist, false);
+                    }}
+                    title="Play all tracks"
+                    className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/60"
+                  >
                     <Play className="h-4 w-4 fill-orange-400 text-orange-400 ml-0.5" />
                   </div>
                 </div>
@@ -1335,8 +1386,34 @@ export function HomeView() {
                   {artist.artist}
                 </p>
                 <p className="text-[10px] text-slate-400">
-                  {artist.tracks.length} songs
+                  {artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'}
                 </p>
+
+                {/* Quick Play & Shuffle Action Buttons */}
+                <div className="flex items-center gap-1.5 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePlayMix(artist.tracks, artist.artist, false);
+                    }}
+                    title="Play all"
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-500/20 text-orange-400 hover:bg-orange-500 hover:text-white transition-all"
+                  >
+                    <Play className="h-3 w-3 fill-current ml-0.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePlayMix(artist.tracks, artist.artist, true);
+                    }}
+                    title="Shuffle"
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white transition-all"
+                  >
+                    <Shuffle className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -1410,6 +1487,149 @@ export function HomeView() {
           </div>
         </div>
       </motion.section>
+
+      {/* ========================================================================= */}
+      {/* 9. BROWSE ALL ARTISTS MODAL                                               */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {isBrowseAllArtistsOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.2 }}
+              className="flex flex-col w-full max-w-3xl max-h-[85vh] rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden"
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-500/20 text-orange-400 border border-orange-500/30">
+                    <User className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">All Artists in Library</h3>
+                    <p className="text-xs text-slate-400">
+                      {allArtistsList.length} {allArtistsList.length === 1 ? 'artist' : 'artists'} available • Select an artist to view full profile & discography
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsBrowseAllArtistsOpen(false)}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Filter & Sort Bar */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 border-b border-slate-800/80 px-6 py-3 bg-slate-950/50">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={artistSearchQuery}
+                    onChange={(e) => setArtistSearchQuery(e.target.value)}
+                    placeholder="Search artists by name..."
+                    className="w-full rounded-xl border border-slate-800 bg-slate-900/90 pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                  />
+                  {artistSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setArtistSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-slate-400 font-medium">Sort:</span>
+                  <select
+                    value={artistSortBy}
+                    onChange={(e) => setArtistSortBy(e.target.value as any)}
+                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-orange-500 focus:outline-none"
+                  >
+                    <option value="tracks">Most Songs</option>
+                    <option value="alpha">Alphabetical (A–Z)</option>
+                    <option value="duration">Total Duration</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Artists Grid Scroll Area */}
+              <div className="flex-1 overflow-y-auto p-6">
+                {filteredAllArtists.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-center text-slate-400">
+                    <User className="h-10 w-10 text-slate-600 mb-2" />
+                    <p className="text-sm font-semibold text-slate-300">No artists match your search</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Try searching with different keywords
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {filteredAllArtists.map((artist, idx) => (
+                      <div
+                        key={idx}
+                        onClick={() => {
+                          setIsBrowseAllArtistsOpen(false);
+                          actions.openArtist(artist.artist);
+                        }}
+                        className="group flex items-center justify-between rounded-2xl border border-slate-800/80 bg-slate-950/40 hover:bg-slate-800/60 p-3 transition-all cursor-pointer hover:border-orange-500/40"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={artist.coverArt}
+                            alt={artist.artist}
+                            className="h-11 w-11 rounded-full object-cover border border-white/10 shrink-0 group-hover:scale-105 transition-transform"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                              {artist.artist}
+                            </p>
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'} • {Math.round(artist.totalDuration / 60)}m
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Quick Play & Shuffle Buttons */}
+                        <div className="flex items-center gap-1 shrink-0 ml-2">
+                          <button
+                            type="button"
+                            title="Play all tracks"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePlayMix(artist.tracks, artist.artist, false);
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-orange-500 hover:text-white transition-colors"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Shuffle tracks"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePlayMix(artist.tracks, artist.artist, true);
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-rose-500 hover:text-white transition-colors"
+                          >
+                            <Shuffle className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

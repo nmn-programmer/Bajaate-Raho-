@@ -2,6 +2,7 @@ import { AudioEngineSettings, CustomizationSettings } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
+import { getFixedThemeColors, extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { globalState, updateState, silentCatch, getGlobalAudioElement } from '../core';
 
 export const settingsActions = {
@@ -127,6 +128,25 @@ export const settingsActions = {
           document.documentElement.classList.remove('light');
           document.documentElement.classList.add('dark');
         }
+      }
+    }
+
+    // Synchronize fixed theme palette vs adaptive atmosphere colors
+    if (partial.theme !== undefined) {
+      if (partial.theme === 'adaptive_atmosphere') {
+        const cover = globalState.currentTrack?.coverArt;
+        if (cover) {
+          extractArtworkColors(cover)
+            .then((dynColors) => {
+              updateState({ dynamicColors: dynColors });
+              applyThemeVariablesToDocument(dynColors);
+            })
+            .catch(silentCatch);
+        }
+      } else {
+        const fixedPalette = getFixedThemeColors(partial.theme);
+        updateState({ dynamicColors: fixedPalette });
+        applyThemeVariablesToDocument(fixedPalette);
       }
     }
   },

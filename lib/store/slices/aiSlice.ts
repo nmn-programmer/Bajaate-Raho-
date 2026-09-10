@@ -474,7 +474,7 @@ export const aiActions = {
     await audioStorage.updateTrack(updated);
 
     let nextColors = globalState.dynamicColors;
-    if (updates.coverArt && updates.coverArt !== track.coverArt && globalState.currentTrack?.id === trackId) {
+    if (updates.coverArt && updates.coverArt !== track.coverArt && globalState.currentTrack?.id === trackId && globalState.customization.theme === 'adaptive_atmosphere') {
       try {
         nextColors = await extractArtworkColors(updates.coverArt);
         applyThemeVariablesToDocument(nextColors);

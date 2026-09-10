@@ -11,6 +11,7 @@ import { FullScreenPlayer } from '@/components/player/FullScreenPlayer';
 import { MobileNavBar } from '@/components/MobileNavBar';
 import { HomeView } from '@/components/workspace/HomeView';
 import { LibraryView } from '@/components/workspace/LibraryView';
+import { ArtistDetailView } from '@/components/workspace/ArtistDetailView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
@@ -19,6 +20,7 @@ import { YouTubeImportModal } from '@/components/modals/YouTubeImportModal';
 import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
 import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
 import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
+import { AmbientAtmosphereGlow } from '@/components/AmbientAtmosphereGlow';
 
 const ViewSkeleton = () => (
   <div className="space-y-4 animate-pulse p-4">
@@ -63,6 +65,7 @@ const SettingsView = dynamic(() => import('@/components/workspace/SettingsView')
 
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
+  const [selectedArtist] = usePlayerStore((s) => s.selectedArtist);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
   const [isYouTubeImportModalOpen] = usePlayerStore((s) => s.isYouTubeImportModalOpen);
   const currentTrackRef = useRef(currentTrack);
@@ -207,11 +210,8 @@ export default function HomePage() {
         Skip to main content
       </a>
 
-      {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art) */}
-      <div
-        id="ambient-artwork-glow"
-        className="pointer-events-none absolute inset-0 z-0 opacity-20 dark:opacity-35 transition-all duration-700 ease-out track-accent-ambient"
-      />
+      {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art with smooth crossfade) */}
+      <AmbientAtmosphereGlow />
 
       {/* Top App Header */}
       <header role="banner" className="relative z-30 shrink-0">
@@ -232,9 +232,13 @@ export default function HomePage() {
         >
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
             <ResumeLeftOffBanner />
-            <WorkspaceViewTransition viewKey={activeTab}>
-              {renderActiveView()}
-            </WorkspaceViewTransition>
+            {selectedArtist ? (
+              <ArtistDetailView artistName={selectedArtist} />
+            ) : (
+              <WorkspaceViewTransition viewKey={activeTab}>
+                {renderActiveView()}
+              </WorkspaceViewTransition>
+            )}
           </div>
         </main>
 

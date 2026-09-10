@@ -56,7 +56,7 @@ export function Header() {
                   Bajaate <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v2.5.0
+                  v2.5.1
                 </span>
                 <span className="hidden sm:inline-block rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
                   AI HI-FI
@@ -82,7 +82,7 @@ export function Header() {
           >
             <div className="flex items-center gap-2 min-w-0">
               <Search className="h-4 w-4 text-orange-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
-              <span className="truncate">Search songs, playlists, DSP & AI tools...</span>
+              <span className="truncate">Search songs, artists, playlists, DSP & AI tools...</span>
             </div>
             <kbd className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[10px] font-mono text-slate-400" aria-label="Command K">
               ⌘K

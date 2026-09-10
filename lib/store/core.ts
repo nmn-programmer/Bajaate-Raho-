@@ -212,6 +212,8 @@ export let globalState: PlayerState = {
   shuffle: false,
   repeatMode: 'all',
   activeTab: 'home',
+  selectedArtist: null,
+  previousTabForArtist: null,
   isFullPlayerOpen: false,
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
@@ -288,6 +290,22 @@ export function subscribeCurrentTime(onTimeChange: () => void) {
 
 export function getCurrentTime(): number {
   return globalState.currentTime;
+}
+
+export function computeActiveLyricIndex(track: Track | null | undefined, curTime: number): number {
+  if (!track?.parsedLyrics || track.parsedLyrics.length === 0) return 0;
+  const offset = track.lyricsSyncOffsetMs || 0;
+  const curMs = curTime * 1000 + offset;
+  const lyrics = track.parsedLyrics;
+  let lyricIdx = 0;
+  for (let i = 0; i < lyrics.length; i++) {
+    if (lyrics[i].timeMs <= curMs) {
+      lyricIdx = i;
+    } else {
+      break;
+    }
+  }
+  return lyricIdx;
 }
 
 export function getGlobalState(): PlayerState {
@@ -389,19 +407,14 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         (!knownDuration || elDuration >= knownDuration * 0.5);
       const dur = elDurationIsSane ? elDuration : (knownDuration || 1);
 
-      // Update active lyrics index
-      let lyricIdx = 0;
-      if (globalState.currentTrack?.parsedLyrics && globalState.currentTrack.parsedLyrics.length > 0) {
-        const offset = globalState.currentTrack.lyricsSyncOffsetMs || 0;
-        const curMs = (curTime * 1000) + offset;
-        const lyrics = globalState.currentTrack.parsedLyrics;
-        for (let i = 0; i < lyrics.length; i++) {
-          if (lyrics[i].timeMs <= curMs) {
-            lyricIdx = i;
-          } else {
-            break;
-          }
-        }
+      // Only compute and update active lyrics index when lyrics are actually visible
+      const isLyricsVisible =
+        (globalState.isRightPanelOpen && globalState.rightPanelTab === 'lyrics') ||
+        (globalState.isFullPlayerOpen && globalState.isLyricsOpen);
+
+      let lyricIdx = globalState.activeLyricIndex;
+      if (isLyricsVisible) {
+        lyricIdx = computeActiveLyricIndex(globalState.currentTrack, curTime);
       }
 
       mediaSessionManager.updatePosition(curTime, dur, globalAudioElement.playbackRate || 1.0);
@@ -413,12 +426,16 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
       // Only emit to main store if duration or activeLyricIndex actually changed
       const durChanged = !isNaN(dur) && Math.abs(dur - globalState.duration) > 0.5;
-      const lyricChanged = lyricIdx !== globalState.activeLyricIndex;
+      const lyricChanged = isLyricsVisible && lyricIdx !== globalState.activeLyricIndex;
       if (durChanged || lyricChanged) {
-        updateState({
-          duration: isNaN(dur) ? globalState.duration : dur,
-          activeLyricIndex: lyricIdx,
-        });
+        const nextState: Partial<PlayerState> = {};
+        if (durChanged) {
+          nextState.duration = isNaN(dur) ? globalState.duration : dur;
+        }
+        if (lyricChanged) {
+          nextState.activeLyricIndex = lyricIdx;
+        }
+        updateState(nextState);
       }
 
       // Throttle session save to IndexedDB every 3 seconds while playing

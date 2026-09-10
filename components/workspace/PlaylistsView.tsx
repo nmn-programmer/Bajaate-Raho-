@@ -43,11 +43,12 @@ import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelSharde
 import { VirtualizedTrackList } from '@/components/ui';
 
 export function PlaylistsView() {
-  const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
+  const [{ playlists, tracks, currentTrack, isPlaying, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
     usePlayerStore((s) => ({
       playlists: s.playlists,
       tracks: s.tracks,
       currentTrack: s.currentTrack,
+      isPlaying: s.isPlaying,
       isAiProcessing: s.isAiProcessing,
       aiStatusMessage: s.aiStatusMessage,
       remoteDrives: s.remoteDrives,
@@ -385,101 +386,105 @@ export function PlaylistsView() {
 
   return (
     <div className="space-y-6">
-      {/* Top Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 shadow-lg">
-        <div>
-          <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
-            <ListMusic className="h-5 w-5 text-orange-400" />
-            <span>Playlist Engine & Smart Queue</span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Natural language AI curation, dynamic rule filters, M3U/PLS import-export & offline vault sync
-          </p>
-        </div>
+      {/* Top Header Bar and Navigation Tabs (Hidden when viewing an individual playlist) */}
+      {!selectedPlaylist && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 shadow-lg">
+            <div>
+              <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+                <ListMusic className="h-5 w-5 text-orange-400" />
+                <span>Playlist Engine & Smart Queue</span>
+              </h1>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Natural language AI curation, dynamic rule filters, M3U/PLS import-export & offline vault sync
+              </p>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            accept=".m3u,.m3u8,.pls,.json"
-            className="hidden"
-          />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                accept=".m3u,.m3u8,.pls,.json"
+                className="hidden"
+              />
 
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition-all"
-            title="Import .M3U, .PLS, or .JSON playlist"
-          >
-            <Upload className="h-4 w-4 text-orange-400" />
-            <span>Import File</span>
-          </button>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition-all"
+                title="Import .M3U, .PLS, or .JSON playlist"
+              >
+                <Upload className="h-4 w-4 text-orange-400" />
+                <span>Import File</span>
+              </button>
 
-          <button
-            onClick={() => {
-              setNewPlaylistName('');
-              setNewPlaylistDesc('');
-              setEditCoverUrl('');
-              setShowCreateModal(true);
-            }}
-            className="flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
-          >
-            <Plus className="h-4 w-4" />
-            <span>New Playlist</span>
-          </button>
-        </div>
-      </div>
+              <button
+                onClick={() => {
+                  setNewPlaylistName('');
+                  setNewPlaylistDesc('');
+                  setEditCoverUrl('');
+                  setShowCreateModal(true);
+                }}
+                className="flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+              >
+                <Plus className="h-4 w-4" />
+                <span>New Playlist</span>
+              </button>
+            </div>
+          </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3 overflow-x-auto scrollbar-none">
-        <button
-          onClick={() => {
-            setActiveTab('all');
-            setSelectedPlaylistId(null);
-          }}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'all' && !selectedPlaylistId
-              ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
-              : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <ListMusic className="h-4 w-4" />
-          <span>My Playlists ({playlists.length})</span>
-        </button>
+          {/* Navigation Tabs */}
+          <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3 overflow-x-auto scrollbar-none">
+            <button
+              onClick={() => {
+                setActiveTab('all');
+                setSelectedPlaylistId(null);
+              }}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+                activeTab === 'all' && !selectedPlaylistId
+                  ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
+                  : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              <ListMusic className="h-4 w-4" />
+              <span>My Playlists ({playlists.length})</span>
+            </button>
 
-        <button
-          onClick={() => {
-            setActiveTab('ai_prompt');
-            setSelectedPlaylistId(null);
-          }}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'ai_prompt'
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <Sparkles className="h-4 w-4 text-emerald-400" />
-          <span>AI Sharded Auto-Playlist</span>
-        </button>
+            <button
+              onClick={() => {
+                setActiveTab('ai_prompt');
+                setSelectedPlaylistId(null);
+              }}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+                activeTab === 'ai_prompt'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                  : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              <Sparkles className="h-4 w-4 text-emerald-400" />
+              <span>AI Sharded Auto-Playlist</span>
+            </button>
 
-        <button
-          onClick={() => {
-            setActiveTab('rules');
-            setSelectedPlaylistId(null);
-          }}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'rules'
-              ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
-              : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <Filter className="h-4 w-4 text-purple-400" />
-          <span>Dynamic Rule Engine</span>
-        </button>
-      </div>
+            <button
+              onClick={() => {
+                setActiveTab('rules');
+                setSelectedPlaylistId(null);
+              }}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+                activeTab === 'rules'
+                  ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
+                  : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              <Filter className="h-4 w-4 text-purple-400" />
+              <span>Dynamic Rule Engine</span>
+            </button>
+          </div>
+        </>
+      )}
 
       {/* TAB 1: AI Parallel Sharded Auto-Playlist Creator */}
-      {activeTab === 'ai_prompt' && (
+      {!selectedPlaylist && activeTab === 'ai_prompt' && (
         <div className="rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-emerald-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
           <ParallelShardedPlaylistGenerator
             onPlaylistCreated={(playlistId) => {
