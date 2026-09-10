@@ -132,12 +132,16 @@ export class AudioStorageDB {
   }
 
   // --- Audio Blob Offline Cache Methods ---
-  async cacheTrackAudio(trackId: string, blob: Blob): Promise<void> {
+  // `sourceUrl`/`verified` record provenance so a cached blob can be trusted (or
+  // invalidated) later instead of being treated as correct just because it exists.
+  // Callers that don't pass provenance (local file imports, manual re-tagging, etc.)
+  // default to verified so existing behavior for non-fallback-prone paths is unchanged.
+  async cacheTrackAudio(trackId: string, blob: Blob, sourceUrl?: string, verified: boolean = true): Promise<void> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('audioBlobs', 'readwrite');
       const store = tx.objectStore('audioBlobs');
-      const request = store.put({ trackId, blob, cachedAt: Date.now() });
+      const request = store.put({ trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null, verified });
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
     });
@@ -152,6 +156,34 @@ export class AudioStorageDB {
       request.onsuccess = () => {
         if (request.result && request.result.blob) {
           resolve(request.result.blob);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // Returns the blob plus its provenance so callers can refuse to trust an
+  // unverified/legacy cache entry (e.g. one written before provenance tracking
+  // existed, or one written by a fallback chain that never actually confirmed
+  // it fetched the right track's audio).
+  async getCachedTrackAudioEntry(trackId: string): Promise<{ blob: Blob; sourceUrl: string | null; verified: boolean } | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readonly');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.get(trackId);
+      request.onsuccess = () => {
+        const result = request.result;
+        if (result && result.blob) {
+          resolve({
+            blob: result.blob,
+            sourceUrl: typeof result.sourceUrl === 'string' ? result.sourceUrl : null,
+            // Legacy entries (cached before this field existed) have `verified === undefined`.
+            // Treat those as untrusted rather than silently assuming they're fine.
+            verified: result.verified === true,
+          });
         } else {
           resolve(null);
         }
@@ -178,6 +210,24 @@ export class AudioStorageDB {
       const store = tx.objectStore('audioBlobs');
       const request = store.getAllKeys();
       request.onsuccess = () => resolve((request.result as string[]) || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // One-time migration helper: returns the trackIds of cached audio blobs that are
+  // NOT marked `verified: true` (legacy entries from before provenance tracking, or
+  // ones written by a fallback chain that never confirmed it fetched the right
+  // track's audio). Reads only the small metadata fields, not the blob bytes.
+  async getUnverifiedCachedTrackIds(): Promise<string[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readonly');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const rows = (request.result as Array<{ trackId: string; verified?: boolean }>) || [];
+        resolve(rows.filter((r) => r.verified !== true).map((r) => r.trackId));
+      };
       request.onerror = () => reject(request.error);
     });
   }

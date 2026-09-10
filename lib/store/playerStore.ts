@@ -191,6 +191,13 @@ export interface PlayerState {
   isOnline: boolean;
   isStorageLoaded: boolean;
   playbackError: { trackId: string; trackTitle: string; message: string } | null;
+  // Which engine is actually driving playback for `currentTrack` right now.
+  // Set exactly once, by playTrack(), at the moment it decides how to play a track.
+  // togglePlayPause()/seekTo() must read this instead of re-deriving "is this a
+  // YouTube track" from track metadata, because a YouTube track that's offline-cached
+  // is played through the html5 <audio> element, not the YouTube iframe — re-deriving
+  // from metadata alone gets that case wrong and sends controls to the wrong engine.
+  activePlaybackEngine: 'html5' | 'youtube-iframe';
   lastLeftOffSession: {
     track: Track;
     currentTime: number;
@@ -301,6 +308,7 @@ let globalState: PlayerState = {
   isEndlessRadioEnabled: true,
   isOnline: true,
   isStorageLoaded: false,
+  activePlaybackEngine: 'html5',
   playbackError: null,
   lastLeftOffSession: null,
 };
@@ -388,7 +396,18 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('timeupdate', () => {
       if (!globalAudioElement || isRehydratingStorage) return;
       const curTime = globalAudioElement.currentTime;
-      const dur = globalAudioElement.duration || globalState.duration || 1;
+      // Don't let a short/wrong audio element duration silently overwrite a longer,
+      // already-known-correct duration (e.g. YouTube's real runtime, scraped at import
+      // time). Only trust the element's duration once it's a sane, finite number AND
+      // it isn't drastically shorter than what we already know — a real transcode can
+      // legitimately differ by a second or two, but a multi-minute track truncated to
+      // a few seconds is the fallback-audio-substitution bug, not a real duration.
+      const knownDuration = globalState.currentTrack?.duration || globalState.duration;
+      const elDuration = globalAudioElement.duration;
+      const elDurationIsSane =
+        elDuration && isFinite(elDuration) && elDuration > 1 &&
+        (!knownDuration || elDuration >= knownDuration * 0.5);
+      const dur = elDurationIsSane ? elDuration : (knownDuration || 1);
 
       // Update active lyrics index
       let lyricIdx = 0;
@@ -615,9 +634,32 @@ export const playerStoreActions = {
         }
       }
 
-      const rawTracks = (savedTracks && savedTracks.length > 0) ? savedTracks : (!isInitialized ? INITIAL_TRACKS : []);
+      let rawTracks = (savedTracks && savedTracks.length > 0) ? savedTracks : (!isInitialized ? INITIAL_TRACKS : []);
       if (!savedTracks || savedTracks.length === 0) {
         if (!isInitialized) await audioStorage.saveTracks(INITIAL_TRACKS);
+      }
+
+      // One-time cleanup: earlier versions could cache the wrong audio for a YouTube
+      // track (falling through to an unrelated demo track's stream, or a procedurally
+      // generated tone, when real extraction failed) and mark it isOfflineCached as if
+      // it had succeeded. Those entries predate provenance tracking, so they read as
+      // `verified: false/undefined`. Clear them so affected tracks re-fetch the real
+      // audio on next play/download instead of staying silently wrong forever.
+      let effectiveCachedIds: string[] = cachedIds || [];
+      try {
+        const unverifiedIds = await audioStorage.getUnverifiedCachedTrackIds();
+        if (unverifiedIds.length > 0) {
+          await Promise.all(unverifiedIds.map((id) => audioStorage.removeCachedTrackAudio(id)));
+          const unverifiedSet = new Set(unverifiedIds);
+          rawTracks = rawTracks.map((t: Track) =>
+            unverifiedSet.has(t.id) ? { ...t, isOfflineCached: false } : t
+          );
+          await audioStorage.saveTracks(rawTracks);
+          // Drop the ids we just removed so state doesn't still list them as cached.
+          effectiveCachedIds = effectiveCachedIds.filter((id) => !unverifiedSet.has(id));
+        }
+      } catch (e) {
+        console.warn('Unverified offline-cache cleanup skipped:', e);
       }
 
       // Load Playlists
@@ -630,7 +672,7 @@ export const playerStoreActions = {
         queue: rawTracks,
         playlists: syncedPlaylists,
         isPlaying: false,
-        cachedOfflineTrackIds: cachedIds,
+        cachedOfflineTrackIds: effectiveCachedIds,
       });
 
       if (!isInitialized) {
@@ -713,16 +755,38 @@ export const playerStoreActions = {
               activeTrack.source === 'local_dir';
 
             if (isLocalBlob) {
-              // Safely resolve fresh Blob URL from IndexedDB instead of assigning dead ephemeral URL
-              audioStorage.getCachedTrackAudio(activeTrack.id).then((cachedBlob) => {
-                if (cachedBlob && cachedBlob.size > 1000 && !cachedBlob.type.startsWith('text/')) {
+              // Safely resolve fresh Blob URL from IndexedDB instead of assigning dead ephemeral URL.
+              // Only trust a `verified` entry — an unverified/legacy one could be the
+              // wrong track's audio (see cacheTrackOffline()). Falling through to the
+              // real track.url below re-fetches correctly instead of silently resuming
+              // playback on bad cached audio.
+              audioStorage.getCachedTrackAudioEntry(activeTrack.id).then((cachedEntry) => {
+                if (cachedEntry && cachedEntry.verified && cachedEntry.blob.size > 1000 && !cachedEntry.blob.type.startsWith('text/')) {
                   if (activeBlobUrlRef) {
                     try { URL.revokeObjectURL(activeBlobUrlRef); } catch {}
                   }
-                  activeBlobUrlRef = URL.createObjectURL(cachedBlob);
+                  activeBlobUrlRef = URL.createObjectURL(cachedEntry.blob);
                   audioEl.src = activeBlobUrlRef;
                   if (restoredTime > 0) {
                     audioEl.currentTime = restoredTime;
+                  }
+                } else if (activeTrack.url && activeTrack.url.startsWith('http')) {
+                  // Cache entry missing or unverified — fall back to the real stream URL
+                  // (e.g. /api/youtube/stream?v=... for a YouTube track) instead of
+                  // leaving the element pointed at nothing or at untrusted cached audio.
+                  audioEl.src = activeTrack.url;
+                  if (restoredTime > 0) {
+                    const applyRestoredSeek = () => {
+                      try {
+                        audioEl.currentTime = restoredTime;
+                      } catch {}
+                    };
+                    if (audioEl.readyState >= 1) {
+                      applyRestoredSeek();
+                    } else {
+                      audioEl.addEventListener('loadedmetadata', applyRestoredSeek, { once: true });
+                      audioEl.addEventListener('canplay', applyRestoredSeek, { once: true });
+                    }
                   }
                 }
               }).catch(silentCatch);
@@ -932,14 +996,23 @@ export const playerStoreActions = {
       track.url?.startsWith('local://');
 
     if (isLocalOrCached) {
-      const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
-      if (cachedBlob && cachedBlob.size > 1000 && !cachedBlob.type.startsWith('text/')) {
-        playUrl = URL.createObjectURL(cachedBlob);
+      // Only trust a `verified` cache entry. An unverified/legacy one could be the
+      // wrong track's audio (see cacheTrackOffline()) — falling through to `playUrl =
+      // track.url` (already set above) instead means an offline-cached-but-unverified
+      // YouTube track correctly falls back to real extraction via the iframe engine
+      // rather than playing poisoned cached bytes through the <audio> element.
+      const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
+      if (cachedEntry && cachedEntry.verified && cachedEntry.blob.size > 1000 && !cachedEntry.blob.type.startsWith('text/')) {
+        playUrl = URL.createObjectURL(cachedEntry.blob);
         activeBlobUrlRef = playUrl;
         isOfflineCached = true;
-      } else if (cachedBlob && cachedBlob.size <= 1000) {
+      } else if (cachedEntry && !cachedEntry.verified) {
+        // Don't use it, and don't treat this as "cached" going forward until it's
+        // re-extracted and re-verified.
+        console.warn(`[Player] Ignoring unverified cached audio for "${track.title}"; will re-fetch from source.`);
+      } else if (cachedEntry && cachedEntry.blob.size <= 1000) {
         // Evict empty or corrupted blob
-        console.warn(`[Player] Evicting corrupted cached audio (${cachedBlob.size} bytes) for ${track.title}`);
+        console.warn(`[Player] Evicting corrupted cached audio (${cachedEntry.blob.size} bytes) for ${track.title}`);
         await audioStorage.removeCachedTrackAudio(track.id);
         const nextCachedIds = globalState.cachedOfflineTrackIds.filter((id) => id !== track.id);
         updateState({ cachedOfflineTrackIds: nextCachedIds });
@@ -1019,6 +1092,10 @@ export const playerStoreActions = {
     const isYouTubeTrack = Boolean(
       !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
     );
+
+    // Single source of truth for "which engine is actually playing this track" —
+    // togglePlayPause() and seekTo() read this instead of re-deriving it themselves.
+    updateState({ activePlaybackEngine: isYouTubeTrack ? 'youtube-iframe' : 'html5' });
 
     if (isYouTubeTrack) {
       const ytId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
@@ -1115,9 +1192,25 @@ export const playerStoreActions = {
   togglePlayPause() {
     audioEngine.resume();
     const curTrack = globalState.currentTrack;
-    const isYouTubeTrack = Boolean(
-      curTrack && (curTrack.source === 'youtube' || curTrack.youtubeId || curTrack.format === 'youtube' || curTrack.id?.startsWith('yt_'))
-    );
+    // Read which engine playTrack() actually chose — do NOT re-derive from track
+    // metadata here. An offline-cached YouTube track plays through the html5 <audio>
+    // element, not the iframe; re-deriving from `track.id.startsWith('yt_')` alone
+    // gets that case wrong and sends pause/play to a player nothing is coming from,
+    // desyncing UI state from real playback (the "control lockup" bug).
+    let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
+
+    // Defensive resync: if state says the iframe engine is active but the iframe
+    // player doesn't actually have this track loaded, state and reality have already
+    // drifted (e.g. from a stale/legacy state, or a race during track switching).
+    // Correct the record instead of issuing a command to a player nothing is
+    // controlling, which is what caused controls to silently stop working before.
+    if (isYouTubeTrack && curTrack) {
+      const expectedYtId = curTrack.youtubeId || (curTrack.id.startsWith('yt_') ? curTrack.id.replace('yt_', '') : '');
+      if (!expectedYtId || youtubePlayer.getLoadedVideoId() !== expectedYtId) {
+        isYouTubeTrack = false;
+        updateState({ activePlaybackEngine: 'html5' });
+      }
+    }
 
     if (isYouTubeTrack && curTrack) {
       if (globalState.isPlaying) {
@@ -1167,10 +1260,20 @@ export const playerStoreActions = {
   seekTo(timeInSec: number) {
     audioEngine.resume();
     const curTrack = globalState.currentTrack;
-    const isYouTubeTrack = Boolean(
-      curTrack && (curTrack.source === 'youtube' || curTrack.youtubeId || curTrack.format === 'youtube' || curTrack.id?.startsWith('yt_'))
-    );
+    // See togglePlayPause() — same reasoning: trust the engine playTrack() actually
+    // selected, not a fresh re-derivation from track metadata.
+    let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
     const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
+
+    // Same defensive resync as togglePlayPause(): don't seek a player that doesn't
+    // actually have this track loaded.
+    if (isYouTubeTrack && curTrack) {
+      const expectedYtId = curTrack.youtubeId || (curTrack.id.startsWith('yt_') ? curTrack.id.replace('yt_', '') : '');
+      if (!expectedYtId || youtubePlayer.getLoadedVideoId() !== expectedYtId) {
+        isYouTubeTrack = false;
+        updateState({ activePlaybackEngine: 'html5' });
+      }
+    }
 
     if (isYouTubeTrack) {
       youtubePlayer.seekTo(targetTime);
@@ -1224,7 +1327,9 @@ export const playerStoreActions = {
     let nextIndex = currentIndex + 1;
 
     if (nextIndex >= queue.length) {
-      if (globalState.isEndlessRadioEnabled) {
+      if (repeatMode === 'all') {
+        nextIndex = 0;
+      } else if (globalState.isEndlessRadioEnabled) {
         // Endless Radio: Auto-fetch acoustically similar tracks based on AI tags
         const seedTrack = currentTrack;
         const queuedIds = new Set(queue.map((t) => t.id));
@@ -1999,9 +2104,13 @@ export const playerStoreActions = {
     try {
       updateState({ isAiProcessing: true, aiStatusMessage: `Caching "${track.title}" to offline vault...` });
 
-      // 1. Check if already stored in IndexedDB local vault
-      const existingBlob = await audioStorage.getCachedTrackAudio(trackId);
-      if (existingBlob && existingBlob.size > 500 && !existingBlob.type.includes('html') && !existingBlob.type.includes('json')) {
+      // 1. Check if already stored in IndexedDB local vault.
+      // Must check `verified`, not just presence — an unverified/legacy entry could
+      // be the wrong track's audio (see the candidate-fallback note below). Treating
+      // it as "already cached, done" without re-validating would make this early-return
+      // permanently skip re-extraction for a track that was never actually cached correctly.
+      const existingEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
+      if (existingEntry && existingEntry.verified && existingEntry.blob.size > 500 && !existingEntry.blob.type.includes('html') && !existingEntry.blob.type.includes('json')) {
         const updatedTrack = { ...track, isOfflineCached: true };
         await audioStorage.updateTrack(updatedTrack);
         const cachedIds = await audioStorage.getCachedTrackIds();
@@ -2015,18 +2124,29 @@ export const playerStoreActions = {
         return;
       }
 
-      // 2. Try fetching from potential stream candidate URLs
+      // 2. Try fetching from potential stream candidate URLs.
+      // IMPORTANT: a YouTube track has exactly one legitimate audio source — its own
+      // extraction endpoint. It must NEVER fall through to `/api/stream?trackId=...`,
+      // which is the unrelated demo-catalog endpoint and will happily return a
+      // different (or procedurally-generated) track's audio that just happens to be
+      // large enough to pass the size check. That silent substitution is what corrupts
+      // playback, duration, and downloads for the affected track — permanently, since
+      // the wrong blob then gets cached as if it were correct.
       let blob: Blob | null = null;
+      let matchedSourceUrl: string | null = null;
       const candidates: string[] = [];
 
       const ytId = track.youtubeId || (track.source === 'youtube' || track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
-      if (ytId) {
+      const isYoutubeTrack = Boolean(ytId);
+
+      if (isYoutubeTrack) {
         candidates.push(`/api/youtube/stream?v=${ytId}`);
+      } else {
+        if (track.url && !track.url.startsWith('blob:')) {
+          candidates.push(track.url);
+        }
+        candidates.push(`/api/stream?trackId=${trackId}`);
       }
-      if (track.url && !track.url.startsWith('blob:') && !track.url.startsWith('/api/youtube/stream')) {
-        candidates.push(track.url);
-      }
-      candidates.push(`/api/stream?trackId=${trackId}`);
 
       for (const candidateUrl of candidates) {
         try {
@@ -2040,6 +2160,7 @@ export const playerStoreActions = {
               !candidateBlob.type.includes('json')
             ) {
               blob = candidateBlob;
+              matchedSourceUrl = candidateUrl;
               break;
             }
           }
@@ -2049,10 +2170,14 @@ export const playerStoreActions = {
       }
 
       if (!blob || blob.size < 20000) {
-        throw new Error('Unable to extract full audio stream for offline caching.');
+        throw new Error(
+          isYoutubeTrack
+            ? 'Could not extract audio from YouTube for this track.'
+            : 'Unable to extract full audio stream for offline caching.'
+        );
       }
 
-      await audioStorage.cacheTrackAudio(trackId, blob);
+      await audioStorage.cacheTrackAudio(trackId, blob, matchedSourceUrl || undefined, true);
 
       const updatedTrack = { ...track, isOfflineCached: true };
       await audioStorage.updateTrack(updatedTrack);
@@ -2529,9 +2654,9 @@ export const playerStoreActions = {
     if (!drive) {
       // Local file or demo track: embed ID3v2 tags into stored audio blob & mark clean
       try {
-        const cachedBlob = await audioStorage.getCachedTrackAudio(trackId);
-        if (cachedBlob && cachedBlob.size > 1000) {
-          const buf = await cachedBlob.arrayBuffer();
+        const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
+        if (cachedEntry && cachedEntry.blob.size > 1000) {
+          const buf = await cachedEntry.blob.arrayBuffer();
           const taggedBuf = writeId3v2TagsToAudio(buf, {
             title: track.title,
             artist: track.artist,
@@ -2541,8 +2666,12 @@ export const playerStoreActions = {
             bpm: track.bpm,
             musicalKey: track.musicalKey,
           });
-          const newBlob = new Blob([taggedBuf], { type: cachedBlob.type || 'audio/mpeg' });
-          await audioStorage.cacheTrackAudio(trackId, newBlob);
+          const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
+          // Re-tagging doesn't change whether the underlying audio was ever confirmed
+          // correct — carry the existing verification status forward instead of
+          // resetting it to verified-by-default, or a poisoned blob would slip past
+          // the provenance check just by being re-tagged.
+          await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
         }
       } catch (embErr) {
         console.warn('Local ID3 tag embedding notice:', embErr);
@@ -2771,9 +2900,9 @@ export const playerStoreActions = {
     // If local track, embed ID3v2 tags into stored blob
     if (track.source === 'local_dir' || track.isOfflineCached) {
       try {
-        const cachedBlob = await audioStorage.getCachedTrackAudio(trackId);
-        if (cachedBlob && cachedBlob.size > 1000) {
-          const buf = await cachedBlob.arrayBuffer();
+        const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
+        if (cachedEntry && cachedEntry.blob.size > 1000) {
+          const buf = await cachedEntry.blob.arrayBuffer();
           const taggedBuf = writeId3v2TagsToAudio(buf, {
             title: updated.title,
             artist: updated.artist,
@@ -2783,8 +2912,10 @@ export const playerStoreActions = {
             bpm: updated.bpm,
             musicalKey: updated.musicalKey,
           });
-          const newBlob = new Blob([taggedBuf], { type: cachedBlob.type || 'audio/mpeg' });
-          await audioStorage.cacheTrackAudio(trackId, newBlob);
+          const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
+          // See writeBackTagsToRemote(): carry forward the existing verification
+          // status rather than resetting to verified-by-default on re-tag.
+          await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
         }
       } catch (embErr) {
         console.warn('ID3 tag embedding notice:', embErr);
@@ -2813,9 +2944,9 @@ export const playerStoreActions = {
         const cleanTrack: Track = { ...track, tagsDirty: false };
         if (track.source === 'local_dir' || track.isOfflineCached) {
           try {
-            const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
-            if (cachedBlob && cachedBlob.size > 1000) {
-              const buf = await cachedBlob.arrayBuffer();
+            const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
+            if (cachedEntry && cachedEntry.blob.size > 1000) {
+              const buf = await cachedEntry.blob.arrayBuffer();
               const taggedBuf = writeId3v2TagsToAudio(buf, {
                 title: track.title,
                 artist: track.artist,
@@ -2825,8 +2956,10 @@ export const playerStoreActions = {
                 bpm: track.bpm,
                 musicalKey: track.musicalKey,
               });
-              const newBlob = new Blob([taggedBuf], { type: cachedBlob.type || 'audio/mpeg' });
-              await audioStorage.cacheTrackAudio(track.id, newBlob);
+              const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
+              // See writeBackTagsToRemote(): carry forward the existing verification
+              // status rather than resetting to verified-by-default on re-tag.
+              await audioStorage.cacheTrackAudio(track.id, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
             }
           } catch (e) {}
         }

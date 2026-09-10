@@ -278,6 +278,10 @@ class YouTubePlayerManager {
     return 0;
   }
 
+  public getLoadedVideoId(): string | null {
+    return this.currentVideoId;
+  }
+
   public isPlayingVideo(): boolean {
     if (this.player && this.isPlayerReady) {
       try {

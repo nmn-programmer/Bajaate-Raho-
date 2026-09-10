@@ -485,11 +485,15 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
     ? `/api/youtube/stream?v=${ytVideoId}`
     : track.url;
 
-  // 1. First check if track is cached in local IndexedDB vault
+  // 1. First check if track is cached in local IndexedDB vault.
+  // Only trust the cache when it's marked `verified` — entries written before
+  // provenance tracking existed (or, previously, by a fallback chain that could
+  // substitute an unrelated track's audio) must not be served as if correct.
+  // Falling through to the real stream fetch below is what re-validates them.
   try {
-    const cachedBlob = await audioStorage.getCachedTrackAudio(track.id);
-    if (cachedBlob && cachedBlob.size > 50000 && !cachedBlob.type.startsWith('text/')) {
-      audioArrayBuffer = await cachedBlob.arrayBuffer();
+    const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
+    if (cachedEntry && cachedEntry.verified && cachedEntry.blob.size > 50000 && !cachedEntry.blob.type.startsWith('text/')) {
+      audioArrayBuffer = await cachedEntry.blob.arrayBuffer();
     }
   } catch {
     // IndexedDB cache unavailable, proceed to stream fetch
