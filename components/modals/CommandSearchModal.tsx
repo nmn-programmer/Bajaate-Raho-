@@ -36,6 +36,7 @@ type NavItem = { type: 'navigation'; label: string; tab: string; icon: React.Ele
 type DspItem = { type: 'dsp'; label: string; action: () => void; icon: React.ElementType; description: string };
 type AiItem = { type: 'ai'; label: string; action: () => void; icon: React.ElementType; description: string };
 type ArtistItem = { type: 'artist'; artistName: string; trackCount: number; coverArt?: string; tracks: Track[] };
+type BrowseArtistsItem = { type: 'browse_artists'; label: string; action: () => void; icon: React.ElementType; description: string };
 
 type ResultItem =
   | { type: 'track'; track: Track }
@@ -43,7 +44,8 @@ type ResultItem =
   | ArtistItem
   | NavItem
   | DspItem
-  | AiItem;
+  | AiItem
+  | BrowseArtistsItem;
 
 export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps) {
   const [
@@ -208,12 +210,22 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       },
     ];
 
+    const uniqueArtists = Array.from(new Set(tracks.map((t) => (t.artist || '').trim()))).filter(Boolean);
+    const browseArtistsAction: BrowseArtistsItem = {
+      type: 'browse_artists',
+      label: 'Browse All Artists Directory',
+      action: () => actions.toggleBrowseAllArtistsModal(true),
+      icon: User,
+      description: `Open the full artist library (${uniqueArtists.length} artists available)`,
+    };
+
     if (!q) {
       // Default initial spotlight items
-      return [...navItems, ...dspItems.slice(0, 2), ...aiItems.slice(0, 2)];
+      return [browseArtistsAction, ...navItems, ...dspItems.slice(0, 2), ...aiItems.slice(0, 2)];
     }
 
-    // Match tracks
+    const matchesBrowse = 'browse all artists directory'.includes(q) || 'artists'.includes(q) || 'artist'.includes(q);
+    const browseResult = matchesBrowse ? [browseArtistsAction] : [];
     const matchedTracks = tracks
       .filter(
         (t) =>
@@ -233,7 +245,6 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       .map((playlist) => ({ type: 'playlist' as const, playlist }));
 
     // Match unique artists (First-Class Search Results)
-    const uniqueArtists = Array.from(new Set(tracks.map((t) => (t.artist || '').trim()))).filter(Boolean);
     const matchedArtists = uniqueArtists
       .filter((artist) => artist.toLowerCase().includes(q))
       .slice(0, 5)
@@ -264,7 +275,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
     );
 
     // Prioritize first-class artist matches directly at the top of results
-    return [...matchedArtists, ...matchedTracks, ...matchedPlaylists, ...filteredNav, ...filteredDsp, ...filteredAi];
+    return [...browseResult, ...matchedArtists, ...matchedTracks, ...matchedPlaylists, ...filteredNav, ...filteredDsp, ...filteredAi];
   }, [query, tracks, playlists, currentTrack, actions]);
 
   const handleSelect = (item: ResultItem) => {
@@ -279,6 +290,8 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
     } else if (item.type === 'dsp') {
       item.action();
     } else if (item.type === 'ai') {
+      item.action();
+    } else if (item.type === 'browse_artists') {
       item.action();
     }
     onClose();
@@ -508,6 +521,35 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                       </div>
                     </div>
                     <ArrowRight className="h-4 w-4 text-slate-500" />
+                  </div>
+                );
+              }
+
+              if (item.type === 'browse_artists') {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key="browse-artists"
+                    onClick={() => handleSelect(item)}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    className={`flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 transition-colors ${
+                      isSelected ? 'bg-orange-500/20 text-white' : 'hover:bg-slate-800/60 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/30">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className={`text-xs sm:text-sm font-bold ${isSelected ? 'text-orange-400' : 'text-white'}`}>
+                          {item.label}
+                        </p>
+                        <p className="text-[11px] text-slate-400">{item.description}</p>
+                      </div>
+                    </div>
+                    <span className="rounded bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-400">
+                      ARTISTS
+                    </span>
                   </div>
                 );
               }

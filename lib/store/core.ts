@@ -218,6 +218,7 @@ export let globalState: PlayerState = {
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
   isYouTubeImportModalOpen: false,
+  isBrowseAllArtistsOpen: false,
   isAddToPlaylistModalOpen: false,
   addToPlaylistTarget: null,
   isSongAssistantModalOpen: false,

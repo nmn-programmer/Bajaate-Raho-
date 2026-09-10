@@ -28,6 +28,7 @@ import {
   User,
   ListMusic,
   Plus,
+  Check,
   ArrowRight,
   BarChart3,
   CheckCircle2,
@@ -52,6 +53,7 @@ export function HomeView() {
       history,
       cachedOfflineTrackIds,
       customization,
+      isBrowseAllArtistsOpen,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -62,6 +64,7 @@ export function HomeView() {
     history: s.history,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
     customization: s.customization,
+    isBrowseAllArtistsOpen: s.isBrowseAllArtistsOpen,
   }));
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -79,9 +82,9 @@ export function HomeView() {
   const [pinMenuPlaylistId, setPinMenuPlaylistId] = useState<string | null>(null);
 
   // Artist Discovery States
-  const [isBrowseAllArtistsOpen, setIsBrowseAllArtistsOpen] = useState(false);
   const [artistSearchQuery, setArtistSearchQuery] = useState('');
   const [artistSortBy, setArtistSortBy] = useState<'tracks' | 'alpha' | 'duration'>('tracks');
+  const [selectedArtistNames, setSelectedArtistNames] = useState<string[]>([]);
 
   // 1. Calculate time-of-day greeting dynamically
   useEffect(() => {
@@ -1349,7 +1352,7 @@ export function HomeView() {
             {allArtistsList.length > 0 && (
               <button
                 type="button"
-                onClick={() => setIsBrowseAllArtistsOpen(true)}
+                onClick={() => actions.toggleBrowseAllArtistsModal(true)}
                 className="flex items-center gap-1.5 text-xs font-semibold text-orange-400 hover:text-orange-300 transition-colors"
               >
                 <span>Browse All</span>
@@ -1493,13 +1496,13 @@ export function HomeView() {
       {/* ========================================================================= */}
       <AnimatePresence>
         {isBrowseAllArtistsOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.2 }}
-              className="flex flex-col w-full max-w-3xl max-h-[85vh] rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden"
+              className="flex flex-col w-full max-w-6xl max-h-[92vh] w-[95vw] rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
@@ -1510,18 +1513,96 @@ export function HomeView() {
                   <div>
                     <h3 className="text-base font-bold text-white">All Artists in Library</h3>
                     <p className="text-xs text-slate-400">
-                      {allArtistsList.length} {allArtistsList.length === 1 ? 'artist' : 'artists'} available • Select an artist to view full profile & discography
+                      {allArtistsList.length} {allArtistsList.length === 1 ? 'artist' : 'artists'} available • Select one or more artists to listen, shuffle, or view profiles
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsBrowseAllArtistsOpen(false)}
-                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                  onClick={() => actions.toggleBrowseAllArtistsModal(false)}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
+
+              {/* Multi-Select Action Toolbar (when artists selected) */}
+              {selectedArtistNames.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-orange-500/10 border-b border-orange-500/30 px-6 py-3 text-xs animate-slideDown">
+                  <div className="flex items-center gap-3">
+                    <span className="font-extrabold text-orange-400">
+                      {selectedArtistNames.length} artists selected
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (selectedArtistNames.length === filteredAllArtists.length) {
+                          setSelectedArtistNames([]);
+                        } else {
+                          setSelectedArtistNames(filteredAllArtists.map(a => a.artist));
+                        }
+                      }}
+                      className="font-bold text-slate-300 hover:text-white underline cursor-pointer"
+                    >
+                      {selectedArtistNames.length === filteredAllArtists.length ? 'Deselect All' : 'Select All Filtered'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => {
+                        const selectedObjs = allArtistsList.filter(a => selectedArtistNames.includes(a.artist));
+                        const tracksList: Track[] = [];
+                        selectedObjs.forEach(a => tracksList.push(...a.tracks));
+                        if (tracksList.length === 0) return;
+                        actions.playTrack(tracksList[0], tracksList);
+                        notify.success(`Playing ${tracksList.length} tracks from ${selectedArtistNames.length} artists`);
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl bg-orange-500 text-slate-950 px-3.5 py-1.5 font-bold hover:bg-orange-600 transition-all cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>Play Selected</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        const selectedObjs = allArtistsList.filter(a => selectedArtistNames.includes(a.artist));
+                        const tracksList: Track[] = [];
+                        selectedObjs.forEach(a => tracksList.push(...a.tracks));
+                        if (tracksList.length === 0) return;
+                        const shuffled = [...tracksList].sort(() => Math.random() - 0.5);
+                        actions.playTrack(shuffled[0], shuffled);
+                        notify.success(`Shuffling ${tracksList.length} tracks from ${selectedArtistNames.length} artists`);
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-1.5 font-bold text-white hover:bg-slate-700 transition-all cursor-pointer"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      <span>Shuffle Selected</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        const selectedObjs = allArtistsList.filter(a => selectedArtistNames.includes(a.artist));
+                        const tracksList: Track[] = [];
+                        selectedObjs.forEach(a => tracksList.push(...a.tracks));
+                        if (tracksList.length === 0) return;
+                        actions.addToQueue(tracksList);
+                        notify.success(`Added ${tracksList.length} tracks to queue`);
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 px-3.5 py-1.5 font-bold text-amber-300 hover:bg-amber-500/30 transition-all cursor-pointer"
+                    >
+                      <ListMusic className="h-3.5 w-3.5" />
+                      <span>Add to Queue</span>
+                    </button>
+
+                    <button
+                      onClick={() => setSelectedArtistNames([])}
+                      className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-1.5 font-bold text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Filter & Sort Bar */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 border-b border-slate-800/80 px-6 py-3 bg-slate-950/50">
@@ -1550,7 +1631,7 @@ export function HomeView() {
                   <select
                     value={artistSortBy}
                     onChange={(e) => setArtistSortBy(e.target.value as any)}
-                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-orange-500 focus:outline-none"
+                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-orange-500 focus:outline-none cursor-pointer"
                   >
                     <option value="tracks">Most Songs</option>
                     <option value="alpha">Alphabetical (A–Z)</option>
@@ -1570,59 +1651,80 @@ export function HomeView() {
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {filteredAllArtists.map((artist, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() => {
-                          setIsBrowseAllArtistsOpen(false);
-                          actions.openArtist(artist.artist);
-                        }}
-                        className="group flex items-center justify-between rounded-2xl border border-slate-800/80 bg-slate-950/40 hover:bg-slate-800/60 p-3 transition-all cursor-pointer hover:border-orange-500/40"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={artist.coverArt}
-                            alt={artist.artist}
-                            className="h-11 w-11 rounded-full object-cover border border-white/10 shrink-0 group-hover:scale-105 transition-transform"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-white truncate group-hover:text-orange-400 transition-colors">
-                              {artist.artist}
-                            </p>
-                            <p className="text-[11px] text-slate-400 truncate">
-                              {artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'} • {Math.round(artist.totalDuration / 60)}m
-                            </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                    {filteredAllArtists.map((artist, idx) => {
+                      const isSelected = selectedArtistNames.includes(artist.artist);
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => {
+                            actions.toggleBrowseAllArtistsModal(false);
+                            actions.openArtist(artist.artist);
+                          }}
+                          className={`group flex items-center justify-between rounded-2xl border bg-slate-950/40 p-3.5 transition-all cursor-pointer ${
+                            isSelected ? 'border-orange-500 bg-orange-500/10 shadow-lg' : 'border-slate-800/80 hover:bg-slate-800/60 hover:border-orange-500/40'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {/* Checkbox for Multi-Select */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedArtistNames((prev) =>
+                                  prev.includes(artist.artist) ? prev.filter((n) => n !== artist.artist) : [...prev, artist.artist]
+                                );
+                              }}
+                              className={`h-5 w-5 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                                isSelected ? 'bg-orange-500 border-orange-500 text-slate-950' : 'border-slate-700 bg-slate-900 hover:border-slate-500'
+                              }`}
+                            >
+                              {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                            </button>
+
+                            <img
+                              src={artist.coverArt}
+                              alt={artist.artist}
+                              className="h-11 w-11 rounded-full object-cover border border-white/10 shrink-0 group-hover:scale-105 transition-transform"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                                {artist.artist}
+                              </p>
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'} • {Math.round(artist.totalDuration / 60)}m
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Quick Play & Shuffle Buttons */}
+                          <div className="flex items-center gap-1 shrink-0 ml-2">
+                            <button
+                              type="button"
+                              title="Play all tracks"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handlePlayMix(artist.tracks, artist.artist, false);
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-orange-500 hover:text-white transition-colors cursor-pointer"
+                            >
+                              <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Shuffle tracks"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handlePlayMix(artist.tracks, artist.artist, true);
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+                            >
+                              <Shuffle className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </div>
-
-                        {/* Quick Play & Shuffle Buttons */}
-                        <div className="flex items-center gap-1 shrink-0 ml-2">
-                          <button
-                            type="button"
-                            title="Play all tracks"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handlePlayMix(artist.tracks, artist.artist, false);
-                            }}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-orange-500 hover:text-white transition-colors"
-                          >
-                            <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Shuffle tracks"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handlePlayMix(artist.tracks, artist.artist, true);
-                            }}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-rose-500 hover:text-white transition-colors"
-                          >
-                            <Shuffle className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

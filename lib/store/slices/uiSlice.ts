@@ -101,6 +101,10 @@ export const uiActions = {
     updateState((prev) => ({ isYouTubeImportModalOpen: open !== undefined ? open : !prev.isYouTubeImportModalOpen }));
   },
 
+  toggleBrowseAllArtistsModal(open?: boolean) {
+    updateState((prev) => ({ isBrowseAllArtistsOpen: open !== undefined ? open : !prev.isBrowseAllArtistsOpen }));
+  },
+
   openYouTubeImportModal() {
     updateState({ isYouTubeImportModalOpen: true });
   },

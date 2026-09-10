@@ -51,108 +51,124 @@ export function applyThemeVariablesToDocument(colors: DynamicThemeColors) {
   root.style.setProperty('--ambient-bg-gradient', colors.bgGradient);
 }
 
+// Helper to enforce strict minimum brightness limits; if too dark, apply light theme variant colors
+function enforceBrightnessLimit(r: number, g: number, b: number, minLum: number = 70): { r: number; g: number; b: number; isLight: boolean } {
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (lum < minLum) {
+    // Exceeds darkness limit -> apply corresponding bright/light theme color boost
+    const factor = Math.min(2.8, minLum / Math.max(lum, 10));
+    return {
+      r: Math.min(255, Math.round(r * factor)),
+      g: Math.min(255, Math.round(g * factor)),
+      b: Math.min(255, Math.round(b * factor)),
+      isLight: true,
+    };
+  }
+  return { r, g, b, isLight: lum > 180 };
+}
+
 export const FIXED_THEME_PALETTES: Record<string, DynamicThemeColors> = {
   orange_flame: {
-    primary: '#f97316',
-    secondary: '#f43f5e',
-    glow: 'rgba(249, 115, 22, 0.45)',
-    glowIntense: 'rgba(249, 115, 22, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '249, 115, 22',
-    secondaryRgb: '244, 63, 94',
-    surface: 'rgba(249, 115, 22, 0.14)',
-    surfaceActive: 'rgba(249, 115, 22, 0.28)',
-    border: 'rgba(249, 115, 22, 0.32)',
-    borderActive: 'rgba(249, 115, 22, 0.70)',
-    scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
-    scrollbarThumbHover: '#f97316',
-    scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
-    textOnAccent: '#ffffff',
+    primary: '#fb923c',
+    secondary: '#fb7185',
+    glow: 'rgba(251, 146, 60, 0.50)',
+    glowIntense: 'rgba(251, 146, 60, 0.90)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(251, 146, 60, 0.40) 0%, rgba(251, 113, 133, 0.22) 45%, rgba(10, 14, 26, 0.96) 88%)',
+    rgb: '251, 146, 60',
+    secondaryRgb: '251, 113, 133',
+    surface: 'rgba(251, 146, 60, 0.18)',
+    surfaceActive: 'rgba(251, 146, 60, 0.32)',
+    border: 'rgba(251, 146, 60, 0.40)',
+    borderActive: 'rgba(251, 146, 60, 0.80)',
+    scrollbarThumb: 'rgba(251, 146, 60, 0.50)',
+    scrollbarThumbHover: '#fb923c',
+    scrollbarTrack: 'rgba(251, 146, 60, 0.08)',
+    textOnAccent: '#080c15',
   },
   cyberpunk: {
-    primary: '#06b6d4',
-    secondary: '#ec4899',
-    glow: 'rgba(6, 182, 212, 0.45)',
-    glowIntense: 'rgba(6, 182, 212, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(6, 182, 212, 0.36) 0%, rgba(236, 72, 153, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '6, 182, 212',
-    secondaryRgb: '236, 72, 153',
-    surface: 'rgba(6, 182, 212, 0.14)',
-    surfaceActive: 'rgba(6, 182, 212, 0.28)',
-    border: 'rgba(6, 182, 212, 0.32)',
-    borderActive: 'rgba(6, 182, 212, 0.70)',
-    scrollbarThumb: 'rgba(6, 182, 212, 0.45)',
-    scrollbarThumbHover: '#06b6d4',
-    scrollbarTrack: 'rgba(6, 182, 212, 0.05)',
-    textOnAccent: '#ffffff',
+    primary: '#22d3ee',
+    secondary: '#f472b6',
+    glow: 'rgba(34, 211, 238, 0.50)',
+    glowIntense: 'rgba(34, 211, 238, 0.90)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(34, 211, 238, 0.40) 0%, rgba(244, 114, 182, 0.22) 45%, rgba(10, 14, 26, 0.96) 88%)',
+    rgb: '34, 211, 238',
+    secondaryRgb: '244, 114, 182',
+    surface: 'rgba(34, 211, 238, 0.18)',
+    surfaceActive: 'rgba(34, 211, 238, 0.32)',
+    border: 'rgba(34, 211, 238, 0.40)',
+    borderActive: 'rgba(34, 211, 238, 0.80)',
+    scrollbarThumb: 'rgba(34, 211, 238, 0.50)',
+    scrollbarThumbHover: '#22d3ee',
+    scrollbarTrack: 'rgba(34, 211, 238, 0.08)',
+    textOnAccent: '#080c15',
   },
   oled_black: {
-    primary: '#f43f5e',
-    secondary: '#e11d48',
-    glow: 'rgba(244, 63, 94, 0.45)',
-    glowIntense: 'rgba(244, 63, 94, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(244, 63, 94, 0.28) 0%, rgba(225, 29, 72, 0.14) 45%, rgba(0, 0, 0, 0.98) 88%)',
-    rgb: '244, 63, 94',
-    secondaryRgb: '225, 29, 72',
-    surface: 'rgba(244, 63, 94, 0.14)',
-    surfaceActive: 'rgba(244, 63, 94, 0.28)',
-    border: 'rgba(244, 63, 94, 0.32)',
-    borderActive: 'rgba(244, 63, 94, 0.70)',
-    scrollbarThumb: 'rgba(244, 63, 94, 0.45)',
-    scrollbarThumbHover: '#f43f5e',
-    scrollbarTrack: 'rgba(244, 63, 94, 0.05)',
-    textOnAccent: '#ffffff',
+    primary: '#fb7185',
+    secondary: '#f43f5e',
+    glow: 'rgba(251, 113, 133, 0.50)',
+    glowIntense: 'rgba(251, 113, 133, 0.90)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(251, 113, 133, 0.32) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(0, 0, 0, 0.98) 88%)',
+    rgb: '251, 113, 133',
+    secondaryRgb: '244, 63, 94',
+    surface: 'rgba(251, 113, 133, 0.18)',
+    surfaceActive: 'rgba(251, 113, 133, 0.32)',
+    border: 'rgba(251, 113, 133, 0.40)',
+    borderActive: 'rgba(251, 113, 133, 0.80)',
+    scrollbarThumb: 'rgba(251, 113, 133, 0.50)',
+    scrollbarThumbHover: '#fb7185',
+    scrollbarTrack: 'rgba(251, 113, 133, 0.08)',
+    textOnAccent: '#080c15',
   },
   sunset_gold: {
-    primary: '#eab308',
-    secondary: '#f97316',
-    glow: 'rgba(234, 179, 8, 0.45)',
-    glowIntense: 'rgba(234, 179, 8, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(234, 179, 8, 0.36) 0%, rgba(249, 115, 22, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '234, 179, 8',
-    secondaryRgb: '249, 115, 22',
-    surface: 'rgba(234, 179, 8, 0.14)',
-    surfaceActive: 'rgba(234, 179, 8, 0.28)',
-    border: 'rgba(234, 179, 8, 0.32)',
-    borderActive: 'rgba(234, 179, 8, 0.70)',
-    scrollbarThumb: 'rgba(234, 179, 8, 0.45)',
-    scrollbarThumbHover: '#eab308',
-    scrollbarTrack: 'rgba(234, 179, 8, 0.05)',
+    primary: '#facc15',
+    secondary: '#fb923c',
+    glow: 'rgba(250, 204, 21, 0.50)',
+    glowIntense: 'rgba(250, 204, 21, 0.90)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(250, 204, 21, 0.40) 0%, rgba(251, 146, 60, 0.22) 45%, rgba(10, 14, 26, 0.96) 88%)',
+    rgb: '250, 204, 21',
+    secondaryRgb: '251, 146, 60',
+    surface: 'rgba(250, 204, 21, 0.18)',
+    surfaceActive: 'rgba(250, 204, 21, 0.32)',
+    border: 'rgba(250, 204, 21, 0.40)',
+    borderActive: 'rgba(250, 204, 21, 0.80)',
+    scrollbarThumb: 'rgba(250, 204, 21, 0.50)',
+    scrollbarThumbHover: '#facc15',
+    scrollbarTrack: 'rgba(250, 204, 21, 0.08)',
     textOnAccent: '#080c15',
   },
   sunset_glow: {
-    primary: '#eab308',
-    secondary: '#f97316',
-    glow: 'rgba(234, 179, 8, 0.45)',
-    glowIntense: 'rgba(234, 179, 8, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(234, 179, 8, 0.36) 0%, rgba(249, 115, 22, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '234, 179, 8',
-    secondaryRgb: '249, 115, 22',
-    surface: 'rgba(234, 179, 8, 0.14)',
-    surfaceActive: 'rgba(234, 179, 8, 0.28)',
-    border: 'rgba(234, 179, 8, 0.32)',
-    borderActive: 'rgba(234, 179, 8, 0.70)',
-    scrollbarThumb: 'rgba(234, 179, 8, 0.45)',
-    scrollbarThumbHover: '#eab308',
-    scrollbarTrack: 'rgba(234, 179, 8, 0.05)',
+    primary: '#facc15',
+    secondary: '#fb923c',
+    glow: 'rgba(250, 204, 21, 0.50)',
+    glowIntense: 'rgba(250, 204, 21, 0.90)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(250, 204, 21, 0.40) 0%, rgba(251, 146, 60, 0.22) 45%, rgba(10, 14, 26, 0.96) 88%)',
+    rgb: '250, 204, 21',
+    secondaryRgb: '251, 146, 60',
+    surface: 'rgba(250, 204, 21, 0.18)',
+    surfaceActive: 'rgba(250, 204, 21, 0.32)',
+    border: 'rgba(250, 204, 21, 0.40)',
+    borderActive: 'rgba(250, 204, 21, 0.80)',
+    scrollbarThumb: 'rgba(250, 204, 21, 0.50)',
+    scrollbarThumbHover: '#facc15',
+    scrollbarTrack: 'rgba(250, 204, 21, 0.08)',
     textOnAccent: '#080c15',
   },
   emerald_night: {
-    primary: '#10b981',
-    secondary: '#06b6d4',
-    glow: 'rgba(16, 185, 129, 0.45)',
-    glowIntense: 'rgba(16, 185, 129, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(16, 185, 129, 0.36) 0%, rgba(6, 182, 212, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '16, 185, 129',
-    secondaryRgb: '6, 182, 212',
-    surface: 'rgba(16, 185, 129, 0.14)',
-    surfaceActive: 'rgba(16, 185, 129, 0.28)',
-    border: 'rgba(16, 185, 129, 0.32)',
-    borderActive: 'rgba(16, 185, 129, 0.70)',
-    scrollbarThumb: 'rgba(16, 185, 129, 0.45)',
-    scrollbarThumbHover: '#10b981',
-    scrollbarTrack: 'rgba(16, 185, 129, 0.05)',
-    textOnAccent: '#ffffff',
+    primary: '#34d399',
+    secondary: '#22d3ee',
+    glow: 'rgba(52, 211, 153, 0.50)',
+    glowIntense: 'rgba(52, 211, 153, 0.90)',
+    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(52, 211, 153, 0.40) 0%, rgba(34, 211, 238, 0.22) 45%, rgba(10, 14, 26, 0.96) 88%)',
+    rgb: '52, 211, 153',
+    secondaryRgb: '34, 211, 238',
+    surface: 'rgba(52, 211, 153, 0.18)',
+    surfaceActive: 'rgba(52, 211, 153, 0.32)',
+    border: 'rgba(52, 211, 153, 0.40)',
+    borderActive: 'rgba(52, 211, 153, 0.80)',
+    scrollbarThumb: 'rgba(52, 211, 153, 0.50)',
+    scrollbarThumbHover: '#34d399',
+    scrollbarTrack: 'rgba(52, 211, 153, 0.08)',
+    textOnAccent: '#080c15',
   },
 };
 
@@ -170,55 +186,43 @@ export function hashPalette(str: string): DynamicThemeColors {
   const hue1 = Math.abs(hash % 360);
   const hue2 = (hue1 + 40 + ((hash >> 3) % 80)) % 360;
 
-  const rgb1 = hslToRgb(hue1 / 360, 0.85, 0.55);
-  const rgb2 = hslToRgb(hue2 / 360, 0.80, 0.48);
+  const rgb1 = hslToRgb(hue1 / 360, 0.90, 0.62);
+  const rgb2 = hslToRgb(hue2 / 360, 0.85, 0.58);
 
-  const hex1 = rgbToHex(rgb1.r, rgb1.g, rgb1.b);
-  const hex2 = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
+  // Enforce strict minimum brightness limits
+  const checked1 = enforceBrightnessLimit(rgb1.r, rgb1.g, rgb1.b, 75);
+  const checked2 = enforceBrightnessLimit(rgb2.r, rgb2.g, rgb2.b, 75);
 
-  const rgbStr = `${rgb1.r}, ${rgb1.g}, ${rgb1.b}`;
-  const secRgbStr = `${rgb2.r}, ${rgb2.g}, ${rgb2.b}`;
+  const hex1 = rgbToHex(checked1.r, checked1.g, checked1.b);
+  const hex2 = rgbToHex(checked2.r, checked2.g, checked2.b);
+
+  const rgbStr = `${checked1.r}, ${checked1.g}, ${checked1.b}`;
+  const secRgbStr = `${checked2.r}, ${checked2.g}, ${checked2.b}`;
 
   return {
     primary: hex1,
     secondary: hex2,
-    glow: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.45)`,
-    glowIntense: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.85)`,
-    bgGradient: `radial-gradient(ellipse 80% 55% at 50% 10%, rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.38) 0%, rgba(${rgb2.r}, ${rgb2.g}, ${rgb2.b}, 0.20) 48%, rgba(6, 9, 17, 0.96) 88%)`,
+    glow: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.50)`,
+    glowIntense: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.90)`,
+    bgGradient: `radial-gradient(ellipse 80% 55% at 50% 10%, rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.42) 0%, rgba(${checked2.r}, ${checked2.g}, ${checked2.b}, 0.24) 48%, rgba(10, 14, 26, 0.96) 88%)`,
     rgb: rgbStr,
     secondaryRgb: secRgbStr,
-    surface: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.14)`,
-    surfaceActive: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.28)`,
-    border: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.32)`,
-    borderActive: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.70)`,
-    scrollbarThumb: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.45)`,
+    surface: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.18)`,
+    surfaceActive: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.32)`,
+    border: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.40)`,
+    borderActive: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.80)`,
+    scrollbarThumb: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.50)`,
     scrollbarThumbHover: hex1,
-    scrollbarTrack: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.05)`,
-    textOnAccent: '#ffffff',
+    scrollbarTrack: `rgba(${checked1.r}, ${checked1.g}, ${checked1.b}, 0.08)`,
+    textOnAccent: '#080c15',
   };
 }
 
 /**
- * Extracts true dominant and vibrant accent colors from artwork using canvas pixel quantization
+ * Extracts true dominant and vibrant accent colors from artwork using canvas pixel quantization with strict brightness enforcement
  */
 export async function extractArtworkColors(coverArtUrl: string): Promise<DynamicThemeColors> {
-  const defaultPalette: DynamicThemeColors = {
-    primary: '#f97316',
-    secondary: '#f43f5e',
-    glow: 'rgba(249, 115, 22, 0.45)',
-    glowIntense: 'rgba(249, 115, 22, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '249, 115, 22',
-    secondaryRgb: '244, 63, 94',
-    surface: 'rgba(249, 115, 22, 0.14)',
-    surfaceActive: 'rgba(249, 115, 22, 0.28)',
-    border: 'rgba(249, 115, 22, 0.32)',
-    borderActive: 'rgba(249, 115, 22, 0.70)',
-    scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
-    scrollbarThumbHover: '#f97316',
-    scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
-    textOnAccent: '#ffffff',
-  };
+  const defaultPalette: DynamicThemeColors = FIXED_THEME_PALETTES.orange_flame;
 
   if (!coverArtUrl || typeof window === 'undefined') {
     return defaultPalette;
@@ -277,14 +281,13 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
           lum: number;
         }> = [];
 
-        // Quantize colors into 16-level buckets
         for (let i = 0; i < imgData.length; i += 4) {
           const r = imgData[i];
           const g = imgData[i + 1];
           const b = imgData[i + 2];
           const a = imgData[i + 3];
 
-          if (a < 100) continue; // Skip transparent background
+          if (a < 100) continue;
 
           const hsl = rgbToHsl(r, g, b);
           const qr = Math.round(r / 16) * 16;
@@ -316,46 +319,30 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
           return;
         }
 
-        // 1. Sort by raw frequency for DOMINANT color
         const frequencySorted = [...colorBuckets].sort((a, b) => b.count - a.count);
         const dominantBkt = frequencySorted[0];
 
-        // 2. Sort by saturation-weighted vibrancy score for ACCENT color
         const vibrantSorted = [...colorBuckets].sort((a, b) => {
-          // Score rewards saturation & moderate lightness over pure black/white
-          const penaltyA = a.lum < 0.1 || a.lum > 0.92 ? 0.15 : 1.0;
-          const penaltyB = b.lum < 0.1 || b.lum > 0.92 ? 0.15 : 1.0;
+          const penaltyA = a.lum < 0.12 || a.lum > 0.92 ? 0.15 : 1.0;
+          const penaltyB = b.lum < 0.12 || b.lum > 0.92 ? 0.15 : 1.0;
           const scoreA = a.count * Math.pow(1 + a.sat * 2.5, 2) * penaltyA;
           const scoreB = b.count * Math.pow(1 + b.sat * 2.5, 2) * penaltyB;
           return scoreB - scoreA;
         });
 
-        // Select primary accent: prefer vibrant color if saturation > 0.2, else fallback to dominant
         let primaryBkt = vibrantSorted[0];
         if (!primaryBkt || primaryBkt.sat < 0.15) {
           primaryBkt = dominantBkt;
         }
 
-        // Tune Primary RGB for vibrant atmosphere with a strict safe readability & contrast floor
+        // Apply strict minimum brightness limits (min lightness 0.58, min luminance 75)
         let primaryHsl = rgbToHsl(primaryBkt.r, primaryBkt.g, primaryBkt.b);
-        if (primaryHsl.s < 0.35) primaryHsl.s = Math.min(0.85, primaryHsl.s + 0.35);
-        // Guarantee atmosphere color is never too dark (min lightness 0.50) nor washed out (max 0.68)
-        primaryHsl.l = Math.max(0.50, Math.min(0.68, primaryHsl.l));
+        if (primaryHsl.s < 0.35) primaryHsl.s = Math.min(0.90, primaryHsl.s + 0.35);
+        primaryHsl.l = Math.max(0.58, Math.min(0.78, Math.max(primaryHsl.l, 0.58)));
 
         let tunedPrimary = hslToRgb(primaryHsl.h, primaryHsl.s, primaryHsl.l);
+        let checkedPrimary = enforceBrightnessLimit(tunedPrimary.r, tunedPrimary.g, tunedPrimary.b, 75);
 
-        // Calculate relative luminance and ensure safe contrast floor against dark theme (>= 0.28)
-        let relLum = (0.2126 * tunedPrimary.r + 0.7152 * tunedPrimary.g + 0.0722 * tunedPrimary.b) / 255;
-        if (relLum < 0.28) {
-          const boostFactor = Math.min(1.6, Math.max(1.1, 0.28 / Math.max(relLum, 0.1)));
-          tunedPrimary = {
-            r: Math.min(255, Math.round(tunedPrimary.r * boostFactor)),
-            g: Math.min(255, Math.round(tunedPrimary.g * boostFactor)),
-            b: Math.min(255, Math.round(tunedPrimary.b * boostFactor)),
-          };
-        }
-
-        // Select distinct secondary accent
         let secondaryBkt = vibrantSorted.find(
           (bkt) =>
             Math.abs(bkt.r - primaryBkt.r) + Math.abs(bkt.g - primaryBkt.g) + Math.abs(bkt.b - primaryBkt.b) > 70
@@ -364,40 +351,46 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
         let tunedSecondary: { r: number; g: number; b: number };
         if (secondaryBkt) {
           let secHsl = rgbToHsl(secondaryBkt.r, secondaryBkt.g, secondaryBkt.b);
-          if (secHsl.s < 0.35) secHsl.s = Math.min(0.80, secHsl.s + 0.35);
-          secHsl.l = Math.max(0.46, Math.min(0.64, secHsl.l));
+          if (secHsl.s < 0.35) secHsl.s = Math.min(0.85, secHsl.s + 0.35);
+          secHsl.l = Math.max(0.54, Math.min(0.72, Math.max(secHsl.l, 0.54)));
           tunedSecondary = hslToRgb(secHsl.h, secHsl.s, secHsl.l);
         } else {
-          // Analogous/Complementary offset with safe lightness floor
-          const secH = (primaryHsl.h + 0.12) % 1.0;
-          tunedSecondary = hslToRgb(secH, Math.min(0.85, primaryHsl.s + 0.1), Math.max(0.48, primaryHsl.l));
+          const secH = (primaryHsl.h + 0.14) % 1.0;
+          tunedSecondary = hslToRgb(secH, Math.min(0.90, primaryHsl.s + 0.1), Math.max(0.58, primaryHsl.l));
         }
 
-        const hex1 = rgbToHex(tunedPrimary.r, tunedPrimary.g, tunedPrimary.b);
-        const hex2 = rgbToHex(tunedSecondary.r, tunedSecondary.g, tunedSecondary.b);
-        const rgbStr = `${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}`;
-        const secRgbStr = `${tunedSecondary.r}, ${tunedSecondary.g}, ${tunedSecondary.b}`;
+        let checkedSecondary = enforceBrightnessLimit(tunedSecondary.r, tunedSecondary.g, tunedSecondary.b, 70);
 
-        const lum = (0.299 * tunedPrimary.r + 0.587 * tunedPrimary.g + 0.114 * tunedPrimary.b) / 255;
-        const textOnAccent = lum > 0.62 ? '#080c15' : '#ffffff';
+        const hex1 = rgbToHex(checkedPrimary.r, checkedPrimary.g, checkedPrimary.b);
+        const hex2 = rgbToHex(checkedSecondary.r, checkedSecondary.g, checkedSecondary.b);
+        const rgbStr = `${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}`;
+        const secRgbStr = `${checkedSecondary.r}, ${checkedSecondary.g}, ${checkedSecondary.b}`;
+
+        const lum = (0.299 * checkedPrimary.r + 0.587 * checkedPrimary.g + 0.114 * checkedPrimary.b) / 255;
+        const textOnAccent = lum > 0.60 ? '#080c15' : '#ffffff';
+
+        // If overall extracted artwork is exceptionally dark, automatically apply corresponding light/luminous theme variant colors
+        const isExtremelyDark = checkedPrimary.isLight || lum < 0.25;
 
         const palette: DynamicThemeColors = {
           primary: hex1,
           secondary: hex2,
-          glow: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.45)`,
-          glowIntense: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.85)`,
-          bgGradient: `radial-gradient(ellipse 80% 60% at 50% 12%, rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.42) 0%, rgba(${tunedSecondary.r}, ${tunedSecondary.g}, ${tunedSecondary.b}, 0.22) 48%, rgba(6, 9, 17, 0.96) 88%)`,
+          glow: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.50)`,
+          glowIntense: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.90)`,
+          bgGradient: isExtremelyDark
+            ? `radial-gradient(ellipse 80% 60% at 50% 12%, rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.45) 0%, rgba(${checkedSecondary.r}, ${checkedSecondary.g}, ${checkedSecondary.b}, 0.25) 48%, rgba(20, 24, 38, 0.98) 88%)`
+            : `radial-gradient(ellipse 80% 60% at 50% 12%, rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.42) 0%, rgba(${checkedSecondary.r}, ${checkedSecondary.g}, ${checkedSecondary.b}, 0.22) 48%, rgba(10, 14, 26, 0.96) 88%)`,
           rgb: rgbStr,
           secondaryRgb: secRgbStr,
-          surface: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.14)`,
-          surfaceActive: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.28)`,
-          border: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.32)`,
-          borderActive: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.70)`,
-          scrollbarThumb: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.45)`,
+          surface: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.18)`,
+          surfaceActive: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.32)`,
+          border: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.40)`,
+          borderActive: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.80)`,
+          scrollbarThumb: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.50)`,
           scrollbarThumbHover: hex1,
-          scrollbarTrack: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.05)`,
+          scrollbarTrack: `rgba(${checkedPrimary.r}, ${checkedPrimary.g}, ${checkedPrimary.b}, 0.08)`,
           textOnAccent,
-          isLightArtwork: lum > 0.65,
+          isLightArtwork: isExtremelyDark || lum > 0.65,
         };
 
         colorCache.set(coverArtUrl, palette);
@@ -413,19 +406,16 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
       resolve(palette);
     };
 
-    // Attempt 1: Direct CORS load for data/blob URLs or CORS-enabled CDNs
     if (coverArtUrl.startsWith('data:') || coverArtUrl.startsWith('blob:')) {
       loadImage(coverArtUrl, false, (img) => {
         if (img) processLoadedImage(img);
         else fallbackToHash();
       });
     } else if (coverArtUrl.startsWith('http://') || coverArtUrl.startsWith('https://')) {
-      // Direct load first
       loadImage(coverArtUrl, true, (img) => {
         if (img) {
           processLoadedImage(img);
         } else {
-          // Attempt 2 via image proxy
           const proxyUrl = `/api/remote/image-proxy?url=${encodeURIComponent(coverArtUrl)}`;
           loadImage(proxyUrl, false, (proxyImg) => {
             if (proxyImg) processLoadedImage(proxyImg);
@@ -498,4 +488,5 @@ function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: n
   }
   return { r: Math.round(r * 255), g: Math.round(g * 255), b: Math.round(b * 255) };
 }
+
 

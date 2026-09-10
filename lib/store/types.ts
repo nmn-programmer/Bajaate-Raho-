@@ -30,6 +30,7 @@ export interface PlayerState {
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
   isYouTubeImportModalOpen: boolean;
+  isBrowseAllArtistsOpen: boolean;
   isAddToPlaylistModalOpen: boolean;
   addToPlaylistTarget: { track?: Track | null; trackIds: string[] } | null;
   isSongAssistantModalOpen: boolean;

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
-import { Play, Shuffle, Heart, Disc, Music, User, ArrowLeft, Clock, Plus, Check } from 'lucide-react';
+import { Play, Shuffle, Heart, Disc, Music, User, ArrowLeft, Clock, Plus, Check, ListMusic, Copy, GripVertical } from 'lucide-react';
 import Image from 'next/image';
 import { notify } from '@/lib/toast';
 
@@ -24,6 +24,8 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
     : 'Back';
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
+  const isLongPressTriggeredRef = useRef(false);
+  const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const artistTracks = useMemo(() => {
     return tracks.filter((t) => (t.artist || 'Unknown Artist').toLowerCase() === artistName.toLowerCase());
@@ -46,7 +48,7 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
     notify.success(shuffle ? `Shuffling ${artistName}` : `Playing ${artistName}`, `${artistTracks.length} tracks loaded.`);
   };
 
-  const toggleSelectTrack = (trackId: string, e: React.MouseEvent) => {
+  const toggleSelectTrack = (trackId: string, e: React.MouseEvent | React.TouchEvent) => {
     e.stopPropagation();
     setSelectedTrackIds((prev) =>
       prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [...prev, trackId]
@@ -61,6 +63,43 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
     }
   };
 
+  const handleTouchStart = (trackId: string) => {
+    isLongPressTriggeredRef.current = false;
+    longPressTimerRef.current = setTimeout(() => {
+      isLongPressTriggeredRef.current = true;
+      setSelectedTrackIds((prev) =>
+        prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [...prev, trackId]
+      );
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(45);
+      }
+    }, 500);
+  };
+
+  const handleTouchEnd = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const selectedTracksList = useMemo(() => {
+    return artistTracks.filter((t) => selectedTrackIds.includes(t.id));
+  }, [artistTracks, selectedTrackIds]);
+
+  const handlePlaySelected = (shuffle: boolean = false) => {
+    if (selectedTracksList.length === 0) return;
+    const list = shuffle ? [...selectedTracksList].sort(() => Math.random() - 0.5) : selectedTracksList;
+    actions.playTrack(list[0], list);
+    notify.success(shuffle ? `Shuffling ${selectedTracksList.length} tracks` : `Playing ${selectedTracksList.length} tracks`);
+  };
+
+  const handleAddSelectedToQueue = () => {
+    if (selectedTracksList.length === 0) return;
+    actions.addToQueue(selectedTracksList);
+    notify.success(`Added ${selectedTracksList.length} tracks to queue`);
+  };
+
   const coverArt = artistTracks[0]?.coverArt || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&auto=format&fit=crop&q=80';
 
   return (
@@ -69,7 +108,7 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
       <div className="flex items-center justify-between">
         <button
           onClick={() => actions.closeArtist()}
-          className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 hover:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all shadow-md active:scale-95"
+          className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 hover:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all shadow-md active:scale-95 cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{backLabel}</span>
@@ -132,6 +171,64 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
         </div>
       </div>
 
+      {/* Selected Tracks Action Toolbar */}
+      {selectedTrackIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/40 bg-slate-900/95 p-3.5 text-xs shadow-2xl backdrop-blur-md animate-slideDown">
+          <div className="flex items-center gap-2.5">
+            <span className="font-extrabold text-orange-400">
+              {selectedTrackIds.length} / {artistTracks.length} selected
+            </span>
+            <button
+              onClick={selectAll}
+              className="text-[11px] font-bold text-slate-400 hover:text-white underline cursor-pointer"
+            >
+              {selectedTrackIds.length === artistTracks.length ? 'Deselect All' : 'Select All'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => handlePlaySelected(false)}
+              className="flex items-center gap-1.5 rounded-xl bg-orange-500 text-slate-950 hover:bg-orange-600 px-3.5 py-1.5 font-bold transition-all shadow-md cursor-pointer"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Play Selected</span>
+            </button>
+
+            <button
+              onClick={() => handlePlaySelected(true)}
+              className="flex items-center gap-1.5 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 px-3.5 py-1.5 font-bold text-white transition-all cursor-pointer"
+            >
+              <Shuffle className="h-3.5 w-3.5" />
+              <span>Shuffle</span>
+            </button>
+
+            <button
+              onClick={handleAddSelectedToQueue}
+              className="flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 px-3.5 py-1.5 font-bold text-amber-300 transition-all cursor-pointer"
+            >
+              <ListMusic className="h-3.5 w-3.5" />
+              <span>Add to Queue</span>
+            </button>
+
+            <button
+              onClick={() => actions.openAddToPlaylistModal(selectedTrackIds)}
+              className="flex items-center gap-1.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 px-3.5 py-1.5 font-bold text-cyan-300 transition-all cursor-pointer"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>Add to Playlist</span>
+            </button>
+
+            <button
+              onClick={() => setSelectedTrackIds([])}
+              className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-1.5 font-bold text-slate-300 hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Tracks Section */}
       <div className="space-y-4">
         <div className="flex items-center justify-between px-2">
@@ -142,7 +239,7 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
 
           <button
             onClick={selectAll}
-            className="text-xs font-bold text-slate-400 hover:text-white transition-colors"
+            className="text-xs font-bold text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             {selectedTrackIds.length === artistTracks.length ? 'Deselect All' : 'Select All'}
           </button>
@@ -163,14 +260,41 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
                 return (
                   <div
                     key={track.id}
-                    onClick={() => actions.playTrack(track, artistTracks)}
+                    onMouseDown={() => handleTouchStart(track.id)}
+                    onMouseUp={handleTouchEnd}
+                    onTouchStart={() => handleTouchStart(track.id)}
+                    onTouchEnd={handleTouchEnd}
+                    onClick={() => {
+                      if (isLongPressTriggeredRef.current) return;
+                      if (selectedTrackIds.length > 0) {
+                        setSelectedTrackIds((prev) =>
+                          prev.includes(track.id) ? prev.filter((id) => id !== track.id) : [...prev, track.id]
+                        );
+                      } else {
+                        actions.playTrack(track, artistTracks);
+                      }
+                    }}
                     className={`group flex items-center gap-3 px-4 py-3.5 transition-colors cursor-pointer ${
                       isCurrent ? 'bg-orange-500/10 border-l-4 border-orange-500' : 'hover:bg-slate-800/50'
                     }`}
                   >
+                    {/* Hold & Drag Reorder Handle */}
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+                          navigator.vibrate(15);
+                        }
+                      }}
+                      className="cursor-grab active:cursor-grabbing flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-500 hover:text-orange-400 touch-none shrink-0 transition-colors"
+                      title="Hold and drag to reorder"
+                    >
+                      <GripVertical className="h-4 w-4 pointer-events-none" />
+                    </div>
+
                     <button
                       onClick={(e) => toggleSelectTrack(track.id, e)}
-                      className={`h-5 w-5 rounded-lg border flex items-center justify-center transition-colors ${
+                      className={`h-5 w-5 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                         isSelected ? 'bg-orange-500 border-orange-500 text-slate-950' : 'border-slate-700 bg-slate-900 hover:border-slate-500'
                       }`}
                     >
@@ -205,7 +329,7 @@ export function ArtistDetailView({ artistName }: ArtistDetailViewProps) {
                           e.stopPropagation();
                           actions.toggleFavorite(track.id);
                         }}
-                        className={`p-2 rounded-xl transition-colors ${
+                        className={`p-2 rounded-xl transition-colors cursor-pointer ${
                           track.isFavorite ? 'text-rose-500 bg-rose-500/10' : 'text-slate-500 hover:text-white'
                         }`}
                       >
