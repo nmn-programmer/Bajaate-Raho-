@@ -10,37 +10,26 @@ interface WorkspaceViewTransitionProps {
 }
 
 /**
- * WorkspaceViewTransition provides a physics-driven fluid transition
- * when navigating between different workspace views (Home, Playlists, Settings, etc.).
- * Configured by user motion presets (macOS Fluid, Hyprland Kinetic, Cosmic, etc.).
+ * WorkspaceViewTransition provides high-octane physics transitions
+ * when navigating between workspace views (Home, Playlists, Settings, Equalizer, etc.).
+ * Fully customizable via Motion & Physics settings (Spatial Dock, Hyprland Kinetic,
+ * Gravity Drop, Origami Unfold, Portal Zoom, or Subtle Minimal).
  */
 export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTransitionProps) {
   const physics = useMotionPhysics();
-
-  const transitionConfig = physics.isReducedMotion
-    ? { duration: 0.05, ease: 'linear' as const }
-    : physics.spring;
-
-  const initialVariant = physics.isReducedMotion
-    ? { opacity: 0 }
-    : { opacity: 0, y: 8, scale: 0.99 };
-
-  const animateVariant = { opacity: 1, y: 0, scale: 1 };
-
-  const exitVariant = physics.isReducedMotion
-    ? { opacity: 0 }
-    : { opacity: 0, y: -8, scale: 0.995 };
+  const variants = physics.pageTransitionVariants;
 
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={viewKey}
         id={`workspace-view-${viewKey}`}
-        initial={initialVariant}
-        animate={animateVariant}
-        exit={exitVariant}
-        transition={transitionConfig}
-        className="w-full"
+        initial={variants.initial}
+        animate={variants.animate}
+        exit={variants.exit}
+        transition={variants.transition}
+        className="w-full transform-gpu"
+        style={{ willChange: 'transform, opacity' }}
       >
         {children}
       </motion.div>

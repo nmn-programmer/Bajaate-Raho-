@@ -3,8 +3,8 @@
 import { useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { useReducedMotion } from './useReducedMotion';
-import { MotionPhysicsPreset, ArtworkMotionMode } from '@/types/audio';
-import { Transition, TargetAndTransition } from 'motion/react';
+import { MotionPhysicsPreset, ArtworkMotionMode, PageTransitionArchetype, BootAnimationArchetype } from '@/types/audio';
+import { Transition } from 'motion/react';
 
 export interface PhysicsPresetConfig {
   id: MotionPhysicsPreset;
@@ -16,6 +16,98 @@ export interface PhysicsPresetConfig {
   damping: number;
   badgeColor: string;
 }
+
+export interface PageTransitionArchetypeConfig {
+  id: PageTransitionArchetype;
+  name: string;
+  tag: string;
+  description: string;
+  badgeColor: string;
+}
+
+export interface BootAnimationArchetypeConfig {
+  id: BootAnimationArchetype;
+  name: string;
+  tag: string;
+  description: string;
+  badgeColor: string;
+}
+
+export const PAGE_TRANSITION_ARCHETYPES: Record<PageTransitionArchetype, PageTransitionArchetypeConfig> = {
+  spatial_dock: {
+    id: 'spatial_dock',
+    name: 'Spatial Dock',
+    tag: 'macOS Stage Manager',
+    description: '3D depth perspective with lateral parallax drift, dimensional scaling, and fluid spatial deceleration.',
+    badgeColor: 'from-blue-500 to-indigo-500',
+  },
+  hyprland_slide: {
+    id: 'hyprland_slide',
+    name: 'Hyprland Kinetic',
+    tag: 'Linux Tiling WM',
+    description: 'Ultra-snappy horizontal momentum with elastic rubber-band overshoot and responsive window recoil.',
+    badgeColor: 'from-teal-400 to-emerald-500',
+  },
+  gravity_drop: {
+    id: 'gravity_drop',
+    name: 'Gravity Drop',
+    tag: 'Physics Simulation',
+    description: 'Weighty physical drop from above with gravitational acceleration and bouncy harmonic settle.',
+    badgeColor: 'from-amber-500 to-rose-500',
+  },
+  origami_unfold: {
+    id: 'origami_unfold',
+    name: 'Origami Unfold',
+    tag: '3D Spatial Geometry',
+    description: 'Rotational 3D card unfold with perspective distortion, inertia angle swing, and tactile surface finish.',
+    badgeColor: 'from-purple-500 to-pink-500',
+  },
+  portal_zoom: {
+    id: 'portal_zoom',
+    name: 'Portal Zoom',
+    tag: 'Hyper-Dimensional',
+    description: 'Expansive radial zoom from the audio epicenter, bringing the new canvas into instant focal clarity.',
+    badgeColor: 'from-orange-500 to-amber-400',
+  },
+  fade_subtle: {
+    id: 'fade_subtle',
+    name: 'Subtle Minimal',
+    tag: 'Clean Precision',
+    description: 'Crisp, feather-light opacity crossfade for zero distraction and instantaneous workspace reading.',
+    badgeColor: 'from-slate-500 to-slate-400',
+  },
+};
+
+export const BOOT_ANIMATION_ARCHETYPES: Record<BootAnimationArchetype, BootAnimationArchetypeConfig> = {
+  vinyl_needle_drop: {
+    id: 'vinyl_needle_drop',
+    name: 'Vinyl Needle Drop',
+    tag: 'Audiophile Turntable',
+    description: 'A vinyl disc drops onto the platter with gravitational rebound; the tonearm swings in and drops with resonant audio ripples.',
+    badgeColor: 'from-orange-500 to-rose-500',
+  },
+  spectrum_bloom: {
+    id: 'spectrum_bloom',
+    name: 'Spectrum Bloom',
+    tag: 'Acoustic Resonance',
+    description: 'Acoustic equalizer bars erupt outward from the center core, pulsating in geometric rhythm before revealing the workspace.',
+    badgeColor: 'from-blue-500 to-teal-400',
+  },
+  gravity_cascade: {
+    id: 'gravity_cascade',
+    name: 'Gravity Cascade',
+    tag: 'Kinetic Stagger',
+    description: 'Workspace headers, audio docks, and control panels fall from the atmospheric canopy with bouncy physical settling.',
+    badgeColor: 'from-purple-500 to-indigo-500',
+  },
+  minimal: {
+    id: 'minimal',
+    name: 'Instant Fade',
+    tag: 'Zero Latency',
+    description: 'Quick clean fade with immediate interface readiness.',
+    badgeColor: 'from-slate-500 to-slate-400',
+  },
+};
 
 export const PHYSICS_PRESETS: Record<MotionPhysicsPreset, PhysicsPresetConfig> = {
   macos_fluid: {
@@ -191,6 +283,180 @@ export function useMotionPhysics() {
     },
   }), [isReducedMotion, enableKineticLists, spring]);
 
+  // Page Transition Physics
+  const pageTransitionArchetype: PageTransitionArchetype = customization?.pageTransitionArchetype || 'spatial_dock';
+  const pageTransitionDirection = customization?.pageTransitionDirection || 'horizontal';
+  const pageTransitionOvershoot = customization?.pageTransitionOvershoot ?? 1.0;
+  const enableBootAnimation = customization?.enableBootAnimation !== false;
+  const bootAnimationArchetype: BootAnimationArchetype = customization?.bootAnimationArchetype || 'vinyl_needle_drop';
+  const enablePullToRefresh = customization?.enablePullToRefresh !== false;
+
+  const pageSpring: Transition = useMemo(() => {
+    if (isReducedMotion || !enableSpringPhysics) {
+      return { duration: 0.05, ease: 'linear' };
+    }
+    return {
+      type: 'spring',
+      stiffness: effectiveStiffness,
+      damping: Math.max(8, Math.round(effectiveDamping / Math.max(0.5, pageTransitionOvershoot))),
+      mass: effectiveMass * 0.95,
+    };
+  }, [isReducedMotion, enableSpringPhysics, effectiveStiffness, effectiveDamping, pageTransitionOvershoot, effectiveMass]);
+
+  const pageTransitionVariants = useMemo(() => {
+    if (isReducedMotion || customization?.enableTransitionAnimations === false) {
+      return {
+        initial: { opacity: 0 },
+        animate: { opacity: 1 },
+        exit: { opacity: 0 },
+        transition: { duration: 0.05, ease: 'linear' as const },
+      };
+    }
+
+    const isHoriz = pageTransitionDirection === 'horizontal';
+    const isVert = pageTransitionDirection === 'vertical';
+
+    switch (pageTransitionArchetype) {
+      case 'spatial_dock':
+        return {
+          initial: {
+            opacity: 0,
+            scale: 0.93,
+            x: isHoriz ? 45 : 0,
+            y: isVert ? 35 : 0,
+            rotateY: isHoriz ? -3 : 0,
+            rotateX: isVert ? 3 : 0,
+            filter: 'blur(4px)',
+          },
+          animate: {
+            opacity: 1,
+            scale: 1,
+            x: 0,
+            y: 0,
+            rotateY: 0,
+            rotateX: 0,
+            filter: 'blur(0px)',
+          },
+          exit: {
+            opacity: 0,
+            scale: 0.95,
+            x: isHoriz ? -35 : 0,
+            y: isVert ? -25 : 0,
+            filter: 'blur(3px)',
+          },
+          transition: pageSpring,
+        };
+
+      case 'hyprland_slide':
+        return {
+          initial: {
+            opacity: 0,
+            x: isHoriz ? 140 : 0,
+            y: isVert ? 90 : 0,
+            scale: 0.97,
+          },
+          animate: {
+            opacity: 1,
+            x: 0,
+            y: 0,
+            scale: 1,
+          },
+          exit: {
+            opacity: 0,
+            x: isHoriz ? -140 : 0,
+            y: isVert ? -90 : 0,
+            scale: 0.97,
+          },
+          transition: {
+            type: 'spring',
+            stiffness: Math.round(effectiveStiffness * 1.45),
+            damping: Math.max(10, Math.round(effectiveDamping * 0.9)),
+            mass: 0.7,
+          },
+        };
+
+      case 'gravity_drop':
+        return {
+          initial: {
+            opacity: 0,
+            y: -75,
+            scale: 1.025,
+            rotate: -0.75,
+          },
+          animate: {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            rotate: 0,
+          },
+          exit: {
+            opacity: 0,
+            y: 50,
+            scale: 0.96,
+            rotate: 0.5,
+          },
+          transition: {
+            type: 'spring',
+            stiffness: Math.round(effectiveStiffness * 1.15),
+            damping: Math.max(12, Math.round(effectiveDamping * 0.85)),
+            mass: 1.4,
+          },
+        };
+
+      case 'origami_unfold':
+        return {
+          initial: {
+            opacity: 0,
+            rotateY: isHoriz ? -28 : 0,
+            rotateX: isVert ? 24 : 0,
+            scale: 0.91,
+          },
+          animate: {
+            opacity: 1,
+            rotateY: 0,
+            rotateX: 0,
+            scale: 1,
+          },
+          exit: {
+            opacity: 0,
+            rotateY: isHoriz ? 24 : 0,
+            rotateX: isVert ? -20 : 0,
+            scale: 0.93,
+          },
+          transition: pageSpring,
+        };
+
+      case 'portal_zoom':
+        return {
+          initial: {
+            opacity: 0,
+            scale: 1.18,
+            filter: 'blur(8px)',
+          },
+          animate: {
+            opacity: 1,
+            scale: 1,
+            filter: 'blur(0px)',
+          },
+          exit: {
+            opacity: 0,
+            scale: 0.86,
+            filter: 'blur(6px)',
+          },
+          transition: pageSpring,
+        };
+
+      case 'fade_subtle':
+      default:
+        return {
+          initial: { opacity: 0 },
+          animate: { opacity: 1 },
+          exit: { opacity: 0 },
+          transition: { duration: 0.18 / speed, ease: 'easeInOut' as const },
+        };
+    }
+  }, [isReducedMotion, customization?.enableTransitionAnimations, pageTransitionDirection, pageTransitionArchetype, pageSpring, effectiveStiffness, effectiveDamping, speed]);
+
   return {
     isReducedMotion,
     presetId,
@@ -201,11 +467,18 @@ export function useMotionPhysics() {
     enableTabSlidingIndicator,
     artworkMotionMode,
     enableVinylInertia,
+    pageTransitionArchetype,
+    pageTransitionDirection,
+    pageTransitionOvershoot,
+    enableBootAnimation,
+    bootAnimationArchetype,
+    enablePullToRefresh,
     effectiveStiffness,
     effectiveDamping,
     effectiveMass,
     spring,
     snappySpring,
+    pageSpring,
     tabIndicatorTransition,
     buttonSpring,
     iconButtonSpring,
@@ -214,5 +487,6 @@ export function useMotionPhysics() {
     modalPhysics,
     staggerContainer,
     staggerItem,
+    pageTransitionVariants,
   };
 }

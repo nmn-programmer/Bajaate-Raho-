@@ -178,6 +178,13 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   enableKineticLists: true,
   enableTabSlidingIndicator: true,
   enableVinylInertia: true,
+  // Page Switching, Boot & Refresh Physics
+  pageTransitionArchetype: 'spatial_dock',
+  pageTransitionDirection: 'horizontal',
+  pageTransitionOvershoot: 1.0,
+  enableBootAnimation: true,
+  bootAnimationArchetype: 'vinyl_needle_drop',
+  enablePullToRefresh: true,
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {

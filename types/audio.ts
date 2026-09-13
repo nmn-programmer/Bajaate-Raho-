@@ -122,6 +122,18 @@ export interface Playlist {
 
 export type MotionPhysicsPreset = 'macos_fluid' | 'hyprland_kinetic' | 'cosmic_float' | 'bouncy_playful' | 'custom';
 export type ArtworkMotionMode = 'vinyl_spin' | 'breathing_pulse' | '3d_tilt' | 'static';
+export type PageTransitionArchetype =
+  | 'spatial_dock'
+  | 'hyprland_slide'
+  | 'gravity_drop'
+  | 'origami_unfold'
+  | 'portal_zoom'
+  | 'fade_subtle';
+export type BootAnimationArchetype =
+  | 'vinyl_needle_drop'
+  | 'spectrum_bloom'
+  | 'gravity_cascade'
+  | 'minimal';
 
 export interface CustomizationSettings {
   theme: 'orange_flame' | 'neon_cyber' | 'cyberpunk' | 'oled_black' | 'sunset_glow' | 'sunset_gold' | 'emerald_night' | 'adaptive_atmosphere';
@@ -155,6 +167,13 @@ export interface CustomizationSettings {
   enableKineticLists?: boolean;
   enableTabSlidingIndicator?: boolean;
   enableVinylInertia?: boolean;
+  // Page Switching, Boot & Refresh Physics
+  pageTransitionArchetype?: PageTransitionArchetype;
+  pageTransitionDirection?: 'horizontal' | 'vertical' | 'spatial_z';
+  pageTransitionOvershoot?: number; // 0.0 to 1.5
+  enableBootAnimation?: boolean;
+  bootAnimationArchetype?: BootAnimationArchetype;
+  enablePullToRefresh?: boolean;
 }
 
 export interface EqualizerPreset {

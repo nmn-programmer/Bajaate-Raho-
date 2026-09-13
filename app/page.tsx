@@ -12,6 +12,8 @@ import { MobileNavBar } from '@/components/MobileNavBar';
 import { HomeView } from '@/components/workspace/HomeView';
 import { LibraryView } from '@/components/workspace/LibraryView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
+import { SiteBootTransition } from '@/components/transitions/SiteBootTransition';
+import { KineticRefreshTrigger } from '@/components/transitions/KineticRefreshTrigger';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
@@ -232,6 +234,7 @@ export default function HomePage() {
         >
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
             <ResumeLeftOffBanner />
+            <KineticRefreshTrigger />
             <WorkspaceViewTransition viewKey={activeTab}>
               {renderActiveView()}
             </WorkspaceViewTransition>
@@ -279,6 +282,9 @@ export default function HomePage() {
 
       {/* Unified Add to Playlist Modal */}
       <AddToPlaylistModal />
+
+      {/* Physics-Overloaded Site Bootloader & Startup Sequence */}
+      <SiteBootTransition />
     </div>
   );
 }

@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { useMotionPhysics, PHYSICS_PRESETS } from '@/lib/hooks/useMotionPhysics';
-import { MotionPhysicsPreset, ArtworkMotionMode } from '@/types/audio';
+import { useMotionPhysics, PHYSICS_PRESETS, PAGE_TRANSITION_ARCHETYPES, BOOT_ANIMATION_ARCHETYPES } from '@/lib/hooks/useMotionPhysics';
+import { MotionPhysicsPreset, ArtworkMotionMode, PageTransitionArchetype, BootAnimationArchetype } from '@/types/audio';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Activity,
@@ -19,6 +19,10 @@ import {
   CheckCircle2,
   Move,
   Radio,
+  ArrowRightLeft,
+  Rocket,
+  RefreshCw,
+  Eye,
 } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
@@ -32,11 +36,16 @@ export function MotionSection() {
   const speed = customization.animationSpeed ?? 1.0;
   const isReduced = physics.isReducedMotion;
   const artworkMode: ArtworkMotionMode = customization.artworkMotionMode || 'vinyl_spin';
+  const pageArchetype: PageTransitionArchetype = customization.pageTransitionArchetype || 'spatial_dock';
+  const pageDirection = customization.pageTransitionDirection || 'horizontal';
+  const pageOvershoot = customization.pageTransitionOvershoot ?? 1.0;
+  const bootArchetype: BootAnimationArchetype = customization.bootAnimationArchetype || 'vinyl_needle_drop';
 
   // Playground interactive state
   const [bounceCount, setBounceCount] = useState(0);
   const [playgroundTab, setPlaygroundTab] = useState<'tracks' | 'lyrics' | 'queue'>('tracks');
   const [isTestSpinning, setIsTestSpinning] = useState(true);
+  const [previewSwitchView, setPreviewSwitchView] = useState<'view_a' | 'view_b' | 'view_c'>('view_a');
 
   const handleSelectPreset = (preset: MotionPhysicsPreset) => {
     actions.setCustomization({
@@ -459,6 +468,284 @@ export function MotionSection() {
             onChange={(e) => actions.setCustomization({ enableVinylInertia: e.target.checked })}
             className="cursor-pointer accent-orange-500 h-4 w-4"
           />
+        </div>
+      </div>
+
+      {/* Page Switching & Navigation Transition Physics */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <ArrowRightLeft className="h-4 w-4 text-orange-400" />
+              Page Switching & View Transition Physics
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              High-octane page entry, exit, and switching animations when navigating between workspace views.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-bold text-orange-400 bg-orange-500/10 px-2.5 py-1 rounded-lg border border-orange-500/20">
+              {PAGE_TRANSITION_ARCHETYPES[pageArchetype]?.name || 'Spatial'}
+            </span>
+          </div>
+        </div>
+
+        {/* Transition Archetype Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {(Object.keys(PAGE_TRANSITION_ARCHETYPES) as PageTransitionArchetype[]).map((archKey) => {
+            const arch = PAGE_TRANSITION_ARCHETYPES[archKey];
+            const isSelected = pageArchetype === archKey;
+            return (
+              <button
+                key={archKey}
+                type="button"
+                onClick={() => {
+                  actions.setCustomization({
+                    pageTransitionArchetype: archKey,
+                    enableTransitionAnimations: true,
+                  });
+                  notify.success(`${arch.name} Transition Active`, arch.description);
+                }}
+                className={`flex flex-col justify-between p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-orange-500 bg-gradient-to-br from-orange-500/15 via-slate-900 to-slate-950 shadow-md shadow-orange-500/10'
+                    : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700 text-slate-400 hover:text-white'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      {arch.name}
+                      {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-orange-400" />}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full bg-gradient-to-r ${arch.badgeColor} text-white shadow-xs`}>
+                      {arch.tag}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
+                    {arch.description}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Direction & Overshoot Controls */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-800/70">
+          {/* Direction Selector */}
+          <div className="space-y-2">
+            <span className="text-xs font-bold text-white flex items-center gap-1.5">
+              <span>Transition Direction Vector</span>
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'horizontal', label: 'Horizontal (X)' },
+                { id: 'vertical', label: 'Vertical (Y)' },
+                { id: 'spatial_z', label: 'Spatial Depth (Z)' },
+              ].map((dir) => (
+                <button
+                  key={dir.id}
+                  type="button"
+                  onClick={() => actions.setCustomization({ pageTransitionDirection: dir.id as any })}
+                  className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-center ${
+                    pageDirection === dir.id
+                      ? 'border-orange-500 bg-orange-500/20 text-white font-bold shadow-sm'
+                      : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  {dir.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Spring Overshoot / Rebound Slider */}
+          <div className="space-y-2">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-bold text-white">Rebound / Overshoot Factor</span>
+              <span className="font-mono text-orange-400 font-bold bg-orange-500/10 px-2 py-0.5 rounded border border-orange-500/20">
+                {pageOvershoot.toFixed(2)}x
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0.2"
+              max="1.5"
+              step="0.05"
+              value={pageOvershoot}
+              onChange={(e) => actions.setCustomization({ pageTransitionOvershoot: Number(e.target.value) })}
+              className="w-full accent-orange-500 cursor-pointer"
+            />
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Stiff / No Rebound (0.2x)</span>
+              <span>Balanced (1.0x)</span>
+              <span>Hyper-Bounce (1.5x)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Page Switch Preview Sandbox */}
+        <div className="pt-3 border-t border-slate-800/70 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+              <Eye className="h-3.5 w-3.5 text-orange-400" />
+              Live Page Switch Previewer (Click to Test Transitions)
+            </span>
+            <span className="text-[10px] text-slate-400">Preview simulated view changes</span>
+          </div>
+
+          {/* Switcher Buttons */}
+          <div className="flex gap-2">
+            {[
+              { id: 'view_a', label: 'View A: Player Deck' },
+              { id: 'view_b', label: 'View B: Equalizer DSP' },
+              { id: 'view_c', label: 'View C: Audio Library' },
+            ].map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setPreviewSwitchView(v.id as any)}
+                className={`py-1.5 px-3 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
+                  previewSwitchView === v.id
+                    ? 'border-orange-500 bg-orange-500/20 text-orange-400 font-bold'
+                    : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Preview Viewport Canvas */}
+          <div className="relative h-28 w-full rounded-xl border border-slate-800/80 bg-slate-950/90 overflow-hidden flex items-center justify-center p-4">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={previewSwitchView}
+                initial={physics.pageTransitionVariants.initial}
+                animate={physics.pageTransitionVariants.animate}
+                exit={physics.pageTransitionVariants.exit}
+                transition={physics.pageTransitionVariants.transition}
+                className="w-full h-full flex items-center justify-center rounded-lg border border-slate-800 bg-gradient-to-r from-slate-900 via-slate-800/60 to-slate-900 px-4 text-center shadow-lg"
+              >
+                {previewSwitchView === 'view_a' && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-orange-400">Now Playing Deck</p>
+                    <p className="text-[10px] text-slate-400">Dynamic spectrum visualizer active at 60 FPS</p>
+                  </div>
+                )}
+                {previewSwitchView === 'view_b' && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-teal-400">10-Band Parametric Equalizer</p>
+                    <p className="text-[10px] text-slate-400">Real-time IIR biquad filter nodes configured</p>
+                  </div>
+                )}
+                {previewSwitchView === 'view_c' && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-purple-400">Personal Audio Vault</p>
+                    <p className="text-[10px] text-slate-400">Remote cloud drives & synced local playlists</p>
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+
+      {/* Site Loading & Refresh Kinetics */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Rocket className="h-4 w-4 text-orange-400" />
+              Site Bootloader & Kinetic Refresh Architecture
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Customizable startup splash sequence, vinyl needle drop, and recoil refresh dynamics.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('replay-boot-animation'));
+              notify.info('Replaying Boot Experience', 'Enjoy the physics startup sequence!');
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-orange-500/40 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 text-xs font-bold transition-all cursor-pointer shadow-sm"
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>Replay Boot Sequence</span>
+          </button>
+        </div>
+
+        {/* Bootloader Toggle & Archetype Selection */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70">
+            <div>
+              <p className="text-xs font-bold text-white">Enable Site Boot Splash Sequence</p>
+              <p className="text-[10px] text-slate-400">Shows physics-powered startup ceremony on first launch</p>
+            </div>
+            <input
+              type="checkbox"
+              id="pref-enable-boot-anim"
+              checked={customization.enableBootAnimation !== false}
+              onChange={(e) => actions.setCustomization({ enableBootAnimation: e.target.checked })}
+              className="cursor-pointer accent-orange-500 h-4 w-4"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {(Object.keys(BOOT_ANIMATION_ARCHETYPES) as BootAnimationArchetype[]).map((bootKey) => {
+              const b = BOOT_ANIMATION_ARCHETYPES[bootKey];
+              const isSelected = bootArchetype === bootKey;
+              return (
+                <button
+                  key={bootKey}
+                  type="button"
+                  onClick={() => {
+                    actions.setCustomization({ bootAnimationArchetype: bootKey });
+                    notify.success(`${b.name} Selected`, b.description);
+                  }}
+                  className={`flex flex-col justify-between p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    isSelected
+                      ? 'border-orange-500 bg-gradient-to-br from-orange-500/15 via-slate-900 to-slate-950 shadow-md shadow-orange-500/10'
+                      : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-white flex items-center gap-1">
+                        {b.name}
+                        {isSelected && <CheckCircle2 className="h-3 w-3 text-orange-400" />}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 line-clamp-2">
+                      {b.description}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Kinetic Pull-to-Refresh Toggle */}
+          <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70">
+            <div>
+              <p className="text-xs font-bold text-white flex items-center gap-2">
+                <RefreshCw className="h-3.5 w-3.5 text-orange-400" />
+                Kinetic Refresh & Elastic Spring Recoil
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Enables pull-to-refresh button in workspace with high-damping spring rebound and storage re-synchronization.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              id="pref-enable-pull-refresh"
+              checked={customization.enablePullToRefresh !== false}
+              onChange={(e) => actions.setCustomization({ enablePullToRefresh: e.target.checked })}
+              className="cursor-pointer accent-orange-500 h-4 w-4"
+            />
+          </div>
         </div>
       </div>
 
