@@ -33,6 +33,13 @@ export interface BootAnimationArchetypeConfig {
   badgeColor: string;
 }
 
+export interface PageTransitionVariantConfig {
+  initial: Record<string, any>;
+  animate: Record<string, any>;
+  exit: Record<string, any>;
+  transition: Transition;
+}
+
 export const PAGE_TRANSITION_ARCHETYPES: Record<PageTransitionArchetype, PageTransitionArchetypeConfig> = {
   spatial_dock: {
     id: 'spatial_dock',
@@ -303,7 +310,7 @@ export function useMotionPhysics() {
     };
   }, [isReducedMotion, enableSpringPhysics, effectiveStiffness, effectiveDamping, pageTransitionOvershoot, effectiveMass]);
 
-  const pageTransitionVariants = useMemo(() => {
+  const pageTransitionVariants: PageTransitionVariantConfig = useMemo(() => {
     if (isReducedMotion || customization?.enableTransitionAnimations === false) {
       return {
         initial: { opacity: 0 },
@@ -368,7 +375,7 @@ export function useMotionPhysics() {
             scale: 0.97,
           },
           transition: {
-            type: 'spring',
+            type: 'spring' as const,
             stiffness: Math.round(effectiveStiffness * 1.45),
             damping: Math.max(10, Math.round(effectiveDamping * 0.9)),
             mass: 0.7,
@@ -396,7 +403,7 @@ export function useMotionPhysics() {
             rotate: 0.5,
           },
           transition: {
-            type: 'spring',
+            type: 'spring' as const,
             stiffness: Math.round(effectiveStiffness * 1.15),
             damping: Math.max(12, Math.round(effectiveDamping * 0.85)),
             mass: 1.4,
