@@ -174,7 +174,13 @@ export interface CustomizationSettings {
   enableBootAnimation?: boolean;
   bootAnimationArchetype?: BootAnimationArchetype;
   enablePullToRefresh?: boolean;
+  // Kinetic Trackpad & Scroll Damping Physics
+  enableScrollDamping?: boolean;
+  scrollDampingIntensity?: number; // 0.2 to 1.5
+  scrollFrictionProfile?: ScrollFrictionProfile;
 }
+
+export type ScrollFrictionProfile = 'tactile_inertial' | 'viscous_fluid' | 'feather_light';
 
 export interface EqualizerPreset {
   id: string;

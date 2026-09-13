@@ -185,6 +185,10 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   enableBootAnimation: true,
   bootAnimationArchetype: 'vinyl_needle_drop',
   enablePullToRefresh: true,
+  // Kinetic Trackpad & Scroll Damping Defaults
+  enableScrollDamping: true,
+  scrollDampingIntensity: 0.85,
+  scrollFrictionProfile: 'tactile_inertial',
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {

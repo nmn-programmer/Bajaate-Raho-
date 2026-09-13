@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { useMotionPhysics, PHYSICS_PRESETS, PAGE_TRANSITION_ARCHETYPES, BOOT_ANIMATION_ARCHETYPES } from '@/lib/hooks/useMotionPhysics';
-import { MotionPhysicsPreset, ArtworkMotionMode, PageTransitionArchetype, BootAnimationArchetype } from '@/types/audio';
+import { MotionPhysicsPreset, ArtworkMotionMode, PageTransitionArchetype, BootAnimationArchetype, ScrollFrictionProfile } from '@/types/audio';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Activity,
@@ -23,6 +23,7 @@ import {
   Rocket,
   RefreshCw,
   Eye,
+  MoveVertical,
 } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
@@ -40,6 +41,9 @@ export function MotionSection() {
   const pageDirection = customization.pageTransitionDirection || 'horizontal';
   const pageOvershoot = customization.pageTransitionOvershoot ?? 1.0;
   const bootArchetype: BootAnimationArchetype = customization.bootAnimationArchetype || 'vinyl_needle_drop';
+  const scrollProfile: ScrollFrictionProfile = customization.scrollFrictionProfile || 'tactile_inertial';
+  const scrollIntensity = customization.scrollDampingIntensity ?? 0.85;
+  const isScrollDampingEnabled = customization.enableScrollDamping !== false;
 
   // Playground interactive state
   const [bounceCount, setBounceCount] = useState(0);
@@ -749,6 +753,132 @@ export function MotionSection() {
         </div>
       </div>
 
+      {/* Kinetic Trackpad & Workspace Scroll-Damping */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <MoveVertical className="h-4 w-4 text-orange-400" />
+              Kinetic Trackpad & Workspace Scroll-Damping
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Introduces subtle velocity-based friction to long scroll lists on the main workspace, giving trackpad gestures a weighted, tactile glide.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-bold text-orange-400 bg-orange-500/10 px-2.5 py-1 rounded-lg border border-orange-500/20">
+              {scrollProfile === 'tactile_inertial' && 'Tactile Inertial'}
+              {scrollProfile === 'viscous_fluid' && 'Viscous Fluid'}
+              {scrollProfile === 'feather_light' && 'Feather Light'}
+            </span>
+          </div>
+        </div>
+
+        {/* Master Scroll Damping Toggle */}
+        <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70">
+          <div>
+            <p className="text-xs font-bold text-white">Velocity-Damped Scroll Physics</p>
+            <p className="text-[10px] text-slate-400">
+              Absorbs trackpad acceleration spikes and applies physical surface friction curves
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            id="pref-enable-scroll-damping"
+            checked={isScrollDampingEnabled}
+            onChange={(e) => actions.setCustomization({ enableScrollDamping: e.target.checked })}
+            className="cursor-pointer accent-orange-500 h-4 w-4"
+          />
+        </div>
+
+        {/* Friction Profile Selection */}
+        {isScrollDampingEnabled && (
+          <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  id: 'tactile_inertial' as ScrollFrictionProfile,
+                  title: 'Tactile Inertial',
+                  tag: 'Balanced',
+                  badgeColor: 'from-orange-500 to-amber-500',
+                  desc: 'Physical surface friction with natural momentum and subtle boundary recoil.',
+                },
+                {
+                  id: 'viscous_fluid' as ScrollFrictionProfile,
+                  title: 'Viscous Fluid',
+                  tag: 'Cushioned',
+                  badgeColor: 'from-blue-500 to-cyan-500',
+                  desc: 'High-drag liquid cushioning that smooths erratic finger flicks into silky glides.',
+                },
+                {
+                  id: 'feather_light' as ScrollFrictionProfile,
+                  title: 'Feather Light',
+                  tag: 'Responsive',
+                  badgeColor: 'from-emerald-500 to-teal-500',
+                  desc: 'Low kinetic resistance with snappy 1:1 finger tracking and instant settling.',
+                },
+              ].map((prof) => {
+                const isSelected = scrollProfile === prof.id;
+                return (
+                  <button
+                    key={prof.id}
+                    type="button"
+                    onClick={() => {
+                      actions.setCustomization({ scrollFrictionProfile: prof.id });
+                      notify.success(`${prof.title} Active`, prof.desc);
+                    }}
+                    className={`flex flex-col justify-between p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-orange-500 bg-gradient-to-br from-orange-500/15 via-slate-900 to-slate-950 shadow-md shadow-orange-500/10'
+                        : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                          {prof.title}
+                          {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-orange-400" />}
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full bg-gradient-to-r ${prof.badgeColor} text-white shadow-xs`}>
+                          {prof.tag}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
+                        {prof.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Damping Intensity Slider */}
+            <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="font-bold text-white">Friction & Damping Intensity</span>
+                <span className="font-mono text-orange-400 font-bold bg-orange-500/10 px-2 py-0.5 rounded border border-orange-500/20">
+                  {scrollIntensity.toFixed(2)}x
+                </span>
+              </div>
+              <input
+                type="range"
+                min="0.2"
+                max="1.5"
+                step="0.05"
+                value={scrollIntensity}
+                onChange={(e) => actions.setCustomization({ scrollDampingIntensity: Number(e.target.value) })}
+                className="w-full accent-orange-500 cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] text-slate-400">
+                <span>Snappy / Low Friction (0.2x)</span>
+                <span>Calibrated Natural (0.85x)</span>
+                <span>Heavy Viscous Drag (1.5x)</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Master Component Scopes & Granular Toggles */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div>
@@ -761,7 +891,7 @@ export function MotionSection() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Spring Micro-Interactions */}
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
@@ -803,6 +933,21 @@ export function MotionSection() {
               id="pref-enable-kinetic-lists"
               checked={customization.enableKineticLists !== false}
               onChange={(e) => actions.setCustomization({ enableKineticLists: e.target.checked })}
+              className="cursor-pointer accent-orange-500 h-4 w-4"
+            />
+          </div>
+
+          {/* Workspace Scroll Damping */}
+          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
+            <div className="pr-3">
+              <p className="text-xs font-bold text-white">Workspace Scroll-Damping</p>
+              <p className="text-[10px] text-slate-400">Velocity friction for trackpads</p>
+            </div>
+            <input
+              type="checkbox"
+              id="pref-enable-scroll-damping-scope"
+              checked={isScrollDampingEnabled}
+              onChange={(e) => actions.setCustomization({ enableScrollDamping: e.target.checked })}
               className="cursor-pointer accent-orange-500 h-4 w-4"
             />
           </div>

@@ -14,6 +14,7 @@ import { LibraryView } from '@/components/workspace/LibraryView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { SiteBootTransition } from '@/components/transitions/SiteBootTransition';
 import { KineticRefreshTrigger } from '@/components/transitions/KineticRefreshTrigger';
+import { useScrollDamping } from '@/lib/hooks/useScrollDamping';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
@@ -75,6 +76,9 @@ export default function HomePage() {
 
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
+
+  // Custom velocity-based kinetic scroll damping on center workspace
+  useScrollDamping({ elementId: 'center-workspace-scroll' });
 
   // Initialize store and keyboard shortcuts
   useEffect(() => {
