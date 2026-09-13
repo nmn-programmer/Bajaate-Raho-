@@ -1,0 +1,527 @@
+'use client';
+
+import React, { useState } from 'react';
+import { usePlayerStore } from '@/lib/store/playerStore';
+import { useMotionPhysics, PHYSICS_PRESETS } from '@/lib/hooks/useMotionPhysics';
+import { MotionPhysicsPreset, ArtworkMotionMode } from '@/types/audio';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Activity,
+  Zap,
+  Gauge,
+  Disc,
+  Layers,
+  Sparkles,
+  Play,
+  RotateCcw,
+  Sliders,
+  Flame,
+  CheckCircle2,
+  Move,
+  Radio,
+} from 'lucide-react';
+import { notify } from '@/lib/toast';
+
+export function MotionSection() {
+  const [{ customization }, actions] = usePlayerStore((s) => ({
+    customization: s.customization,
+  }));
+
+  const physics = useMotionPhysics();
+  const activePreset: MotionPhysicsPreset = customization.motionPreset || 'macos_fluid';
+  const speed = customization.animationSpeed ?? 1.0;
+  const isReduced = physics.isReducedMotion;
+  const artworkMode: ArtworkMotionMode = customization.artworkMotionMode || 'vinyl_spin';
+
+  // Playground interactive state
+  const [bounceCount, setBounceCount] = useState(0);
+  const [playgroundTab, setPlaygroundTab] = useState<'tracks' | 'lyrics' | 'queue'>('tracks');
+  const [isTestSpinning, setIsTestSpinning] = useState(true);
+
+  const handleSelectPreset = (preset: MotionPhysicsPreset) => {
+    actions.setCustomization({
+      motionPreset: preset,
+      enableSpringPhysics: true,
+      reduceMotion: false,
+    });
+    const cfg = PHYSICS_PRESETS[preset];
+    notify.success(`${cfg.name} Active`, `${cfg.tag}: ${cfg.description}`);
+  };
+
+  const speedOptions = [
+    { label: '0.5x Slow-Mo', value: 0.5 },
+    { label: '0.75x Gentle', value: 0.75 },
+    { label: '1.0x Natural', value: 1.0 },
+    { label: '1.25x Swift', value: 1.25 },
+    { label: '1.5x Snappy', value: 1.5 },
+    { label: '2.0x Warp', value: 2.0 },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Master Motion & Physics Engine Card */}
+      <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-slate-900/60 to-slate-900/40 p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500/20 text-orange-400 shadow-inner">
+              <Activity className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-white">Kinetic Physics & Motion Engine</h3>
+                <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-orange-400 border border-orange-500/30">
+                  {PHYSICS_PRESETS[activePreset]?.name || 'Physics Active'}
+                </span>
+                {isReduced && (
+                  <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-400 border border-rose-500/30">
+                    Reduced Motion
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Precision spring mechanics, mass-damping kinetics, fluid tab indicators, and tactile micro-interactions.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                actions.setCustomization({
+                  reduceMotion: !customization.reduceMotion,
+                })
+              }
+              aria-pressed={!customization.reduceMotion}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer shadow-md ${
+                !customization.reduceMotion
+                  ? 'bg-orange-500 hover:bg-orange-400 text-white shadow-orange-500/25 ring-2 ring-orange-400/40'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+              }`}
+            >
+              <Zap className="h-4 w-4" />
+              <span>{!customization.reduceMotion ? 'Physics Active' : 'Motion Reduced'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Global Animation Rate / Speed Controller */}
+        <div className="pt-2 border-t border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Gauge className="h-4 w-4 text-orange-400" />
+              <span className="text-xs font-bold text-white">Global Animation Rate & Speed Multiplier</span>
+              <span className="text-xs font-mono font-bold text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded-md border border-orange-500/20">
+                {speed.toFixed(2)}x
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Scales spring frequency and stiffness across all transitions
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+            {speedOptions.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => actions.setCustomization({ animationSpeed: opt.value })}
+                className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-center ${
+                  Math.abs(speed - opt.value) < 0.05
+                    ? 'border-orange-500 bg-orange-500/20 text-white font-bold shadow-md shadow-orange-500/10'
+                    : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-white hover:border-slate-700'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Physics Presets Grid */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Sliders className="h-4 w-4 text-orange-400" />
+            Physics & Mass-Damping Presets
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Select an animation personality modeled after high-end desktop operating systems and fluid interfaces.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {(Object.keys(PHYSICS_PRESETS) as MotionPhysicsPreset[]).map((key) => {
+            const preset = PHYSICS_PRESETS[key];
+            const isSelected = activePreset === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSelectPreset(key)}
+                className={`relative flex flex-col justify-between p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-orange-500 bg-gradient-to-br from-orange-500/15 via-slate-900 to-slate-950 shadow-lg shadow-orange-500/10'
+                    : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700 text-slate-400 hover:text-white'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      {preset.name}
+                      {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-orange-400" />}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full bg-gradient-to-r ${preset.badgeColor} text-white shadow-xs`}>
+                      {preset.tag}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
+                    {preset.description}
+                  </p>
+                </div>
+
+                <div className="mt-3 pt-2.5 border-t border-slate-800/60 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <span>Mass: <strong className="text-slate-200">{key === 'custom' ? (customization.springMass ?? preset.mass) : preset.mass}</strong></span>
+                  <span>Stiffness: <strong className="text-slate-200">{key === 'custom' ? (customization.springStiffness ?? preset.stiffness) : preset.stiffness}</strong></span>
+                  <span>Damping: <strong className="text-slate-200">{key === 'custom' ? (customization.springDamping ?? preset.damping) : preset.damping}</strong></span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom Physics Sliders (Shown when Custom is selected) */}
+        {activePreset === 'custom' && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="p-4 rounded-xl border border-orange-500/30 bg-orange-500/5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white flex items-center gap-2">
+                <Sliders className="h-4 w-4 text-orange-400" />
+                Custom Studio Parameter Sliders
+              </span>
+              <span className="text-[11px] text-slate-400">Adjust physical constants in real time</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Stiffness Slider */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-300">Stiffness (k)</span>
+                  <span className="font-mono text-orange-400 font-bold">{customization.springStiffness ?? 260}</span>
+                </div>
+                <input
+                  type="range"
+                  min="100"
+                  max="600"
+                  step="10"
+                  value={customization.springStiffness ?? 260}
+                  onChange={(e) => actions.setCustomization({ springStiffness: Number(e.target.value) })}
+                  className="w-full accent-orange-500 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span>Soft (100)</span>
+                  <span>Rigid (600)</span>
+                </div>
+              </div>
+
+              {/* Damping Slider */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-300">Damping (c)</span>
+                  <span className="font-mono text-orange-400 font-bold">{customization.springDamping ?? 20}</span>
+                </div>
+                <input
+                  type="range"
+                  min="10"
+                  max="45"
+                  step="1"
+                  value={customization.springDamping ?? 20}
+                  onChange={(e) => actions.setCustomization({ springDamping: Number(e.target.value) })}
+                  className="w-full accent-orange-500 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span>Bouncy (10)</span>
+                  <span>Damped (45)</span>
+                </div>
+              </div>
+
+              {/* Mass Slider */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-300">Mass (m)</span>
+                  <span className="font-mono text-orange-400 font-bold">{customization.springMass ?? 1.0}</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="2.5"
+                  step="0.1"
+                  value={customization.springMass ?? 1.0}
+                  onChange={(e) => actions.setCustomization({ springMass: Number(e.target.value) })}
+                  className="w-full accent-orange-500 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span>Light (0.5)</span>
+                  <span>Heavy (2.5)</span>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </div>
+
+      {/* Interactive Physics Sandbox & Live Playground */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-400" />
+              Live Interactive Physics Sandbox
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Interact with drag kinetics, elastic button springs, and liquid tab switching in real time.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-orange-400 bg-orange-500/10 px-2.5 py-1 rounded-lg border border-orange-500/20">
+            Effective: {physics.effectiveStiffness}k / {physics.effectiveDamping}c / {physics.effectiveMass}m
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Interactive Drag Orb with Elastic Constraints */}
+          <div className="p-4 rounded-xl border border-slate-800/80 bg-slate-950/70 flex flex-col items-center justify-between min-h-[170px] relative overflow-hidden">
+            <div className="w-full flex justify-between items-center text-xs">
+              <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                <Move className="h-3.5 w-3.5 text-orange-400" />
+                Kinetic Drag Inertia
+              </span>
+              <span className="text-[10px] text-slate-400">Drag & Release</span>
+            </div>
+
+            <motion.div
+              drag
+              dragConstraints={{ left: -60, right: 60, top: -25, bottom: 25 }}
+              dragElastic={0.2}
+              dragTransition={{
+                bounceStiffness: physics.effectiveStiffness,
+                bounceDamping: physics.effectiveDamping,
+              }}
+              whileHover={{ scale: 1.12 }}
+              whileTap={{ scale: 0.94 }}
+              className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-orange-500 to-rose-500 shadow-lg shadow-orange-500/30 flex items-center justify-center cursor-grab active:cursor-grabbing text-white font-bold text-xs select-none"
+            >
+              DRAG
+            </motion.div>
+
+            <span className="text-[10px] text-slate-400">Springs back with preset damping</span>
+          </div>
+
+          {/* Elastic Tap Button Test */}
+          <div className="p-4 rounded-xl border border-slate-800/80 bg-slate-950/70 flex flex-col items-center justify-between min-h-[170px]">
+            <div className="w-full flex justify-between items-center text-xs">
+              <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                <Flame className="h-3.5 w-3.5 text-amber-400" />
+                Tactile Button Response
+              </span>
+              <span className="text-[10px] text-slate-400 font-mono">Hits: {bounceCount}</span>
+            </div>
+
+            <motion.button
+              type="button"
+              onClick={() => setBounceCount((c) => c + 1)}
+              {...physics.playButtonSpring}
+              className="px-6 py-3 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-xs shadow-md shadow-orange-500/20 cursor-pointer select-none flex items-center gap-2"
+            >
+              <Play className="h-4 w-4 fill-white" />
+              <span>Bounce Me!</span>
+            </motion.button>
+
+            <span className="text-[10px] text-slate-400">Natural mass overshoot on tap</span>
+          </div>
+
+          {/* Liquid Sliding Tab Indicator */}
+          <div className="p-4 rounded-xl border border-slate-800/80 bg-slate-950/70 flex flex-col items-center justify-between min-h-[170px]">
+            <div className="w-full flex justify-between items-center text-xs">
+              <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-indigo-400" />
+                Fluid Tab Switcher
+              </span>
+              <span className="text-[10px] text-slate-400">layoutId Spring</span>
+            </div>
+
+            <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 w-full justify-center">
+              {(['tracks', 'lyrics', 'queue'] as const).map((tab) => {
+                const isActive = playgroundTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setPlaygroundTab(tab)}
+                    className={`relative flex-1 py-1.5 text-[11px] font-bold capitalize transition-colors cursor-pointer text-center ${
+                      isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="sandbox-tab-pill"
+                        transition={physics.tabIndicatorTransition}
+                        className="absolute inset-0 rounded-lg bg-orange-500 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{tab}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className="text-[10px] text-slate-400">Continuous sliding indicator momentum</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Artwork Motion & Vinyl Physics */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Disc className="h-4 w-4 text-orange-400" />
+            Now Playing Artwork Dynamics
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Configure how cover art behaves during audio playback across the player bar, sidebars, and full-screen view.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            {
+              id: 'vinyl_spin' as ArtworkMotionMode,
+              title: 'Vinyl Kinetic Spin',
+              desc: 'Natural record rotation with inertia acceleration/deceleration',
+              icon: Disc,
+            },
+            {
+              id: 'breathing_pulse' as ArtworkMotionMode,
+              title: 'Breathing Pulse',
+              desc: 'Rhythmic scale expansion with reactive glow aura',
+              icon: Radio,
+            },
+            {
+              id: '3d_tilt' as ArtworkMotionMode,
+              title: '3D Hologram Tilt',
+              desc: 'Dynamic perspective angles with specular highlights',
+              icon: Layers,
+            },
+            {
+              id: 'static' as ArtworkMotionMode,
+              title: 'Static & Clean',
+              desc: 'Classic fixed album presentation without motion',
+              icon: RotateCcw,
+            },
+          ].map((mode) => {
+            const Icon = mode.icon;
+            const isSelected = artworkMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => actions.setCustomization({ artworkMotionMode: mode.id })}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  isSelected
+                    ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
+                    : 'border-slate-800/80 bg-slate-950/60 text-slate-400 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon className={`h-4 w-4 ${isSelected ? 'text-orange-400' : 'text-slate-400'}`} />
+                  <span className="text-xs font-bold text-white">{mode.title}</span>
+                </div>
+                <p className="text-[10px] text-slate-400 leading-normal">{mode.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Inertia toggle */}
+        <div className="pt-3 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold text-white">Physical Inertia Deceleration on Pause</p>
+            <p className="text-[10px] text-slate-400">Simulates turntable motor braking rather than freezing instantly</p>
+          </div>
+          <input
+            type="checkbox"
+            id="pref-enable-vinyl-inertia"
+            checked={customization.enableVinylInertia !== false}
+            onChange={(e) => actions.setCustomization({ enableVinylInertia: e.target.checked })}
+            className="cursor-pointer accent-orange-500 h-4 w-4"
+          />
+        </div>
+      </div>
+
+      {/* Master Component Scopes & Granular Toggles */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Layers className="h-4 w-4 text-orange-400" />
+            Granular Animation Scopes
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Turn specific animation layers on or off based on your workflow preference.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Spring Micro-Interactions */}
+          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
+            <div className="pr-3">
+              <p className="text-xs font-bold text-white">Spring Button Micro-Physics</p>
+              <p className="text-[10px] text-slate-400">Tactile tap scale & hover lift</p>
+            </div>
+            <input
+              type="checkbox"
+              id="pref-enable-spring-physics"
+              checked={customization.enableSpringPhysics !== false}
+              onChange={(e) => actions.setCustomization({ enableSpringPhysics: e.target.checked })}
+              className="cursor-pointer accent-orange-500 h-4 w-4"
+            />
+          </div>
+
+          {/* Fluid Tab Indicator */}
+          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
+            <div className="pr-3">
+              <p className="text-xs font-bold text-white">Sliding Pill Tab Transitions</p>
+              <p className="text-[10px] text-slate-400">Liquid layoutId position slide</p>
+            </div>
+            <input
+              type="checkbox"
+              id="pref-enable-tab-indicator"
+              checked={customization.enableTabSlidingIndicator !== false}
+              onChange={(e) => actions.setCustomization({ enableTabSlidingIndicator: e.target.checked })}
+              className="cursor-pointer accent-orange-500 h-4 w-4"
+            />
+          </div>
+
+          {/* Kinetic Staggered Lists */}
+          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
+            <div className="pr-3">
+              <p className="text-xs font-bold text-white">Kinetic List Cascading</p>
+              <p className="text-[10px] text-slate-400">Staggered spring entry for tracks</p>
+            </div>
+            <input
+              type="checkbox"
+              id="pref-enable-kinetic-lists"
+              checked={customization.enableKineticLists !== false}
+              onChange={(e) => actions.setCustomization({ enableKineticLists: e.target.checked })}
+              className="cursor-pointer accent-orange-500 h-4 w-4"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+export default MotionSection;

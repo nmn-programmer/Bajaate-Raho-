@@ -3,8 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine } from '@/lib/audio/audioEngine';
+import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
+import { motion } from 'motion/react';
 import {
   Palette,
+  Activity,
   Zap,
   Volume2,
   KeyRound,
@@ -12,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   AppearanceSection,
+  MotionSection,
   PerformanceSection,
   AudioSection,
   AccountsSection,
@@ -23,9 +27,11 @@ export function SettingsView() {
     audioSettings: s.audioSettings,
   }));
 
-  // 5 Clean Categories Architecture
+  const physics = useMotionPhysics();
+
+  // 6 Clean Categories Architecture with Motion & Physics Engine
   const [activeCategory, setActiveCategory] = useState<
-    'appearance' | 'performance' | 'audio' | 'accounts_keys' | 'data_storage'
+    'appearance' | 'motion' | 'performance' | 'audio' | 'accounts_keys' | 'data_storage'
   >('appearance');
 
   // Storage and Audio Diagnostics
@@ -109,6 +115,7 @@ export function SettingsView() {
 
   const categories = [
     { id: 'appearance', label: 'Appearance & Atmosphere', icon: Palette },
+    { id: 'motion', label: 'Motion & Physics', icon: Activity },
     { id: 'performance', label: 'Performance & Battery Saver', icon: Zap },
     { id: 'audio', label: 'Audio & DSP', icon: Volume2 },
     { id: 'accounts_keys', label: 'Accounts & API Keys', icon: KeyRound },
@@ -117,12 +124,12 @@ export function SettingsView() {
 
   return (
     <div className="space-y-6">
-      {/* 5-Category Navigation Tabs Header */}
+      {/* 6-Category Navigation Tabs Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
         <div>
           <h2 className="text-lg font-bold text-white">App Settings & Audio Engine Hub</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Granular controls for visual atmospheres, battery saving, DSP audio filters, AI keys, and offline storage.
+            Granular controls for physics motion curves, visual atmospheres, DSP audio filters, AI keys, and offline storage.
           </p>
         </div>
 
@@ -136,14 +143,21 @@ export function SettingsView() {
                 type="button"
                 onClick={() => setActiveCategory(sec.id)}
                 aria-pressed={isActive}
-                className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                className={`relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer select-none ${
+                  isActive ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{sec.label}</span>
+                {isActive && (
+                  <motion.div
+                    layoutId="settings-active-tab-pill"
+                    transition={physics.tabIndicatorTransition}
+                    className="absolute inset-0 rounded-lg bg-gradient-to-r from-orange-500 to-rose-500 shadow-md"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{sec.label}</span>
+                </span>
               </button>
             );
           })}
@@ -152,6 +166,7 @@ export function SettingsView() {
 
       {/* Category Views */}
       {activeCategory === 'appearance' && <AppearanceSection />}
+      {activeCategory === 'motion' && <MotionSection />}
       {activeCategory === 'performance' && (
         <PerformanceSection audioDiagnostics={audioCtxDiagnostics} />
       )}

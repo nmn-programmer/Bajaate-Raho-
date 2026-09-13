@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bajaate-raho-v2.5.1';
+const CACHE_NAME = 'bajaate-raho-v2.5.0';
 const AUDIO_CACHE_NAME = 'bajaate-raho-audio-v2';
 const STATIC_ASSETS = [
   '/',

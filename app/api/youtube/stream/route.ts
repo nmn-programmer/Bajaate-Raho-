@@ -401,9 +401,8 @@ async function getAudioEntry(videoId: string): Promise<AudioCacheEntry | null> {
     return realStream;
   }
 
-  // If real audio stream could not be extracted, generate procedural audio fallback so playback never crashes
-  const fallbackAudio = getFallbackProceduralAudio(videoId);
-  return fallbackAudio;
+  // Return null if real audio stream could not be extracted
+  return null;
 }
 
 const CORS_HEADERS: Record<string, string> = {

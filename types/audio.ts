@@ -120,6 +120,9 @@ export interface Playlist {
   updatedAt: string;
 }
 
+export type MotionPhysicsPreset = 'macos_fluid' | 'hyprland_kinetic' | 'cosmic_float' | 'bouncy_playful' | 'custom';
+export type ArtworkMotionMode = 'vinyl_spin' | 'breathing_pulse' | '3d_tilt' | 'static';
+
 export interface CustomizationSettings {
   theme: 'orange_flame' | 'neon_cyber' | 'cyberpunk' | 'oled_black' | 'sunset_glow' | 'sunset_gold' | 'emerald_night' | 'adaptive_atmosphere';
   colorMode: 'dark' | 'light' | 'adaptive';
@@ -141,6 +144,17 @@ export interface CustomizationSettings {
   disableAmbientGlow?: boolean; // legacy alias
   disableParallax?: boolean; // legacy alias
   batterySaverPreset?: boolean; // legacy alias
+  // Physics & Motion Engine
+  motionPreset?: MotionPhysicsPreset;
+  animationSpeed?: number; // 0.5 to 2.0x
+  springStiffness?: number; // 100 - 600
+  springDamping?: number; // 10 - 45
+  springMass?: number; // 0.5 - 2.5
+  artworkMotionMode?: ArtworkMotionMode;
+  enableSpringPhysics?: boolean;
+  enableKineticLists?: boolean;
+  enableTabSlidingIndicator?: boolean;
+  enableVinylInertia?: boolean;
 }
 
 export interface EqualizerPreset {

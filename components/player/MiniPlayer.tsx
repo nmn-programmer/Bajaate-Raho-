@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { motion } from 'motion/react';
+import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import {
   Play,
@@ -13,7 +15,6 @@ import {
   Repeat,
   Repeat1,
   Maximize2,
-  Sliders,
   Mic2,
   Heart,
   ChevronUp,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 
 export function MiniPlayer() {
+  const physics = useMotionPhysics();
   const [
     {
       currentTrack: track,
@@ -144,7 +146,25 @@ export function MiniPlayer() {
           onClick={() => actions.toggleFullPlayer(true)}
           className="flex cursor-pointer items-center gap-3 min-w-0 max-w-[45%] md:max-w-[30%] group"
         >
-          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-slate-800 shadow-md">
+          <motion.div
+            animate={
+              physics.artworkMotionMode === 'breathing_pulse' && isPlaying && !physics.isReducedMotion
+                ? { scale: [1, 1.05, 1] }
+                : physics.artworkMotionMode === 'vinyl_spin' && isPlaying && !physics.isReducedMotion
+                ? { rotate: 360 }
+                : { scale: 1, rotate: 0 }
+            }
+            transition={
+              physics.artworkMotionMode === 'breathing_pulse'
+                ? { repeat: Infinity, duration: 2.4 / physics.speed, ease: 'easeInOut' }
+                : physics.artworkMotionMode === 'vinyl_spin'
+                ? { repeat: Infinity, duration: 10 / physics.speed, ease: 'linear' }
+                : physics.spring
+            }
+            className={`relative h-11 w-11 shrink-0 overflow-hidden border border-slate-800 shadow-md ${
+              physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full ring-1 ring-white/10' : 'rounded-xl'
+            }`}
+          >
             <img
               src={track.coverArt}
               alt={`${track.title} by ${track.artist}`}
@@ -152,12 +172,13 @@ export function MiniPlayer() {
               height={44}
               loading="eager"
               decoding="async"
-              className={`h-full w-full object-cover transition-transform ${
-                isPlaying ? 'scale-105' : ''
-              }`}
+              className="h-full w-full object-cover"
             />
+            {physics.artworkMotionMode === 'vinyl_spin' && (
+              <span className="absolute inset-0 m-auto h-2.5 w-2.5 rounded-full bg-slate-950 border border-white/30" />
+            )}
             <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors" />
-          </div>
+          </motion.div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -174,88 +195,94 @@ export function MiniPlayer() {
           </div>
 
           {/* Quick Favorite on Desktop */}
-          <button
+          <motion.button
             type="button"
+            {...physics.iconButtonSpring}
             onClick={(e) => {
               e.stopPropagation();
               actions.toggleFavorite(track.id);
             }}
             aria-label={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             aria-pressed={Boolean(track.isFavorite)}
-            className="hidden sm:block p-1 text-slate-400 hover:text-rose-400"
+            className="hidden sm:block p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
           >
             <Heart
               className={`h-4 w-4 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`}
               aria-hidden="true"
             />
-          </button>
+          </motion.button>
         </div>
 
         {/* Center: Main Transport Playback Controls */}
         <div className="flex flex-col items-center gap-1">
           <div className="flex items-center gap-2 sm:gap-4">
             {/* Shuffle */}
-            <button
+            <motion.button
               type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.toggleShuffle()}
               aria-label="Toggle shuffle queue"
               aria-pressed={Boolean(shuffle)}
               title="Shuffle Queue"
-              className={`hidden sm:block p-1.5 transition-colors ${
+              className={`hidden sm:block p-1.5 transition-colors cursor-pointer ${
                 shuffle ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
               <Shuffle className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </motion.button>
 
             {/* Previous */}
-            <button
+            <motion.button
               type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.prevTrack()}
               aria-label="Previous track"
               title="Previous Track"
-              className="p-1.5 text-slate-300 hover:text-white active:scale-90 transition-transform"
+              className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
             >
               <SkipBack className="h-5 w-5" aria-hidden="true" />
-            </button>
+            </motion.button>
 
-            {/* Play / Pause Primary Button */}
-            <button
+            {/* Play / Pause Primary Button with Physics Bounce */}
+            <motion.button
               type="button"
               id="btn-main-play-pause"
+              {...physics.playButtonSpring}
               onClick={() => actions.togglePlayPause()}
               aria-label={isPlaying ? 'Pause playback' : 'Start playback'}
               aria-pressed={isPlaying}
               title={isPlaying ? 'Pause' : 'Play'}
-              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/30 hover:scale-105 active:scale-95 transition-all"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/30 cursor-pointer"
             >
               {isPlaying ? <Pause className="h-5 w-5 fill-current" aria-hidden="true" /> : <Play className="h-5 w-5 fill-current ml-0.5" aria-hidden="true" />}
-            </button>
+            </motion.button>
 
             {/* Next */}
-            <button
+            <motion.button
               type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.nextTrack()}
               aria-label="Next track"
               title="Next Track"
-              className="p-1.5 text-slate-300 hover:text-white active:scale-90 transition-transform"
+              className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
             >
               <SkipForward className="h-5 w-5" aria-hidden="true" />
-            </button>
+            </motion.button>
 
             {/* Repeat */}
-            <button
+            <motion.button
               type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.cycleRepeatMode()}
               aria-label={`Cycle repeat mode, current: ${repeatMode}`}
               aria-pressed={repeatMode !== 'off'}
               title={`Repeat: ${repeatMode}`}
-              className={`hidden sm:block p-1.5 transition-colors ${
+              className={`hidden sm:block p-1.5 transition-colors cursor-pointer ${
                 repeatMode !== 'off' ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
               {repeatMode === 'one' ? <Repeat1 className="h-4 w-4" aria-hidden="true" /> : <Repeat className="h-4 w-4" aria-hidden="true" />}
-            </button>
+            </motion.button>
           </div>
 
           {/* Time indicator */}
@@ -269,13 +296,14 @@ export function MiniPlayer() {
         {/* Right: Extra Controls, Volume & Expand */}
         <div className="flex items-center gap-2 sm:gap-2.5">
           {/* Quick Lyrics toggle */}
-          <button
+          <motion.button
             type="button"
+            {...physics.buttonSpring}
             onClick={() => actions.toggleLyrics()}
             aria-label="Toggle synced karaoke lyrics"
             aria-pressed={Boolean(isLyricsOpen)}
             title="Toggle Synced Karaoke Lyrics"
-            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
+            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
               isLyricsOpen
                 ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -283,16 +311,17 @@ export function MiniPlayer() {
           >
             <Mic2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="text-[11px]">Lyrics</span>
-          </button>
+          </motion.button>
 
           {/* Quick Queue toggle */}
-          <button
+          <motion.button
             type="button"
+            {...physics.buttonSpring}
             onClick={() => actions.setRightPanelTab('queue')}
             aria-label="Toggle up next queue"
             aria-pressed={isRightPanelOpen && rightPanelTab === 'queue'}
             title="Toggle Up Next Queue"
-            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${
+            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
               isRightPanelOpen && rightPanelTab === 'queue'
                 ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -300,23 +329,24 @@ export function MiniPlayer() {
           >
             <ListMusic className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="text-[11px]">Queue</span>
-          </button>
+          </motion.button>
 
           {/* Volume Control */}
           <div className="hidden lg:flex items-center gap-2">
-            <button
+            <motion.button
               type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.toggleMute()}
               aria-label={isMuted || volume === 0 ? 'Unmute volume' : 'Mute volume'}
               aria-pressed={Boolean(isMuted || volume === 0)}
-              className="text-slate-400 hover:text-white transition-colors"
+              className="text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="h-4 w-4 text-rose-400" aria-hidden="true" />
               ) : (
                 <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
-            </button>
+            </motion.button>
             <input
               type="range"
               min={0}
@@ -330,18 +360,19 @@ export function MiniPlayer() {
           </div>
 
           {/* Mobile Swipe Up / Expand Full Player Button */}
-          <button
+          <motion.button
             type="button"
             id="btn-expand-fullplayer"
+            {...physics.buttonSpring}
             onClick={() => actions.toggleFullPlayer(true)}
             aria-label="Expand full screen player and visualizer"
-            className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
             title="Expand Full Screen Player & Visualizer"
           >
             <ChevronUp className="h-4 w-4 md:hidden text-orange-400" aria-hidden="true" />
             <Maximize2 className="h-3.5 w-3.5 hidden md:block" aria-hidden="true" />
             <span className="hidden sm:inline">Expand</span>
-          </button>
+          </motion.button>
         </div>
       </div>
     </div>

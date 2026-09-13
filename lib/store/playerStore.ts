@@ -37,7 +37,6 @@ export const playerStoreActions = {
   ...aiActions,
 };
 
-// Register actions into global core so cross-slice callbacks can execute seamlessly
 registerActions(playerStoreActions);
 
 export function shallowEqual<T>(a: T, b: T): boolean {

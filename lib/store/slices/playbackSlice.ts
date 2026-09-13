@@ -6,7 +6,7 @@ import {
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
-import { extractArtworkColors, applyThemeVariablesToDocument, getFixedThemeColors } from '@/lib/audio/colorExtractor';
+import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
 import {
@@ -103,9 +103,9 @@ export const playbackActions = {
         savedTracks = savedTracks.map((track: Track) => {
           if (track.source === 'youtube' || track.youtubeId) {
             const yId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
-            if (yId && !track.youtubeId) {
+            if (yId && (!track.url || !track.url.startsWith('/api/youtube/stream'))) {
               migrationPerformed = true;
-              return { ...track, youtubeId: yId, source: 'youtube' };
+              return { ...track, url: `/api/youtube/stream?v=${yId}`, format: 'wav' };
             }
           }
           if (track.url && (track.url.includes('pixabay.com') || track.url.includes('pixabay.co') || track.url.includes('soundhelix.com'))) {
@@ -127,7 +127,22 @@ export const playbackActions = {
         if (!isInitialized) await audioStorage.saveTracks(INITIAL_TRACKS);
       }
 
-      const effectiveCachedIds: string[] = cachedIds || [];
+      // One-time cleanup for unverified legacy cache
+      let effectiveCachedIds: string[] = cachedIds || [];
+      try {
+        const unverifiedIds = await audioStorage.getUnverifiedCachedTrackIds();
+        if (unverifiedIds.length > 0) {
+          await Promise.all(unverifiedIds.map((id) => audioStorage.removeCachedTrackAudio(id)));
+          const unverifiedSet = new Set(unverifiedIds);
+          rawTracks = rawTracks.map((t: Track) =>
+            unverifiedSet.has(t.id) ? { ...t, isOfflineCached: false } : t
+          );
+          await audioStorage.saveTracks(rawTracks);
+          effectiveCachedIds = effectiveCachedIds.filter((id) => !unverifiedSet.has(id));
+        }
+      } catch (e) {
+        console.warn('Unverified offline-cache cleanup skipped:', e);
+      }
 
       // Load Playlists
       const rawPlaylists = (savedPlaylists && savedPlaylists.length > 0) ? savedPlaylists : (!isInitialized ? INITIAL_PLAYLISTS : []);
@@ -162,19 +177,9 @@ export const playbackActions = {
       }
 
       // Apply saved theme and color mode to documentElement
-      const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
-      const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
-      if (theme !== 'adaptive_atmosphere') {
-        const fixed = getFixedThemeColors(theme);
-        updateState({ dynamicColors: fixed });
-        if (typeof document !== 'undefined') {
-          applyThemeVariablesToDocument(fixed);
-        }
-      } else if (typeof document !== 'undefined') {
-        applyThemeVariablesToDocument(globalState.dynamicColors);
-      }
-
       if (typeof document !== 'undefined') {
+        const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
+        const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.setAttribute('data-color-mode', colorMode);
         if (colorMode === 'light') {
@@ -184,6 +189,7 @@ export const playbackActions = {
           document.documentElement.classList.remove('light');
           document.documentElement.classList.add('dark');
         }
+        applyThemeVariablesToDocument(globalState.dynamicColors);
       }
 
       // Restore Persisted Queue & Last Left Off State from IndexedDB
@@ -213,7 +219,7 @@ export const playbackActions = {
           } : null,
         });
 
-        if (activeTrack?.coverArt && globalState.customization.theme === 'adaptive_atmosphere') {
+        if (activeTrack?.coverArt) {
           extractArtworkColors(activeTrack.coverArt).then((dynColors) => {
             updateState({ dynamicColors: dynColors });
             applyThemeVariablesToDocument(dynColors);
@@ -307,13 +313,13 @@ export const playbackActions = {
 
       // Set up Media Session API Handlers (Issue 6)
       mediaSessionManager.setupHandlers({
-        onPlay: () => playbackActions.togglePlayPause(),
-        onPause: () => playbackActions.togglePlayPause(),
-        onPrev: () => playbackActions.prevTrack(),
-        onNext: () => playbackActions.nextTrack(),
-        onSeekTo: (time) => playbackActions.seekTo(time),
-        onSeekBackward: (offset) => playbackActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
-        onSeekForward: (offset) => playbackActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
+        onPlay: () => playerStoreActions.togglePlayPause(),
+        onPause: () => playerStoreActions.togglePlayPause(),
+        onPrev: () => playerStoreActions.prevTrack(),
+        onNext: () => playerStoreActions.nextTrack(),
+        onSeekTo: (time) => playerStoreActions.seekTo(time),
+        onSeekBackward: (offset) => playerStoreActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
+        onSeekForward: (offset) => playerStoreActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
       });
 
       if (globalState.currentTrack) {
@@ -379,13 +385,9 @@ export const playbackActions = {
       }
     }
 
-    // Safety guard against expired ephemeral blob URLs or uncached local:// URLs
-    const isYouTubeTrack = Boolean(
-      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
-    );
-
-    if (!isYouTubeTrack && (playUrl?.startsWith('blob:') || playUrl?.startsWith('local://') || !playUrl) && !isOfflineCached) {
-      console.warn(`[Player] Audio file unavailable in browser memory for "${track.title}".`);
+    // Safety guard against expired ephemeral blob URLs
+    if (playUrl?.startsWith('blob:') && !isOfflineCached) {
+      console.warn(`[Player] Stale ephemeral blob URL encountered without cached audio for "${track.title}".`);
       notify.error('Audio Unavailable', `The audio file for "${track.title}" is not available in browser memory. Please re-import this track.`);
       updateState({
         isPlaying: false,
@@ -401,13 +403,11 @@ export const playbackActions = {
     const targetQueue = newQueue || globalState.queue;
     const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
 
-    // Real client-side canvas pixel sampling color extractor (only if adaptive atmosphere is active)
-    if (globalState.customization.theme === 'adaptive_atmosphere') {
-      extractArtworkColors(track.coverArt || '').then((dynColors) => {
-        updateState({ dynamicColors: dynColors });
-        applyThemeVariablesToDocument(dynColors);
-      }).catch(silentCatch);
-    }
+    // Real client-side canvas pixel sampling color extractor
+    extractArtworkColors(track.coverArt || '').then((dynColors) => {
+      updateState({ dynamicColors: dynColors });
+      applyThemeVariablesToDocument(dynColors);
+    }).catch(silentCatch);
 
     updateState({
       currentTrack: track,
@@ -455,6 +455,10 @@ export const playbackActions = {
     // Background pre-caching for next 2 tracks into IndexedDB during idle time
     preCacheUpcomingTracks(track, targetQueue);
 
+    const isYouTubeTrack = Boolean(
+      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
+    );
+
     updateState({ activePlaybackEngine: isYouTubeTrack ? 'youtube-iframe' : 'html5' });
 
     if (isYouTubeTrack) {
@@ -482,7 +486,7 @@ export const playbackActions = {
           updateState({ isPlaying: false });
         },
         onEnded: () => {
-          playbackActions.nextTrack?.(true);
+          playerStoreActions.nextTrack?.(true);
         },
         onBuffering: (buffering) => {
           updateState({ isBuffering: buffering });
@@ -490,7 +494,7 @@ export const playbackActions = {
         onError: (err) => {
           console.warn('YouTube playback error:', err);
           notify.error('YouTube Playback Notice', `Skipping "${track.title}" due to playback limits`);
-          playbackActions.nextTrack?.(true);
+          playerStoreActions.nextTrack?.(true);
         },
       });
 
@@ -580,13 +584,13 @@ export const playbackActions = {
       updateState({ isPlaying: false });
     } else {
       if (!globalState.currentTrack && globalState.tracks.length > 0) {
-        playbackActions.playTrack(globalState.tracks[0]);
+        playerStoreActions.playTrack(globalState.tracks[0]);
       } else if (globalState.currentTrack) {
         const curTrack = globalState.currentTrack;
         const curTime = globalState.currentTime || 0;
         const targetSrc = curTrack.url;
         if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank' || (!audioEl.src.endsWith(targetSrc) && audioEl.src !== targetSrc && !audioEl.src.startsWith('blob:'))) {
-          playbackActions.playTrack(curTrack, globalState.queue, curTime);
+          playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
         } else {
           if (curTime > 0 && Math.abs(audioEl.currentTime - curTime) > 0.5) {
             try {
@@ -597,7 +601,7 @@ export const playbackActions = {
           }
           safePlayAudio(audioEl).then((success) => {
             if (!success) {
-              playbackActions.playTrack(curTrack, globalState.queue, curTime);
+              playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
             }
           });
         }
@@ -659,7 +663,7 @@ export const playbackActions = {
     }
 
     if (repeatMode === 'one' && autoTriggered) {
-      playbackActions.seekTo(0);
+      playerStoreActions.seekTo(0);
       const audioEl = getGlobalAudioElement();
       if (audioEl) safePlayAudio(audioEl);
       return;
@@ -711,7 +715,7 @@ export const playbackActions = {
           }).catch(silentCatch);
 
           notify.info('Endless Radio Mode', `Added ${fallbackMatches.length} similar tracks based on "${seedTrack.title}"`);
-          playbackActions.playTrack(fallbackMatches[0]);
+          playerStoreActions.playTrack(fallbackMatches[0]);
           return;
         }
       }
@@ -725,7 +729,7 @@ export const playbackActions = {
 
     const nextTrackItem = queue[nextIndex];
     if (nextTrackItem) {
-      playbackActions.playTrack(nextTrackItem);
+      playerStoreActions.playTrack(nextTrackItem);
     }
   },
 
@@ -734,7 +738,7 @@ export const playbackActions = {
     if (!currentTrack || queue.length === 0) return;
 
     if (currentTime > 3) {
-      playbackActions.seekTo(0);
+      playerStoreActions.seekTo(0);
       return;
     }
 
@@ -742,7 +746,7 @@ export const playbackActions = {
     const prevIndex = (currentIndex - 1 + queue.length) % queue.length;
     const prevTrackItem = queue[prevIndex];
     if (prevTrackItem) {
-      playbackActions.playTrack(prevTrackItem);
+      playerStoreActions.playTrack(prevTrackItem);
     }
   },
 
@@ -812,7 +816,7 @@ export const playbackActions = {
     const track = globalState.currentTrack;
     if (track) {
       updateState({ playbackError: null });
-      playbackActions.playTrack(track);
+      playerStoreActions.playTrack(track);
     }
   },
 
@@ -884,10 +888,10 @@ export const playbackActions = {
     if (!session || !session.track) return;
 
     if (session.activeTab && session.activeTab !== globalState.activeTab) {
-      updateState({ activeTab: session.activeTab });
+      playerStoreActions.setActiveTab(session.activeTab);
     }
 
-    await playbackActions.playTrack(session.track, globalState.queue, session.currentTime);
+    await playerStoreActions.playTrack(session.track, globalState.queue, session.currentTime);
 
     updateState((prev) => ({
       lastLeftOffSession: prev.lastLeftOffSession ? { ...prev.lastLeftOffSession, dismissed: true } : null,

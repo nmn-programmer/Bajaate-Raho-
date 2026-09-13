@@ -43,12 +43,11 @@ import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelSharde
 import { VirtualizedTrackList } from '@/components/ui';
 
 export function PlaylistsView() {
-  const [{ playlists, tracks, currentTrack, isPlaying, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
+  const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
     usePlayerStore((s) => ({
       playlists: s.playlists,
       tracks: s.tracks,
       currentTrack: s.currentTrack,
-      isPlaying: s.isPlaying,
       isAiProcessing: s.isAiProcessing,
       aiStatusMessage: s.aiStatusMessage,
       remoteDrives: s.remoteDrives,
@@ -386,53 +385,220 @@ export function PlaylistsView() {
 
   return (
     <div className="space-y-6">
-      {/* Top Header Bar and Navigation Tabs (Hidden when viewing an individual playlist) */}
-      {!selectedPlaylist && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 shadow-lg">
+      {/* Top Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 shadow-lg">
+        <div>
+          <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+            <ListMusic className="h-5 w-5 text-orange-400" />
+            <span>Playlist Engine & Smart Queue</span>
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Natural language AI curation, dynamic rule filters, M3U/PLS import-export & offline vault sync
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileUpload}
+            accept=".m3u,.m3u8,.pls,.json"
+            className="hidden"
+          />
+
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition-all"
+            title="Import .M3U, .PLS, or .JSON playlist"
+          >
+            <Upload className="h-4 w-4 text-orange-400" />
+            <span>Import File</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setNewPlaylistName('');
+              setNewPlaylistDesc('');
+              setEditCoverUrl('');
+              setShowCreateModal(true);
+            }}
+            className="flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New Playlist</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3 overflow-x-auto scrollbar-none">
+        <button
+          onClick={() => {
+            setActiveTab('all');
+            setSelectedPlaylistId(null);
+          }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'all' && !selectedPlaylistId
+              ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
+              : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <ListMusic className="h-4 w-4" />
+          <span>My Playlists ({playlists.length})</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('ai_prompt');
+            setSelectedPlaylistId(null);
+          }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'ai_prompt'
+              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <Sparkles className="h-4 w-4 text-emerald-400" />
+          <span>AI Sharded Auto-Playlist</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('rules');
+            setSelectedPlaylistId(null);
+          }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'rules'
+              ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
+              : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <Filter className="h-4 w-4 text-purple-400" />
+          <span>Dynamic Rule Engine</span>
+        </button>
+      </div>
+
+      {/* TAB 1: AI Parallel Sharded Auto-Playlist Creator */}
+      {activeTab === 'ai_prompt' && (
+        <div className="rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-emerald-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
+          <ParallelShardedPlaylistGenerator
+            onPlaylistCreated={(playlistId) => {
+              setSelectedPlaylistId(playlistId);
+              setActiveTab('all');
+            }}
+          />
+        </div>
+      )}
+
+      {/* TAB 2: Dynamic Rule Engine */}
+      {activeTab === 'rules' && (
+        <div className="rounded-3xl border border-purple-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-purple-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                <ListMusic className="h-5 w-5 text-orange-400" />
-                <span>Playlist Engine & Smart Queue</span>
-              </h1>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Natural language AI curation, dynamic rule filters, M3U/PLS import-export & offline vault sync
+              <div className="flex items-center gap-2 text-purple-400 font-bold text-sm">
+                <Filter className="h-5 w-5" />
+                <span>Dynamic Rule-Based Smart Playlist Engine</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Configure deterministic smart filters based on genre, release year, BPM tempo, energy, vocals, and favorites.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileUpload}
-                accept=".m3u,.m3u8,.pls,.json"
-                className="hidden"
-              />
-
+            <div className="flex items-center gap-1 rounded-xl bg-slate-950 border border-slate-800 p-1">
               <button
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition-all"
-                title="Import .M3U, .PLS, or .JSON playlist"
+                onClick={() => setRuleMatchMode('all')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                  ruleMatchMode === 'all'
+                    ? 'bg-purple-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
-                <Upload className="h-4 w-4 text-orange-400" />
-                <span>Import File</span>
+                Match ALL (AND)
               </button>
-
               <button
-                onClick={() => {
-                  setNewPlaylistName('');
-                  setNewPlaylistDesc('');
-                  setEditCoverUrl('');
-                  setShowCreateModal(true);
-                }}
-                className="flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+                onClick={() => setRuleMatchMode('any')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                  ruleMatchMode === 'any'
+                    ? 'bg-purple-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
-                <Plus className="h-4 w-4" />
-                <span>New Playlist</span>
+                Match ANY (OR)
               </button>
             </div>
           </div>
-        </>
+
+          <div className="space-y-3">
+            {smartRules.map((rule) => (
+              <div
+                key={rule.id}
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-3"
+              >
+                <select
+                  value={rule.field}
+                  onChange={(e) => updateRule(rule.id, { field: e.target.value as any })}
+                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value="genre">Genre</option>
+                  <option value="artist">Artist</option>
+                  <option value="album">Album</option>
+                  <option value="year">Release Year</option>
+                  <option value="bpm">BPM Tempo</option>
+                  <option value="energy">Energy %</option>
+                  <option value="isFavorite">Is Favorite</option>
+                  <option value="hasLyrics">Has Synced Lyrics</option>
+                </select>
+
+                <select
+                  value={rule.operator}
+                  onChange={(e) => updateRule(rule.id, { operator: e.target.value as any })}
+                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value="contains">contains</option>
+                  <option value="equals">equals</option>
+                  <option value="notEquals">does not equal</option>
+                  <option value="greaterThan">&gt;= (greater or equal)</option>
+                  <option value="lessThan">&lt;= (less or equal)</option>
+                </select>
+
+                <input
+                  type="text"
+                  placeholder="Filter value..."
+                  value={String(rule.value)}
+                  onChange={(e) => updateRule(rule.id, { value: e.target.value })}
+                  className="flex-1 min-w-[120px] rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white placeholder-slate-600 outline-none"
+                />
+
+                {smartRules.length > 1 && (
+                  <button
+                    onClick={() => removeRule(rule.id)}
+                    className="p-2 text-slate-500 hover:text-rose-400 rounded-lg hover:bg-slate-900"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button
+                onClick={addRule}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-purple-400"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add Rule Condition</span>
+              </button>
+
+              <button
+                onClick={handleCreateRulePlaylist}
+                className="flex items-center gap-2 rounded-2xl bg-purple-600 hover:bg-purple-500 px-6 py-2.5 text-xs font-bold text-white shadow-xl shadow-purple-600/30 active:scale-95 transition-all"
+              >
+                <Filter className="h-4 w-4" />
+                <span>Build Smart Rule Playlist</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* TAB 0 / MAIN: Selected Playlist View OR Playlist Grid */}

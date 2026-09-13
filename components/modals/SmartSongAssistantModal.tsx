@@ -102,9 +102,10 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     extractAcoustics: true,
   });
 
-  // Optional inputs
+  // Optional inputs & Identification Strategy Mode
   const [userInputLyrics, setUserInputLyrics] = useState('');
   const [useSnippetAnalysis, setUseSnippetAnalysis] = useState(false);
+  const [identificationMode, setIdentificationMode] = useState<'auto' | 'lyric-first' | 'instrumental'>('auto');
 
   // Execution state
   const [isLoading, setIsLoading] = useState(false);
@@ -419,12 +420,16 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         }
       }
 
-      if (options.extractMetadata) {
-        setLoadingStepText('Cross-referencing Google Search Grounding with Discogs & MusicBrainz...');
+      if (identificationMode === 'lyric-first') {
+        setLoadingStepText('Searching YouTube by opening lyrics & fetching official Closed Captions...');
+      } else if (identificationMode === 'instrumental') {
+        setLoadingStepText('Running Chromaprint WASM & HPSS instrumental acoustic profiling...');
+      } else if (options.extractMetadata) {
+        setLoadingStepText('Cross-referencing YouTube Closed Captions, LRCLIB & Google Search Grounding...');
       } else if (options.extractArtwork) {
         setLoadingStepText('Querying Apple Music / iTunes Studio CDN for 1400x1400 cover art...');
       } else if (options.extractLyrics) {
-        setLoadingStepText('Connecting to LRCLIB for line-by-line synchronized lyrics...');
+        setLoadingStepText('Connecting to YouTube CC & LRCLIB for line-by-line synchronized lyrics...');
       }
 
       // Sanitize cover art: avoid sending massive base64 strings (> 50KB) over HTTP API
@@ -454,6 +459,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
           youtubeId: track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : undefined),
           currentCoverArt: sanitizedCoverArt,
           sourceUrl: track.sourceUrl,
+          identificationMode,
           options,
           userInputLyrics: userInputLyrics.trim() || undefined,
           audioSnippetBase64: useSnippetAnalysis ? 'active_playback_context' : undefined,
@@ -479,6 +485,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
             currentArtist: track.artist,
             currentAlbum: track.album,
             youtubeId: track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : undefined),
+            identificationMode,
             options,
             userInputLyrics: userInputLyrics.trim() || undefined,
             fingerprint: acousticProfile?.fingerprint || track.fingerprint,
@@ -914,6 +921,76 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                       </p>
                     </div>
                   </div>
+                </div>
+              </div>
+
+              {/* IDENTIFICATION STRATEGY & SEARCH MODE SELECTOR */}
+              <div className="rounded-2xl border border-slate-800/80 bg-slate-950/40 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 text-orange-400" />
+                    <span>Identification Strategy Mode</span>
+                  </label>
+                  <span className="text-[10px] text-slate-400">Select target analysis engine</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Auto Mode */}
+                  <button
+                    type="button"
+                    onClick={() => setIdentificationMode('auto')}
+                    className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
+                      identificationMode === 'auto'
+                        ? 'border-orange-500 bg-orange-500/10 shadow-md shadow-orange-500/10 ring-1 ring-orange-500/50'
+                        : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                      <Sparkles className="h-3.5 w-3.5 text-orange-400 shrink-0" />
+                      <span>Auto Smart Detect</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-tight">
+                      Hybrid AI pipeline auto-detects vocals vs instrumental acoustic features.
+                    </p>
+                  </button>
+
+                  {/* Lyric-First Mode */}
+                  <button
+                    type="button"
+                    onClick={() => setIdentificationMode('lyric-first')}
+                    className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
+                      identificationMode === 'lyric-first'
+                        ? 'border-emerald-500 bg-emerald-500/10 shadow-md shadow-emerald-500/10 ring-1 ring-emerald-500/50'
+                        : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                      <Globe className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      <span>Lyric-First Search</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-tight">
+                      Searches YouTube by verbatim opening lyrics & extracts YouTube Closed Captions (CC).
+                    </p>
+                  </button>
+
+                  {/* Instrumental Mode */}
+                  <button
+                    type="button"
+                    onClick={() => setIdentificationMode('instrumental')}
+                    className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
+                      identificationMode === 'instrumental'
+                        ? 'border-cyan-500 bg-cyan-500/10 shadow-md shadow-cyan-500/10 ring-1 ring-cyan-500/50'
+                        : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                      <Activity className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                      <span>Instrumental & OST</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-tight">
+                      Spectral & Chromaprint WASM fingerprinting for non-lyrical / OST audio.
+                    </p>
+                  </button>
                 </div>
               </div>
 

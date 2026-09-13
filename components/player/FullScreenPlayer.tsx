@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
+import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui/Dialog';
@@ -119,6 +120,7 @@ function FullScreenPlayerModal() {
     customization: s.customization,
   }));
 
+  const physics = useMotionPhysics();
   const currentTime = useCurrentTime();
 
   // Master Stage Mode: 'art' (Artwork & Specs) | 'visualizer' (Full Screen Spectrum) | 'lyrics' (Karaoke Synced Lyrics)
@@ -357,10 +359,7 @@ function FullScreenPlayerModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Full-screen audio player"
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      {...physics.modalPhysics}
       className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none bg-slate-950 text-slate-100 font-sans"
     >
       {/* 1. DYNAMIC ATMOSPHERIC MESH CANOPY BACKDROP */}
@@ -386,14 +385,16 @@ function FullScreenPlayerModal() {
       {/* 2. MASTER STAGE HEADER BAR */}
       <header className="relative z-20 flex items-center justify-between px-3 sm:px-8 py-3.5 border-b border-slate-800/60 bg-slate-950/40 backdrop-blur-md">
         {/* Top Left: Minimize Button */}
-        <button
+        <motion.button
+          type="button"
+          {...physics.buttonSpring}
           onClick={() => actions.toggleFullPlayer(false)}
-          className="flex items-center gap-2 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-500 transition-all active:scale-95 shadow-md group shrink-0"
+          className="flex items-center gap-2 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-500 transition-colors shadow-md group shrink-0 cursor-pointer"
           title="Minimize Stage (Esc)"
         >
           <ChevronDown className="h-4 w-4 text-orange-400 group-hover:translate-y-0.5 transition-transform" />
           <span className="hidden sm:inline">Minimize</span>
-        </button>
+        </motion.button>
 
         {/* Small Screen Center Track Info Marquee */}
         <div className="flex md:hidden flex-col items-center justify-center text-center max-w-[180px] sm:max-w-[260px] truncate px-2">
@@ -401,43 +402,38 @@ function FullScreenPlayerModal() {
           <span className="text-[10px] text-slate-400 truncate w-full">{track?.artist || 'Unknown Artist'}</span>
         </div>
 
-        {/* Desktop View Mode Selector Pills (Hidden on Mobile) */}
-        <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-sm">
-          <button
-            onClick={() => setStageMode('art')}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
-              stageMode === 'art'
-                ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Disc className="h-3.5 w-3.5" />
-            <span>Art & Specs</span>
-          </button>
-
-          <button
-            onClick={() => setStageMode('visualizer')}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
-              stageMode === 'visualizer'
-                ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <AudioWaveform className="h-3.5 w-3.5" />
-            <span>Visualizer</span>
-          </button>
-
-          <button
-            onClick={() => setStageMode('lyrics')}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
-              stageMode === 'lyrics'
-                ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Mic2 className="h-3.5 w-3.5" />
-            <span>Karaoke</span>
-          </button>
+        {/* Desktop View Mode Selector Pills with Physics Sliding Pill */}
+        <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-sm relative">
+          {[
+            { id: 'art' as const, label: 'Art & Specs', icon: Disc },
+            { id: 'visualizer' as const, label: 'Visualizer', icon: AudioWaveform },
+            { id: 'lyrics' as const, label: 'Karaoke', icon: Mic2 },
+          ].map((mode) => {
+            const Icon = mode.icon;
+            const isActive = stageMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setStageMode(mode.id)}
+                className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors cursor-pointer select-none ${
+                  isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="fullscreen-stage-pill"
+                    transition={physics.tabIndicatorTransition}
+                    className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 shadow-md"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{mode.label}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Mobile Hamburger Button (md:hidden) */}
@@ -857,15 +853,49 @@ function FullScreenPlayerModal() {
         {/* MODE 1: ARTWORK & ACOUSTIC SPECS STAGE */}
         {stageMode === 'art' && (
           <div className="w-full max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-12 items-center">
-            {/* Left Column: Artwork Card & Aura Ring */}
+            {/* Left Column: Artwork Card & Aura Ring with Physics Kinetics */}
             <div className="md:col-span-5 flex flex-col items-center justify-center">
-              <div
+              <motion.div
                 onClick={handleArtworkTap}
-                className="group relative cursor-pointer flex items-center justify-center w-64 h-64 sm:w-72 sm:h-72 lg:w-80 lg:h-80 rounded-3xl overflow-hidden border border-slate-700/60 bg-slate-900 shadow-2xl transition-all duration-500 hover:scale-[1.02]"
+                animate={
+                  physics.artworkMotionMode === 'breathing_pulse' && isPlaying && !physics.isReducedMotion
+                    ? { scale: [1, 1.04, 1] }
+                    : physics.artworkMotionMode === 'vinyl_spin' && isPlaying && !physics.isReducedMotion
+                    ? { rotate: 360 }
+                    : { scale: 1, rotate: 0 }
+                }
+                transition={
+                  physics.artworkMotionMode === 'breathing_pulse'
+                    ? { repeat: Infinity, duration: 2.6 / physics.speed, ease: 'easeInOut' }
+                    : physics.artworkMotionMode === 'vinyl_spin'
+                    ? {
+                        repeat: Infinity,
+                        duration: 12 / physics.speed,
+                        ease: isPlaying ? 'linear' : [0, 0, 0.2, 1],
+                      }
+                    : physics.spring
+                }
+                whileHover={
+                  physics.artworkMotionMode === '3d_tilt' && !physics.isReducedMotion
+                    ? { rotateX: 6, rotateY: -8, scale: 1.04, transition: physics.spring }
+                    : { scale: 1.02, transition: physics.spring }
+                }
+                style={
+                  physics.artworkMotionMode === '3d_tilt'
+                    ? { perspective: 800, transformStyle: 'preserve-3d' }
+                    : undefined
+                }
+                className={`group relative cursor-pointer flex items-center justify-center w-64 h-64 sm:w-72 sm:h-72 lg:w-80 lg:h-80 overflow-hidden border border-slate-700/60 bg-slate-900 shadow-2xl transition-all select-none ${
+                  physics.artworkMotionMode === 'vinyl_spin'
+                    ? 'rounded-full ring-2 ring-white/10 ring-offset-4 ring-offset-slate-950'
+                    : 'rounded-3xl'
+                }`}
               >
                 {/* Intense Ambient Backlight Glow Ring */}
                 <div
-                  className="absolute inset-0 rounded-3xl opacity-60 blur-2xl group-hover:opacity-80 transition-opacity duration-500 pointer-events-none"
+                  className={`absolute inset-0 opacity-60 blur-2xl group-hover:opacity-80 transition-opacity duration-500 pointer-events-none ${
+                    physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
+                  }`}
                   style={{
                     boxShadow: `0 0 80px ${dynamicColors.glowIntense || 'rgba(249,115,22,0.8)'}`,
                     backgroundColor: dynamicColors.primary || '#f97316',
@@ -877,35 +907,57 @@ function FullScreenPlayerModal() {
                   <img
                     src={track.coverArt}
                     alt={track.title}
-                    className="relative z-10 w-full h-full object-cover rounded-3xl shadow-lg"
+                    className={`relative z-10 w-full h-full object-cover shadow-lg ${
+                      physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
+                    }`}
                   />
                 ) : (
-                  <div className="relative z-10 flex flex-col items-center justify-center w-full h-full bg-slate-900 text-slate-500">
+                  <div className={`relative z-10 flex flex-col items-center justify-center w-full h-full bg-slate-900 text-slate-500 ${
+                    physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
+                  }`}>
                     <Music2 className="h-20 w-20 text-orange-400/60 mb-2 animate-pulse" />
                     <span className="text-xs font-bold uppercase tracking-wider">No Cover Art</span>
                   </div>
                 )}
 
+                {/* Vinyl Record Center Spindle Hole & Grooves (when in vinyl_spin mode) */}
+                {physics.artworkMotionMode === 'vinyl_spin' && (
+                  <>
+                    <div className="absolute inset-4 rounded-full border border-white/10 pointer-events-none z-15" />
+                    <div className="absolute inset-10 rounded-full border border-white/5 pointer-events-none z-15" />
+                    <div className="absolute inset-16 rounded-full border border-white/10 pointer-events-none z-15" />
+                    <div className="absolute inset-0 m-auto h-8 w-8 rounded-full bg-slate-950 border-2 border-white/40 shadow-inner z-25 flex items-center justify-center">
+                      <div className="h-2 w-2 rounded-full bg-slate-800" />
+                    </div>
+                  </>
+                )}
+
                 {/* Top Corner Format Badge */}
-                <div className="absolute top-3 right-3 z-20">
-                  <span className="rounded-full bg-slate-950/80 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-extrabold text-orange-400 border border-slate-700/80 shadow-md">
-                    {track.format?.toUpperCase() || 'MP3'}
-                  </span>
-                </div>
+                {physics.artworkMotionMode !== 'vinyl_spin' && (
+                  <div className="absolute top-3 right-3 z-20">
+                    <span className="rounded-full bg-slate-950/80 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-extrabold text-orange-400 border border-slate-700/80 shadow-md">
+                      {track.format?.toUpperCase() || 'MP3'}
+                    </span>
+                  </div>
+                )}
 
                 {/* Double-tap AI Hint Overlay */}
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className={`absolute inset-0 z-20 flex items-center justify-center bg-slate-950/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity ${
+                  physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
+                }`}>
                   <div className="flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-orange-500/50 px-3 py-1.5 text-xs font-bold text-orange-400 shadow-lg">
                     <Sparkles className="h-3.5 w-3.5 animate-spin" />
                     <span>Double-Tap for AI Vibe</span>
                   </div>
                 </div>
 
-                {/* Integrated Mini Waveform Bar at Bottom of Artwork */}
-                <div className="absolute bottom-0 inset-x-0 z-20 p-2 bg-gradient-to-t from-slate-950/90 to-transparent">
-                  <AudioVisualizer height={28} mode="bars" className="w-full" />
-                </div>
-              </div>
+                {/* Integrated Mini Waveform Bar at Bottom of Artwork (only in non-vinyl mode) */}
+                {physics.artworkMotionMode !== 'vinyl_spin' && (
+                  <div className="absolute bottom-0 inset-x-0 z-20 p-2 bg-gradient-to-t from-slate-950/90 to-transparent">
+                    <AudioVisualizer height={28} mode="bars" className="w-full" />
+                  </div>
+                )}
+              </motion.div>
             </div>
 
             {/* Right Column: Track Info, Metadata Badges & Vibe Tags */}
@@ -1117,12 +1169,14 @@ function FullScreenPlayerModal() {
             )}
           </div>
 
-          {/* Center Main Controls: Shuffle, Prev, Master Play, Next, Repeat */}
+          {/* Center Main Controls: Shuffle, Prev, Master Play, Next, Repeat with Spring Physics */}
           <div className="flex items-center gap-4 sm:gap-6">
             {/* Shuffle */}
-            <button
+            <motion.button
+              type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.toggleShuffle()}
-              className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-all active:scale-90 ${
+              className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                 shuffle
                   ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-md shadow-orange-500/20'
                   : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -1131,21 +1185,25 @@ function FullScreenPlayerModal() {
             >
               <Shuffle className="h-4 w-4" />
               {shuffle && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-orange-400" />}
-            </button>
+            </motion.button>
 
             {/* Previous */}
-            <button
+            <motion.button
+              type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.prevTrack()}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white hover:scale-105 active:scale-95 transition-all shadow-md"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white transition-colors shadow-md cursor-pointer"
               title="Previous Track"
             >
               <SkipBack className="h-5 w-5 fill-current" />
-            </button>
+            </motion.button>
 
-            {/* Master Giant Play/Pause Ring */}
-            <button
+            {/* Master Giant Play/Pause Ring with Elastic Physics */}
+            <motion.button
+              type="button"
+              {...physics.playButtonSpring}
               onClick={() => actions.togglePlayPause()}
-              className="group relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-amber-400 text-slate-950 font-black shadow-[0_0_50px_var(--track-accent-glow-intense,#f97316)] transition-all duration-300 hover:scale-108 active:scale-95"
+              className="group relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-amber-400 text-slate-950 font-black shadow-[0_0_50px_var(--track-accent-glow-intense,#f97316)] cursor-pointer"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -1153,21 +1211,25 @@ function FullScreenPlayerModal() {
               ) : (
                 <Play className="h-7 w-7 fill-slate-950 translate-x-0.5" />
               )}
-            </button>
+            </motion.button>
 
             {/* Next */}
-            <button
+            <motion.button
+              type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.nextTrack()}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white hover:scale-105 active:scale-95 transition-all shadow-md"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white transition-colors shadow-md cursor-pointer"
               title="Next Track"
             >
               <SkipForward className="h-5 w-5 fill-current" />
-            </button>
+            </motion.button>
 
             {/* Repeat */}
-            <button
+            <motion.button
+              type="button"
+              {...physics.iconButtonSpring}
               onClick={() => actions.cycleRepeatMode()}
-              className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-all active:scale-90 ${
+              className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                 repeatMode !== 'off'
                   ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-md shadow-orange-500/20'
                   : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -1180,21 +1242,23 @@ function FullScreenPlayerModal() {
                 <Repeat className="h-4 w-4" />
               )}
               {repeatMode !== 'off' && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-orange-400" />}
-            </button>
+            </motion.button>
           </div>
 
           {/* Right Actions: Add to Playlist */}
           <div className="flex items-center gap-2">
-            <button
+            <motion.button
+              type="button"
+              {...physics.buttonSpring}
               onClick={() => {
                 if (track) actions.openAddToPlaylistModal(track);
               }}
-              className="flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white hover:border-slate-500 transition-all active:scale-95 shadow-md"
+              className="flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white hover:border-slate-500 transition-colors shadow-md cursor-pointer"
               title="Add to Playlist"
             >
               <FolderPlus className="h-4 w-4 text-orange-400" />
               <span className="hidden sm:inline">Add to Playlist</span>
-            </button>
+            </motion.button>
           </div>
         </div>
       </footer>

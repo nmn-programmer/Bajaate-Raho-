@@ -331,7 +331,7 @@ export class WebAudioEngine {
    * Gapless Playback & Background Pre-Buffering
    */
   public preBufferTrack(trackUrl: string) {
-    if (typeof window === 'undefined' || !trackUrl || trackUrl.startsWith('local://') || trackUrl.startsWith('blob:')) return;
+    if (typeof window === 'undefined' || !trackUrl) return;
     try {
       if (!this.preBufferAudio) {
         this.preBufferAudio = new Audio();

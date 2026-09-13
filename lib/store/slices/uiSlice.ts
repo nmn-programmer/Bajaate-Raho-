@@ -1,11 +1,11 @@
 import { Track, AiTaskInfo } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { PlayerState } from '../types';
-import { globalState, updateState, silentCatch, computeActiveLyricIndex } from '../core';
+import { globalState, updateState, silentCatch } from '../core';
 
 export const uiActions = {
   setActiveTab(tab: PlayerState['activeTab']) {
-    updateState({ activeTab: tab, selectedArtist: null, previousTabForArtist: null });
+    updateState({ activeTab: tab });
     audioStorage.saveQueueState({
       queue: globalState.queue,
       currentTrackId: globalState.currentTrack?.id || null,
@@ -15,48 +15,19 @@ export const uiActions = {
     }).catch(silentCatch);
   },
 
-  openArtist(artistName: string) {
-    if (!artistName) return;
-    updateState((prev) => ({
-      selectedArtist: artistName,
-      previousTabForArtist: prev.selectedArtist ? prev.previousTabForArtist : prev.activeTab,
-    }));
-  },
-
-  closeArtist() {
-    updateState((prev) => ({
-      selectedArtist: null,
-      activeTab: prev.previousTabForArtist || prev.activeTab || 'home',
-      previousTabForArtist: null,
-    }));
-  },
-
   setSearchQuery(q: string) {
     updateState({ searchQuery: q });
   },
 
   toggleFullPlayer(open?: boolean) {
-    updateState((prev) => {
-      const nextOpen = open !== undefined ? open : !prev.isFullPlayerOpen;
-      return {
-        isFullPlayerOpen: nextOpen,
-        activeLyricIndex: nextOpen
-          ? computeActiveLyricIndex(prev.currentTrack, prev.currentTime)
-          : prev.activeLyricIndex,
-      };
-    });
+    updateState((prev) => ({ isFullPlayerOpen: open !== undefined ? open : !prev.isFullPlayerOpen }));
   },
 
   toggleLyrics(open?: boolean) {
     updateState((prev) => {
       const nextOpen = open !== undefined ? open : !prev.isLyricsOpen;
       if (nextOpen) {
-        return {
-          isLyricsOpen: true,
-          isRightPanelOpen: true,
-          rightPanelTab: 'lyrics',
-          activeLyricIndex: computeActiveLyricIndex(prev.currentTrack, prev.currentTime),
-        };
+        return { isLyricsOpen: true, isRightPanelOpen: true, rightPanelTab: 'lyrics' };
       }
       return { isLyricsOpen: false };
     });
@@ -69,28 +40,17 @@ export const uiActions = {
   },
 
   toggleRightPanel(open?: boolean) {
-    updateState((prev) => {
-      const nextOpen = open !== undefined ? open : !prev.isRightPanelOpen;
-      const isLyrics = nextOpen && prev.rightPanelTab === 'lyrics';
-      return {
-        isRightPanelOpen: nextOpen,
-        activeLyricIndex: isLyrics
-          ? computeActiveLyricIndex(prev.currentTrack, prev.currentTime)
-          : prev.activeLyricIndex,
-      };
-    });
+    updateState((prev) => ({
+      isRightPanelOpen: open !== undefined ? open : !prev.isRightPanelOpen,
+    }));
   },
 
   setRightPanelTab(tab: 'now_playing' | 'queue' | 'lyrics') {
-    const isLyrics = tab === 'lyrics';
-    updateState((prev) => ({
+    updateState({
       rightPanelTab: tab,
       isRightPanelOpen: true,
-      isLyricsOpen: isLyrics,
-      activeLyricIndex: isLyrics
-        ? computeActiveLyricIndex(prev.currentTrack, prev.currentTime)
-        : prev.activeLyricIndex,
-    }));
+      isLyricsOpen: tab === 'lyrics',
+    });
   },
 
   toggleEqualizerModal(open?: boolean) {
@@ -99,10 +59,6 @@ export const uiActions = {
 
   toggleYouTubeImportModal(open?: boolean) {
     updateState((prev) => ({ isYouTubeImportModalOpen: open !== undefined ? open : !prev.isYouTubeImportModalOpen }));
-  },
-
-  toggleBrowseAllArtistsModal(open?: boolean) {
-    updateState((prev) => ({ isBrowseAllArtistsOpen: open !== undefined ? open : !prev.isBrowseAllArtistsOpen }));
   },
 
   openYouTubeImportModal() {

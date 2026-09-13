@@ -21,6 +21,7 @@ interface SongAssistantRequest {
   youtubeId?: string;
   currentCoverArt?: string;
   sourceUrl?: string;
+  identificationMode?: 'auto' | 'lyric-first' | 'instrumental';
   options: {
     extractMetadata: boolean;
     extractArtwork: boolean;
@@ -97,6 +98,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const identificationMode = body.identificationMode || 'auto';
+
     // 1. Sanitize track metadata to remove YouTube video junk, track numbers, and file extensions
     const sanitized = cleanTrackMetadata(currentTitle, currentArtist, currentAlbum);
     let targetTitle = sanitized.cleanTitle;
@@ -125,7 +128,8 @@ export async function POST(req: NextRequest) {
       options.extractAcoustics ||
       Boolean(userInputLyrics?.trim()) ||
       Boolean(audioSnippetBase64) ||
-      Boolean(multiPointSnippets?.length);
+      Boolean(multiPointSnippets?.length) ||
+      identificationMode !== 'auto';
 
     let aiFailoverResult: any = null;
 
@@ -159,6 +163,21 @@ export async function POST(req: NextRequest) {
               });
             }
 
+            let modeGuidance = '';
+            if (identificationMode === 'lyric-first') {
+              modeGuidance = `
+SPECIAL MODE: LYRIC-FIRST SEARCH (STRICT)
+- Listen closely to the audio slices or use the user lyric hints ("${userInputLyrics || ''}") to extract the EXACT verbatim opening lines of lyrics.
+- Perform a strict Google/YouTube search with the opening lyrics enclosed in quotes: e.g. "opening line of lyrics" official audio OR topic.
+- Match the exact song, YouTube official video ID, and verify the canonical track details.`;
+            } else if (identificationMode === 'instrumental') {
+              modeGuidance = `
+SPECIAL MODE: INSTRUMENTAL & ACOUSTIC IDENTIFICATION
+- The user specified this is an INSTRUMENTAL / OST / Ambient track (no singing vocals).
+- Focus on acoustic timbre, lead instruments (e.g. Piano, Violin, Synthesizer, Sitar), Soundtrack/Film Score composer, and Chromaprint fingerprint.
+- Explicitly return "isInstrumental": true.`;
+            }
+
             const prompt = `You are a World-Class Audio Archivist, Musicologist, and Canonical Discography Matcher for the "Smart Identifier" audio system.
 Identify and verify the official canonical music metadata, authentic release details, and acoustic attributes for this track:
 
@@ -166,23 +185,26 @@ Cleaned Search Title: "${targetTitle || 'Unknown'}"
 Cleaned Artist: "${targetArtist || 'Unknown'}"
 Album Hint: "${resolvedAlbum || 'Unknown'}"
 Raw Original Title: "${currentTitle}"
+Identification Mode: ${identificationMode.toUpperCase()}
 ${acoustIdMatch?.matched ? `[Exact AcoustID Database Match: "${acoustIdMatch.title}" by "${acoustIdMatch.artist}"]` : ''}
 ${userInputLyrics ? `User Remembered Lyrics / Phonetic Clues: "${userInputLyrics.trim()}"` : ''}
 ${hpssMetrics ? `Acoustic Harmonic-Percussive Ratio: ${hpssMetrics.hprRatio}` : ''}
 ${duration ? `Track Duration: ${Math.round(duration)} seconds` : ''}
+${modeGuidance}
 
 Instructions:
-1. Search Google for official discography (Spotify, Apple Music, Genius, MusicBrainz, Discogs) to resolve:
+1. Search Google for official discography (YouTube, Spotify, Apple Music, Genius, MusicBrainz, Discogs) to resolve:
    - Canonical Track Title (clean, official)
    - Official Primary Artist(s)
    - Official Album / EP name
    - Release Year (4-digit integer)
-   - Primary Genre (e.g. "Synth-Pop", "R&B", "Rock", "Bollywood", "Electronic", "Hip-Hop")
+   - Primary Genre (e.g. "Synth-Pop", "R&B", "Rock", "Bollywood", "Classical", "Film Score")
    - Estimated BPM (e.g. 124)
    - Musical Key Signature (e.g. "C# Minor", "F Major", "A Minor")
    - Energy Level (0 to 100)
+   - YouTube Video ID if matched (11 characters)
    - Canonical Album Art image URL (high resolution if available from public CDN)
-   - Confidence Score (0 to 100 integer representing how confident you are in this canonical match)
+   - Confidence Score (0 to 100 integer)
    - Brief 1-sentence verification summary.
 
 2. Return ONLY a valid JSON object with the following format (no markdown fences, no preface):
@@ -195,9 +217,10 @@ Instructions:
   "bpm": 128,
   "musicalKey": "C# Minor",
   "energy": 84,
+  "youtubeVideoId": "11_CHAR_ID",
   "coverArtUrl": "https://...",
   "confidenceScore": 96,
-  "summary": "Verified official 2021 release via Apple Music & Discogs."
+  "summary": "Verified official 2021 release via YouTube & Discogs."
 }`;
 
             const response = await ai.models.generateContent({
@@ -426,7 +449,7 @@ Instructions:
       }
     }
 
-    // STEP 3: Synchronized Lyrics via LRCLIB with Artist Verification & Algorithmic Sync (Findings 2 & 3)
+    // STEP 3: Synchronized Lyrics via YouTube Closed Captions, LRCLIB & Algorithmic Sync
     let lyricsResult: {
       syncedLyrics?: string;
       plainLyrics?: string;
@@ -435,42 +458,77 @@ Instructions:
     } | null = null;
 
     if (options.extractLyrics) {
-      try {
-        const { lrclibData, source: lrclibSource } = await searchLrclibWithArtistVerification(
-          targetArtist,
-          targetTitle,
-          duration
-        );
+      // 3A. Check YouTube Closed Captions (timedtext) if YouTube Video ID is available
+      let candidateYtId = body.youtubeId || aiFailoverResult?.data?.youtubeVideoId;
+      if (!candidateYtId && trackId?.startsWith('yt_')) {
+        candidateYtId = trackId.replace('yt_', '');
+      }
 
-        if (lrclibData?.syncedLyrics) {
-          lyricsResult = {
-            syncedLyrics: lrclibData.syncedLyrics,
-            plainLyrics:
-              lrclibData.plainLyrics ||
-              lrclibData.syncedLyrics.replace(/\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g, '').trim(),
-            source: lrclibSource,
-            isEstimatedSync: false,
-          };
-          sourcesList.push('LRCLIB Synced Lyrics');
-          confidenceScore = Math.max(confidenceScore, 95);
-        } else if (lrclibData?.plainLyrics) {
-          // Authentic plain lyrics with algorithmic pacing
-          const computed = computeAlgorithmicLrcTimestamps(
-            lrclibData.plainLyrics,
-            duration || 180,
-            3.5
-          );
-          lyricsResult = {
-            syncedLyrics: computed.lrcLyrics,
-            plainLyrics: lrclibData.plainLyrics,
-            source: `${lrclibSource} (Algorithmic Sync)`,
-            isEstimatedSync: true,
-          };
-          sourcesList.push('LRCLIB Lyrics (Algorithmic Pacing)');
-          confidenceScore = Math.max(confidenceScore, 90);
+      if (candidateYtId) {
+        try {
+          const reqUrl = new URL(req.url);
+          const transcriptUrl = `${reqUrl.origin}/api/youtube/transcript?v=${candidateYtId}`;
+          const transcriptRes = await fetch(transcriptUrl, {
+            signal: AbortSignal.timeout(4000),
+          });
+
+          if (transcriptRes.ok) {
+            const transcriptData = await transcriptRes.json();
+            if (transcriptData.success && transcriptData.hasCaptions && transcriptData.lrcLyrics) {
+              lyricsResult = {
+                syncedLyrics: transcriptData.lrcLyrics,
+                plainLyrics: transcriptData.plainLyrics,
+                source: transcriptData.source || 'YouTube Official Closed Captions',
+                isEstimatedSync: false,
+              };
+              sourcesList.push('YouTube Official Closed Captions');
+              confidenceScore = Math.max(confidenceScore, 98);
+            }
+          }
+        } catch (ytCcErr: any) {
+          console.warn('YouTube transcript fetch note:', ytCcErr?.message || ytCcErr);
         }
-      } catch (err: any) {
-        console.warn('LRCLIB lyrics fetch warning:', err?.message || err);
+      }
+
+      // 3B. Fallback to LRCLIB with strict artist verification
+      if (!lyricsResult || !lyricsResult.syncedLyrics) {
+        try {
+          const { lrclibData, source: lrclibSource } = await searchLrclibWithArtistVerification(
+            targetArtist,
+            targetTitle,
+            duration
+          );
+
+          if (lrclibData?.syncedLyrics) {
+            lyricsResult = {
+              syncedLyrics: lrclibData.syncedLyrics,
+              plainLyrics:
+                lrclibData.plainLyrics ||
+                lrclibData.syncedLyrics.replace(/\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g, '').trim(),
+              source: lrclibSource,
+              isEstimatedSync: false,
+            };
+            sourcesList.push('LRCLIB Synced Lyrics');
+            confidenceScore = Math.max(confidenceScore, 95);
+          } else if (lrclibData?.plainLyrics && !lyricsResult?.plainLyrics) {
+            // Authentic plain lyrics with algorithmic pacing
+            const computed = computeAlgorithmicLrcTimestamps(
+              lrclibData.plainLyrics,
+              duration || 180,
+              3.5
+            );
+            lyricsResult = {
+              syncedLyrics: computed.lrcLyrics,
+              plainLyrics: lrclibData.plainLyrics,
+              source: `${lrclibSource} (Algorithmic Sync)`,
+              isEstimatedSync: true,
+            };
+            sourcesList.push('LRCLIB Lyrics (Algorithmic Pacing)');
+            confidenceScore = Math.max(confidenceScore, 90);
+          }
+        } catch (err: any) {
+          console.warn('LRCLIB lyrics fetch warning:', err?.message || err);
+        }
       }
 
       // If LRCLIB had no lyrics, invoke Gemini 3.5 Flash with Google Search Grounding for authentic PLAIN lyrics
