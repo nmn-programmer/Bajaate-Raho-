@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
+import { VirtualizedTrackList } from '@/components/ui/VirtualizedTrackList';
 import {
   Download,
   Trash2,
@@ -14,9 +15,11 @@ import {
 } from 'lucide-react';
 
 export function OfflineVaultView() {
-  const [{ tracks, cachedOfflineTrackIds }, actions] = usePlayerStore((s) => ({
+  const [{ tracks, cachedOfflineTrackIds, currentTrack, isPlaying }, actions] = usePlayerStore((s) => ({
     tracks: s.tracks,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
+    currentTrack: s.currentTrack,
+    isPlaying: s.isPlaying,
   }));
 
   const cachedTracks = useMemo(
@@ -116,49 +119,32 @@ export function OfflineVaultView() {
         </div>
 
         {cachedTracks.length > 0 ? (
-          <div className="space-y-2">
-            {cachedTracks.map((track) => (
-              <div
-                key={track.id}
-                onClick={() => actions.playTrack(track, cachedTracks)}
-                className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-3 hover:border-slate-700 hover:bg-slate-900 transition-all group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={track.coverArt}
-                    alt={track.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-10 w-10 rounded-lg object-cover shadow"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400">
-                      {track.title}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                    <CheckCircle2 className="h-3 w-3" /> VAULT SAVED
-                  </span>
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      actions.removeTrackOffline(track.id);
-                      notify.info('Track removed from offline cache');
-                    }}
-                    title="Remove from offline cache"
-                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+          <VirtualizedTrackList
+            tracks={cachedTracks}
+            currentTrackId={currentTrack?.id}
+            isPlaying={isPlaying}
+            maxHeight="65vh"
+            itemHeight={56}
+            onSelectTrack={(track) => actions.playTrack(track, cachedTracks)}
+            rightAction={(track) => (
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                  <CheckCircle2 className="h-3 w-3" /> VAULT
+                </span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    actions.removeTrackOffline(track.id);
+                    notify.info('Track removed from offline cache');
+                  }}
+                  title="Remove from offline cache"
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
-            ))}
-          </div>
+            )}
+          />
         ) : (
           <div className="rounded-xl border border-dashed border-slate-800 p-8 text-center">
             <WifiOff className="mx-auto h-8 w-8 text-slate-600 mb-2" />

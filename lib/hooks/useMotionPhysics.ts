@@ -267,11 +267,11 @@ export function useMotionPhysics() {
         return {
           initial: {
             opacity: 0,
-            scale: 0.93,
-            x: isHoriz ? 45 : 0,
-            y: isVert ? 35 : 0,
-            rotateY: isHoriz ? -3 : 0,
-            rotateX: isVert ? 3 : 0,
+            scale: 0.92,
+            x: isHoriz ? -35 : 0,
+            y: isVert ? 25 : 0,
+            rotateY: isHoriz ? 2.5 : 0,
+            rotateX: isVert ? -2.5 : 0,
             filter: 'blur(4px)',
           },
           animate: {
@@ -285,9 +285,11 @@ export function useMotionPhysics() {
           },
           exit: {
             opacity: 0,
-            scale: 0.95,
-            x: isHoriz ? -35 : 0,
-            y: isVert ? -25 : 0,
+            scale: 0.96,
+            x: isHoriz ? -25 : 0,
+            y: isVert ? -20 : 0,
+            rotateY: isHoriz ? -1.5 : 0,
+            rotateX: isVert ? 1.5 : 0,
             filter: 'blur(3px)',
           },
           transition: pageSpring,

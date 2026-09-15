@@ -131,13 +131,50 @@ export class AudioStorageDB {
     });
   }
 
-  // --- Audio Blob Offline Cache Methods ---
+  // --- Audio Blob Offline Cache Methods with LRU Eviction & Quota Boundaries ---
+  private readonly MAX_CACHED_TRACKS = 60;
+
+  async evictOldestCachedTracks(countToEvict: number = 1): Promise<void> {
+    if (countToEvict <= 0) return;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readwrite');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const rows = (request.result as Array<{ trackId: string; cachedAt?: number }>) || [];
+        rows.sort((a, b) => (a.cachedAt || 0) - (b.cachedAt || 0));
+        const toDelete = rows.slice(0, countToEvict);
+        toDelete.forEach((item) => store.delete(item.trackId));
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   // `sourceUrl`/`verified` record provenance so a cached blob can be trusted (or
   // invalidated) later instead of being treated as correct just because it exists.
-  // Callers that don't pass provenance (local file imports, manual re-tagging, etc.)
-  // default to verified so existing behavior for non-fallback-prone paths is unchanged.
   async cacheTrackAudio(trackId: string, blob: Blob, sourceUrl?: string, verified: boolean = true): Promise<void> {
     const db = await this.getDB();
+
+    // Check storage quota and evict LRU if usage is high (>85%) or track count reaches maximum boundary
+    try {
+      if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
+        const estimate = await navigator.storage.estimate();
+        const usageRatio = estimate.usage && estimate.quota ? estimate.usage / estimate.quota : 0;
+        if (usageRatio > 0.85) {
+          await this.evictOldestCachedTracks(5);
+        }
+      }
+    } catch {
+      // Storage estimation fallback
+    }
+
+    const cachedKeys = await this.getCachedTrackIds();
+    if (cachedKeys.length >= this.MAX_CACHED_TRACKS) {
+      await this.evictOldestCachedTracks(cachedKeys.length - this.MAX_CACHED_TRACKS + 1);
+    }
+
     return new Promise((resolve, reject) => {
       const tx = db.transaction('audioBlobs', 'readwrite');
       const store = tx.objectStore('audioBlobs');
@@ -150,11 +187,15 @@ export class AudioStorageDB {
   async getCachedTrackAudio(trackId: string): Promise<Blob | null> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('audioBlobs', 'readonly');
+      const tx = db.transaction('audioBlobs', 'readwrite');
       const store = tx.objectStore('audioBlobs');
       const request = store.get(trackId);
       request.onsuccess = () => {
         if (request.result && request.result.blob) {
+          // Touch access timestamp for LRU tracking
+          try {
+            store.put({ ...request.result, cachedAt: Date.now() });
+          } catch {}
           resolve(request.result.blob);
         } else {
           resolve(null);

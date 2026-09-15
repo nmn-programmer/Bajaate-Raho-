@@ -167,6 +167,14 @@ export default function HomePage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [actions]);
 
+  // Ensure center workspace scroll is restored to top when switching tabs
+  useEffect(() => {
+    const scrollEl = document.getElementById('center-workspace-scroll');
+    if (scrollEl) {
+      scrollEl.scrollTop = 0;
+    }
+  }, [activeTab]);
+
   // Render all workspace views persistently to eliminate tab switching delay & skeleton loading
   const renderActiveView = () => {
     return (

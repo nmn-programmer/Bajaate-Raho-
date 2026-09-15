@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
+import { getSortedTracks } from '@/lib/store/libraryIndex';
 import {
   Play,
   Shuffle,
@@ -112,10 +113,15 @@ export function LibraryView() {
   const deferredSearch = useDeferredValue(searchQuery);
 
   // Filter & Memoize Derived Tracks
-  const filteredTracks = useMemo(() => {
-    const query = deferredSearch.trim().toLowerCase();
+  const isUnfiltered = !deferredSearch.trim() && activeShelf === 'all';
 
-    return tracks.filter((t) => {
+  const sortedTracks = useMemo(() => {
+    if (isUnfiltered) {
+      return getSortedTracks(tracks, sortBy);
+    }
+
+    const query = deferredSearch.trim().toLowerCase();
+    const filtered = tracks.filter((t) => {
       // Smart Shelf Filtering
       if (activeShelf === 'favorites' && !t.isFavorite) return false;
       if (activeShelf === 'high-energy' && (t.energy || 0) < 0.7) return false;
@@ -139,11 +145,8 @@ export function LibraryView() {
         (t.mood && t.mood.some((m) => m.toLowerCase().includes(query)))
       );
     });
-  }, [tracks, deferredSearch, activeShelf, cachedOfflineTrackIds]);
 
-  // Sort Memoization
-  const sortedTracks = useMemo(() => {
-    return [...filteredTracks].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       if (sortBy === 'title') return a.title.localeCompare(b.title);
       if (sortBy === 'artist') return a.artist.localeCompare(b.artist);
       if (sortBy === 'bpm') return (b.bpm || 0) - (a.bpm || 0);
@@ -151,7 +154,7 @@ export function LibraryView() {
       if (sortBy === 'duration') return b.duration - a.duration;
       return 0;
     });
-  }, [filteredTracks, sortBy]);
+  }, [tracks, deferredSearch, activeShelf, cachedOfflineTrackIds, sortBy, isUnfiltered]);
 
   // List Virtualizer Hook (renders only 10-15 visible nodes in viewport with overscan 5)
   const listParentRef = useRef<HTMLDivElement>(null);

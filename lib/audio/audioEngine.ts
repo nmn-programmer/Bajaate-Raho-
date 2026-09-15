@@ -2,6 +2,7 @@
 import { EqualizerPreset } from '@/types/audio';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { generateChromaprintFingerprint, queryAcoustId, computeFingerprintHash } from '@/lib/audio/chromaprint';
+import { waveformCache } from '@/lib/audio/waveformCache';
 import {
   separateHarmonicPercussive,
   normalizeAudio,
@@ -31,9 +32,17 @@ export const DEFAULT_EQ_PRESETS: EqualizerPreset[] = [
 
 export class WebAudioEngine {
   private ctx: AudioContext | null = null;
-  private audioElement: HTMLAudioElement | null = null;
+  // Dual-Buffer Audio Architecture
+  private primaryAudioElement: HTMLAudioElement | null = null;
+  private secondaryAudioElement: HTMLAudioElement | null = null;
+  private primarySourceNode: MediaElementAudioSourceNode | null = null;
+  private secondarySourceNode: MediaElementAudioSourceNode | null = null;
+  private primaryGainNode: GainNode | null = null;
+  private secondaryGainNode: GainNode | null = null;
+  private dualBufferBus: GainNode | null = null;
+  private activeChannel: 'primary' | 'secondary' = 'primary';
+
   private preBufferAudio: HTMLAudioElement | null = null;
-  private sourceNode: MediaElementAudioSourceNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private compressorNode: DynamicsCompressorNode | null = null;
   private gainNode: GainNode | null = null;
@@ -59,15 +68,34 @@ export class WebAudioEngine {
   }
 
   public init(audioEl: HTMLAudioElement) {
-    if (this.ctx && this.audioElement === audioEl) return;
-    this.audioElement = audioEl;
+    if (this.ctx && this.primaryAudioElement === audioEl) return;
+    this.primaryAudioElement = audioEl;
 
     try {
       const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtxClass();
 
-      // Create nodes
-      this.sourceNode = this.ctx.createMediaElementSource(audioEl);
+      // Create Dual-Node Web Audio Pipeline (Channels A & B)
+      this.dualBufferBus = this.ctx.createGain();
+      this.dualBufferBus.gain.setValueAtTime(1.0, this.ctx.currentTime);
+
+      this.primarySourceNode = this.ctx.createMediaElementSource(audioEl);
+      this.primaryGainNode = this.ctx.createGain();
+      this.primaryGainNode.gain.setValueAtTime(1.0, this.ctx.currentTime);
+      this.primarySourceNode.connect(this.primaryGainNode);
+      this.primaryGainNode.connect(this.dualBufferBus);
+
+      // Create Secondary Standby Audio Element for zero-gap micro-crossfades & next-track warmup
+      if (typeof window !== 'undefined' && !this.secondaryAudioElement) {
+        this.secondaryAudioElement = new Audio();
+        this.secondaryAudioElement.preload = 'auto';
+        this.secondarySourceNode = this.ctx.createMediaElementSource(this.secondaryAudioElement);
+        this.secondaryGainNode = this.ctx.createGain();
+        this.secondaryGainNode.gain.setValueAtTime(0.0, this.ctx.currentTime);
+        this.secondarySourceNode.connect(this.secondaryGainNode);
+        this.secondaryGainNode.connect(this.dualBufferBus);
+      }
+
       this.gainNode = this.ctx.createGain();
       this.gainNode.gain.setValueAtTime(this.currentMasterVolume, this.ctx.currentTime);
       this.normalizerGainNode = this.ctx.createGain();
@@ -114,6 +142,14 @@ export class WebAudioEngine {
     }
   }
 
+  public getActiveAudioElement(): HTMLAudioElement | null {
+    return this.activeChannel === 'primary' ? this.primaryAudioElement : this.secondaryAudioElement;
+  }
+
+  public getStandbyAudioElement(): HTMLAudioElement | null {
+    return this.activeChannel === 'primary' ? this.secondaryAudioElement : this.primaryAudioElement;
+  }
+
   public resume() {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {
@@ -123,10 +159,10 @@ export class WebAudioEngine {
   }
 
   public rebuildAudioGraph() {
-    if (!this.ctx || !this.sourceNode || !this.gainNode || !this.analyserNode || !this.normalizerGainNode || !this.compressorNode) return;
+    if (!this.ctx || !this.dualBufferBus || !this.gainNode || !this.analyserNode || !this.normalizerGainNode || !this.compressorNode) return;
 
     try {
-      this.sourceNode.disconnect();
+      this.dualBufferBus.disconnect();
       this.gainNode.disconnect();
       this.normalizerGainNode.disconnect();
       this.compressorNode.disconnect();
@@ -140,8 +176,8 @@ export class WebAudioEngine {
       }
 
       // Audio Graph flow:
-      // Source -> [Karaoke Vocal Suppressor if active] -> [EQ Chain] -> [Normalizer / Compressor] -> Master Gain -> Analyser -> Destination
-      let currentNode: AudioNode = this.sourceNode;
+      // DualBufferBus (Nodes A & B) -> [Karaoke Vocal Suppressor if active] -> [EQ Chain] -> [Normalizer / Compressor] -> Master Gain -> Analyser -> Destination
+      let currentNode: AudioNode = this.dualBufferBus;
 
       if (this.isKaraokeEnabled && this.karaokeSplitter && this.karaokeMerger && this.karaokeInverter) {
         // L - R out-of-phase center vocal cancellation
@@ -328,23 +364,76 @@ export class WebAudioEngine {
   }
 
   /**
-   * Gapless Playback & Background Pre-Buffering
+   * Gapless Playback & Automated Next-Track Dual-Buffer Pre-Buffering
    */
   public preBufferTrack(trackUrl: string) {
     if (typeof window === 'undefined' || !trackUrl) return;
     try {
-      if (!this.preBufferAudio) {
-        this.preBufferAudio = new Audio();
+      const standby = this.getStandbyAudioElement();
+      if (standby) {
+        standby.preload = 'auto';
+        standby.src = trackUrl;
+        standby.load();
+      } else {
+        if (!this.preBufferAudio) {
+          this.preBufferAudio = new Audio();
+        }
+        this.preBufferAudio.preload = 'auto';
+        this.preBufferAudio.src = trackUrl;
+        this.preBufferAudio.load();
       }
-      this.preBufferAudio.preload = 'auto';
-      this.preBufferAudio.src = trackUrl;
-      this.preBufferAudio.load();
     } catch (e) {
       console.warn('Pre-buffering error:', e);
     }
   }
 
+  /**
+   * Zero-latency track transition with smooth micro-crossfade between Node A & Node B
+   * Eliminates audio pops, clicks, or hardware buffer gaps during track transitions.
+   */
+  public async seamlessMicroCrossfade(newTrackUrl: string, crossfadeSec: number = 0.05): Promise<void> {
+    if (!this.ctx) return;
+    const standbyEl = this.getStandbyAudioElement();
+    const activeEl = this.getActiveAudioElement();
+    if (!standbyEl || !activeEl) return;
+
+    const incomingGain = this.activeChannel === 'primary' ? this.secondaryGainNode : this.primaryGainNode;
+    const outgoingGain = this.activeChannel === 'primary' ? this.primaryGainNode : this.secondaryGainNode;
+
+    if (!incomingGain || !outgoingGain) return;
+
+    standbyEl.src = newTrackUrl;
+    standbyEl.currentTime = 0;
+    try {
+      await standbyEl.play();
+    } catch {}
+
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.02, Math.min(1.0, crossfadeSec));
+
+    incomingGain.gain.cancelScheduledValues(now);
+    incomingGain.gain.setValueAtTime(0.0001, now);
+    incomingGain.gain.linearRampToValueAtTime(1.0, now + dur);
+
+    outgoingGain.gain.cancelScheduledValues(now);
+    outgoingGain.gain.setValueAtTime(1.0, now);
+    outgoingGain.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+    // Flip active channel
+    this.activeChannel = this.activeChannel === 'primary' ? 'secondary' : 'primary';
+
+    setTimeout(() => {
+      try {
+        activeEl.pause();
+      } catch {}
+    }, dur * 1000);
+  }
+
   public clearPreBuffer() {
+    const standby = this.getStandbyAudioElement();
+    if (standby && this.activeChannel === 'primary') {
+      standby.src = '';
+    }
     if (this.preBufferAudio) {
       this.preBufferAudio.src = '';
       this.preBufferAudio = null;
@@ -368,8 +457,9 @@ export class WebAudioEngine {
 
   public getVisualizerData(overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
     const isYtPlaying = youtubePlayer.isPlayingVideo();
+    const activeEl = this.getActiveAudioElement();
     const isAudioPlaying = Boolean(
-      overrideIsPlaying ?? (isYtPlaying || (this.audioElement && !this.audioElement.paused && this.audioElement.currentTime >= 0))
+      overrideIsPlaying ?? (isYtPlaying || (activeEl && !activeEl.paused && activeEl.currentTime >= 0))
     );
 
     const binCount = this.analyserNode ? this.analyserNode.frequencyBinCount : 64;
@@ -404,9 +494,13 @@ export class WebAudioEngine {
   }
 
   /**
-   * Extract 5-10 second audio snippet as base64 PCM/WAV for AI Fingerprinting
+   * Extract 5-15 second audio snippet as base64 PCM/WAV for AI Fingerprinting & Vocal Transcription
    */
-  public async extractAudioSnippet(audioSrc: string | Blob, durationSeconds: number = 8): Promise<{ base64Audio: string; sampleRate: number; channels: number }> {
+  public async extractAudioSnippet(
+    audioSrc: string | Blob,
+    durationSeconds: number = 12,
+    startOffsetSeconds?: number
+  ): Promise<{ base64Audio: string; sampleRate: number; channels: number }> {
     let offlineCtx: AudioContext | null = null;
     try {
       const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -421,14 +515,24 @@ export class WebAudioEngine {
       }
 
       const audioBuffer = await offlineCtx.decodeAudioData(arrayBuffer);
-      const targetDuration = Math.min(durationSeconds, audioBuffer.duration);
+      const totalDur = audioBuffer.duration;
+
+      // If no start offset specified, slice from ~30% into the song to skip silent/instrumental intro
+      let offset = 0;
+      if (typeof startOffsetSeconds === 'number') {
+        offset = Math.max(0, Math.min(startOffsetSeconds, Math.max(0, totalDur - 4)));
+      } else if (totalDur > 30) {
+        offset = Math.min(totalDur * 0.3, Math.max(0, totalDur - durationSeconds));
+      }
+
+      const targetDuration = Math.min(durationSeconds, Math.max(1, totalDur - offset));
       const sampleRate = 16000; // Optimal 16kHz for AI speech/audio model
-      const offlineRenderCtx = new OfflineAudioContext(1, sampleRate * targetDuration, sampleRate);
+      const offlineRenderCtx = new OfflineAudioContext(1, Math.floor(sampleRate * targetDuration), sampleRate);
 
       const bufferSource = offlineRenderCtx.createBufferSource();
       bufferSource.buffer = audioBuffer;
       bufferSource.connect(offlineRenderCtx.destination);
-      bufferSource.start(0, 0, targetDuration);
+      bufferSource.start(0, offset, targetDuration);
 
       const renderedBuffer = await offlineRenderCtx.startRendering();
       const channelData = renderedBuffer.getChannelData(0);
@@ -483,6 +587,7 @@ export class WebAudioEngine {
     fingerprintHash?: string;
     acoustIdMatch?: { matched: boolean; title?: string; artist?: string; album?: string; score?: number };
     hpssMetrics?: { hprRatio: number; transientDensity: number };
+    waveformPeaks?: number[];
   }> {
     let tempCtx: AudioContext | null = null;
     try {
@@ -501,6 +606,9 @@ export class WebAudioEngine {
       const totalDuration = audioBuffer.duration;
       const channelData = audioBuffer.getChannelData(0);
       const srcSampleRate = audioBuffer.sampleRate;
+
+      // Extract and cache lightweight waveform peaks vector (64 bins)
+      const waveformPeaks = waveformCache.extractPeaksFromSamples(channelData, 64);
 
       // 1. Calculate vocal onset estimation (energy burst above threshold after initial silence)
       let vocalOnsetSec = 0;
@@ -658,6 +766,7 @@ export class WebAudioEngine {
         fingerprint: chromaprintFingerprint,
         fingerprintHash,
         acoustIdMatch,
+        waveformPeaks,
         hpssMetrics: {
           hprRatio: Math.round(combinedHprRatio * 100) / 100,
           transientDensity: Math.round(combinedTransientDensity * 10) / 10,
@@ -673,6 +782,7 @@ export class WebAudioEngine {
         fingerprint: '',
         fingerprintHash: '',
         acoustIdMatch: { matched: false },
+        waveformPeaks: [],
         hpssMetrics: { hprRatio: 1.0, transientDensity: 0 },
       };
     } finally {

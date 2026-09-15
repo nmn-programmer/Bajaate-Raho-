@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
@@ -51,6 +52,14 @@ export function RightContextPanel() {
   const track = currentTrack;
   const isOpen = isRightPanelOpen;
   const currentTab = rightPanelTab || 'now_playing';
+
+  const queueParentRef = useRef<HTMLDivElement>(null);
+  const queueVirtualizer = useVirtualizer({
+    count: queue.length,
+    getScrollElement: () => queueParentRef.current,
+    estimateSize: () => 54,
+    overscan: 4,
+  });
 
   const renderNowPlayingView = () => {
     if (!track) {
@@ -211,70 +220,89 @@ export function RightContextPanel() {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 scrollbar-spotify">
+      <div ref={queueParentRef} className="flex-1 overflow-y-auto pr-1 scrollbar-spotify relative">
         {queue.length === 0 ? (
           <div className="text-center py-8 text-slate-500 text-xs">Queue is currently empty</div>
         ) : (
-          queue.map((qTrack, idx) => {
-            const isPlayingThis = track?.id === qTrack.id;
-            return (
-              <div
-                key={`${qTrack.id}-${idx}`}
-                onClick={() => actions.playTrack(qTrack)}
-                className={`flex items-center gap-2.5 rounded-xl p-2 cursor-pointer transition-all ${
-                  isPlayingThis
-                    ? 'bg-orange-500/20 border border-orange-500/40 shadow-sm'
-                    : 'bg-slate-900/40 hover:bg-slate-850 border border-transparent'
-                }`}
-              >
-                <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-slate-900">
-                  <img
-                    src={qTrack.coverArt}
-                    alt={qTrack.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover"
-                  />
-                  {isPlayingThis && (
-                    <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-orange-400">
-                      <Volume2 className="h-4 w-4 animate-pulse" />
-                    </div>
-                  )}
-                </div>
+          <div
+            style={{
+              height: `${queueVirtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {queueVirtualizer.getVirtualItems().map((virtualRow) => {
+              const qTrack = queue[virtualRow.index];
+              const idx = virtualRow.index;
+              const isPlayingThis = track?.id === qTrack.id;
+              return (
+                <div
+                  key={`${qTrack.id}-${idx}`}
+                  data-index={virtualRow.index}
+                  ref={queueVirtualizer.measureElement}
+                  onClick={() => actions.playTrack(qTrack)}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                  className={`flex items-center gap-2.5 rounded-xl p-2 cursor-pointer transition-all ${
+                    isPlayingThis
+                      ? 'bg-orange-500/20 border border-orange-500/40 shadow-sm'
+                      : 'bg-slate-900/40 hover:bg-slate-850 border border-transparent'
+                  }`}
+                >
+                  <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-slate-900">
+                    <img
+                      src={qTrack.coverArt}
+                      alt={qTrack.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                    {isPlayingThis && (
+                      <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-orange-400">
+                        <Volume2 className="h-4 w-4 animate-pulse" />
+                      </div>
+                    )}
+                  </div>
 
-                <div className="flex-1 min-w-0">
-                  <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-orange-400' : 'text-slate-200'}`}>
-                    {qTrack.title}
-                  </p>
-                  <p className="text-[10px] text-slate-400 truncate">{qTrack.artist}</p>
-                </div>
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-orange-400' : 'text-slate-200'}`}>
+                      {qTrack.title}
+                    </p>
+                    <p className="text-[10px] text-slate-400 truncate">{qTrack.artist}</p>
+                  </div>
 
-                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  {!isPlayingThis && (
-                    <button
-                      onClick={() => actions.playNext(qTrack)}
-                      className="hover:text-amber-300 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors"
-                      title="Play Next"
-                    >
-                      <CornerDownRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  <span className="text-[10px] font-mono text-slate-400">
-                    {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
-                  </span>
-                  {!isPlayingThis && (
-                    <button
-                      onClick={() => actions.removeFromQueue(qTrack.id)}
-                      className="hover:text-rose-400 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors"
-                      title="Remove from queue"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {!isPlayingThis && (
+                      <button
+                        onClick={() => actions.playNext(qTrack)}
+                        className="hover:text-amber-300 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer"
+                        title="Play Next"
+                      >
+                        <CornerDownRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
+                    </span>
+                    {!isPlayingThis && (
+                      <button
+                        onClick={() => actions.removeFromQueue(qTrack.id)}
+                        className="hover:text-rose-400 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer"
+                        title="Remove from queue"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

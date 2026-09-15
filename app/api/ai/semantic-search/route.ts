@@ -278,7 +278,7 @@ Provide structured output matching the schema. For duplicate clusters, ensure yo
           return parseJsonFromAiResponse<any>(text);
         },
         'gemini-3.5-flash',
-        'gemini-3.1-flash-lite'
+        'gemini-3.5-flash'
       );
 
       resultData = result.data;

@@ -3,7 +3,8 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
-import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
+import { usePlayerStore } from '@/lib/store/playerStore';
+import { MiniPlayerScrubber, MiniPlayerTimeLabels } from './MiniPlayerScrubber';
 import {
   Play,
   Pause,
@@ -52,53 +53,7 @@ export function MiniPlayer() {
     dynamicColors: s.dynamicColors,
   }));
 
-  const currentTime = useCurrentTime();
-
-  const [isScrubbing, setIsScrubbing] = React.useState(false);
-  const [scrubTime, setScrubTime] = React.useState<number | null>(null);
-
   if (!track) return null;
-
-  const displayTime = scrubTime !== null ? scrubTime : currentTime;
-  const progressPercent = duration > 0 ? (displayTime / duration) * 100 : 0;
-
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = Math.floor(secs % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsScrubbing(true);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-    const target = ratio * duration;
-    setScrubTime(target);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isScrubbing) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-    const target = ratio * duration;
-    setScrubTime(target);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isScrubbing) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-      const target = ratio * duration;
-      actions.seekTo(target);
-      setIsScrubbing(false);
-      setScrubTime(null);
-    }
-  };
 
   return (
     <div
@@ -110,35 +65,8 @@ export function MiniPlayer() {
         boxShadow: `0 -6px 24px ${dynamicColors.glow}`,
       }}
     >
-      {/* Precision Progress Seek Bar with Drag & Touch Scrubbing */}
-      <div
-        id="player-progress-bar"
-        role="slider"
-        tabIndex={0}
-        aria-label="Seek track position"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration)}
-        aria-valuenow={Math.round(displayTime)}
-        aria-valuetext={`${formatTime(displayTime)} of ${formatTime(duration)}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight') {
-            actions.seekTo(Math.min(duration, currentTime + 5));
-          } else if (e.key === 'ArrowLeft') {
-            actions.seekTo(Math.max(0, currentTime - 5));
-          }
-        }}
-        className="group relative h-2 w-full cursor-pointer bg-slate-800/80 hover:h-3 transition-all select-none touch-none focus:outline-none focus:ring-2 focus:ring-orange-500"
-      >
-        <div
-          className="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 group-hover:brightness-125 transition-all relative"
-          style={{ width: `${progressPercent}%` }}
-        >
-          <span className="absolute right-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md transition-opacity" />
-        </div>
-      </div>
+      {/* Precision Progress Seek Bar with Isolated Scrubber Leaf */}
+      <MiniPlayerScrubber duration={duration} />
 
       <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-2 sm:px-6">
         {/* Left: Track Info & Artwork */}
@@ -285,12 +213,8 @@ export function MiniPlayer() {
             </motion.button>
           </div>
 
-          {/* Time indicator */}
-          <div className="hidden md:flex items-center gap-2 text-[10px] font-mono text-slate-400" aria-label="Playback time">
-            <span>{formatTime(currentTime)}</span>
-            <span aria-hidden="true">/</span>
-            <span>{formatTime(duration)}</span>
-          </div>
+          {/* Time indicator (isolated leaf) */}
+          <MiniPlayerTimeLabels duration={duration} />
         </div>
 
         {/* Right: Extra Controls, Volume & Expand */}

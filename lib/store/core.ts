@@ -61,6 +61,11 @@ export const silentCatch = () => {};
 // Global tracker for active ObjectURL to prevent memory leaks and dead blob references
 export let activeBlobUrlRef: string | null = null;
 export function setActiveBlobUrlRef(url: string | null) {
+  if (activeBlobUrlRef && activeBlobUrlRef !== url && activeBlobUrlRef.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(activeBlobUrlRef);
+    } catch {}
+  }
   activeBlobUrlRef = url;
 }
 
@@ -390,6 +395,7 @@ export function setIsRehydratingStorage(val: boolean) {
 }
 
 let lastBgTimeEmit = 0;
+let hasPrebufferedUpcomingTrack = false;
 
 export function getGlobalAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
@@ -449,6 +455,21 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         });
       }
 
+      // Automated next-track pre-buffering when track reaches 90% threshold
+      if (dur > 10 && curTime / dur >= 0.90 && !hasPrebufferedUpcomingTrack) {
+        hasPrebufferedUpcomingTrack = true;
+        const currentTrack = globalState.currentTrack;
+        const queue = globalState.queue;
+        if (currentTrack && queue.length > 1) {
+          const currIdx = queue.findIndex((t) => t.id === currentTrack.id);
+          const nextIdx = currIdx + 1 < queue.length ? currIdx + 1 : 0;
+          const nextTrack = queue[nextIdx];
+          if (nextTrack && nextTrack.url && nextTrack.source !== 'youtube' && !nextTrack.youtubeId) {
+            audioEngine.preBufferTrack(nextTrack.url);
+          }
+        }
+      }
+
       // Throttle session save to IndexedDB every 3 seconds while playing
       if (globalState.isPlaying && Math.abs(curTime - lastSessionSavedTime) >= 3) {
         lastSessionSavedTime = curTime;
@@ -464,6 +485,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
     globalAudioElement.addEventListener('play', () => {
       consecutiveErrorCount = 0;
+      hasPrebufferedUpcomingTrack = false;
       mediaSessionManager.updateMetadata(globalState.currentTrack, true);
       updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     });

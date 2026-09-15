@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
 import { notify } from '@/lib/toast';
+import { getAlbumsAggregate, getArtistsAggregate, getLibraryMetrics } from '@/lib/store/libraryIndex';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Play,
@@ -268,43 +269,14 @@ export function HomeView() {
     ];
   }, [tracks, favoriteTracks, topPlayedTracks, history, onRepeatTracks]);
 
-  // 9. Albums Grouping
+  // 9. Albums Grouping (O(1) pre-indexed memoized aggregate)
   const albumsList = useMemo(() => {
-    const map = new Map<string, { album: string; artist: string; coverArt: string; tracks: Track[] }>();
-    tracks.forEach((t) => {
-      const albumName = t.album || 'Single Releases';
-      if (!map.has(albumName)) {
-        map.set(albumName, {
-          album: albumName,
-          artist: t.artist || 'Various Artists',
-          coverArt: t.coverArt,
-          tracks: [t],
-        });
-      } else {
-        const item = map.get(albumName)!;
-        item.tracks.push(t);
-      }
-    });
-    return Array.from(map.values()).slice(0, 8);
+    return getAlbumsAggregate(tracks).slice(0, 8);
   }, [tracks]);
 
-  // 10. Artists Grouping
+  // 10. Artists Grouping (O(1) pre-indexed memoized aggregate)
   const artistsList = useMemo(() => {
-    const map = new Map<string, { artist: string; coverArt: string; tracks: Track[] }>();
-    tracks.forEach((t) => {
-      const artistName = t.artist || 'Unknown Artist';
-      if (!map.has(artistName)) {
-        map.set(artistName, {
-          artist: artistName,
-          coverArt: t.coverArt,
-          tracks: [t],
-        });
-      } else {
-        const item = map.get(artistName)!;
-        item.tracks.push(t);
-      }
-    });
-    return Array.from(map.values()).slice(0, 8);
+    return getArtistsAggregate(tracks).slice(0, 8);
   }, [tracks]);
 
   // 11. Top Spotlight Track
@@ -315,15 +287,10 @@ export function HomeView() {
     return tracks[0] || null;
   }, [currentTrack, favoriteTracks, topPlayedTracks, tracks]);
 
-  // 12. Library Analytics Metrics
-  const totalDurationSec = useMemo(() => {
-    return tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
-  }, [tracks]);
-
-  const formattedTotalTime = useMemo(() => {
-    const hours = (totalDurationSec / 3600).toFixed(1);
-    return `${hours} hrs`;
-  }, [totalDurationSec]);
+  // 12. Library Analytics Metrics (O(1) pre-indexed memoized metrics)
+  const { totalDurationSec, formattedTotalTime } = useMemo(() => {
+    return getLibraryMetrics(tracks, cachedOfflineTrackIds);
+  }, [tracks, cachedOfflineTrackIds]);
 
   // Handlers
   const handlePlayTrack = (track: Track, contextQueue?: Track[]) => {

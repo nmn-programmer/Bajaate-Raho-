@@ -1,3 +1,4 @@
+import React from 'react';
 import { Track, AiTaskInfo } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { PlayerState } from '../types';
@@ -5,7 +6,27 @@ import { globalState, updateState, silentCatch } from '../core';
 
 export const uiActions = {
   setActiveTab(tab: PlayerState['activeTab']) {
+    if (globalState.activeTab === tab) {
+      if (typeof window !== 'undefined') {
+        const scrollEl = document.getElementById('center-workspace-scroll');
+        if (scrollEl) {
+          scrollEl.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+      return;
+    }
+
+    // Urgent state update: directly update without concurrent delay to guarantee instant tab activation
     updateState({ activeTab: tab });
+
+    // Reset workspace scroll to top so the newly mounted tab is cleanly at the top
+    if (typeof window !== 'undefined') {
+      const scrollEl = document.getElementById('center-workspace-scroll');
+      if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
+    }
+
     audioStorage.saveQueueState({
       queue: globalState.queue,
       currentTrackId: globalState.currentTrack?.id || null,

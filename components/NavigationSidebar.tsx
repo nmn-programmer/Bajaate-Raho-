@@ -134,11 +134,6 @@ export function NavigationSidebar() {
                     {item.badge}
                   </span>
                 )}
-
-                {/* Small indicator dot in collapsed mode if badge exists */}
-                {isCollapsed && item.badge !== undefined && (
-                  <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-orange-500" aria-hidden="true" />
-                )}
               </button>
             );
           })}

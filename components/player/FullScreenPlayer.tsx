@@ -3,7 +3,8 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
-import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
+import { usePlayerStore } from '@/lib/store/playerStore';
+import { FullScreenZenScrubber, FullScreenMainScrubber } from './FullScreenScrubberLeaf';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui/Dialog';
 import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
@@ -123,7 +124,6 @@ function FullScreenPlayerModal() {
   }));
 
   const physics = useMotionPhysics();
-  const currentTime = useCurrentTime();
 
   // Master Stage Mode: 'art' (Artwork & Specs) | 'visualizer' (Full Screen Spectrum) | 'lyrics' (Karaoke Synced Lyrics)
   const [stageMode, setStageMode] = useState<'art' | 'visualizer' | 'lyrics'>('art');
@@ -144,13 +144,6 @@ function FullScreenPlayerModal() {
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [playlistSearchQuery, setPlaylistSearchQuery] = useState('');
-
-  // Scrubbing & Hover Preview State
-  const [isScrubbing, setIsScrubbing] = useState(false);
-  const [scrubTime, setScrubTime] = useState<number | null>(null);
-  const [hoverTime, setHoverTime] = useState<number | null>(null);
-  const [hoverXRatio, setHoverXRatio] = useState<number>(0);
-  const scrubBarRef = useRef<HTMLDivElement>(null);
 
   // Gesture Double-Tap Detection
   const lastTapRef = useRef<number>(0);
@@ -232,60 +225,6 @@ function FullScreenPlayerModal() {
     }
     return { label: `${fmt} • 320 kbps Studio`, color: 'text-orange-400 bg-orange-500/15 border-orange-500/30' };
   }, [track]);
-
-  // Scrubbing & Seeking Mechanics
-  const activeDisplayTime = isScrubbing && scrubTime !== null ? scrubTime : currentTime;
-  const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (activeDisplayTime / duration) * 100)) : 0;
-
-  const handleScrubMove = (clientX: number) => {
-    if (!scrubBarRef.current || duration <= 0) return;
-    const rect = scrubBarRef.current.getBoundingClientRect();
-    const clickX = clientX - rect.left;
-    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-    const targetSec = ratio * duration;
-    setScrubTime(targetSec);
-    setHoverTime(targetSec);
-    setHoverXRatio(ratio);
-  };
-
-  const handleScrubStart = (e: React.MouseEvent | React.TouchEvent) => {
-    setIsScrubbing(true);
-    const clientX = 'touches' in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    handleScrubMove(clientX);
-
-    const handleMove = (ev: MouseEvent | TouchEvent) => {
-      const cx = 'touches' in ev ? ev.touches[0].clientX : (ev as MouseEvent).clientX;
-      handleScrubMove(cx);
-    };
-
-    const handleEnd = () => {
-      setIsScrubbing((wasScrubbing) => {
-        if (wasScrubbing && scrubTime !== null) {
-          actions.seekTo(scrubTime);
-        }
-        return false;
-      });
-      setScrubTime(null);
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleEnd);
-      window.removeEventListener('touchmove', handleMove);
-      window.removeEventListener('touchend', handleEnd);
-    };
-
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleEnd);
-    window.addEventListener('touchmove', handleMove);
-    window.addEventListener('touchend', handleEnd);
-  };
-
-  const handleBarMouseMove = (e: React.MouseEvent) => {
-    if (!scrubBarRef.current || duration <= 0) return;
-    const rect = scrubBarRef.current.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-    setHoverTime(ratio * duration);
-    setHoverXRatio(ratio);
-  };
 
   // Download Handler
   const handleDownload = async () => {
@@ -427,24 +366,8 @@ function FullScreenPlayerModal() {
             </p>
           </div>
 
-          {/* Minimal Seek Trackbar */}
-          <div className="w-full space-y-2 pt-6">
-            <div
-              ref={scrubBarRef}
-              onMouseDown={handleScrubStart}
-              onTouchStart={handleScrubStart}
-              className="relative h-1.5 w-full cursor-pointer rounded-full bg-white/15 overflow-hidden"
-            >
-              <div
-                className="h-full bg-emerald-400"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-xs font-mono text-white/40">
-              <span>{formatTime(activeDisplayTime)}</span>
-              <span>-{formatTime(Math.max(0, duration - activeDisplayTime))}</span>
-            </div>
-          </div>
+          {/* Minimal Seek Trackbar (isolated leaf) */}
+          <FullScreenZenScrubber duration={duration} />
 
           {/* Minimal Transport Controls */}
           <div className="flex items-center justify-center gap-6 pt-4">
@@ -1300,45 +1223,8 @@ function FullScreenPlayerModal() {
           </div>
         )}
 
-        {/* Precision Interactive Seek Scrub Bar */}
-        <div className="w-full max-w-4xl mx-auto space-y-1.5">
-          <div
-            ref={scrubBarRef}
-            onMouseDown={handleScrubStart}
-            onTouchStart={handleScrubStart}
-            onMouseMove={handleBarMouseMove}
-            onMouseLeave={() => setHoverTime(null)}
-            className="group relative h-3 w-full cursor-pointer flex items-center rounded-full bg-slate-800/80 p-0.5 transition-all hover:h-4"
-          >
-            {/* Dynamic Track Progress Fill */}
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-orange-500 via-rose-500 to-amber-400 shadow-[0_0_12px_var(--track-accent-glow)] transition-all duration-75"
-              style={{ width: `${progressPercent}%` }}
-            />
-
-            {/* Glowing Touch Handle */}
-            <div
-              className="absolute top-1/2 -translate-y-1/2 h-4 w-4 rounded-full border-2 border-white bg-orange-500 shadow-lg transition-transform group-hover:scale-125 pointer-events-none"
-              style={{ left: `calc(${progressPercent}% - 8px)` }}
-            />
-
-            {/* Hover Tooltip Timestamp Preview */}
-            {hoverTime !== null && (
-              <div
-                className="absolute -top-8 -translate-x-1/2 rounded-md bg-slate-900 border border-slate-700 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400 shadow-md pointer-events-none"
-                style={{ left: `${hoverXRatio * 100}%` }}
-              >
-                {formatTime(hoverTime)}
-              </div>
-            )}
-          </div>
-
-          {/* Time Labels */}
-          <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-400 px-1">
-            <span>{formatTime(activeDisplayTime)}</span>
-            <span>-{formatTime(Math.max(0, duration - activeDisplayTime))}</span>
-          </div>
-        </div>
+        {/* Precision Interactive Seek Scrub Bar (isolated leaf) */}
+        <FullScreenMainScrubber duration={duration} />
 
         {/* Tactile Master Deck Playback Controls */}
         <div className="flex items-center justify-between w-full max-w-4xl mx-auto pt-1">

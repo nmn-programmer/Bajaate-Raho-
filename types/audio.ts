@@ -19,6 +19,7 @@ export interface TrackMetadata {
   replayGainLUFS?: number;
   comment?: string;
   lrcLyrics?: string;
+  waveformPeaks?: number[]; // Pre-computed lightweight amplitude peaks (e.g. 64-100 normalized float values)
 }
 
 export interface Track extends TrackMetadata {
