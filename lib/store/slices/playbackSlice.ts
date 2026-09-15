@@ -9,6 +9,7 @@ import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
+import { desktopBridge } from '@/lib/native/desktopBridge';
 import {
   globalState,
   updateState,
@@ -80,7 +81,12 @@ export const playbackActions = {
         audioSettings: savedAudioSettings,
         customizationSettings: savedCustomization,
         queueState: savedQueueState,
+        localFolders: savedFolders,
       } = initialData as any;
+
+      if (savedFolders && Array.isArray(savedFolders) && savedFolders.length > 0) {
+        updateState({ localFolders: savedFolders });
+      }
 
       // Load API keys
       if (savedKeys) updateState({ apiKeyConfig: savedKeys });
@@ -362,12 +368,31 @@ export const playbackActions = {
     let playUrl = track.url;
     let isOfflineCached = false;
 
-    const isLocalOrCached =
-      globalState.cachedOfflineTrackIds.includes(track.id) ||
+    // Direct Device / Local Filesystem resolution (Zero browser storage copy)
+    if (
       track.source === 'local_dir' ||
-      track.isOfflineCached ||
-      track.url?.startsWith('blob:') ||
-      track.url?.startsWith('local://');
+      track.filePath ||
+      track.url?.startsWith('device://') ||
+      track.url?.startsWith('asset://')
+    ) {
+      try {
+        const resolvedLocalUrl = await desktopBridge.resolveTrackAudioUrl(track);
+        if (resolvedLocalUrl) {
+          playUrl = resolvedLocalUrl;
+          isOfflineCached = true;
+        }
+      } catch (err) {
+        console.warn('Could not resolve device audio stream:', err);
+      }
+    }
+
+    const isLocalOrCached =
+      !isOfflineCached && (
+        globalState.cachedOfflineTrackIds.includes(track.id) ||
+        track.isOfflineCached ||
+        track.url?.startsWith('blob:') ||
+        track.url?.startsWith('local://')
+      );
 
     if (isLocalOrCached) {
       const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
@@ -386,7 +411,7 @@ export const playbackActions = {
     }
 
     // Safety guard against expired ephemeral blob URLs
-    if (playUrl?.startsWith('blob:') && !isOfflineCached) {
+    if (playUrl?.startsWith('blob:') && !isOfflineCached && track.source !== 'local_dir') {
       console.warn(`[Player] Stale ephemeral blob URL encountered without cached audio for "${track.title}".`);
       notify.error('Audio Unavailable', `The audio file for "${track.title}" is not available in browser memory. Please re-import this track.`);
       updateState({

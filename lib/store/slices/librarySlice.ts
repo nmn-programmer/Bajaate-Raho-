@@ -1,6 +1,7 @@
-import { Track, TrackMetadata, RemoteDriveConfig } from '@/types/audio';
+import { Track, TrackMetadata, RemoteDriveConfig, LocalFolderConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
+import { desktopBridge } from '@/lib/native/desktopBridge';
 import {
   writeId3v2TagsToAudio,
   extractId3Metadata,
@@ -281,7 +282,17 @@ export const libraryActions = {
       tagsDirty: false,
     };
 
-    if (track.source === 'local_dir' || track.isOfflineCached) {
+    // If local device track, write directly to the physical file on disk
+    if (track.source === 'local_dir' || track.filePath) {
+      try {
+        const diskRes = await desktopBridge.writeTagsToDisk(track, metadata || {});
+        if (diskRes.success) {
+          notify.success('Physical File Updated', `ID3 tags written directly into local file`);
+        }
+      } catch (diskErr) {
+        console.warn('Direct disk tag write notice:', diskErr);
+      }
+    } else if (track.isOfflineCached) {
       try {
         const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
         if (cachedEntry && cachedEntry.blob.size > 1000) {
@@ -412,26 +423,48 @@ export const libraryActions = {
 
     const drive = globalState.remoteDrives.find((d) => d.id === track.sourceDriveId);
 
-    if (!drive && (track.source === 'local_dir' || track.isOfflineCached)) {
-      updateState({ isAiProcessing: true, aiStatusMessage: `Embedding updated ID3 tags into local audio file for "${track.title}"...` });
-      try {
-        const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
-        if (cachedEntry && cachedEntry.blob.size > 1000) {
-          const buf = await cachedEntry.blob.arrayBuffer();
-          const taggedBuf = writeId3v2TagsToAudio(buf, {
-            title: track.title,
-            artist: track.artist,
-            album: track.album,
-            year: track.year,
-            genre: track.genre,
-            bpm: track.bpm,
-            musicalKey: track.musicalKey,
-          });
-          const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
-          await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
+    if (!drive && (track.source === 'local_dir' || track.filePath || track.isOfflineCached)) {
+      updateState({ isAiProcessing: true, aiStatusMessage: `Writing updated ID3 tags to local audio file for "${track.title}"...` });
+      
+      let writtenToDisk = false;
+      if (track.source === 'local_dir' || track.filePath) {
+        const diskRes = await desktopBridge.writeTagsToDisk(track, {
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          year: track.year,
+          genre: track.genre,
+          bpm: track.bpm,
+          musicalKey: track.musicalKey,
+          comment: track.comment,
+          lrcLyrics: track.lrcLyrics,
+        });
+        if (diskRes.success) {
+          writtenToDisk = true;
+          notify.success('Updated Local Disk File', `Tags saved directly in "${track.filePath || track.title}"`);
         }
-      } catch (embErr) {
-        console.warn('Local ID3 tag embedding notice:', embErr);
+      }
+
+      if (!writtenToDisk) {
+        try {
+          const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
+          if (cachedEntry && cachedEntry.blob.size > 1000) {
+            const buf = await cachedEntry.blob.arrayBuffer();
+            const taggedBuf = writeId3v2TagsToAudio(buf, {
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              year: track.year,
+              genre: track.genre,
+              bpm: track.bpm,
+              musicalKey: track.musicalKey,
+            });
+            const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
+            await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
+          }
+        } catch (embErr) {
+          console.warn('Local ID3 tag embedding notice:', embErr);
+        }
       }
 
       const cleanTrack = { ...track, tagsDirty: false };
@@ -624,5 +657,192 @@ export const libraryActions = {
       selectedTaggingTrackIds: nextSelected,
       currentTrack: isCurrentDeleted ? (nextQueue[0] || null) : globalState.currentTrack,
     });
+  },
+
+  // --- Device & Native Local Music Folders (Zero-Browser-Storage) ---
+  async importDeviceMusicFolder() {
+    updateState({ isAiProcessing: true, aiStatusMessage: 'Selecting music folder on device...' });
+    try {
+      const result = await desktopBridge.pickAndScanMusicFolder((count, currentName) => {
+        updateState({ aiStatusMessage: `Scanning device folder (${count} tracks found): ${currentName}` });
+      });
+
+      if (!result || result.tracks.length === 0) {
+        updateState({ isAiProcessing: false, aiStatusMessage: '' });
+        if (result && result.tracks.length === 0) {
+          notify.info('No Audio Files', 'No supported audio files (.mp3, .flac, .wav, .m4a, .ogg) found in this folder.');
+        }
+        return null;
+      }
+
+      const { tracks: newTracks, folder: newFolder } = result;
+
+      // Deduplicate with existing tracks by ID / filePath
+      const existingIds = new Set(globalState.tracks.map((t) => t.id));
+      const existingPaths = new Set(globalState.tracks.map((t) => t.filePath).filter(Boolean));
+      const filteredNewTracks = newTracks.filter((t) => !existingIds.has(t.id) && (!t.filePath || !existingPaths.has(t.filePath)));
+
+      const combinedTracks = [...globalState.tracks, ...filteredNewTracks];
+      const nextFolders = [...(globalState.localFolders || []).filter((f) => f.id !== newFolder.id), newFolder];
+
+      // Save metadata to IndexedDB (Audio files are streamed directly from disk, NOT duplicated in DB!)
+      await audioStorage.saveTracks(combinedTracks);
+      await audioStorage.saveLocalFolders(nextFolders);
+
+      updateState({
+        tracks: combinedTracks,
+        queue: [...globalState.queue, ...filteredNewTracks],
+        localFolders: nextFolders,
+        isAiProcessing: false,
+        aiStatusMessage: '',
+      });
+
+      notify.success(
+        'Folder Connected',
+        `Imported ${filteredNewTracks.length} tracks from "${newFolder.name}" without browser memory duplication!`
+      );
+
+      return newFolder;
+    } catch (err: any) {
+      console.error('Import device folder error:', err);
+      updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Folder Import Failed', err?.message || 'Could not import local folder');
+      return null;
+    }
+  },
+
+  async rescanDeviceMusicFolder(folderId: string) {
+    const folder = (globalState.localFolders || []).find((f) => f.id === folderId);
+    if (!folder) return;
+
+    updateState({ isAiProcessing: true, aiStatusMessage: `Rescanning "${folder.name}"...` });
+    try {
+      const scannedTracks = await desktopBridge.rescanFolder(folder);
+      if (scannedTracks.length > 0) {
+        const existingMap = new Map(globalState.tracks.map((t) => [t.id, t]));
+        for (const st of scannedTracks) {
+          existingMap.set(st.id, { ...existingMap.get(st.id), ...st });
+        }
+        const updatedTracks = Array.from(existingMap.values());
+        const updatedFolder = {
+          ...folder,
+          trackCount: scannedTracks.length,
+          lastScannedAt: new Date().toISOString(),
+        };
+        const updatedFolders = (globalState.localFolders || []).map((f) => (f.id === folderId ? updatedFolder : f));
+
+        await audioStorage.saveTracks(updatedTracks);
+        await audioStorage.saveLocalFolders(updatedFolders);
+
+        updateState({
+          tracks: updatedTracks,
+          localFolders: updatedFolders,
+          isAiProcessing: false,
+          aiStatusMessage: '',
+        });
+        notify.success('Folder Rescanned', `Synchronized ${scannedTracks.length} tracks from "${folder.name}"`);
+      } else {
+        updateState({ isAiProcessing: false, aiStatusMessage: '' });
+        notify.info('Rescan Finished', `No new audio files discovered in "${folder.name}"`);
+      }
+    } catch (e: any) {
+      updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Rescan Failed', e?.message || 'Folder rescan failed');
+    }
+  },
+
+  async removeDeviceMusicFolder(folderId: string) {
+    const folder = (globalState.localFolders || []).find((f) => f.id === folderId);
+    const nextFolders = (globalState.localFolders || []).filter((f) => f.id !== folderId);
+    const folderName = folder ? folder.name : '';
+
+    // Remove tracks that belong to this local folder
+    const tracksToRemove = globalState.tracks.filter((t) => t.localFolderName === folderName);
+    const trackIdsToRemove = tracksToRemove.map((t) => t.id);
+
+    if (trackIdsToRemove.length > 0) {
+      await libraryActions.deleteBatchTracks(trackIdsToRemove);
+    }
+
+    await audioStorage.saveLocalFolders(nextFolders);
+    updateState({ localFolders: nextFolders });
+
+    notify.info('Folder Removed', `Disconnected "${folderName}" and removed ${trackIdsToRemove.length} associated tracks`);
+  },
+
+  async revealTrackInFileManager(trackId: string) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (track) {
+      await desktopBridge.revealInFileManager(track);
+    }
+  },
+
+  async addUploadedLocalFiles(fileList: FileList | File[]) {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+
+    updateState({ isAiProcessing: true, aiStatusMessage: `Processing ${files.length} audio file${files.length > 1 ? 's' : ''}...` });
+
+    try {
+      const newTracks: Track[] = [];
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const ext = file.name.split('.').pop()?.toLowerCase() || 'mp3';
+        
+        // Extract ID3 metadata from header
+        const headerSlice = file.slice(0, Math.min(file.size, 256 * 1024));
+        const headerBuf = await headerSlice.arrayBuffer();
+        const extracted = extractId3Metadata(headerBuf);
+
+        const trackId = `upload-${file.name.replace(/[^a-zA-Z0-9_-]/g, '_')}-${file.size}-${file.lastModified}`;
+        const title = extracted.title || file.name.replace(/\.[^/.]+$/, '');
+        const artist = extracted.artist || 'Unknown Artist';
+        const blobUrl = URL.createObjectURL(file);
+
+        const track: Track = {
+          id: trackId,
+          title,
+          artist,
+          album: extracted.album || 'Uploaded Audio',
+          year: extracted.year || new Date(file.lastModified).getFullYear(),
+          genre: extracted.genre || 'Local Audio',
+          bpm: extracted.bpm,
+          duration: extracted.duration || Math.max(30, Math.round(file.size / (192 * 1024 / 8))),
+          coverArt: extracted.coverArt || generateProceduralCoverArt(title, artist),
+          lrcLyrics: extracted.lrcLyrics,
+          parsedLyrics: extracted.parsedLyrics,
+          url: blobUrl,
+          format: ext as any,
+          fileSize: file.size,
+          source: 'local_dir',
+          filePath: file.name,
+          localFolderName: 'Uploaded Files',
+          lastModifiedMs: file.lastModified,
+          isOfflineCached: true,
+        };
+
+        newTracks.push(track);
+      }
+
+      const existingIds = new Set(globalState.tracks.map((t) => t.id));
+      const uniqueNewTracks = newTracks.filter((t) => !existingIds.has(t.id));
+      const combined = [...globalState.tracks, ...uniqueNewTracks];
+
+      await audioStorage.saveTracks(combined);
+
+      updateState({
+        tracks: combined,
+        queue: [...globalState.queue, ...uniqueNewTracks],
+        isAiProcessing: false,
+        aiStatusMessage: '',
+      });
+
+      notify.success('Import Successful', `Added ${uniqueNewTracks.length} track${uniqueNewTracks.length > 1 ? 's' : ''} to library`);
+    } catch (err: any) {
+      console.error('File upload error:', err);
+      updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Import Failed', err?.message || 'Failed to process audio files');
+    }
   },
 };

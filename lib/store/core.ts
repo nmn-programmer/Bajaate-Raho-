@@ -167,12 +167,9 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   disableAmbientGlow: false,
   disableParallax: false,
   batterySaverPreset: false,
-  // Physics & Motion Engine Defaults
+  // Physics & Motion Engine Defaults (Standardized macOS Fluid: mass 1.0, stiffness 260, damping 20)
   motionPreset: 'macos_fluid',
   animationSpeed: 1.0,
-  springStiffness: 260,
-  springDamping: 20,
-  springMass: 1.0,
   artworkMotionMode: 'vinyl_spin',
   enableSpringPhysics: true,
   enableKineticLists: true,
@@ -185,10 +182,6 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   enableBootAnimation: true,
   bootAnimationArchetype: 'vinyl_needle_drop',
   enablePullToRefresh: true,
-  // Kinetic Trackpad & Scroll Damping Defaults
-  enableScrollDamping: true,
-  scrollDampingIntensity: 0.85,
-  scrollFrictionProfile: 'tactile_inertial',
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
@@ -235,6 +228,7 @@ export let globalState: PlayerState = {
   repeatMode: 'all',
   activeTab: 'home',
   isFullPlayerOpen: false,
+  isBackgroundMode: false,
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
   isYouTubeImportModalOpen: false,
@@ -267,6 +261,7 @@ export let globalState: PlayerState = {
   customization: DEFAULT_CUSTOMIZATION,
   apiKeyConfig: INITIAL_API_KEY_CONFIG,
   remoteDrives: INITIAL_REMOTE_DRIVES,
+  localFolders: [],
   playlists: INITIAL_PLAYLISTS,
   failoverLogs: [],
   cachedOfflineTrackIds: [],
@@ -394,6 +389,8 @@ export function setIsRehydratingStorage(val: boolean) {
   isRehydratingStorage = val;
 }
 
+let lastBgTimeEmit = 0;
+
 export function getGlobalAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
   if (!globalAudioElement) {
@@ -411,9 +408,18 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         (!knownDuration || elDuration >= knownDuration * 0.5);
       const dur = elDurationIsSane ? elDuration : (knownDuration || 1);
 
-      // Update active lyrics index
+      // Aggressive background throttling: skip lyrics loop and throttle store ticks to 1s
+      if (globalState.isBackgroundMode) {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - lastBgTimeEmit < 1000 && Math.abs(curTime - dur) > 0.5) {
+          return;
+        }
+        lastBgTimeEmit = now;
+      }
+
+      // Update active lyrics index (only if not in background mode)
       let lyricIdx = 0;
-      if (globalState.currentTrack?.parsedLyrics && globalState.currentTrack.parsedLyrics.length > 0) {
+      if (!globalState.isBackgroundMode && globalState.currentTrack?.parsedLyrics && globalState.currentTrack.parsedLyrics.length > 0) {
         const offset = globalState.currentTrack.lyricsSyncOffsetMs || 0;
         const curMs = (curTime * 1000) + offset;
         const lyrics = globalState.currentTrack.parsedLyrics;

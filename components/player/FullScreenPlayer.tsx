@@ -99,6 +99,7 @@ function FullScreenPlayerModal() {
       volume,
       isMuted,
       customization,
+      isBackgroundMode,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -118,6 +119,7 @@ function FullScreenPlayerModal() {
     volume: s.volume,
     isMuted: s.isMuted,
     customization: s.customization,
+    isBackgroundMode: s.isBackgroundMode,
   }));
 
   const physics = useMotionPhysics();
@@ -354,6 +356,172 @@ function FullScreenPlayerModal() {
 
   if (!track) return null;
 
+  // OLED MINIMAL & EXTREME BATTERY SAVER MODE VIEW
+  if (isBackgroundMode) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Background mode minimal player"
+        className="fixed inset-0 z-50 flex flex-col justify-between p-6 sm:p-12 select-none text-white font-sans"
+        style={{ backgroundColor: '#000000' }}
+      >
+        {/* Top Header: Status & Exit Button */}
+        <header className="flex items-center justify-between border-b border-white/10 pb-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-3 w-3 relative">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">
+                  Background Mode Active
+                </span>
+                <span className="text-[10px] rounded px-1.5 py-0.5 bg-white/10 text-white/70 font-mono">
+                  OLED Pure Black
+                </span>
+              </div>
+              <p className="text-[10px] text-white/40">
+                Visualizers suspended • Throttled to 1Hz • Zero GPU shaders
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => actions.toggleBackgroundMode(false)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 text-xs font-bold text-white transition-colors cursor-pointer"
+            >
+              <Maximize2 className="h-4 w-4 text-emerald-400" />
+              <span>Exit Background Mode</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                actions.toggleBackgroundMode(false);
+                actions.toggleFullPlayer(false);
+              }}
+              className="p-2 rounded-xl border border-white/10 text-white/60 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+              title="Close Fullscreen Player"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Center: Minimalist Typography & Track Presentation */}
+        <div className="my-auto flex flex-col items-center text-center max-w-xl mx-auto space-y-4 px-4 w-full">
+          <div className="flex items-center justify-center h-16 w-16 rounded-full border border-white/20 bg-white/5 mb-2">
+            <Moon className="h-8 w-8 text-emerald-400" />
+          </div>
+          
+          <div className="space-y-1.5 w-full">
+            <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white truncate">
+              {track.title}
+            </h2>
+            <p className="text-sm sm:text-base font-medium text-white/60 truncate">
+              {track.artist}
+              {track.album && <span className="text-white/30"> • {track.album}</span>}
+            </p>
+          </div>
+
+          {/* Minimal Seek Trackbar */}
+          <div className="w-full space-y-2 pt-6">
+            <div
+              ref={scrubBarRef}
+              onMouseDown={handleScrubStart}
+              onTouchStart={handleScrubStart}
+              className="relative h-1.5 w-full cursor-pointer rounded-full bg-white/15 overflow-hidden"
+            >
+              <div
+                className="h-full bg-emerald-400"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-xs font-mono text-white/40">
+              <span>{formatTime(activeDisplayTime)}</span>
+              <span>-{formatTime(Math.max(0, duration - activeDisplayTime))}</span>
+            </div>
+          </div>
+
+          {/* Minimal Transport Controls */}
+          <div className="flex items-center justify-center gap-6 pt-4">
+            <button
+              type="button"
+              onClick={() => actions.toggleShuffle()}
+              className={`p-2 transition-colors cursor-pointer ${
+                shuffle ? 'text-emerald-400' : 'text-white/30 hover:text-white'
+              }`}
+              title="Shuffle"
+            >
+              <Shuffle className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => actions.prevTrack()}
+              className="p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95"
+              title="Previous Track"
+            >
+              <SkipBack className="h-7 w-7" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => actions.togglePlayPause()}
+              className="flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400 bg-emerald-500 text-black shadow-none hover:bg-emerald-400 transition-transform active:scale-95 cursor-pointer"
+              title={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? (
+                <Pause className="h-7 w-7 fill-black" />
+              ) : (
+                <Play className="h-7 w-7 fill-black ml-1" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => actions.nextTrack()}
+              className="p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95"
+              title="Next Track"
+            >
+              <SkipForward className="h-7 w-7" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => actions.cycleRepeat()}
+              className={`p-2 transition-colors cursor-pointer ${
+                repeatMode !== 'off' ? 'text-emerald-400' : 'text-white/30 hover:text-white'
+              }`}
+              title="Repeat"
+            >
+              {repeatMode === 'one' ? <Repeat1 className="h-5 w-5" /> : <Repeat className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Status Bar */}
+        <footer className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between text-xs font-mono text-white/40 gap-2">
+          <span>OLED DISPLAY PROTOCOL • BATTERY CONSERVATION LEVEL: MAX</span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => actions.toggleMute()}
+              className="flex items-center gap-1 hover:text-white transition-colors"
+            >
+              {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              <span>{isMuted ? 'Muted' : `${Math.round(volume * 100)}%`}</span>
+            </button>
+            <span>{audioFormatInfo.label}</span>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <motion.div
       role="dialog"
@@ -463,6 +631,16 @@ function FullScreenPlayerModal() {
             <span>{audioFormatInfo.label}</span>
           </button>
 
+          {/* Run in Background (OLED Minimal & Extreme Battery Saver) */}
+          <button
+            onClick={() => actions.toggleBackgroundMode(true)}
+            className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-400 hover:bg-emerald-500/20 hover:border-emerald-500/60 transition-all shadow-md active:scale-95 cursor-pointer"
+            title="Run in Background (OLED Minimal & Extreme Battery Saver)"
+          >
+            <Moon className="h-3.5 w-3.5" />
+            <span>Background</span>
+          </button>
+
           {/* Smart Song Assistant */}
           <button
             onClick={() => actions.openSongAssistant(track)}
@@ -525,6 +703,23 @@ function FullScreenPlayerModal() {
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
+
+                  {/* Run in Background Action */}
+                  <button
+                    onClick={() => {
+                      actions.toggleBackgroundMode(true);
+                      setShowUtilityDropdown(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-emerald-300 hover:bg-emerald-500/20 transition-all font-semibold"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Moon className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Run in Background</span>
+                    </div>
+                    <span className="text-[10px] uppercase font-mono text-emerald-400 font-bold">
+                      OLED Saver
+                    </span>
+                  </button>
 
                   {/* Sleep Timer Options */}
                   <div className="space-y-1">
@@ -760,6 +955,20 @@ function FullScreenPlayerModal() {
                   <Sparkles className="h-4 w-4 text-orange-400" /> ✨ Smart Song Assistant
                 </span>
                 <span className="text-[10px] font-mono text-orange-400">DIFF & PREVIEW</span>
+              </button>
+
+              {/* Mobile Run in Background Action */}
+              <button
+                onClick={() => {
+                  actions.toggleBackgroundMode(true);
+                  setShowMobileMenu(false);
+                }}
+                className="flex items-center justify-between col-span-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <span className="flex items-center gap-2">
+                  <Moon className="h-4 w-4 text-emerald-400" /> Run in Background (OLED Minimal)
+                </span>
+                <span className="text-[10px] font-mono text-emerald-400 font-bold">BATTERY SAVER</span>
               </button>
             </div>
 

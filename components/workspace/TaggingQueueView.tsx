@@ -21,6 +21,7 @@ import {
   X,
   RefreshCw,
   FolderSync,
+  FolderOpen,
 } from 'lucide-react';
 
 interface MetadataFormProps {
@@ -37,6 +38,7 @@ interface MetadataFormProps {
   }) => void;
   onAiAutoEnrich: () => Promise<void>;
   onWriteBackToRemote: () => Promise<void>;
+  onRevealInFileManager?: () => void;
 }
 
 function MetadataForm({
@@ -45,6 +47,7 @@ function MetadataForm({
   onSaveLocal,
   onAiAutoEnrich,
   onWriteBackToRemote,
+  onRevealInFileManager,
 }: MetadataFormProps) {
   const [formData, setFormData] = useState({
     title: activeTrack.title || '',
@@ -185,12 +188,23 @@ function MetadataForm({
 
       {/* Action Buttons */}
       <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-800">
+        {onRevealInFileManager && (activeTrack.filePath || activeTrack.source === 'local_dir') && (
+          <button
+            onClick={onRevealInFileManager}
+            title="Reveal file location in Explorer / Finder"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-300 transition-colors mr-auto"
+          >
+            <FolderOpen className="h-4 w-4 text-orange-400" />
+            <span>Open in Folder</span>
+          </button>
+        )}
+
         <button
           onClick={handleSave}
-          className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-200 transition-colors"
+          className="flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-white transition-colors"
         >
           <Save className="h-4 w-4" />
-          <span>Save & Embed ID3</span>
+          <span>{activeTrack.filePath || activeTrack.source === 'local_dir' ? 'Save Directly to Disk File' : 'Save & Embed ID3'}</span>
         </button>
 
         <button
@@ -777,6 +791,7 @@ export function TaggingQueueView() {
             onSaveLocal={handleSaveLocal}
             onAiAutoEnrich={handleAiAutoEnrich}
             onWriteBackToRemote={handleWriteBackToRemote}
+            onRevealInFileManager={() => actions.revealTrackInFileManager(activeTrack.id)}
           />
         ) : null}
       </div>

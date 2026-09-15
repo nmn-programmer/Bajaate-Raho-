@@ -24,6 +24,7 @@ import {
   LayoutGrid,
   List,
   FolderPlus,
+  FolderOpen,
   Info,
   ListPlus,
   X,
@@ -340,6 +341,16 @@ export function LibraryView() {
             <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
             <span className="hidden sm:inline">Add Files</span>
             <span className="sm:hidden">Add</span>
+          </button>
+
+          <button
+            onClick={() => actions.importDeviceMusicFolder()}
+            title="Connect local folder directly from your hard drive with zero browser memory usage"
+            className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all active:scale-95 shadow-sm"
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">Add Folder</span>
+            <span className="sm:hidden">Folder</span>
           </button>
 
           <button

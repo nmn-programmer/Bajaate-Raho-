@@ -1,4 +1,4 @@
-import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification } from '@/types/audio';
+import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
 
 const DB_NAME = 'bajaate_raho_db_v1';
 const DB_VERSION = 2;
@@ -442,6 +442,35 @@ export class AudioStorageDB {
     });
   }
 
+  // --- Local Tracked Device Folders ---
+  async saveLocalFolders(folders: LocalFolderConfig[]): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'local_folders_config', value: folders });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getLocalFolders(): Promise<LocalFolderConfig[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('local_folders_config');
+      request.onsuccess = () => {
+        if (request.result && request.result.value) {
+          resolve(request.result.value);
+        } else {
+          resolve([]);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   // --- Batched Initial State Load ---
   async getInitialAppState(): Promise<{
     isInitialized: boolean;
@@ -453,6 +482,7 @@ export class AudioStorageDB {
     audioSettings: any | null;
     customizationSettings: any | null;
     queueState: { queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string } | null;
+    localFolders: LocalFolderConfig[];
   }> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -469,6 +499,7 @@ export class AudioStorageDB {
       let audioSettings: any = null;
       let customizationSettings: any = null;
       let queueState: any = null;
+      let localFolders: LocalFolderConfig[] = [];
       let remoteDrives: RemoteDriveConfig[] = [];
       let tracks: Track[] = [];
       let playlists: Playlist[] = [];
@@ -488,6 +519,9 @@ export class AudioStorageDB {
 
       const reqQueue = appConfigStore.get('player_queue_state');
       reqQueue.onsuccess = () => { if (reqQueue.result?.value) queueState = reqQueue.result.value; };
+
+      const reqFolders = appConfigStore.get('local_folders_config');
+      reqFolders.onsuccess = () => { if (reqFolders.result?.value) localFolders = reqFolders.result.value; };
 
       const reqDrives = drivesStore.getAll();
       reqDrives.onsuccess = () => { remoteDrives = reqDrives.result || []; };
@@ -512,6 +546,7 @@ export class AudioStorageDB {
           audioSettings,
           customizationSettings,
           queueState,
+          localFolders,
         });
       };
 

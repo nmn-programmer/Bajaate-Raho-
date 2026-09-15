@@ -14,6 +14,7 @@ interface VisualizerProps {
 export function AudioVisualizer({ height = 64, mode: propMode, className = '' }: VisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isPlaying] = usePlayerStore((s) => s.isPlaying);
+  const [isBackgroundMode] = usePlayerStore((s) => s.isBackgroundMode);
   const [storeVisualizerMode] = usePlayerStore((s) => s.audioSettings.visualizerMode);
   const isReducedMotion = useReducedMotion();
   const animationFrameId = useRef<number | null>(null);
@@ -36,6 +37,16 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
     canvas.width = displayWidth * dpr;
     canvas.height = displayHeight * dpr;
     ctx.scale(dpr, dpr);
+
+    // Completely shut down visualizer animation loop during Background Mode to save battery/CPU
+    if (isBackgroundMode) {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+      }
+      ctx.clearRect(0, 0, displayWidth, displayHeight);
+      return;
+    }
 
     // Static display when Reduce Motion is enabled
     if (isReducedMotion) {
@@ -218,7 +229,7 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
         animationFrameId.current = null;
       }
     };
-  }, [activeMode, isPlaying, isReducedMotion, height]);
+  }, [activeMode, isPlaying, isReducedMotion, height, isBackgroundMode]);
 
   return (
     <canvas

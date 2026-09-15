@@ -14,7 +14,6 @@ import { LibraryView } from '@/components/workspace/LibraryView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { SiteBootTransition } from '@/components/transitions/SiteBootTransition';
 import { KineticRefreshTrigger } from '@/components/transitions/KineticRefreshTrigger';
-import { useScrollDamping } from '@/lib/hooks/useScrollDamping';
 import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
@@ -68,6 +67,7 @@ export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
   const [isYouTubeImportModalOpen] = usePlayerStore((s) => s.isYouTubeImportModalOpen);
+  const [isBackgroundMode] = usePlayerStore((s) => s.isBackgroundMode);
   const currentTrackRef = useRef(currentTrack);
   
   useEffect(() => {
@@ -77,8 +77,7 @@ export default function HomePage() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
 
-  // Custom velocity-based kinetic scroll damping on center workspace
-  useScrollDamping({ elementId: 'center-workspace-scroll' });
+  // Native zero-latency 120Hz smooth scrolling restored
 
   // Initialize store and keyboard shortcuts
   useEffect(() => {
@@ -213,11 +212,13 @@ export default function HomePage() {
         Skip to main content
       </a>
 
-      {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art) */}
-      <div
-        id="ambient-artwork-glow"
-        className="pointer-events-none absolute inset-0 z-0 opacity-20 dark:opacity-35 transition-all duration-700 ease-out track-accent-ambient"
-      />
+      {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art, disabled in Background Mode) */}
+      {!isBackgroundMode && (
+        <div
+          id="ambient-artwork-glow"
+          className="pointer-events-none absolute inset-0 z-0 opacity-20 dark:opacity-35 transition-all duration-700 ease-out track-accent-ambient"
+        />
+      )}
 
       {/* Top App Header */}
       <header role="banner" className="relative z-30 shrink-0">

@@ -34,8 +34,9 @@ import {
 } from 'lucide-react';
 
 export function RemoteDrivesView() {
-  const [{ remoteDrives, tracks, isAiProcessing }, actions] = usePlayerStore((s) => ({
+  const [{ remoteDrives, localFolders, tracks, isAiProcessing }, actions] = usePlayerStore((s) => ({
     remoteDrives: s.remoteDrives,
+    localFolders: s.localFolders || [],
     tracks: s.tracks,
     isAiProcessing: s.isAiProcessing,
   }));
@@ -219,56 +220,94 @@ export function RemoteDrivesView() {
 
   return (
     <div className="space-y-6">
-      {/* Local Files & Folder Ingestion Card */}
-      <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-500/10 via-slate-900/90 to-rose-500/10 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <FolderPlus className="h-5 w-5 text-orange-400" />
-            <h3 className="text-sm font-extrabold text-white">Local Audio Ingestion & Folder Import</h3>
-            <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-300">
-              Multi-Threaded ID3 Tagging
-            </span>
+      {/* Device Hard Drive Music Folders (Zero Browser Storage) */}
+      <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-500/10 via-slate-900/90 to-rose-500/10 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <FolderPlus className="h-5 w-5 text-orange-400" />
+              <h3 className="text-sm font-extrabold text-white">Device Music Folders (Direct Disk Streaming)</h3>
+              <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                Zero Browser Storage
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 max-w-2xl">
+              Connect folders directly from your local hard drive or external SSD. Audio files stream in real-time with zero browser memory bloat, and tag edits are written directly back to physical files on disk!
+            </p>
           </div>
-          <p className="text-xs text-slate-300 max-w-xl">
-            Import local songs or complete music directories directly from your hard drive or external SSD. Parses ID3v2 cover art and metadata automatically.
-          </p>
+
+          <div className="flex items-center gap-2.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+
+            <button
+              onClick={() => actions.importDeviceMusicFolder()}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-orange-500/25 active:scale-95 transition-all"
+            >
+              <FolderPlus className="h-4 w-4" />
+              <span>Connect Device Folder</span>
+            </button>
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-all active:scale-95"
+            >
+              <Music className="h-4 w-4 text-slate-400" />
+              <span>Select Files</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            {...({ webkitdirectory: '', directory: '' } as any)}
-            onChange={handleFileUpload}
-            className="hidden"
-          />
+        {/* List of Connected Device Folders */}
+        {localFolders.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+            {localFolders.map((folder) => {
+              const folderTracks = tracks.filter((t) => t.localFolderName === folder.name);
+              return (
+                <div
+                  key={folder.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-slate-700 transition-all"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-400">
+                      <FolderOpen className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-white truncate">{folder.name}</h4>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {folder.path || 'Local File System Handle'} • {folderTracks.length || folder.trackCount} tracks
+                      </p>
+                    </div>
+                  </div>
 
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/20 active:scale-95 transition-all"
-          >
-            <Music className="h-4 w-4" />
-            <span>Import Songs</span>
-          </button>
-
-          <button
-            onClick={() => folderInputRef.current?.click()}
-            title="Select a local folder with up to 200+ songs for instant batch import"
-            className="flex items-center gap-2 rounded-xl border border-orange-500/40 bg-orange-500/20 hover:bg-orange-500/30 px-4 py-2 text-xs font-bold text-orange-200 transition-all active:scale-95"
-          >
-            <FolderPlus className="h-4 w-4 text-orange-400" />
-            <span>Import Folder</span>
-          </button>
-        </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => actions.rescanDeviceMusicFolder(folder.id)}
+                      title="Rescan folder for changes or new tracks"
+                      className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors"
+                    >
+                      <RefreshCw className="h-3 w-3 text-orange-400" />
+                      <span>Rescan</span>
+                    </button>
+                    <button
+                      onClick={() => actions.removeDeviceMusicFolder(folder.id)}
+                      title="Disconnect folder from library"
+                      className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Header Info */}

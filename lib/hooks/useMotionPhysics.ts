@@ -89,30 +89,9 @@ export const BOOT_ANIMATION_ARCHETYPES: Record<BootAnimationArchetype, BootAnima
   vinyl_needle_drop: {
     id: 'vinyl_needle_drop',
     name: 'Vinyl Needle Drop',
-    tag: 'Audiophile Turntable',
-    description: 'A vinyl disc drops onto the platter with gravitational rebound; the tonearm swings in and drops with resonant audio ripples.',
+    tag: 'Official Audiophile Standard',
+    description: 'A vinyl disc drops onto the platter with gravitational rebound; the tonearm swings in and settles with resonant acoustic ripples.',
     badgeColor: 'from-orange-500 to-rose-500',
-  },
-  spectrum_bloom: {
-    id: 'spectrum_bloom',
-    name: 'Spectrum Bloom',
-    tag: 'Acoustic Resonance',
-    description: 'Acoustic equalizer bars erupt outward from the center core, pulsating in geometric rhythm before revealing the workspace.',
-    badgeColor: 'from-blue-500 to-teal-400',
-  },
-  gravity_cascade: {
-    id: 'gravity_cascade',
-    name: 'Gravity Cascade',
-    tag: 'Kinetic Stagger',
-    description: 'Workspace headers, audio docks, and control panels fall from the atmospheric canopy with bouncy physical settling.',
-    badgeColor: 'from-purple-500 to-indigo-500',
-  },
-  minimal: {
-    id: 'minimal',
-    name: 'Instant Fade',
-    tag: 'Zero Latency',
-    description: 'Quick clean fade with immediate interface readiness.',
-    badgeColor: 'from-slate-500 to-slate-400',
   },
 };
 
@@ -120,52 +99,12 @@ export const PHYSICS_PRESETS: Record<MotionPhysicsPreset, PhysicsPresetConfig> =
   macos_fluid: {
     id: 'macos_fluid',
     name: 'macOS Fluid',
-    tag: 'Apple Human Interface',
-    description: 'Silky organic momentum, natural deceleration, and balanced damping matching macOS & iOS spring physics.',
+    tag: 'Global Physics Engine',
+    description: 'Silky organic momentum, natural deceleration, and balanced damping matching Apple macOS & iOS spring physics (mass: 1.0, stiffness: 260, damping: 20).',
     mass: 1.0,
     stiffness: 260,
     damping: 20,
     badgeColor: 'from-blue-500 to-indigo-500',
-  },
-  hyprland_kinetic: {
-    id: 'hyprland_kinetic',
-    name: 'Hyprland Kinetic',
-    tag: 'Wayland / Linux WM',
-    description: 'Instantaneous, hyper-snappy and tactile. Inspired by high-performance Linux tiling window managers.',
-    mass: 0.75,
-    stiffness: 440,
-    damping: 26,
-    badgeColor: 'from-teal-400 to-emerald-500',
-  },
-  cosmic_float: {
-    id: 'cosmic_float',
-    name: 'Cosmic Float',
-    tag: 'System76 Cosmic Desktop',
-    description: 'Gentle inertia with weightless floating and soft settling. Ideal for relaxed, ambient sessions.',
-    mass: 1.35,
-    stiffness: 175,
-    damping: 24,
-    badgeColor: 'from-purple-500 to-pink-500',
-  },
-  bouncy_playful: {
-    id: 'bouncy_playful',
-    name: 'Bouncy Playful',
-    tag: 'Elastic Rebound',
-    description: 'Higher spring overshoot, elastic rubber-banding, and vibrant tactile snap on release.',
-    mass: 0.85,
-    stiffness: 330,
-    damping: 14,
-    badgeColor: 'from-amber-400 to-orange-500',
-  },
-  custom: {
-    id: 'custom',
-    name: 'Custom Physics Studio',
-    tag: 'Parametric Studio',
-    description: 'Fine-tune mass, stiffness, damping, and playback speed to engineer your own custom physics curve.',
-    mass: 1.0,
-    stiffness: 260,
-    damping: 20,
-    badgeColor: 'from-orange-500 to-rose-500',
   },
 };
 
@@ -173,7 +112,7 @@ export function useMotionPhysics() {
   const [customization] = usePlayerStore((s) => s.customization);
   const isReducedMotion = useReducedMotion();
 
-  const presetId: MotionPhysicsPreset = customization?.motionPreset || 'macos_fluid';
+  const presetId: MotionPhysicsPreset = 'macos_fluid';
   const speed = Math.max(0.25, Math.min(3.0, customization?.animationSpeed ?? 1.0));
   const enableSpringPhysics = customization?.enableSpringPhysics !== false;
   const enableKineticLists = customization?.enableKineticLists !== false;
@@ -181,11 +120,11 @@ export function useMotionPhysics() {
   const artworkMotionMode: ArtworkMotionMode = customization?.artworkMotionMode || 'vinyl_spin';
   const enableVinylInertia = customization?.enableVinylInertia !== false;
 
-  // Resolve base physics parameters
-  const baseConfig = PHYSICS_PRESETS[presetId] || PHYSICS_PRESETS.macos_fluid;
-  const mass = presetId === 'custom' ? (customization?.springMass ?? 1.0) : baseConfig.mass;
-  const rawStiffness = presetId === 'custom' ? (customization?.springStiffness ?? 260) : baseConfig.stiffness;
-  const rawDamping = presetId === 'custom' ? (customization?.springDamping ?? 20) : baseConfig.damping;
+  // Lock Global Physics Standard: macOS Fluid (mass: 1.0, stiffness: 260, damping: 20)
+  const baseConfig = PHYSICS_PRESETS.macos_fluid;
+  const mass = 1.0;
+  const rawStiffness = 260;
+  const rawDamping = 20;
 
   // Modulate with animation speed multiplier
   // Higher speed => higher stiffness and scaled damping for swift settlement

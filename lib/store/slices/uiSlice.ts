@@ -23,6 +23,13 @@ export const uiActions = {
     updateState((prev) => ({ isFullPlayerOpen: open !== undefined ? open : !prev.isFullPlayerOpen }));
   },
 
+  toggleBackgroundMode(active?: boolean) {
+    updateState((prev) => {
+      const nextActive = active !== undefined ? active : !prev.isBackgroundMode;
+      return { isBackgroundMode: nextActive };
+    });
+  },
+
   toggleLyrics(open?: boolean) {
     updateState((prev) => {
       const nextOpen = open !== undefined ? open : !prev.isLyricsOpen;

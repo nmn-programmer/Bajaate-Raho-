@@ -46,9 +46,22 @@ export interface Track extends TrackMetadata {
   playCount?: number;
   isFavorite?: boolean;
   tagsDirty?: boolean; // Modified locally, needs remote write-back
+  filePath?: string; // Direct filesystem path (Tauri or desktop device)
+  localFolderName?: string; // Directory name on device
+  localFileHandleId?: string; // Native file system handle reference
+  lastModifiedMs?: number; // File last modified timestamp on disk
   aiConfidence?: number;
   aiIdentified?: boolean;
   addedAt?: string;
+}
+
+export interface LocalFolderConfig {
+  id: string;
+  name: string;
+  path: string; // Absolute path or display label
+  trackCount: number;
+  lastScannedAt: string;
+  autoRescan?: boolean;
 }
 
 export interface ApiFallbackKey {
@@ -120,8 +133,8 @@ export interface Playlist {
   updatedAt: string;
 }
 
-export type MotionPhysicsPreset = 'macos_fluid' | 'hyprland_kinetic' | 'cosmic_float' | 'bouncy_playful' | 'custom';
-export type ArtworkMotionMode = 'vinyl_spin' | 'breathing_pulse' | '3d_tilt' | 'static';
+export type MotionPhysicsPreset = 'macos_fluid';
+export type ArtworkMotionMode = 'vinyl_spin' | 'static';
 export type PageTransitionArchetype =
   | 'spatial_dock'
   | 'hyprland_slide'
@@ -129,11 +142,7 @@ export type PageTransitionArchetype =
   | 'origami_unfold'
   | 'portal_zoom'
   | 'fade_subtle';
-export type BootAnimationArchetype =
-  | 'vinyl_needle_drop'
-  | 'spectrum_bloom'
-  | 'gravity_cascade'
-  | 'minimal';
+export type BootAnimationArchetype = 'vinyl_needle_drop';
 
 export interface CustomizationSettings {
   theme: 'orange_flame' | 'neon_cyber' | 'cyberpunk' | 'oled_black' | 'sunset_glow' | 'sunset_gold' | 'emerald_night' | 'adaptive_atmosphere';
@@ -156,12 +165,9 @@ export interface CustomizationSettings {
   disableAmbientGlow?: boolean; // legacy alias
   disableParallax?: boolean; // legacy alias
   batterySaverPreset?: boolean; // legacy alias
-  // Physics & Motion Engine
+  // Physics & Motion Engine (Standardized macOS Fluid: mass 1.0, stiffness 260, damping 20)
   motionPreset?: MotionPhysicsPreset;
   animationSpeed?: number; // 0.5 to 2.0x
-  springStiffness?: number; // 100 - 600
-  springDamping?: number; // 10 - 45
-  springMass?: number; // 0.5 - 2.5
   artworkMotionMode?: ArtworkMotionMode;
   enableSpringPhysics?: boolean;
   enableKineticLists?: boolean;
@@ -174,13 +180,7 @@ export interface CustomizationSettings {
   enableBootAnimation?: boolean;
   bootAnimationArchetype?: BootAnimationArchetype;
   enablePullToRefresh?: boolean;
-  // Kinetic Trackpad & Scroll Damping Physics
-  enableScrollDamping?: boolean;
-  scrollDampingIntensity?: number; // 0.2 to 1.5
-  scrollFrictionProfile?: ScrollFrictionProfile;
 }
-
-export type ScrollFrictionProfile = 'tactile_inertial' | 'viscous_fluid' | 'feather_light';
 
 export interface EqualizerPreset {
   id: string;

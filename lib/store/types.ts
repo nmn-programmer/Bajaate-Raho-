@@ -7,6 +7,7 @@ import {
   CustomizationSettings,
   KeyFailoverLog,
   AiTaskInfo,
+  LocalFolderConfig,
 } from '@/types/audio';
 import { DynamicThemeColors } from '@/lib/audio/colorExtractor';
 
@@ -25,6 +26,7 @@ export interface PlayerState {
   repeatMode: 'off' | 'all' | 'one';
   activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
   isFullPlayerOpen: boolean;
+  isBackgroundMode: boolean;
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
   isYouTubeImportModalOpen: boolean;
@@ -41,6 +43,7 @@ export interface PlayerState {
   customization: CustomizationSettings;
   apiKeyConfig: ApiKeyConfig;
   remoteDrives: RemoteDriveConfig[];
+  localFolders: LocalFolderConfig[];
   playlists: Playlist[];
   failoverLogs: KeyFailoverLog[];
   cachedOfflineTrackIds: string[];
