@@ -63,12 +63,58 @@ const SettingsView = dynamic(() => import('@/components/workspace/SettingsView')
   ssr: false,
 });
 
+// Unified initialization hook that ensures the active workspace view (specifically HomeView)
+// is correctly mounted and its scroll container is reliably reset to top, with explicit validation.
+function useWorkspaceInitialization(activeTab: string) {
+  useEffect(() => {
+    let cancelled = false;
+    let rafId: number | null = null;
+
+    const performScrollReset = () => {
+      if (cancelled) return;
+      const scrollEl = document.getElementById('center-workspace-scroll');
+      if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
+    };
+
+    if (activeTab === 'home') {
+      // Validate that HomeView container is attached and ready in DOM before scrolling
+      const validateAndResetHome = (attempts = 0) => {
+        if (cancelled) return;
+        const homeEl = document.getElementById('home-view-container');
+        const scrollEl = document.getElementById('center-workspace-scroll');
+
+        if (homeEl && scrollEl) {
+          scrollEl.scrollTop = 0;
+        } else if (attempts < 8) {
+          rafId = requestAnimationFrame(() => validateAndResetHome(attempts + 1));
+        } else {
+          performScrollReset();
+        }
+      };
+
+      rafId = requestAnimationFrame(() => validateAndResetHome(0));
+    } else {
+      rafId = requestAnimationFrame(performScrollReset);
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [activeTab]);
+}
+
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
   const [isYouTubeImportModalOpen] = usePlayerStore((s) => s.isYouTubeImportModalOpen);
   const [isBackgroundMode] = usePlayerStore((s) => s.isBackgroundMode);
   const currentTrackRef = useRef(currentTrack);
+  
+  // Activate unified workspace view initialization and scroll validation
+  useWorkspaceInitialization(activeTab);
   
   useEffect(() => {
     currentTrackRef.current = currentTrack;
@@ -166,14 +212,6 @@ export default function HomePage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [actions]);
-
-  // Ensure center workspace scroll is restored to top when switching tabs
-  useEffect(() => {
-    const scrollEl = document.getElementById('center-workspace-scroll');
-    if (scrollEl) {
-      scrollEl.scrollTop = 0;
-    }
-  }, [activeTab]);
 
   // Render all workspace views persistently to eliminate tab switching delay & skeleton loading
   const renderActiveView = () => {

@@ -18,6 +18,7 @@ export interface TrackMetadata {
   musicalKey?: string;
   replayGainLUFS?: number;
   comment?: string;
+  lyrics?: string;
   lrcLyrics?: string;
   waveformPeaks?: number[]; // Pre-computed lightweight amplitude peaks (e.g. 64-100 normalized float values)
 }
@@ -135,7 +136,7 @@ export interface Playlist {
 }
 
 export type MotionPhysicsPreset = 'macos_fluid';
-export type ArtworkMotionMode = 'vinyl_spin' | 'static';
+export type ArtworkMotionMode = 'vinyl_spin' | 'breathing_pulse' | '3d_tilt' | 'static';
 export type PageTransitionArchetype =
   | 'spatial_dock'
   | 'hyprland_slide'

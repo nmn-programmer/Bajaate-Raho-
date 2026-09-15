@@ -6,6 +6,7 @@ import { Track, Playlist } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { getAlbumsAggregate, getArtistsAggregate, getLibraryMetrics } from '@/lib/store/libraryIndex';
 import { motion, AnimatePresence } from 'motion/react';
+import { PlaylistCover } from '@/components/ui/PlaylistCover';
 import {
   Play,
   Pause,
@@ -538,9 +539,9 @@ export function HomeView() {
                   <div className="flex items-center gap-3.5">
                     {/* Cover Art with Play Overlay */}
                     <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-md">
-                      <img
-                        src={cover}
-                        alt={pl.name}
+                      <PlaylistCover
+                        playlist={pl}
+                        tracks={tracks}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                       {/* 1-Tap Play Button Overlay */}

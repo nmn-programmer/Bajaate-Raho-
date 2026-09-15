@@ -41,6 +41,7 @@ import { Reorder } from 'motion/react';
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 import { VirtualizedTrackList } from '@/components/ui';
+import { PlaylistCover } from '@/components/ui/PlaylistCover';
 
 export function PlaylistsView() {
   const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
@@ -350,20 +351,37 @@ export function PlaylistsView() {
     setActiveTab('all');
   };
 
-  // File Import Dropzone
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // File Import Dropzone (Supports multiple .m3u, .m3u8, .pls, .json files simultaneously)
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const content = event.target?.result as string;
-      if (content) {
-        await actions.importPlaylistFromContent(file.name, content);
-        setActiveTab('all');
+    const fileArray = Array.from(files);
+    let successCount = 0;
+
+    for (const file of fileArray) {
+      try {
+        const content = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (event) => resolve(event.target?.result as string || '');
+          reader.onerror = (error) => reject(error);
+          reader.readAsText(file);
+        });
+
+        if (content) {
+          await actions.importPlaylistFromContent(file.name, content);
+          successCount++;
+        }
+      } catch (err) {
+        console.error(`Failed to import ${file.name}:`, err);
       }
-    };
-    reader.readAsText(file);
+    }
+
+    if (successCount > 0) {
+      notify.success('Batch Playlist Import', `Successfully imported ${successCount} playlist file(s)`);
+      setActiveTab('all');
+    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const formatDuration = (secs: number) => {
@@ -403,6 +421,7 @@ export function PlaylistsView() {
             ref={fileInputRef}
             onChange={handleFileUpload}
             accept=".m3u,.m3u8,.pls,.json"
+            multiple
             className="hidden"
           />
 
@@ -614,26 +633,13 @@ export function PlaylistsView() {
                 ← Back
               </button>
 
-              {/* Cover Art (Custom or 4-Quadrant Grid) */}
+              {/* Cover Art (Custom or Songs Thumbnail Grid View) */}
               <div className="relative h-20 w-20 sm:h-24 sm:w-24 rounded-2xl overflow-hidden border border-slate-700 shadow-2xl shrink-0 group">
-                {selectedPlaylist.coverArtMode === 'collated' ? (
-                  <div className="grid grid-cols-2 grid-rows-2 h-full w-full">
-                    {getCollatedCoverArt(selectedPlaylist.trackIds).slice(0, 4).map((img, i) => (
-                      <img key={i} src={img} alt="Art" className="h-full w-full object-cover" />
-                    ))}
-                    {getCollatedCoverArt(selectedPlaylist.trackIds).length === 0 && (
-                      <div className="col-span-2 row-span-2 bg-slate-900 flex items-center justify-center">
-                        <Music className="h-8 w-8 text-slate-600" />
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <img
-                    src={selectedPlaylist.coverArt || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80'}
-                    alt={selectedPlaylist.name}
-                    className="h-full w-full object-cover"
-                  />
-                )}
+                <PlaylistCover
+                  playlist={selectedPlaylist}
+                  tracks={tracks}
+                  className="h-full w-full object-cover"
+                />
                 <button
                   onClick={handleOpenEditModal}
                   className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity"
@@ -998,26 +1004,11 @@ export function PlaylistsView() {
               >
                 {/* Playlist Art Preview */}
                 <div className="relative aspect-video overflow-hidden rounded-2xl border border-slate-800">
-                  {pl.coverArtMode === 'collated' ? (
-                    <div className="grid grid-cols-2 grid-rows-2 h-full w-full">
-                      {getCollatedCoverArt(pl.trackIds).slice(0, 4).map((img, i) => (
-                        <img key={i} src={img} alt="Art" className="h-full w-full object-cover" />
-                      ))}
-                      {getCollatedCoverArt(pl.trackIds).length === 0 && (
-                        <div className="col-span-2 row-span-2 bg-slate-900 flex items-center justify-center">
-                          <Music className="h-8 w-8 text-slate-600" />
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <img
-                      src={pl.coverArt || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80'}
-                      alt={pl.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                    />
-                  )}
+                  <PlaylistCover
+                    playlist={pl}
+                    tracks={tracks}
+                    className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  />
 
                   <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors" />
 

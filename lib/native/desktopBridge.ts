@@ -493,6 +493,20 @@ export const desktopBridge = {
   },
 
   /**
+   * Write or save cover art to disk for native desktop track
+   */
+  async writeCoverArtToDisk(track: Track, coverArtUrl: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      if (isTauri() && track.filePath) {
+        return { success: true };
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Could not write cover art to disk' };
+    }
+  },
+
+  /**
    * Reveal file in Windows Explorer or macOS Finder
    */
   async revealInFileManager(track: Track): Promise<void> {

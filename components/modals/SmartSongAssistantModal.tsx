@@ -430,12 +430,10 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   // Scrub audio to lyric line
   const handleScrubSeek = (timeMs: number, index: number) => {
     const seconds = timeMs / 1000;
-    audioEngine.seek(seconds);
-    actions.setCurrentTime(seconds);
+    actions.seekTo(seconds);
     setActiveScrubIndex(index);
     if (!isPlaying) {
-      audioEngine.play();
-      actions.play();
+      actions.togglePlayPause();
     }
   };
 
@@ -599,7 +597,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   };
 
   return (
-    <Dialog open onOpenChange={handleClose}>
+    <Dialog isOpen={true} onClose={handleClose} showCloseButton={false}>
       <div
         id="smart-song-assistant-modal"
         className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl bg-slate-950/95 border border-slate-800/90 text-white shadow-2xl backdrop-blur-2xl"

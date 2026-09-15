@@ -17,9 +17,9 @@ export const playlistsActions = {
     const newPl: Playlist = {
       id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: name.trim() || 'New Playlist',
-      description: description || 'Custom AI Playlist',
-      coverArt: options?.coverArt || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
-      coverArtMode: options?.coverArtMode || 'custom',
+      description: description || 'Custom Playlist',
+      coverArt: options?.coverArt,
+      coverArtMode: options?.coverArtMode || (options?.coverArt ? 'custom' : 'collated'),
       trackIds,
       isSmart: options?.isSmart || false,
       smartPrompt: options?.smartPrompt,

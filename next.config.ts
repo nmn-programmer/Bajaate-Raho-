@@ -1,8 +1,11 @@
 import type {NextConfig} from 'next';
 
+const isTauriExport = process.env.NEXT_EXPORT === 'true';
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
+  ...(isTauriExport ? { output: 'export' } : {}),
   experimental: {
     serverActions: {
       bodySizeLimit: '15mb',
@@ -13,6 +16,7 @@ const nextConfig: NextConfig = {
   },
   // Allow access to remote image placeholder.
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',
@@ -34,7 +38,6 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  // output: 'standalone',
   transpilePackages: ['motion'],
   // Custom headers to prevent HTTP caching of Service Worker and Workbox scripts
   async headers() {

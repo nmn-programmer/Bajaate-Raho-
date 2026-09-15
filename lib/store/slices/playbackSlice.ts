@@ -833,6 +833,10 @@ export const playbackActions = {
     updateState({ repeatMode: next });
   },
 
+  cycleRepeat() {
+    playbackActions.cycleRepeatMode();
+  },
+
   clearPlaybackError() {
     updateState({ playbackError: null });
   },
