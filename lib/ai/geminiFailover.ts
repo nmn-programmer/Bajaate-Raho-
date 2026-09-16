@@ -135,11 +135,12 @@ export async function executeWithFailover<T>(
     candidateKeys.push(userKeys[0]);
   }
 
-  // 3. Always attach server environment key as ultimate fallback engine if configured
-  if (process.env.GEMINI_API_KEY && !seenKeyStrings.has(process.env.GEMINI_API_KEY.trim())) {
+  // 3. Always attach environment key as fallback engine if configured
+  const envKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+  if (envKey && !seenKeyStrings.has(envKey.trim())) {
     candidateKeys.push({
-      key: process.env.GEMINI_API_KEY.trim(),
-      label: 'Internal Fallback Engine',
+      key: envKey.trim(),
+      label: 'Default Gemini Engine',
       isServerFallback: true,
     });
     if (userKeys.length === 0) {

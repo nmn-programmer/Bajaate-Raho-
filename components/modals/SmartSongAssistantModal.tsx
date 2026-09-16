@@ -10,6 +10,7 @@ import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { desktopBridge, isTauri, supportsFileSystemAccess } from '@/lib/native/desktopBridge';
+import { resolveSongCandidates, enrichSongAssets, transcribeAudioLyrics } from '@/lib/ai/songAssistantClient';
 import { notify } from '@/lib/toast';
 import {
   Sparkles,
@@ -255,21 +256,13 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         throw new Error('Failed to generate audio slice from track.');
       }
 
-      // 3. Call Server-side Transcribe Lyrics API
-      const res = await fetch('/api/ai/song-assistant/transcribe-lyrics', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          audioSnippetBase64: snippet.base64Audio,
-          audioMimeType: 'audio/wav',
-          keyConfig: apiKeyConfig,
-        }),
+      // 3. Transcribe Lyrics via Client / API Engine
+      const data = await transcribeAudioLyrics({
+        audioSnippetBase64: snippet.base64Audio,
+        audioMimeType: 'audio/wav',
+        vocalLanguageHint: undefined,
+        keyConfig: apiKeyConfig,
       });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to transcribe lyrics from audio snippet.');
-      }
 
       setTranscriptionResult({
         lyrics: data.transcribedLyrics || '',
