@@ -41,7 +41,7 @@ import {
 } from './connectors';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { Track } from '@/types/audio';
-import { writeId3v2TagsToAudio } from '@/lib/audio/tagParser';
+import { writeId3v2TagsToAudio, parseLrcLyrics } from '@/lib/audio/tagParser';
 
 export class SmartIdentificationManager {
   private static instance: SmartIdentificationManager | null = null;
@@ -394,7 +394,10 @@ export class SmartIdentificationManager {
     const meta = result.metadata;
     const artUrl = meta.artwork?.url || track.coverArt;
     const synced = result.lyrics?.syncedLyrics;
+    const plainLyrics = result.lyrics?.plainLyrics;
     const audioSrc = result.audioSource;
+    const effectiveLrc = synced || track.lrcLyrics;
+    const parsedLyrics = effectiveLrc ? parseLrcLyrics(effectiveLrc) : track.parsedLyrics;
 
     const updated: Track = {
       ...track,
@@ -406,7 +409,11 @@ export class SmartIdentificationManager {
       bpm: meta.bpm || track.bpm,
       musicalKey: meta.musicalKey || track.musicalKey,
       coverArt: artUrl,
-      lrcLyrics: synced || track.lrcLyrics,
+      lrcLyrics: effectiveLrc,
+      lyrics: plainLyrics || track.lyrics,
+      parsedLyrics,
+      aiConfidence: result.compositeConfidence || track.aiConfidence,
+      aiIdentified: true,
       tagsDirty: true,
       lastModifiedMs: Date.now(),
     };

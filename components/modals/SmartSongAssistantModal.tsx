@@ -632,6 +632,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
             bpm: updates.bpm,
             musicalKey: updates.musicalKey,
             lrcLyrics: updates.lrcLyrics,
+            coverArt: updates.coverArt,
           });
 
           if (updates.coverArt) {

@@ -195,6 +195,21 @@ export function SmartIdentificationView() {
           if (original) {
             const updated = smartIdManager.applyResultToTrack(original, current);
             actions.updateTrack(original.id, updated);
+
+            // If desktop Tauri app and local file path exists, bake tags and cover art to disk
+            if (isTauri() && original.filePath) {
+              desktopBridge.saveTagsToAudioFile(original.filePath, {
+                title: updated.title,
+                artist: updated.artist,
+                album: updated.album,
+                year: updated.year,
+                genre: updated.genre,
+                coverArtUrl: updated.coverArt,
+                lyrics: updated.lrcLyrics,
+              }).then((success) => {
+                if (success) actions.markTrackTagsSaved(original.id);
+              }).catch(() => {});
+            }
           }
         },
       });
@@ -225,35 +240,51 @@ export function SmartIdentificationView() {
     if (!activeTrack) return;
 
     try {
+      let currentUpdated = activeTrack;
       // If we have an identification result, apply it
       if (activeResult) {
-        const updated = smartIdManager.applyResultToTrack(activeTrack, activeResult);
-        actions.updateTrack(activeTrack.id, updated);
+        currentUpdated = smartIdManager.applyResultToTrack(activeTrack, activeResult);
+        actions.updateTrack(activeTrack.id, currentUpdated);
       }
 
       // If desktop Tauri app and local file path exists
-      if (isTauri() && activeTrack.filePath) {
-        notify.info('Writing ID3 to Disk...', activeTrack.title);
+      if (isTauri() && currentUpdated.filePath) {
+        notify.info('Writing ID3 to Disk...', currentUpdated.title);
         // Tauri file writing handled via desktop bridge
-        const success = await desktopBridge.saveTagsToAudioFile(activeTrack.filePath, {
-          title: activeResult?.metadata.title || activeTrack.title,
-          artist: activeResult?.metadata.artist || activeTrack.artist,
-          album: activeResult?.metadata.album || activeTrack.album,
-          year: activeResult?.metadata.year || activeTrack.year,
-          genre: activeResult?.metadata.genre || activeTrack.genre,
-          coverArtUrl: activeResult?.metadata.artwork?.url || activeTrack.coverArt,
-          lyrics: activeResult?.lyrics?.syncedLyrics || activeTrack.lrcLyrics,
+        const success = await desktopBridge.saveTagsToAudioFile(currentUpdated.filePath, {
+          title: currentUpdated.title,
+          artist: currentUpdated.artist,
+          album: currentUpdated.album,
+          year: currentUpdated.year,
+          genre: currentUpdated.genre,
+          coverArtUrl: currentUpdated.coverArt,
+          lyrics: currentUpdated.lrcLyrics,
         });
 
         if (success) {
-          actions.markTrackTagsSaved(activeTrack.id);
-          notify.success('Embedded to Disk File', 'ID3v2 tags and cover art baked into audio file.');
+          actions.markTrackTagsSaved(currentUpdated.id);
+          notify.success('Embedded to Disk File', 'ID3v2 tags, high-res artwork, and synced lyrics baked into audio file & folder.');
         } else {
           notify.success('Saved to Library', 'Tags preserved locally in persistent database.');
         }
+      } else if (currentUpdated.source === 'local_dir' || currentUpdated.filePath) {
+        await desktopBridge.writeTagsToDisk(currentUpdated, {
+          title: currentUpdated.title,
+          artist: currentUpdated.artist,
+          album: currentUpdated.album,
+          year: currentUpdated.year,
+          genre: currentUpdated.genre,
+          bpm: currentUpdated.bpm,
+          musicalKey: currentUpdated.musicalKey,
+          comment: currentUpdated.comment,
+          lrcLyrics: currentUpdated.lrcLyrics,
+          coverArt: currentUpdated.coverArt,
+        });
+        actions.markTrackTagsSaved(currentUpdated.id);
+        notify.success('Saved to Disk File', 'Tags and synced lyrics saved.');
       } else {
-        actions.markTrackTagsSaved(activeTrack.id);
-        notify.success('Saved & Embedded', 'Tags, high-res artwork, and synced lyrics saved.');
+        actions.markTrackTagsSaved(currentUpdated.id);
+        notify.success('Saved to Library', 'Tags, high-res artwork, and synced lyrics saved.');
       }
     } catch (err: any) {
       notify.error('Save Failed', err?.message || 'Could not write ID3 tags.');

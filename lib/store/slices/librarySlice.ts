@@ -9,6 +9,7 @@ import {
   parseLrcLyrics,
 } from '@/lib/audio/tagParser';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
+import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist } from '../core';
 import { playbackActions } from './playbackSlice';
 
@@ -276,12 +277,33 @@ export const libraryActions = {
   updateTrack(trackId: string, updatedTrack: Partial<Track> | Track) {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
+
+    let parsedLyrics = updatedTrack.parsedLyrics;
+    if (!parsedLyrics && (updatedTrack.lrcLyrics || track.lrcLyrics)) {
+      parsedLyrics = parseLrcLyrics(updatedTrack.lrcLyrics || track.lrcLyrics || '');
+    }
+
     const nextTrack: Track = {
       ...track,
       ...updatedTrack,
+      parsedLyrics: parsedLyrics || track.parsedLyrics,
       id: trackId,
     };
     audioStorage.updateTrack(nextTrack).catch(silentCatch);
+
+    if (
+      nextTrack.coverArt &&
+      nextTrack.coverArt !== track.coverArt &&
+      globalState.currentTrack?.id === trackId
+    ) {
+      extractArtworkColors(nextTrack.coverArt)
+        .then((dynColors) => {
+          updateState({ dynamicColors: dynColors });
+          applyThemeVariablesToDocument(dynColors);
+        })
+        .catch(silentCatch);
+    }
+
     updateState((prev) => ({
       tracks: prev.tracks.map((t) => (t.id === trackId ? nextTrack : t)),
       queue: prev.queue.map((t) => (t.id === trackId ? nextTrack : t)),
@@ -316,7 +338,10 @@ export const libraryActions = {
     // If local device track, write directly to the physical file on disk
     if (track.source === 'local_dir' || track.filePath) {
       try {
-        const diskRes = await desktopBridge.writeTagsToDisk(track, metadata || {});
+        const diskRes = await desktopBridge.writeTagsToDisk(track, {
+          ...(metadata || {}),
+          coverArt: updated.coverArt,
+        });
         if (diskRes.success) {
           notify.success('Physical File Updated', `ID3 tags written directly into local file`);
         }
@@ -469,6 +494,7 @@ export const libraryActions = {
           musicalKey: track.musicalKey,
           comment: track.comment,
           lrcLyrics: track.lrcLyrics,
+          coverArt: track.coverArt,
         });
         if (diskRes.success) {
           writtenToDisk = true;

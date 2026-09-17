@@ -13,7 +13,7 @@
  */
 
 import { Track, TrackMetadata, LocalFolderConfig } from '@/types/audio';
-import { extractId3Metadata, writeId3v2TagsToAudio, generateProceduralCoverArt } from '@/lib/audio/tagParser';
+import { extractId3Metadata, writeId3v2TagsToAudio, generateProceduralCoverArt, parseLrcLyrics } from '@/lib/audio/tagParser';
 import { notify } from '@/lib/toast';
 
 // Runtime detection
@@ -234,6 +234,37 @@ export async function scanDirectoryHandle(
 }
 
 /**
+ * Resolves an image URL (http/https or data URI) to Base64 payload and MIME type
+ * for native ID3/FLAC embedding and disk storage.
+ */
+export async function resolveImageBytes(url?: string): Promise<{ dataBase64: string; mimeType: string } | null> {
+  if (!url) return null;
+  if (url.startsWith('data:')) {
+    const match = url.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      return { mimeType: match[1], dataBase64: match[2] };
+    }
+  }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)));
+    }
+    const dataBase64 = btoa(binary);
+    return { dataBase64, mimeType: blob.type || 'image/jpeg' };
+  } catch (err) {
+    console.warn('Could not resolve image bytes for embedding:', err);
+    return null;
+  }
+}
+
+/**
  * Native Desktop Bridge Interface
  */
 export const desktopBridge = {
@@ -264,7 +295,7 @@ export const desktopBridge = {
         const folderName = folderPath.split(/[/\\]/).filter(Boolean).pop() || 'Music Library';
 
         // Call Tauri backend to scan directory
-        const { invoke } = await import('@tauri-apps/api/core');
+        const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
         const result: any = await invoke('scan_local_folder', { folderPath });
 
         const rawTracks: any[] = result?.tracks || [];
@@ -280,6 +311,19 @@ export const desktopBridge = {
             const title = t.title || t.fileName.replace(/\.[^/.]+$/, '');
             const artist = t.artist || 'Unknown Artist';
 
+            let trackCoverArt = t.coverArt;
+            if (trackCoverArt) {
+              if (!trackCoverArt.startsWith('data:') && !trackCoverArt.startsWith('http')) {
+                trackCoverArt = convertFileSrc(trackCoverArt);
+              }
+            } else {
+              trackCoverArt = generateProceduralCoverArt(title, artist);
+            }
+
+            const rawLyrics = t.lrcLyrics || undefined;
+            const parsedLyrics = rawLyrics ? parseLrcLyrics(rawLyrics) : undefined;
+            const audioPlayUrl = convertFileSrc(t.filePath);
+
             tracks.push({
               id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
               title,
@@ -289,8 +333,10 @@ export const desktopBridge = {
               genre: t.genre || 'Local Audio',
               bpm: t.bpm,
               duration: t.duration || 180,
-              coverArt: t.coverArt || generateProceduralCoverArt(title, artist),
-              url: `asset://${t.filePath}`,
+              coverArt: trackCoverArt,
+              lrcLyrics: rawLyrics,
+              parsedLyrics,
+              url: audioPlayUrl,
               format: t.format || 'mp3',
               fileSize: t.fileSize,
               source: 'local_dir',
@@ -359,27 +405,45 @@ export const desktopBridge = {
   async rescanFolder(folder: LocalFolderConfig): Promise<Track[]> {
     if (isTauri()) {
       try {
-        const { invoke } = await import('@tauri-apps/api/core');
+        const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
         const result: any = await invoke('scan_local_folder', { folderPath: folder.path });
-        return (result?.tracks || []).map((t: any, idx: number) => ({
-          id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
-          title: t.title || t.fileName.replace(/\.[^/.]+$/, ''),
-          artist: t.artist || 'Unknown Artist',
-          album: t.album || folder.name,
-          year: t.year || new Date().getFullYear(),
-          genre: t.genre || 'Local Audio',
-          bpm: t.bpm,
-          duration: t.duration || 180,
-          coverArt: t.coverArt || generateProceduralCoverArt(t.title || t.fileName, t.artist || 'Unknown'),
-          url: `asset://${t.filePath}`,
-          format: t.format || 'mp3',
-          fileSize: t.fileSize,
-          source: 'local_dir',
-          filePath: t.filePath,
-          remotePath: t.relativePath || t.fileName,
-          localFolderName: folder.name,
-          isOfflineCached: true,
-        }));
+        return (result?.tracks || []).map((t: any, idx: number) => {
+          const title = t.title || t.fileName.replace(/\.[^/.]+$/, '');
+          const artist = t.artist || 'Unknown Artist';
+          let trackCoverArt = t.coverArt;
+          if (trackCoverArt) {
+            if (!trackCoverArt.startsWith('data:') && !trackCoverArt.startsWith('http')) {
+              trackCoverArt = convertFileSrc(trackCoverArt);
+            }
+          } else {
+            trackCoverArt = generateProceduralCoverArt(title, artist);
+          }
+          const rawLyrics = t.lrcLyrics || undefined;
+          const parsedLyrics = rawLyrics ? parseLrcLyrics(rawLyrics) : undefined;
+          const audioPlayUrl = convertFileSrc(t.filePath);
+
+          return {
+            id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
+            title,
+            artist,
+            album: t.album || folder.name,
+            year: t.year || new Date().getFullYear(),
+            genre: t.genre || 'Local Audio',
+            bpm: t.bpm,
+            duration: t.duration || 180,
+            coverArt: trackCoverArt,
+            lrcLyrics: rawLyrics,
+            parsedLyrics,
+            url: audioPlayUrl,
+            format: t.format || 'mp3',
+            fileSize: t.fileSize,
+            source: 'local_dir',
+            filePath: t.filePath,
+            remotePath: t.relativePath || t.fileName,
+            localFolderName: folder.name,
+            isOfflineCached: true,
+          };
+        });
       } catch (e) {
         console.error('Rescan failed:', e);
         return [];
@@ -453,8 +517,11 @@ export const desktopBridge = {
    */
   async writeTagsToDisk(
     track: Track,
-    updatedMeta: Partial<TrackMetadata>
+    updatedMeta: Partial<TrackMetadata> & { coverArt?: string }
   ): Promise<{ success: boolean; error?: string }> {
+    const targetCoverArt = updatedMeta.coverArt || track.coverArt;
+    const imgData = await resolveImageBytes(targetCoverArt);
+
     // 1. Tauri Native Desktop mode
     if (isTauri() && track.filePath) {
       try {
@@ -471,6 +538,8 @@ export const desktopBridge = {
             musicalKey: updatedMeta.musicalKey ?? track.musicalKey,
             comment: updatedMeta.comment ?? track.comment,
             lrcLyrics: updatedMeta.lrcLyrics ?? track.lrcLyrics,
+            coverArtBase64: imgData?.dataBase64,
+            coverArtMime: imgData?.mimeType,
           },
         });
         return { success: true };
@@ -499,7 +568,16 @@ export const desktopBridge = {
           lrcLyrics: updatedMeta.lrcLyrics ?? track.lrcLyrics,
         };
 
-        const updatedTaggedBuffer = writeId3v2TagsToAudio(buffer, fullMeta);
+        let coverBytes: Uint8Array | undefined;
+        if (imgData?.dataBase64) {
+          const binaryStr = atob(imgData.dataBase64);
+          coverBytes = new Uint8Array(binaryStr.length);
+          for (let i = 0; i < binaryStr.length; i++) {
+            coverBytes[i] = binaryStr.charCodeAt(i);
+          }
+        }
+
+        const updatedTaggedBuffer = writeId3v2TagsToAudio(buffer, fullMeta, coverBytes, imgData?.mimeType);
 
         // Write directly back to physical file on disk
         const writable = await (handle as any).createWritable();
@@ -525,6 +603,26 @@ export const desktopBridge = {
   async writeCoverArtToDisk(track: Track, coverArtUrl: string): Promise<{ success: boolean; error?: string }> {
     try {
       if (isTauri() && track.filePath) {
+        const imgData = await resolveImageBytes(coverArtUrl);
+        if (imgData) {
+          const { invoke } = await import('@tauri-apps/api/core');
+          await invoke('write_audio_tags', {
+            filePath: track.filePath,
+            metadata: {
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              year: track.year,
+              genre: track.genre,
+              bpm: track.bpm,
+              musicalKey: track.musicalKey,
+              comment: track.comment,
+              lrcLyrics: track.lrcLyrics,
+              coverArtBase64: imgData.dataBase64,
+              coverArtMime: imgData.mimeType,
+            },
+          });
+        }
         return { success: true };
       }
       return { success: true };
@@ -583,6 +681,7 @@ export const desktopBridge = {
   ): Promise<boolean> {
     if (isTauri() && filePath) {
       try {
+        const imgData = await resolveImageBytes(tags.coverArtUrl);
         const { invoke } = await import('@tauri-apps/api/core');
         await invoke('write_audio_tags', {
           filePath,
@@ -594,6 +693,8 @@ export const desktopBridge = {
             genre: tags.genre,
             comment: '',
             lrcLyrics: tags.lyrics,
+            coverArtBase64: imgData?.dataBase64,
+            coverArtMime: imgData?.mimeType,
           },
         });
         return true;

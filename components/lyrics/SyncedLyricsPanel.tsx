@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { Sparkles, Mic2, Music, RefreshCw, Volume2, SlidersHorizontal, RotateCcw, Target, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface SyncedLyricsPanelProps {
@@ -19,7 +20,9 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
   const [showSyncControls, setShowSyncControls] = useState<boolean>(true);
 
-  const lyrics = currentTrack?.parsedLyrics || [];
+  const lyrics = (currentTrack?.parsedLyrics && currentTrack.parsedLyrics.length > 0)
+    ? currentTrack.parsedLyrics
+    : (currentTrack?.lrcLyrics ? parseLrcLyrics(currentTrack.lrcLyrics) : []);
   const currentOffsetMs = currentTrack?.lyricsSyncOffsetMs || 0;
   const currentOffsetSec = (currentOffsetMs / 1000).toFixed(1);
   const formattedOffsetSign = currentOffsetMs > 0 ? '+' : '';
