@@ -18,6 +18,33 @@ interface NavItem {
   badge?: string | number;
 }
 
+// Proactively prefetch code-split view chunk on pointer hover for near-zero transition latency
+const preloadTabChunk = (tab: PlayerState['activeTab']) => {
+  switch (tab) {
+    case 'library':
+      import('@/components/workspace/LibraryView');
+      break;
+    case 'playlists':
+      import('@/components/workspace/PlaylistsView');
+      break;
+    case 'ai_magic':
+      import('@/components/workspace/AiMagicView');
+      break;
+    case 'tagging':
+      import('@/components/workspace/TaggingQueueView');
+      break;
+    case 'drives':
+      import('@/components/workspace/RemoteDrivesView');
+      break;
+    case 'offline':
+      import('@/components/workspace/OfflineVaultView');
+      break;
+    case 'settings':
+      import('@/components/workspace/SettingsView');
+      break;
+  }
+};
+
 export function NavigationSidebar() {
   const [
     { trackCount, dirtyTagsCount, playlistsCount, remoteDrivesCount, offlineCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
@@ -41,7 +68,7 @@ export function NavigationSidebar() {
     { id: 'library', label: 'Audio Library', badge: trackCount },
     { id: 'playlists', label: 'Playlists', badge: playlistsCount },
     { id: 'ai_magic', label: 'AI Magic & Vibes' },
-    { id: 'tagging', label: 'Batch Tagging', badge: dirtyTagsCount || undefined },
+    { id: 'tagging', label: 'Smart Identification', badge: dirtyTagsCount || undefined },
     { id: 'drives', label: 'Drives & Storage', badge: remoteDrivesCount },
     { id: 'offline', label: 'Offline Vault', badge: offlineCount || undefined },
     { id: 'settings', label: 'Settings & DSP' },
@@ -95,7 +122,10 @@ export function NavigationSidebar() {
                 key={item.id}
                 id={`nav-tab-${item.id}`}
                 onClick={() => actions.setActiveTab(item.id)}
-                onMouseEnter={() => setHoveredTab(item.id)}
+                onMouseEnter={() => {
+                  setHoveredTab(item.id);
+                  preloadTabChunk(item.id);
+                }}
                 onMouseLeave={() => setHoveredTab(null)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={`${item.label}${item.badge !== undefined ? ` (${item.badge})` : ''}`}

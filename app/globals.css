@@ -1,4 +1,11 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@source "../components";
+@source "../app";
+@source "../lib";
+@source "../hooks";
+@source "../src";
 
 :root {
   --app-bg: #080c14;
@@ -340,27 +347,61 @@ html[data-theme="adaptive_atmosphere"] {
 .reduce-motion [class*="backdrop-blur"],
 .no-blur .glass-panel,
 .no-blur .glass-pill,
-.no-blur [class*="backdrop-blur"] {
+.no-blur [class*="backdrop-blur"],
+.battery-saver-active .glass-panel,
+.battery-saver-active .glass-pill,
+.battery-saver-active [class*="backdrop-blur"],
+.window-hidden .glass-panel,
+.window-hidden .glass-pill,
+.window-hidden [class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+.battery-saver-active [class*="blur-"],
+.no-ambient-glow [class*="blur-"],
+.window-hidden [class*="blur-"] {
+  filter: none !important;
+  opacity: 0 !important;
+  display: none !important;
 }
 
 .no-ambient-glow [class*="shadow-orange-"],
 .no-ambient-glow [class*="shadow-rose-"],
 .no-ambient-glow [class*="shadow-red-"],
 .no-ambient-glow [class*="shadow-purple-"],
-.no-ambient-glow [class*="shadow-2xl"] {
+.no-ambient-glow [class*="shadow-2xl"],
+.battery-saver-active [class*="shadow-orange-"],
+.battery-saver-active [class*="shadow-rose-"],
+.battery-saver-active [class*="shadow-red-"],
+.battery-saver-active [class*="shadow-purple-"],
+.battery-saver-active [class*="shadow-2xl"],
+.window-hidden [class*="shadow-orange-"],
+.window-hidden [class*="shadow-rose-"],
+.window-hidden [class*="shadow-red-"],
+.window-hidden [class*="shadow-purple-"],
+.window-hidden [class*="shadow-2xl"] {
   box-shadow: none !important;
 }
 
-.no-parallax {
+.no-parallax,
+.battery-saver-active .no-parallax,
+.battery-saver-active [class*="transform"],
+.window-hidden [class*="transform"] {
   transform: none !important;
   perspective: none !important;
 }
 
 .reduce-motion .animate-spin-slow,
-.reduce-motion [class*="animate-wave-"] {
+.reduce-motion [class*="animate-wave-"],
+.battery-saver-active .animate-spin-slow,
+.battery-saver-active [class*="animate-wave-"],
+.battery-saver-active [class*="animate-spin"],
+.window-hidden .animate-spin-slow,
+.window-hidden [class*="animate-wave-"],
+.window-hidden [class*="animate-spin"] {
   animation: none !important;
+  animation-play-state: paused !important;
 }
 
 /* Accessibility Focus Rings & Skip Link */

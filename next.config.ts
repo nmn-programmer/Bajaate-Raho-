@@ -5,11 +5,21 @@ const isTauriExport = process.env.NEXT_EXPORT === 'true';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
+  allowedDevOrigins: [
+    'localhost:3000',
+    '127.0.0.1:3000',
+    '*.run.app',
+    '*.asia-southeast1.run.app',
+  ],
   ...(isTauriExport ? { output: 'export' } : {}),
   experimental: {
-    serverActions: {
-      bodySizeLimit: '15mb',
-    },
+    ...(!isTauriExport
+      ? {
+          serverActions: {
+            bodySizeLimit: '15mb',
+          },
+        }
+      : {}),
   },
   typescript: {
     ignoreBuildErrors: false,
@@ -39,62 +49,66 @@ const nextConfig: NextConfig = {
     ],
   },
   transpilePackages: ['motion'],
-  // Custom headers to prevent HTTP caching of Service Worker and Workbox scripts
-  async headers() {
-    return [
-      {
-        source: '/sw.js',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'no-cache, no-store, must-revalidate',
-          },
-          {
-            key: 'Pragma',
-            value: 'no-cache',
-          },
-          {
-            key: 'Expires',
-            value: '0',
-          },
-        ],
-      },
-      {
-        source: '/workbox-:path(.*)',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'no-cache, no-store, must-revalidate',
-          },
-          {
-            key: 'Pragma',
-            value: 'no-cache',
-          },
-          {
-            key: 'Expires',
-            value: '0',
-          },
-        ],
-      },
-      {
-        source: '/manifest.webmanifest',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'no-cache, no-store, must-revalidate',
-          },
-          {
-            key: 'Pragma',
-            value: 'no-cache',
-          },
-          {
-            key: 'Expires',
-            value: '0',
-          },
-        ],
-      },
-    ];
-  },
+  // Custom headers to prevent HTTP caching of Service Worker and Workbox scripts (only on dynamic/server runtime, not in static export)
+  ...(!isTauriExport
+    ? {
+        async headers() {
+          return [
+            {
+              source: '/sw.js',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'no-cache, no-store, must-revalidate',
+                },
+                {
+                  key: 'Pragma',
+                  value: 'no-cache',
+                },
+                {
+                  key: 'Expires',
+                  value: '0',
+                },
+              ],
+            },
+            {
+              source: '/workbox-:path(.*)',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'no-cache, no-store, must-revalidate',
+                },
+                {
+                  key: 'Pragma',
+                  value: 'no-cache',
+                },
+                {
+                  key: 'Expires',
+                  value: '0',
+                },
+              ],
+            },
+            {
+              source: '/manifest.webmanifest',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'no-cache, no-store, must-revalidate',
+                },
+                {
+                  key: 'Pragma',
+                  value: 'no-cache',
+                },
+                {
+                  key: 'Expires',
+                  value: '0',
+                },
+              ],
+            },
+          ];
+        },
+      }
+    : {}),
   webpack: (config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modifyâfile watching is disabled to prevent flickering during agent edits.

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useMemo, useDeferredValue } from 'react';
+import React, { useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
@@ -59,6 +59,7 @@ export function LibraryView() {
       isAiProcessing,
       aiStatusMessage,
       isStorageLoaded,
+      libraryViewState,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -72,11 +73,16 @@ export function LibraryView() {
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
     isStorageLoaded: s.isStorageLoaded,
+    libraryViewState: s.libraryViewState,
   }));
 
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
-  const [sortBy, setSortBy] = useState<'title' | 'artist' | 'bpm' | 'energy' | 'duration'>('title');
-  const [activeShelf, setActiveShelf] = useState<SmartShelf>('all');
+  const viewMode = libraryViewState.viewMode;
+  const sortBy = libraryViewState.sortBy;
+  const activeShelf = libraryViewState.activeShelf;
+
+  const setViewMode = (mode: 'list' | 'grid') => actions.setLibraryViewState({ viewMode: mode });
+  const setSortBy = (sort: 'title' | 'artist' | 'bpm' | 'energy' | 'duration') => actions.setLibraryViewState({ sortBy: sort });
+  const setActiveShelf = (shelf: SmartShelf) => actions.setLibraryViewState({ activeShelf: shelf });
 
   // Track Action Modal State (3-dots modal)
   const [activeMenuTrack, setActiveMenuTrack] = useState<Track | null>(null);
@@ -158,12 +164,42 @@ export function LibraryView() {
 
   // List Virtualizer Hook (renders only 10-15 visible nodes in viewport with overscan 5)
   const listParentRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
   const rowVirtualizer = useVirtualizer({
     count: sortedTracks.length,
     getScrollElement: () => listParentRef.current,
     estimateSize: () => 64,
     overscan: 5,
   });
+
+  // Preserve & restore virtualized scroll position across tab switching
+  useEffect(() => {
+    const el = listParentRef.current;
+    if (el && libraryViewState.scrollOffset > 0) {
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop = libraryViewState.scrollOffset;
+      });
+    }
+    let scrollDebounceTimer: any = null;
+    const handleScroll = () => {
+      if (el) {
+        clearTimeout(scrollDebounceTimer);
+        scrollDebounceTimer = setTimeout(() => {
+          actionsRef.current.setLibraryViewState({ scrollOffset: el.scrollTop });
+        }, 150);
+      }
+    };
+    el?.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      clearTimeout(scrollDebounceTimer);
+      if (el) {
+        actionsRef.current.setLibraryViewState({ scrollOffset: el.scrollTop });
+      }
+      el?.removeEventListener('scroll', handleScroll);
+    };
+  }, [libraryViewState.scrollOffset]);
 
   const formatDuration = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -578,6 +614,16 @@ export function LibraryView() {
 
             <button
               onClick={() => {
+                actions.setActiveTab('tagging');
+              }}
+              className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-md shadow-orange-500/20"
+            >
+              <Sparkles className="h-3.5 w-3.5 fill-current" />
+              <span>Smart Identify</span>
+            </button>
+
+            <button
+              onClick={() => {
                 actions.enrichBatchTracksWithAI(selectedTaggingTrackIds);
                 notify.info('AI batch enrichment queued', `${selectedTaggingTrackIds.length} tracks`);
               }}
@@ -860,7 +906,7 @@ export function LibraryView() {
                       setActiveMenuTrack(track);
                       setShowPlaylistSubmenu(false);
                     }}
-                    className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/60 backdrop-blur-md text-white hover:bg-black/80"
+                    className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/80 text-white hover:bg-black"
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>
@@ -889,7 +935,7 @@ export function LibraryView() {
       {/* Vertical Three-Dots (⋮) Song Action Modal Sheet */}
       {activeMenuTrack && (
         <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn"
+          className="fixed inset-0 z-60 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn"
           onClick={() => setActiveMenuTrack(null)}
         >
           <div
@@ -1031,6 +1077,18 @@ export function LibraryView() {
                 >
                   <Sparkles className="h-4 w-4 text-orange-400" />
                   <span>✨ Smart Identifier...</span>
+                </button>
+
+                {/* Smart Identification (Spotube Engine) */}
+                <button
+                  onClick={() => {
+                    actions.setActiveTab('tagging');
+                    setActiveMenuTrack(null);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 text-orange-400 font-semibold transition-colors"
+                >
+                  <Sparkles className="h-4 w-4 text-orange-400" />
+                  <span>Smart Identification (5-Stage Pipeline)</span>
                 </button>
 
                 {/* View Song Information Details */}
@@ -1215,7 +1273,7 @@ export function LibraryView() {
       {/* Batch Add to Playlist Modal */}
       {showBatchPlaylistModal && (
         <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setShowBatchPlaylistModal(false)}
         >
           <div
@@ -1255,7 +1313,7 @@ export function LibraryView() {
       {/* Track Info Modal Details */}
       {showTrackInfoModal && (
         <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setShowTrackInfoModal(null)}
         >
           <div
@@ -1311,7 +1369,7 @@ export function LibraryView() {
 
       {/* Batch Track Deletion Confirmation Modal */}
       {showBatchDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 animate-fadeIn">
           <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-slate-900 p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2 text-rose-400">

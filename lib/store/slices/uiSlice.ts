@@ -1,6 +1,8 @@
 import React from 'react';
 import { Track, AiTaskInfo } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
+import { audioEngine } from '@/lib/audio/audioEngine';
+import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { PlayerState } from '../types';
 import { globalState, updateState, silentCatch } from '../core';
 
@@ -45,10 +47,10 @@ export const uiActions = {
   },
 
   toggleBackgroundMode(active?: boolean) {
-    updateState((prev) => {
-      const nextActive = active !== undefined ? active : !prev.isBackgroundMode;
-      return { isBackgroundMode: nextActive };
-    });
+    const nextActive = active !== undefined ? active : !globalState.isBackgroundMode;
+    audioEngine.setBackgroundMode(nextActive);
+    youtubePlayer.setBackgroundMode(nextActive);
+    updateState({ isBackgroundMode: nextActive });
   },
 
   toggleLyrics(open?: boolean) {
@@ -210,5 +212,17 @@ export const uiActions = {
       isAddToPlaylistModalOpen: false,
       addToPlaylistTarget: null,
     });
+  },
+
+  setLibraryViewState(partial: Partial<PlayerState['libraryViewState']>) {
+    updateState((prev) => ({
+      libraryViewState: { ...prev.libraryViewState, ...partial },
+    }));
+  },
+
+  setAiMagicViewState(partial: Partial<PlayerState['aiMagicViewState']>) {
+    updateState((prev) => ({
+      aiMagicViewState: { ...prev.aiMagicViewState, ...partial },
+    }));
   },
 };

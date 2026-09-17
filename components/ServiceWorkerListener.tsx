@@ -9,7 +9,12 @@ import { useEffect } from 'react';
  */
 export function ServiceWorkerListener() {
   useEffect(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    if (
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      (window as any).__TAURI_INTERNALS__ ||
+      (window as any).__TAURI__
+    ) {
       return;
     }
 
@@ -33,13 +38,12 @@ export function ServiceWorkerListener() {
         console.log('[SW Listener] Registered successfully with scope:', registration.scope);
 
         // Check for updates on page load / registration
-        registration.update().catch((err) => {
-          console.warn('[SW Listener] Update check failed:', err);
+        registration.update().catch(() => {
+          // Silent fallback for offline / rate-limited SW checks
         });
 
         // If a waiting service worker exists, prompt it to skip waiting immediately
         if (registration.waiting) {
-          console.log('[SW Listener] Waiting service worker found, sending SKIP_WAITING');
           registration.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
 
@@ -53,25 +57,22 @@ export function ServiceWorkerListener() {
               installingWorker.state === 'installed' &&
               navigator.serviceWorker.controller
             ) {
-              console.log('[SW Listener] New Service Worker installed, requesting skip waiting');
               installingWorker.postMessage({ type: 'SKIP_WAITING' });
             }
           });
         });
       })
-      .catch((error) => {
-        console.warn('[SW Listener] Registration error:', error);
+      .catch(() => {
+        // Ignored in sandboxed iframes and unsupported browser contexts
       });
 
     // Check for service worker updates when window regains focus
     const handleFocus = () => {
       navigator.serviceWorker.getRegistration().then((reg) => {
         if (reg) {
-          reg.update().catch((err) => {
-            console.warn('[SW Listener] Focus update check failed:', err);
-          });
+          reg.update().catch(() => {});
         }
-      });
+      }).catch(() => {});
     };
 
     window.addEventListener('focus', handleFocus);

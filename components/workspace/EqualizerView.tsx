@@ -42,6 +42,8 @@ export function EqualizerView() {
   }, '');
 
   const areaPath = `${dPath} L ${svgWidth - 20} ${svgHeight - 5} L 20 ${svgHeight - 5} Z`;
+  const isFlat = gains.every((g) => Math.abs(g) < 0.05);
+  const isDspActive = settings.equalizerEnabled && !isFlat;
 
   return (
     <div className="space-y-6">
@@ -53,8 +55,20 @@ export function EqualizerView() {
             <h2 className="text-base font-bold text-white">10-Band Graphic Equalizer & Audio Engine</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Studio-grade biquad filter bank (-12dB to +12dB), loudness normalization, and real-time phase cancellation.
+            Studio-grade biquad filter bank (-12dB to +12dB) with dynamic zero-DSP hardware bypass when flat.
           </p>
+          <div className="mt-2 flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                isDspActive
+                  ? 'bg-orange-500/10 text-orange-400 border border-orange-500/30'
+                  : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${isDspActive ? 'bg-orange-400' : 'bg-emerald-400'}`} />
+              {isDspActive ? '10-Band DSP Active' : '0 IIR Operations (Hardware Direct / C-State Optimized)'}
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">

@@ -62,8 +62,22 @@ export function useReducedMotion(): boolean {
       document.documentElement.classList.toggle('no-blur', isNoBlur);
       document.documentElement.classList.toggle('no-ambient-glow', isNoAmbientGlow);
       document.documentElement.classList.toggle('no-parallax', isNoParallax);
+      document.documentElement.classList.toggle('battery-saver-active', isBatterySaver);
     }
-  }, [isReducedMotion, isNoBlur, isNoAmbientGlow, isNoParallax]);
+  }, [isReducedMotion, isNoBlur, isNoAmbientGlow, isNoParallax, isBatterySaver]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const handleVisibility = () => {
+      const isHidden = document.visibilityState === 'hidden';
+      document.documentElement.classList.toggle('window-hidden', isHidden);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    handleVisibility();
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
 
   return isReducedMotion;
 }

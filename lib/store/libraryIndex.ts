@@ -27,6 +27,7 @@ export interface LibraryMetrics {
 
 // Internal cache slots
 let cachedTracksRef: Track[] | null = null;
+let cachedTrackMap: Map<string, Track> | null = null;
 let cachedAlbums: AlbumAggregate[] | null = null;
 let cachedArtists: ArtistAggregate[] | null = null;
 let cachedGenres: GenreAggregate[] | null = null;
@@ -36,12 +37,24 @@ const sortedCache = new Map<string, Track[]>();
 function ensureCacheFreshness(tracks: Track[]) {
   if (tracks !== cachedTracksRef) {
     cachedTracksRef = tracks;
+    cachedTrackMap = null;
     cachedAlbums = null;
     cachedArtists = null;
     cachedGenres = null;
     cachedMetrics = null;
     sortedCache.clear();
   }
+}
+
+export function getTrackMap(tracks: Track[]): Map<string, Track> {
+  ensureCacheFreshness(tracks);
+  if (cachedTrackMap) return cachedTrackMap;
+
+  cachedTrackMap = new Map<string, Track>();
+  for (let i = 0; i < tracks.length; i++) {
+    cachedTrackMap.set(tracks[i].id, tracks[i]);
+  }
+  return cachedTrackMap;
 }
 
 export function getAlbumsAggregate(tracks: Track[]): AlbumAggregate[] {

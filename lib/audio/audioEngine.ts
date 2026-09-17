@@ -51,6 +51,9 @@ export class WebAudioEngine {
   private isKaraokeEnabled: boolean = false;
   private isNormalized: boolean = true;
   private isEqEnabled: boolean = true;
+  private currentEqGains: number[] = new Array(EQ_FREQUENCIES.length).fill(0);
+  private isFilterChainConnected: boolean = false;
+  private isBackgroundMode: boolean = false;
   private currentMasterVolume: number = 0.85;
   private allowSyntheticDemo: boolean = false;
 
@@ -190,12 +193,21 @@ export class WebAudioEngine {
         currentNode = this.karaokeMerger;
       }
 
-      if (this.isEqEnabled && this.eqFilters.length > 0) {
+      // Dynamic Equalizer Biquad Filter Chain Optimization:
+      // When EQ is disabled or all bands are flat (0 dB), completely bypass the 10 BiquadFilterNode chain.
+      // This saves continuous IIR float math operations on every 128-sample block,
+      // slashing Web Audio CPU consumption and allowing CPU cores to drop to C-state sleep states.
+      const shouldConnectFilters = this.isEqEnabled && !this.isEqFlat() && this.eqFilters.length > 0;
+
+      if (shouldConnectFilters) {
         currentNode.connect(this.eqFilters[0]);
         for (let i = 0; i < this.eqFilters.length - 1; i++) {
           this.eqFilters[i].connect(this.eqFilters[i + 1]);
         }
         currentNode = this.eqFilters[this.eqFilters.length - 1];
+        this.isFilterChainConnected = true;
+      } else {
+        this.isFilterChainConnected = false;
       }
 
       if (this.isNormalized) {
@@ -205,25 +217,70 @@ export class WebAudioEngine {
       }
 
       currentNode.connect(this.gainNode);
-      this.gainNode.connect(this.analyserNode);
-      this.analyserNode.connect(this.ctx.destination);
+      if (this.isBackgroundMode) {
+        // Battery-saver background mode: completely bypass AnalyserNode FFT computation
+        this.gainNode.connect(this.ctx.destination);
+      } else {
+        this.gainNode.connect(this.analyserNode);
+        this.analyserNode.connect(this.ctx.destination);
+      }
     } catch (err) {
       console.warn('Error connecting audio graph:', err);
     }
   }
 
+  /**
+   * Set background battery saving mode: disconnects non-essential AnalyserNode from graph
+   */
+  public setBackgroundMode(isBg: boolean) {
+    if (this.isBackgroundMode === isBg) return;
+    this.isBackgroundMode = isBg;
+    this.rebuildAudioGraph();
+  }
+
+  /**
+   * Check if Audio Engine is currently in background power saver mode
+   */
+  public isBackground(): boolean {
+    return this.isBackgroundMode;
+  }
+
+  /**
+   * Check if all EQ bands are effectively flat (within 0.05 dB)
+   */
+  public isEqFlat(): boolean {
+    return this.currentEqGains.every((g) => Math.abs(g) < 0.05);
+  }
+
+  /**
+   * Check if EQ Biquad filter bank is currently wired in the active Web Audio graph
+   */
+  public isEqActive(): boolean {
+    return this.isFilterChainConnected;
+  }
+
   public setEqGains(gains: number[]) {
+    this.currentEqGains = [...gains];
     if (!this.ctx || this.eqFilters.length === 0) return;
     gains.forEach((gain, i) => {
       if (this.eqFilters[i]) {
         this.eqFilters[i].gain.setTargetAtTime(gain, this.ctx!.currentTime, 0.05);
       }
     });
+
+    // Dynamically connect or bypass filter chain based on whether EQ is actively shaping frequencies
+    const wasConnected = this.isFilterChainConnected;
+    const shouldBeConnected = this.isEqEnabled && !this.isEqFlat();
+    if (wasConnected !== shouldBeConnected) {
+      this.rebuildAudioGraph();
+    }
   }
 
   public setEqEnabled(enabled: boolean) {
-    this.isEqEnabled = enabled;
-    this.rebuildAudioGraph();
+    if (this.isEqEnabled !== enabled) {
+      this.isEqEnabled = enabled;
+      this.rebuildAudioGraph();
+    }
   }
 
   public setKaraokeEnabled(enabled: boolean) {

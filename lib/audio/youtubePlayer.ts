@@ -27,6 +27,7 @@ class YouTubePlayerManager {
   private onTrackPauseCallback: (() => void) | null = null;
   private onBufferingCallback: ((buffering: boolean) => void) | null = null;
   private onTimeUpdateCallback: ((time: number, duration: number) => void) | null = null;
+  private isBackgroundMode: boolean = false;
   private onErrorCallback: ((error: any) => void) | null = null;
 
   constructor() {
@@ -125,6 +126,7 @@ class YouTubePlayerManager {
 
   private startSyncTimer() {
     this.stopSyncTimer();
+    const intervalMs = this.isBackgroundMode ? 1000 : 150;
     this.syncInterval = setInterval(() => {
       if (!this.player || !this.isPlayerReady) return;
       try {
@@ -136,13 +138,21 @@ class YouTubePlayerManager {
       } catch {
         // Player might be switching tracks
       }
-    }, 150);
+    }, intervalMs);
   }
 
   private stopSyncTimer() {
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
       this.syncInterval = null;
+    }
+  }
+
+  public setBackgroundMode(isBg: boolean) {
+    if (this.isBackgroundMode === isBg) return;
+    this.isBackgroundMode = isBg;
+    if (this.syncInterval) {
+      this.startSyncTimer();
     }
   }
 

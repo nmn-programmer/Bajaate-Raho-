@@ -42,6 +42,7 @@ import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 import { VirtualizedTrackList } from '@/components/ui';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
+import { getTrackMap } from '@/lib/store/libraryIndex';
 
 export function PlaylistsView() {
   const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
@@ -93,20 +94,20 @@ export function PlaylistsView() {
     [playlists, selectedPlaylistId]
   );
 
+  const trackMap = useMemo(() => getTrackMap(tracks), [tracks]);
+
   const selectedPlaylistTracks = useMemo(() => {
     if (!selectedPlaylist) return [];
-    const trackMap = new Map(tracks.map((t) => [t.id, t]));
     return selectedPlaylist.trackIds
       .map((id) => trackMap.get(id))
       .filter((t): t is Track => Boolean(t));
-  }, [selectedPlaylist, tracks]);
+  }, [selectedPlaylist, trackMap]);
 
-  // Collated 4-quadrant album art helper
+  // Collated 4-quadrant album art helper with O(1) lookups and zero allocation overhead
   const getCollatedCoverArt = (trackIds: string[]) => {
-    const trackMap = new Map(tracks.map((t) => [t.id, t]));
     const covers: string[] = [];
-    for (const id of trackIds) {
-      const tr = trackMap.get(id);
+    for (let i = 0; i < trackIds.length; i++) {
+      const tr = trackMap.get(trackIds[i]);
       if (tr && tr.coverArt && !covers.includes(tr.coverArt)) {
         covers.push(tr.coverArt);
         if (covers.length >= 4) break;

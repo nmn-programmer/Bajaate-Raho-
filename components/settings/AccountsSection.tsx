@@ -62,33 +62,31 @@ export function AccountsSection() {
 
     setTestingKeyIndex(index);
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${key}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'ping' }] }],
-          }),
-        }
-      );
+      // Use our backend test route to avoid direct client CORS / permission header issues
+      const res = await fetch('/api/ai/test-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key.trim() }),
+      });
 
-      if (response.ok) {
+      const data = await res.json();
+
+      if (data.success) {
         if (index === 'primary') {
           actions.updateApiKeyStatus('primary', 'active');
         } else {
           actions.updateApiKeyStatus(index, 'active');
         }
-        notify.success('Key Validated', 'Gemini 2.5 API connectivity verified successfully!');
+        notify.success('Key Validated', `Gemini API connectivity verified successfully (${data.latencyMs ?? 0}ms).`);
       } else {
-        const err = await response.json();
-        const msg = err.error?.message || response.statusText;
+        const errorMsg = data.error || 'Failed to validate API key';
+        const status: 'rate_limited' | 'invalid' = data.status === 'rate_limited' ? 'rate_limited' : 'invalid';
         if (index === 'primary') {
-          actions.updateApiKeyStatus('primary', 'rate_limited', msg);
+          actions.updateApiKeyStatus('primary', status, errorMsg);
         } else {
-          actions.updateApiKeyStatus(index, 'rate_limited', msg);
+          actions.updateApiKeyStatus(index, status, errorMsg);
         }
-        notify.error('Key Test Failed', msg);
+        notify.error(status === 'rate_limited' ? 'Rate Limited' : 'Invalid Key / Permission Denied', errorMsg);
       }
     } catch (err: any) {
       if (index === 'primary') {
@@ -96,7 +94,7 @@ export function AccountsSection() {
       } else {
         actions.updateApiKeyStatus(index, 'invalid', err.message);
       }
-      notify.error('Network Error', err.message || 'Failed to reach Gemini API.');
+      notify.error('Network Error', err.message || 'Failed to reach API validation endpoint.');
     } finally {
       setTestingKeyIndex(null);
     }

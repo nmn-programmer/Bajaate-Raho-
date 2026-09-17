@@ -469,12 +469,12 @@ function FullScreenPlayerModal() {
             backgroundColor: dynamicColors.secondary || '#f43f5e',
           }}
         />
-        {/* Deep Dark Frosted Overlay to guarantee contrast in ANY theme mode */}
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/85 to-slate-950/98 backdrop-blur-2xl" />
+        {/* Deep Dark Solid Overlay to guarantee contrast in ANY theme mode without GPU blur cost */}
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/90 via-slate-950/95 to-slate-950" />
       </div>
 
       {/* 2. MASTER STAGE HEADER BAR */}
-      <header className="relative z-20 flex items-center justify-between px-3 sm:px-8 py-3.5 border-b border-slate-800/60 bg-slate-950/40 backdrop-blur-md">
+      <header className="relative z-20 flex items-center justify-between px-3 sm:px-8 py-3.5 border-b border-slate-800/80 bg-slate-950/95">
         {/* Top Left: Minimize Button */}
         <motion.button
           type="button"
@@ -613,7 +613,7 @@ function FullScreenPlayerModal() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.95 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-3 text-xs shadow-2xl backdrop-blur-2xl space-y-2 text-slate-200"
+                  className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-slate-700/80 bg-slate-900 p-3 text-xs shadow-2xl space-y-2 text-slate-200"
                 >
                   <div className="px-2 py-1 border-b border-slate-800/80 flex items-center justify-between">
                     <span className="font-bold uppercase tracking-wider text-[10px] text-slate-400">
@@ -793,7 +793,7 @@ function FullScreenPlayerModal() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-30 md:hidden border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-2xl overflow-hidden shadow-2xl px-4 py-4 space-y-3.5 text-slate-200 shrink-0"
+            className="relative z-30 md:hidden border-b border-slate-800/80 bg-slate-950/98 overflow-hidden shadow-2xl px-4 py-4 space-y-3.5 text-slate-200 shrink-0"
           >
             {/* Header / Dismiss */}
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
@@ -1067,14 +1067,14 @@ function FullScreenPlayerModal() {
                 {/* Top Corner Format Badge */}
                 {physics.artworkMotionMode !== 'vinyl_spin' && (
                   <div className="absolute top-3 right-3 z-20">
-                    <span className="rounded-full bg-slate-950/80 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-extrabold text-orange-400 border border-slate-700/80 shadow-md">
+                    <span className="rounded-full bg-slate-950/95 px-2.5 py-1 text-[10px] font-mono font-extrabold text-orange-400 border border-slate-700/80 shadow-md">
                       {track.format?.toUpperCase() || 'MP3'}
                     </span>
                   </div>
                 )}
 
                 {/* Double-tap AI Hint Overlay */}
-                <div className={`absolute inset-0 z-20 flex items-center justify-center bg-slate-950/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity ${
+                <div className={`absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 opacity-0 group-hover:opacity-100 transition-opacity ${
                   physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
                 }`}>
                   <div className="flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-orange-500/50 px-3 py-1.5 text-xs font-bold text-orange-400 shadow-lg">
@@ -1155,7 +1155,7 @@ function FullScreenPlayerModal() {
                 if (!nextTrackObj || nextTrackObj.id === track.id) return null;
 
                 return (
-                  <div className="w-full max-w-md mt-2 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 backdrop-blur-md flex items-center justify-between gap-3">
+                  <div className="w-full max-w-md mt-2 rounded-2xl border border-slate-800/80 bg-slate-900/95 p-3 flex items-center justify-between gap-3 shadow-lg">
                     <div className="flex items-center gap-3 overflow-hidden">
                       <CornerDownRight className="h-4 w-4 text-orange-400 shrink-0" />
                       <div className="truncate">
@@ -1187,7 +1187,7 @@ function FullScreenPlayerModal() {
         {/* MODE 2: LIVE SPECTRUM VISUALIZER STAGE */}
         {stageMode === 'visualizer' && (
           <div className="w-full h-full flex flex-col items-center justify-center space-y-6">
-            <div className="w-full max-w-4xl h-80 sm:h-96 rounded-3xl border border-slate-800/80 bg-slate-950/80 p-6 backdrop-blur-2xl shadow-2xl flex flex-col items-center justify-center relative overflow-hidden">
+            <div className="w-full max-w-4xl h-80 sm:h-96 rounded-3xl border border-slate-800/80 bg-slate-950 p-6 shadow-2xl flex flex-col items-center justify-center relative overflow-hidden">
               <AudioVisualizer height={260} mode="bars" className="w-full h-full" />
               <div className="absolute bottom-4 left-6 z-20 text-left">
                 <h3 className="text-lg font-bold text-white">{track.title}</h3>
@@ -1199,14 +1199,14 @@ function FullScreenPlayerModal() {
 
         {/* MODE 3: KARAOKE SYNCED LYRICS STAGE */}
         {stageMode === 'lyrics' && (
-          <div className="w-full max-w-3xl h-full max-h-[500px] rounded-3xl border border-slate-800/80 bg-slate-950/80 p-4 backdrop-blur-2xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-3xl h-full max-h-[500px] rounded-3xl border border-slate-800/80 bg-slate-950 p-4 shadow-2xl overflow-hidden">
             <SyncedLyricsPanel compact={false} />
           </div>
         )}
       </main>
 
       {/* 4. MASTER DECK CONTROLS & PRECISION SEEKBAR */}
-      <footer className="relative z-20 flex flex-col space-y-3 px-4 sm:px-8 py-4 border-t border-slate-800/60 bg-slate-950/80 backdrop-blur-xl">
+      <footer className="relative z-20 flex flex-col space-y-3 px-4 sm:px-8 py-4 border-t border-slate-800/80 bg-slate-950/95">
         {/* Playback Error Warning Banner */}
         {playbackError && (
           <div className="flex items-center justify-between rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-300">
@@ -1244,7 +1244,7 @@ function FullScreenPlayerModal() {
 
             {/* Popout Volume Slider */}
             {showVolumeSlider && (
-              <div className="absolute left-12 bottom-0 z-30 flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-2 shadow-xl backdrop-blur-xl">
+              <div className="absolute left-12 bottom-0 z-30 flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-2 shadow-xl">
                 <input
                   type="range"
                   min="0"
@@ -1366,7 +1366,7 @@ function FullScreenPlayerModal() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-y-0 right-0 z-50 w-full sm:w-96 border-l border-slate-800/80 bg-slate-950/95 p-4 sm:p-6 backdrop-blur-2xl shadow-2xl flex flex-col justify-between"
+            className="fixed inset-y-0 right-0 z-50 w-full sm:w-96 border-l border-slate-800/80 bg-slate-950/98 p-4 sm:p-6 shadow-2xl flex flex-col justify-between"
           >
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-4">
               <div className="flex items-center gap-2">
@@ -1522,7 +1522,7 @@ function FullScreenPlayerModal() {
         onClose={() => setShowEqModal(false)}
         title="Studio 10-Band Equalizer"
         ariaLabel="Studio 10-Band Equalizer"
-        className="w-full max-w-2xl rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4"
+        className="w-full max-w-2xl rounded-3xl border border-slate-700/80 bg-slate-900/98 p-6 shadow-2xl space-y-4"
       >
         <EqualizerView />
       </Dialog>
@@ -1533,7 +1533,7 @@ function FullScreenPlayerModal() {
         onClose={() => setShowSpecModal(false)}
         title="Audio Spec Inspector"
         ariaLabel="Audio Spec Inspector"
-        className="w-full max-w-sm rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl space-y-4 text-slate-200"
+        className="w-full max-w-sm rounded-3xl border border-slate-700/80 bg-slate-900/98 p-6 shadow-2xl space-y-4 text-slate-200"
       >
         <div className="space-y-2 text-xs font-mono">
           <div className="flex justify-between py-1 border-b border-slate-800">

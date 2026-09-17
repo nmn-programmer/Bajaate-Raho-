@@ -18,17 +18,26 @@ import {
 } from 'lucide-react';
 
 export function AiMagicView() {
-  const [{ tracks, playlists, apiKeyConfig }, actions] = usePlayerStore((s) => ({
+  const [{ tracks, playlists, apiKeyConfig, aiMagicViewState }, actions] = usePlayerStore((s) => ({
     tracks: s.tracks,
     playlists: s.playlists,
     apiKeyConfig: s.apiKeyConfig,
+    aiMagicViewState: s.aiMagicViewState,
   }));
 
-  const [magicMode, setMagicMode] = useState<'sharded_playlist' | 'vibe_search'>('sharded_playlist');
-  const [vibeQuery, setVibeQuery] = useState('');
+  const magicMode = aiMagicViewState.magicMode;
+  const setMagicMode = (m: 'sharded_playlist' | 'vibe_search') => actions.setAiMagicViewState({ magicMode: m });
+
+  const vibeQuery = aiMagicViewState.vibeQuery;
+  const setVibeQuery = (q: string) => actions.setAiMagicViewState({ vibeQuery: q });
+
+  const vibeResults = aiMagicViewState.vibeResults;
+  const setVibeResults = (r: any[]) => actions.setAiMagicViewState({ vibeResults: r });
+
+  const vibeExplanation = aiMagicViewState.vibeExplanation;
+  const setVibeExplanation = (e: string) => actions.setAiMagicViewState({ vibeExplanation: e });
+
   const [isSearchingVibe, setIsSearchingVibe] = useState(false);
-  const [vibeResults, setVibeResults] = useState<any[]>([]);
-  const [vibeExplanation, setVibeExplanation] = useState<string>('');
 
   // Playlist saving modal state
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false);

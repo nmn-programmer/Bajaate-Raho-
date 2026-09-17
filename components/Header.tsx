@@ -10,14 +10,12 @@ import {
   Sliders,
   Sun,
   Moon,
-  PanelRightClose,
-  PanelRightOpen,
   ListMusic,
 } from 'lucide-react';
 
 export function Header() {
   const [
-    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage, isRightPanelOpen },
+    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage },
     actions,
   ] = usePlayerStore((s) => ({
     isPlaying: s.isPlaying,
@@ -26,7 +24,6 @@ export function Header() {
     isOnline: s.isOnline,
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
-    isRightPanelOpen: s.isRightPanelOpen,
   }));
 
   return (
@@ -124,28 +121,6 @@ export function Header() {
             {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
             <span className="hidden sm:inline">{isOnline ? 'LIVE' : 'OFFLINE'}</span>
           </div>
-
-          {/* Right Context Panel Toggle */}
-          <button
-            type="button"
-            id="btn-header-toggle-right-panel"
-            onClick={() => actions.toggleRightPanel()}
-            aria-label={isRightPanelOpen ? 'Collapse side panel' : 'Expand side panel with track info, queue and lyrics'}
-            aria-expanded={isRightPanelOpen}
-            title={isRightPanelOpen ? 'Collapse Side Panel' : 'Expand Side Panel (Track Info, Queue & Lyrics)'}
-            className={`flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-all active:scale-95 ${
-              isRightPanelOpen
-                ? 'border-orange-500/40 bg-orange-500/15 text-orange-400'
-                : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
-          >
-            {isRightPanelOpen ? (
-              <PanelRightClose className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <PanelRightOpen className="h-4 w-4 text-orange-400" aria-hidden="true" />
-            )}
-            <span className="hidden lg:inline text-[11px]">Panel</span>
-          </button>
         </div>
       </div>
     </header>

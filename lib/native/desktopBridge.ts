@@ -206,6 +206,11 @@ export async function scanDirectoryHandle(
             };
 
             tracks.push(track);
+
+            // Yield to UI thread every 15 files to prevent main thread starvation & keep UI responsive
+            if (tracks.length % 15 === 0) {
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            }
           } catch (fileErr) {
             console.warn('Error reading device file header:', entry.name, fileErr);
           }
@@ -262,26 +267,48 @@ export const desktopBridge = {
         const { invoke } = await import('@tauri-apps/api/core');
         const result: any = await invoke('scan_local_folder', { folderPath });
 
-        const tracks: Track[] = (result?.tracks || []).map((t: any, idx: number) => ({
-          id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
-          title: t.title || t.fileName.replace(/\.[^/.]+$/, ''),
-          artist: t.artist || 'Unknown Artist',
-          album: t.album || folderName,
-          year: t.year || new Date().getFullYear(),
-          genre: t.genre || 'Local Audio',
-          bpm: t.bpm,
-          duration: t.duration || 180,
-          coverArt: t.coverArt || generateProceduralCoverArt(t.title || t.fileName, t.artist || 'Unknown'),
-          url: `asset://${t.filePath}`,
-          format: t.format || 'mp3',
-          fileSize: t.fileSize,
-          source: 'local_dir',
-          filePath: t.filePath,
-          remotePath: t.relativePath || t.fileName,
-          localFolderName: folderName,
-          isOfflineCached: true,
-          addedAt: new Date().toISOString(),
-        }));
+        const rawTracks: any[] = result?.tracks || [];
+        const tracks: Track[] = [];
+        const CHUNK_SIZE = 50;
+
+        // Progressive chunking to prevent UI freezing on large libraries
+        for (let i = 0; i < rawTracks.length; i += CHUNK_SIZE) {
+          const chunk = rawTracks.slice(i, i + CHUNK_SIZE);
+          for (let j = 0; j < chunk.length; j++) {
+            const t = chunk[j];
+            const idx = i + j;
+            const title = t.title || t.fileName.replace(/\.[^/.]+$/, '');
+            const artist = t.artist || 'Unknown Artist';
+
+            tracks.push({
+              id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
+              title,
+              artist,
+              album: t.album || folderName,
+              year: t.year || new Date().getFullYear(),
+              genre: t.genre || 'Local Audio',
+              bpm: t.bpm,
+              duration: t.duration || 180,
+              coverArt: t.coverArt || generateProceduralCoverArt(title, artist),
+              url: `asset://${t.filePath}`,
+              format: t.format || 'mp3',
+              fileSize: t.fileSize,
+              source: 'local_dir',
+              filePath: t.filePath,
+              remotePath: t.relativePath || t.fileName,
+              localFolderName: folderName,
+              isOfflineCached: true,
+              addedAt: new Date().toISOString(),
+            });
+          }
+
+          onProgress?.(tracks.length, tracks[tracks.length - 1]?.title || folderName);
+
+          // Yield to browser UI thread
+          if (i + CHUNK_SIZE < rawTracks.length) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+        }
 
         const folder: LocalFolderConfig = {
           id: `tauri-folder-${Date.now()}`,
@@ -523,5 +550,58 @@ export const desktopBridge = {
     if (track.filePath || track.remotePath) {
       notify.info('File Location', `${track.localFolderName ? `[${track.localFolderName}] ` : ''}${track.filePath || track.remotePath}`);
     }
+  },
+
+  /**
+   * Request OS memory working set trimming when minimized or entering background mode
+   */
+  async trimMemory(): Promise<void> {
+    if (isTauri()) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('trim_memory');
+      } catch {
+        // Silently continue if not running on Windows or command unavailable
+      }
+    }
+  },
+
+  /**
+   * Save tags to audio file on disk (Tauri native desktop)
+   */
+  async saveTagsToAudioFile(
+    filePath: string,
+    tags: {
+      title?: string;
+      artist?: string;
+      album?: string;
+      year?: number;
+      genre?: string;
+      coverArtUrl?: string;
+      lyrics?: string;
+    }
+  ): Promise<boolean> {
+    if (isTauri() && filePath) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('write_audio_tags', {
+          filePath,
+          metadata: {
+            title: tags.title,
+            artist: tags.artist,
+            album: tags.album,
+            year: tags.year,
+            genre: tags.genre,
+            comment: '',
+            lrcLyrics: tags.lyrics,
+          },
+        });
+        return true;
+      } catch (err) {
+        console.error('saveTagsToAudioFile error:', err);
+        return false;
+      }
+    }
+    return false;
   },
 };

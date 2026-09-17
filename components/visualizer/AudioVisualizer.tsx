@@ -81,7 +81,32 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
 
     let isRunning = true;
     let isVisible = typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true;
+    let isIntersecting = true;
     let lastFrameTime = 0;
+
+    // IntersectionObserver halts the RAF loop when the visualizer is offscreen or hidden
+    const observer = typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(
+          ([entry]) => {
+            isIntersecting = Boolean(entry?.isIntersecting && entry.intersectionRatio > 0);
+            if (isIntersecting && isVisible && isRunning) {
+              if (!animationFrameId.current) {
+                animationFrameId.current = requestAnimationFrame(render);
+              }
+            } else {
+              if (animationFrameId.current) {
+                cancelAnimationFrame(animationFrameId.current);
+                animationFrameId.current = null;
+              }
+            }
+          },
+          { threshold: 0.01 }
+        )
+      : null;
+
+    if (observer && canvas) {
+      observer.observe(canvas);
+    }
 
     // Adaptive Frame Rate:
     // 120 FPS on high-refresh desktop, 60 FPS standard, 30 FPS when blurred
@@ -137,7 +162,7 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
     }
 
     const render = (time: number) => {
-      if (!isRunning || !isVisible) return;
+      if (!isRunning || !isVisible || !isIntersecting) return;
 
       // Throttle to target FPS
       if (time - lastFrameTime < minFrameInterval - 1) {
@@ -279,7 +304,7 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
 
     const handleVisibilityChange = () => {
       isVisible = document.visibilityState !== 'hidden';
-      if (isVisible) {
+      if (isVisible && isIntersecting) {
         if (!animationFrameId.current && isRunning) {
           animationFrameId.current = requestAnimationFrame(render);
         }
@@ -293,12 +318,13 @@ export function AudioVisualizer({ height = 64, mode: propMode, className = '' }:
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    if (isVisible) {
+    if (isVisible && isIntersecting) {
       animationFrameId.current = requestAnimationFrame(render);
     }
 
     return () => {
       isRunning = false;
+      observer?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);

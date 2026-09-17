@@ -10,7 +10,6 @@ import { MiniPlayer } from '@/components/player/MiniPlayer';
 import { FullScreenPlayer } from '@/components/player/FullScreenPlayer';
 import { MobileNavBar } from '@/components/MobileNavBar';
 import { HomeView } from '@/components/workspace/HomeView';
-import { LibraryView } from '@/components/workspace/LibraryView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { SiteBootTransition } from '@/components/transitions/SiteBootTransition';
 import { KineticRefreshTrigger } from '@/components/transitions/KineticRefreshTrigger';
@@ -21,6 +20,7 @@ import { YouTubeImportModal } from '@/components/modals/YouTubeImportModal';
 import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
 import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
 import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
+import { useBackgroundPowerOptimizer } from '@/lib/hooks/useBackgroundPowerOptimizer';
 
 const ViewSkeleton = () => (
   <div className="space-y-4 animate-pulse p-4">
@@ -30,6 +30,10 @@ const ViewSkeleton = () => (
 );
 
 // Dynamically split heavy workspace views and modals to minimize initial JS bundle size
+const LibraryView = dynamic(() => import('@/components/workspace/LibraryView').then((m) => m.LibraryView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
 const RemoteDrivesView = dynamic(() => import('@/components/workspace/RemoteDrivesView').then((m) => m.RemoteDrivesView), {
   loading: () => <ViewSkeleton />,
   ssr: false,
@@ -69,6 +73,7 @@ function useWorkspaceInitialization(activeTab: string) {
   useEffect(() => {
     let cancelled = false;
     let rafId: number | null = null;
+    let timerId: NodeJS.Timeout | null = null;
 
     const performScrollReset = () => {
       if (cancelled) return;
@@ -96,12 +101,15 @@ function useWorkspaceInitialization(activeTab: string) {
 
       rafId = requestAnimationFrame(() => validateAndResetHome(0));
     } else {
-      rafId = requestAnimationFrame(performScrollReset);
+      // Coordinate scroll reset with the 160ms exit transition of the outgoing tab
+      // so the exiting view doesn't abruptly snap to top while fading out
+      timerId = setTimeout(performScrollReset, 160);
     }
 
     return () => {
       cancelled = true;
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
     };
   }, [activeTab]);
 }
@@ -115,6 +123,9 @@ export default function HomePage() {
   
   // Activate unified workspace view initialization and scroll validation
   useWorkspaceInitialization(activeTab);
+  
+  // Activate automatic system-wide background power & DSP optimizer
+  useBackgroundPowerOptimizer();
   
   useEffect(() => {
     currentTrackRef.current = currentTrack;
@@ -213,42 +224,34 @@ export default function HomePage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [actions]);
 
-  // Render all workspace views persistently to eliminate tab switching delay & skeleton loading
+  // Dynamically render only the active workspace view.
+  // This enables clean Framer Motion unmounting, completely eliminates the ghost transition stutter,
+  // halts background re-renders/polling on inactive tabs, and avoids eager loading of all code-split chunks at launch.
   const renderActiveView = () => {
-    return (
-      <div className="w-full">
-        <div style={{ display: activeTab === 'home' ? 'block' : 'none' }}>
-          <HomeView />
-        </div>
-        <div style={{ display: activeTab === 'library' ? 'block' : 'none' }}>
-          <LibraryView />
-        </div>
-        <div style={{ display: activeTab === 'drives' ? 'block' : 'none' }}>
-          <RemoteDrivesView />
-        </div>
-        <div style={{ display: activeTab === 'ai_magic' ? 'block' : 'none' }}>
-          <AiMagicView />
-        </div>
-        <div style={{ display: activeTab === 'tagging' ? 'block' : 'none' }}>
-          <TaggingQueueView />
-        </div>
-        <div style={{ display: activeTab === 'playlists' ? 'block' : 'none' }}>
-          <PlaylistsView />
-        </div>
-        <div style={{ display: activeTab === 'equalizer' ? 'block' : 'none' }}>
-          <EqualizerView />
-        </div>
-        <div style={{ display: activeTab === 'keys' ? 'block' : 'none' }}>
-          <ApiKeyManagerView />
-        </div>
-        <div style={{ display: activeTab === 'offline' ? 'block' : 'none' }}>
-          <OfflineVaultView />
-        </div>
-        <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
-          <SettingsView />
-        </div>
-      </div>
-    );
+    switch (activeTab) {
+      case 'home':
+        return <HomeView />;
+      case 'library':
+        return <LibraryView />;
+      case 'playlists':
+        return <PlaylistsView />;
+      case 'ai_magic':
+        return <AiMagicView />;
+      case 'tagging':
+        return <TaggingQueueView />;
+      case 'drives':
+        return <RemoteDrivesView />;
+      case 'equalizer':
+        return <EqualizerView />;
+      case 'keys':
+        return <ApiKeyManagerView />;
+      case 'offline':
+        return <OfflineVaultView />;
+      case 'settings':
+        return <SettingsView />;
+      default:
+        return <HomeView />;
+    }
   };
 
   return (
@@ -284,7 +287,6 @@ export default function HomePage() {
           className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify focus:outline-none"
         >
           <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
-            <ResumeLeftOffBanner />
             <KineticRefreshTrigger />
             <WorkspaceViewTransition viewKey={activeTab}>
               {renderActiveView()}
@@ -293,10 +295,11 @@ export default function HomePage() {
         </main>
 
         {/* Right Pane: Spotify-Grade Collapsible Context Panel (Track Info, Queue & Synced Lyrics) */}
-        <aside aria-label="Context and Lyrics Panel" className="shrink-0">
-          <RightContextPanel />
-        </aside>
+        <RightContextPanel />
       </div>
+
+      {/* Floating Bottom-Right Resume Left Off Session Prompt */}
+      <ResumeLeftOffBanner />
 
       {/* Persistent Mini-Player (Pinned Bottom Bar) */}
       <MiniPlayer />

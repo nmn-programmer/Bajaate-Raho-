@@ -60,7 +60,7 @@ export function MiniPlayer() {
       id="mini-audio-player"
       role="region"
       aria-label="Audio playback controls"
-      className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-2xl transition-all shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
+      className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/98 transition-all shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
       style={{
         boxShadow: `0 -6px 24px ${dynamicColors.glow}`,
       }}

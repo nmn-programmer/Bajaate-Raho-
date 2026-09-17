@@ -148,6 +148,93 @@ function extractUsltLyrics(bytes: Uint8Array): string | null {
   }
 }
 
+/**
+ * LRU Object URL Cache for APIC / Cover Art Blobs
+ * Converts raw ArrayBuffer/Uint8Array image data to lightweight object URLs (blob:...),
+ * eliminating multi-megabyte Base64 heap duplication and GC thrashing.
+ * Caps retained memory URLs at 200 entries and revokes oldest URLs via URL.revokeObjectURL().
+ */
+class CoverArtBlobManager {
+  private static instance: CoverArtBlobManager;
+  private urlMap: Map<string, string> = new Map();
+  private readonly maxEntries = 200;
+
+  static getInstance(): CoverArtBlobManager {
+    if (!CoverArtBlobManager.instance) {
+      CoverArtBlobManager.instance = new CoverArtBlobManager();
+    }
+    return CoverArtBlobManager.instance;
+  }
+
+  createUrl(imageData: Uint8Array, mime: string): string {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof Blob === 'undefined') {
+      // Fallback in headless / non-DOM environments
+      let binary = '';
+      const CHUNK_SIZE = 0x8000;
+      for (let i = 0; i < imageData.length; i += CHUNK_SIZE) {
+        const chunk = imageData.subarray(i, i + CHUNK_SIZE);
+        binary += String.fromCharCode.apply(null, Array.from(chunk));
+      }
+      return `data:${mime};base64,${btoa(binary)}`;
+    }
+
+    try {
+      // Use slice() or cast to BlobPart / ArrayBuffer to satisfy TS DOM Blob constructor definitions
+      const blob = new Blob([imageData.buffer as ArrayBuffer], { type: mime });
+      const url = URL.createObjectURL(blob);
+
+      // LRU Eviction: Revoke and discard oldest URL if capacity reached
+      if (this.urlMap.size >= this.maxEntries) {
+        const oldestKey = this.urlMap.keys().next().value;
+        if (oldestKey) {
+          const oldUrl = this.urlMap.get(oldestKey);
+          if (oldUrl && oldUrl.startsWith('blob:')) {
+            try {
+              URL.revokeObjectURL(oldUrl);
+            } catch {
+              // Ignore revocation errors
+            }
+          }
+          this.urlMap.delete(oldestKey);
+        }
+      }
+
+      this.urlMap.set(url, url);
+      return url;
+    } catch {
+      return '';
+    }
+  }
+
+  revoke(url: string) {
+    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore
+      }
+      this.urlMap.delete(url);
+    }
+  }
+
+  clear() {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      for (const url of this.urlMap.values()) {
+        if (url.startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    }
+    this.urlMap.clear();
+  }
+}
+
+export const coverArtManager = CoverArtBlobManager.getInstance();
+
 function extractApicPicture(bytes: Uint8Array): string | null {
   try {
     const encoding = bytes[0];
@@ -193,27 +280,27 @@ function extractApicPicture(bytes: Uint8Array): string | null {
     const imageData = bytes.subarray(offset);
     if (imageData.length < 32) return null;
 
-    // Chunked Base64 encoding to prevent "Maximum call stack size exceeded" errors
-    let binary = '';
-    const CHUNK_SIZE = 0x8000; // 32KB
-    for (let i = 0; i < imageData.length; i += CHUNK_SIZE) {
-      const chunk = imageData.subarray(i, i + CHUNK_SIZE);
-      binary += String.fromCharCode.apply(null, Array.from(chunk));
-    }
-
-    return `data:${mime};base64,${btoa(binary)}`;
+    // Convert raw image data to Blob and Object URL with LRU revocation
+    return coverArtManager.createUrl(imageData, mime);
   } catch (err) {
     console.warn('APIC image extraction error:', err);
     return null;
   }
 }
 
+const proceduralArtCache = new Map<string, string>();
+const MAX_PROCEDURAL_CACHE = 300;
+
 /**
- * Generate a procedural colorful gradient cover art SVG for tracks without artwork
+ * Generate a procedural colorful gradient cover art SVG for tracks without artwork (memoized)
  */
 export function generateProceduralCoverArt(title: string, artist: string): string {
+  const cacheKey = `${title}-${artist}`;
+  const cached = proceduralArtCache.get(cacheKey);
+  if (cached) return cached;
+
   let hash = 0;
-  const str = `${title}-${artist}`;
+  const str = cacheKey;
   for (let i = 0; i < str.length; i++) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
@@ -241,7 +328,15 @@ export function generateProceduralCoverArt(title: string, artist: string): strin
     <circle cx="250" cy="250" r="25" fill="rgba(255,255,255,0.85)"/>
   </svg>`;
 
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  const result = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+
+  if (proceduralArtCache.size >= MAX_PROCEDURAL_CACHE) {
+    const oldest = proceduralArtCache.keys().next().value;
+    if (oldest) proceduralArtCache.delete(oldest);
+  }
+  proceduralArtCache.set(cacheKey, result);
+
+  return result;
 }
 
 function createApicFrame(imageBytes: Uint8Array, mimeType = 'image/jpeg'): Uint8Array {

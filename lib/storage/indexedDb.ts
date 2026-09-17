@@ -1,7 +1,7 @@
 import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
 
 const DB_NAME = 'bajaate_raho_db_v1';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export class AudioStorageDB {
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -57,6 +57,14 @@ export class AudioStorageDB {
             const fpStore = db.createObjectStore('fingerprintCache', { keyPath: 'fingerprintHash' });
             fpStore.createIndex('durationSec', 'durationSec', { unique: false });
             fpStore.createIndex('timestamp', 'timestamp', { unique: false });
+          }
+
+          // Smart Identification Engine Cache (MD5 key-indexed)
+          if (!db.objectStoreNames.contains('smartIdCache')) {
+            const smartStore = db.createObjectStore('smartIdCache', { keyPath: 'cacheKey' });
+            smartStore.createIndex('artist', 'artist', { unique: false });
+            smartStore.createIndex('title', 'title', { unique: false });
+            smartStore.createIndex('timestamp', 'timestamp', { unique: false });
           }
         };
 
@@ -700,6 +708,62 @@ export class AudioStorageDB {
       const store = tx.objectStore('audioBlobs');
       const request = store.clear();
       request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Smart Identification Cache Methods (Stage 5) ---
+  async cacheSmartIdentification(entry: {
+    cacheKey: string;
+    artist: string;
+    title: string;
+    durationSec?: number;
+    result: any;
+    timestamp: number;
+  }): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('smartIdCache', 'readwrite');
+      const store = tx.objectStore('smartIdCache');
+      const request = store.put(entry);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getCachedSmartIdentification(cacheKey: string): Promise<any | null> {
+    if (!cacheKey) return null;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('smartIdCache', 'readonly');
+      const store = tx.objectStore('smartIdCache');
+      const request = store.get(cacheKey);
+      request.onsuccess = () => {
+        const entry = request.result;
+        resolve(entry?.result || null);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async clearSmartIdCache(): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('smartIdCache', 'readwrite');
+      const store = tx.objectStore('smartIdCache');
+      const request = store.clear();
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getSmartIdCacheCount(): Promise<number> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('smartIdCache', 'readonly');
+      const store = tx.objectStore('smartIdCache');
+      const request = store.count();
+      request.onsuccess = () => resolve(request.result || 0);
       request.onerror = () => reject(request.error);
     });
   }

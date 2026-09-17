@@ -11,6 +11,7 @@ import { audioEngine } from '@/lib/audio/audioEngine';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { desktopBridge, isTauri, supportsFileSystemAccess } from '@/lib/native/desktopBridge';
 import { resolveSongCandidates, enrichSongAssets, transcribeAudioLyrics } from '@/lib/ai/songAssistantClient';
+import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
 import { notify } from '@/lib/toast';
 import {
   Sparkles,
@@ -183,6 +184,78 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   });
 
   const [isCommitting, setIsCommitting] = useState(false);
+  const [isSmartIdentifying, setIsSmartIdentifying] = useState(false);
+
+  // Instant zero-cost 5-stage client-side Smart Identification
+  const handleRunSmartIdentification = async () => {
+    setIsSmartIdentifying(true);
+    try {
+      const smartRes = await smartIdManager.identifyTrack({
+        trackId: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration,
+        existingCoverArt: track.coverArt,
+        filename: track.filePath ? track.filePath.split(/[/\\]/).pop() : undefined,
+      });
+
+      const meta = smartRes.metadata;
+      const art = meta.artwork;
+      const lyrics = smartRes.lyrics;
+
+      const adaptedResult: AssistantResult = {
+        success: true,
+        trackId: track.id,
+        confidenceScore: smartRes.compositeConfidence,
+        sourceSummary: smartRes.provenanceSummary,
+        metadata: {
+          title: meta.title,
+          artist: meta.artist,
+          album: meta.album,
+          year: meta.year,
+          genre: meta.genre,
+        },
+        acoustics: {
+          bpm: meta.bpm,
+          musicalKey: meta.musicalKey,
+        },
+        artwork: art
+          ? {
+              url: art.url,
+              source: art.source,
+              dimensions: `${art.width}x${art.height}`,
+              alternatives: (meta.alternativeArtworks || []).map((a) => ({
+                url: a.url,
+                source: a.source,
+                dimensions: `${a.width}x${a.height}`,
+                label: `${a.source.toUpperCase()} (${a.width}px)`,
+              })),
+            }
+          : undefined,
+        lyrics: lyrics
+          ? {
+              syncedLyrics: lyrics.syncedLyrics,
+              plainLyrics: lyrics.plainLyrics,
+              source: lyrics.sourceProvider,
+              isEstimatedSync: lyrics.isEstimatedSync,
+            }
+          : undefined,
+      };
+
+      setResult(adaptedResult);
+      setStep(4);
+      notify.success(
+        smartRes.fromCache ? 'Loaded from Local Cache' : 'Smart Identification Complete',
+        `${meta.artist} — ${meta.title} (${smartRes.compositeConfidence}% match)`
+      );
+    } catch (err: any) {
+      console.error('Smart identification error:', err);
+      notify.error('Smart Identification Error', err?.message || 'Could not resolve track metadata.');
+    } finally {
+      setIsSmartIdentifying(false);
+    }
+  };
 
   // Stop candidate audio preview on unmount or candidate switch
   useEffect(() => {
@@ -672,6 +745,38 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
               animate={{ opacity: 1, y: 0 }}
               className="space-y-6"
             >
+              {/* Zero-Cost Client-Side Spotube Smart Identification Hero */}
+              <div className="rounded-2xl border border-orange-500/40 bg-gradient-to-br from-orange-500/10 via-slate-900/80 to-slate-950 p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-orange-500 text-slate-950 font-black text-xs">
+                        ⚡
+                      </span>
+                      <h4 className="text-sm font-black text-white tracking-wide">
+                        Zero-Cost Smart Identification
+                      </h4>
+                      <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[9px] font-mono font-bold text-emerald-300">
+                        NO API KEY REQUIRED
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300">
+                      Runs the client-side 5-stage Spotube pipeline: tag normalization, canonical metadata, 1400px artwork, ±5s audio matching, and synced .lrc lyrics.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleRunSmartIdentification}
+                    disabled={isSmartIdentifying}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-4 py-2.5 text-xs font-black text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                  >
+                    <Sparkles className={`h-4 w-4 ${isSmartIdentifying ? 'animate-spin' : ''}`} />
+                    <span>{isSmartIdentifying ? 'Resolving Pipeline...' : 'Run Smart ID Now'}</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">

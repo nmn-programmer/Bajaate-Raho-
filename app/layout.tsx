@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Toaster } from 'sonner';
 import { ServiceWorkerListener } from '@/components/ServiceWorkerListener';
+import { INLINE_THEME_BOOTSTRAP_SCRIPT } from '@/lib/audio/themeStorage';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -69,6 +70,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="msapplication-TileColor" content="#f97316" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <script
+          id="theme-bootstrap-prehydrate"
+          dangerouslySetInnerHTML={{ __html: INLINE_THEME_BOOTSTRAP_SCRIPT }}
+        />
       </head>
       <body className="bg-slate-950 text-slate-100 h-screen h-[100dvh] w-screen max-w-[100vw] overflow-hidden antialiased selection:bg-orange-500 selection:text-white" suppressHydrationWarning>
         <ServiceWorkerListener />

@@ -49,6 +49,18 @@ export interface PlayerState {
   cachedOfflineTrackIds: string[];
   searchQuery: string;
   selectedTaggingTrackIds: string[];
+  libraryViewState: {
+    viewMode: 'list' | 'grid';
+    sortBy: 'title' | 'artist' | 'bpm' | 'energy' | 'duration';
+    activeShelf: 'all' | 'favorites' | 'high-energy' | 'chill' | 'offline' | 'unsaved';
+    scrollOffset: number;
+  };
+  aiMagicViewState: {
+    magicMode: 'sharded_playlist' | 'vibe_search';
+    vibeQuery: string;
+    vibeResults: any[];
+    vibeExplanation: string;
+  };
   isAiProcessing: boolean;
   aiStatusMessage: string;
   isAiTaskModalOpen: boolean;

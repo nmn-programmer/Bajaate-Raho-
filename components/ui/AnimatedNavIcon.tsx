@@ -87,7 +87,7 @@ export function AnimatedNavIcon({
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, -1.5, 0], strokeWidth: isActive ? 2.3 : 2 }
-                  : { y: 0 }
+                  : { y: 0, strokeWidth: 2 }
               }
               transition={{ duration: 0.6, repeat: isActive ? Infinity : 0, repeatType: 'reverse' }}
             />
@@ -99,7 +99,7 @@ export function AnimatedNavIcon({
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.15, 1], fill: isActive ? 'currentColor' : 'none' }
-                  : { scale: 1 }
+                  : { scale: 1, fill: 'none' }
               }
               transition={{ duration: 0.5, delay: 0.1, repeat: isActive ? Infinity : 0, repeatType: 'reverse' }}
             />
@@ -111,7 +111,7 @@ export function AnimatedNavIcon({
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.2, 1], fill: isActive ? 'currentColor' : 'none' }
-                  : { scale: 1 }
+                  : { scale: 1, fill: 'none' }
               }
               transition={{ duration: 0.5, delay: 0.25, repeat: isActive ? Infinity : 0, repeatType: 'reverse' }}
             />
@@ -146,7 +146,7 @@ export function AnimatedNavIcon({
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.15, 1], fill: isActive ? 'currentColor' : 'none' }
-                  : { scale: 1 }
+                  : { scale: 1, fill: 'none' }
               }
               transition={{ duration: 0.5, repeat: isActive ? Infinity : 0 }}
             />

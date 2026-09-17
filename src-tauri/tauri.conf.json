@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.bajaateraho.desktop",
   "build": {
-    "beforeDevCommand": "npm.cmd run dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm.cmd run build:tauri",
+    "beforeBuildCommand": "npm run build:tauri",
     "frontendDist": "../out"
   },
   "app": {

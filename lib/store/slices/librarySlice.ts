@@ -273,6 +273,37 @@ export const libraryActions = {
     }));
   },
 
+  updateTrack(trackId: string, updatedTrack: Partial<Track> | Track) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (!track) return;
+    const nextTrack: Track = {
+      ...track,
+      ...updatedTrack,
+      id: trackId,
+    };
+    audioStorage.updateTrack(nextTrack).catch(silentCatch);
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === trackId ? nextTrack : t)),
+      queue: prev.queue.map((t) => (t.id === trackId ? nextTrack : t)),
+      currentTrack: prev.currentTrack?.id === trackId ? nextTrack : prev.currentTrack,
+    }));
+  },
+
+  markTrackTagsSaved(trackId: string) {
+    const track = globalState.tracks.find((t) => t.id === trackId);
+    if (!track) return;
+    const nextTrack: Track = {
+      ...track,
+      tagsDirty: false,
+    };
+    audioStorage.updateTrack(nextTrack).catch(silentCatch);
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => (t.id === trackId ? nextTrack : t)),
+      queue: prev.queue.map((t) => (t.id === trackId ? nextTrack : t)),
+      currentTrack: prev.currentTrack?.id === trackId ? nextTrack : prev.currentTrack,
+    }));
+  },
+
   async saveTrackMetadataLocally(trackId: string, metadata?: Partial<TrackMetadata>) {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;

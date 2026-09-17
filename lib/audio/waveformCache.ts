@@ -4,19 +4,36 @@
 
 class WaveformCache {
   private memoryCache: Map<string, number[]> = new Map();
+  private readonly maxEntries: number = 250;
 
   /**
-   * Get cached peaks if available in memory
+   * Get cached peaks if available in memory with LRU touch
    */
   public get(trackId: string): number[] | null {
-    return this.memoryCache.get(trackId) || null;
+    const data = this.memoryCache.get(trackId);
+    if (!data) return null;
+    // LRU refresh: re-insert key to mark as most recently accessed
+    this.memoryCache.delete(trackId);
+    this.memoryCache.set(trackId, data);
+    return data;
   }
 
   /**
-   * Store peaks in cache
+   * Store peaks in cache with LRU eviction limit
    */
   public set(trackId: string, peaks: number[]): void {
     if (!trackId || !peaks || peaks.length === 0) return;
+
+    if (this.memoryCache.has(trackId)) {
+      this.memoryCache.delete(trackId);
+    } else if (this.memoryCache.size >= this.maxEntries) {
+      // Evict oldest entry
+      const oldestKey = this.memoryCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.memoryCache.delete(oldestKey);
+      }
+    }
+
     this.memoryCache.set(trackId, peaks);
   }
 
@@ -65,7 +82,7 @@ class WaveformCache {
    * when offline decoding is not immediately available
    */
   public generateProceduralPeaks(trackId: string, durationSec: number = 180, bins: number = 64): number[] {
-    const cached = this.memoryCache.get(trackId);
+    const cached = this.get(trackId);
     if (cached) return cached;
 
     // Seeded pseudo-random based on trackId hash
@@ -84,7 +101,7 @@ class WaveformCache {
       peaks[i] = Math.min(1, Math.max(0.12, Math.round((envelope * 0.65 + pseudoNoise * 0.35) * 100) / 100));
     }
 
-    this.memoryCache.set(trackId, peaks);
+    this.set(trackId, peaks);
     return peaks;
   }
 

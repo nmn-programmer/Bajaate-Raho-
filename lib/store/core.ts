@@ -14,6 +14,7 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
+import { getSavedThemeColors } from '@/lib/audio/themeStorage';
 import { PlayerState } from './types';
 
 export let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -241,27 +242,11 @@ export let globalState: PlayerState = {
   addToPlaylistTarget: null,
   isSongAssistantModalOpen: false,
   songAssistantTargetTrack: null,
-  isLeftSidebarCollapsed: false,
-  isRightPanelOpen: true,
+  isLeftSidebarCollapsed: true,
+  isRightPanelOpen: false,
   rightPanelTab: 'now_playing',
   activeLyricIndex: 0,
-  dynamicColors: {
-    primary: '#f97316',
-    secondary: '#f43f5e',
-    glow: 'rgba(249, 115, 22, 0.45)',
-    glowIntense: 'rgba(249, 115, 22, 0.85)',
-    bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
-    rgb: '249, 115, 22',
-    secondaryRgb: '244, 63, 94',
-    surface: 'rgba(249, 115, 22, 0.14)',
-    surfaceActive: 'rgba(249, 115, 22, 0.28)',
-    border: 'rgba(249, 115, 22, 0.32)',
-    borderActive: 'rgba(249, 115, 22, 0.70)',
-    scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
-    scrollbarThumbHover: '#f97316',
-    scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
-    textOnAccent: '#ffffff',
-  },
+  dynamicColors: getSavedThemeColors(),
   audioSettings: DEFAULT_AUDIO_SETTINGS,
   customization: DEFAULT_CUSTOMIZATION,
   apiKeyConfig: INITIAL_API_KEY_CONFIG,
@@ -272,6 +257,18 @@ export let globalState: PlayerState = {
   cachedOfflineTrackIds: [],
   searchQuery: '',
   selectedTaggingTrackIds: [],
+  libraryViewState: {
+    viewMode: 'list',
+    sortBy: 'title',
+    activeShelf: 'all',
+    scrollOffset: 0,
+  },
+  aiMagicViewState: {
+    magicMode: 'sharded_playlist',
+    vibeQuery: '',
+    vibeResults: [],
+    vibeExplanation: '',
+  },
   isAiProcessing: false,
   aiStatusMessage: '',
   isAiTaskModalOpen: false,

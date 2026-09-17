@@ -250,6 +250,9 @@ export function useMotionPhysics() {
   }, [isReducedMotion, enableSpringPhysics, effectiveStiffness, effectiveDamping, pageTransitionOvershoot, effectiveMass]);
 
   const pageTransitionVariants: PageTransitionVariantConfig = useMemo(() => {
+    const isBatterySaver = Boolean(customization?.powerSaverMode || customization?.batterySaverPreset);
+    const isNoBlur = Boolean(customization?.enableBackdropBlur === false || customization?.disableBlur || isBatterySaver);
+
     if (isReducedMotion || customization?.enableTransitionAnimations === false) {
       return {
         initial: { opacity: 0 },
@@ -272,7 +275,7 @@ export function useMotionPhysics() {
             y: isVert ? 25 : 0,
             rotateY: isHoriz ? 2.5 : 0,
             rotateX: isVert ? -2.5 : 0,
-            filter: 'blur(4px)',
+            filter: isNoBlur ? 'none' : 'blur(4px)',
           },
           animate: {
             opacity: 1,
@@ -281,7 +284,7 @@ export function useMotionPhysics() {
             y: 0,
             rotateY: 0,
             rotateX: 0,
-            filter: 'blur(0px)',
+            filter: 'none',
           },
           exit: {
             opacity: 0,
@@ -290,7 +293,7 @@ export function useMotionPhysics() {
             y: isVert ? -20 : 0,
             rotateY: isHoriz ? -1.5 : 0,
             rotateX: isVert ? 1.5 : 0,
-            filter: 'blur(3px)',
+            filter: isNoBlur ? 'none' : 'blur(3px)',
           },
           transition: pageSpring,
         };
@@ -379,17 +382,17 @@ export function useMotionPhysics() {
           initial: {
             opacity: 0,
             scale: 1.18,
-            filter: 'blur(8px)',
+            filter: isNoBlur ? 'none' : 'blur(8px)',
           },
           animate: {
             opacity: 1,
             scale: 1,
-            filter: 'blur(0px)',
+            filter: 'none',
           },
           exit: {
             opacity: 0,
             scale: 0.86,
-            filter: 'blur(6px)',
+            filter: isNoBlur ? 'none' : 'blur(6px)',
           },
           transition: pageSpring,
         };
@@ -403,7 +406,20 @@ export function useMotionPhysics() {
           transition: { duration: 0.18 / speed, ease: 'easeInOut' as const },
         };
     }
-  }, [isReducedMotion, customization?.enableTransitionAnimations, pageTransitionDirection, pageTransitionArchetype, pageSpring, effectiveStiffness, effectiveDamping, speed]);
+  }, [
+    isReducedMotion,
+    customization?.enableTransitionAnimations,
+    customization?.batterySaverPreset,
+    customization?.disableBlur,
+    customization?.enableBackdropBlur,
+    customization?.powerSaverMode,
+    pageTransitionDirection,
+    pageTransitionArchetype,
+    pageSpring,
+    effectiveStiffness,
+    effectiveDamping,
+    speed,
+  ]);
 
   return {
     isReducedMotion,

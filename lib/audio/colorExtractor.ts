@@ -1,3 +1,5 @@
+import { saveThemeColors } from './themeStorage';
+
 // Real client-side canvas pixel sampling color extractor for album artwork
 export interface DynamicThemeColors {
   primary: string;
@@ -24,6 +26,9 @@ const colorCache = new Map<string, DynamicThemeColors>();
 export function applyThemeVariablesToDocument(colors: DynamicThemeColors) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+
+  // Persist colors for instant retrieval on next app restart/reload
+  saveThemeColors(colors);
 
   // Track & Accent Core Variables
   root.style.setProperty('--track-accent-color', colors.primary);

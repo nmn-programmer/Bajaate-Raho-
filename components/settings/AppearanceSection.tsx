@@ -139,7 +139,7 @@ export function AppearanceSection() {
                 const val = e.target.checked;
                 actions.setCustomization({ keepScreenAwake: val });
                 if (val && 'wakeLock' in navigator) {
-                  (navigator as any).wakeLock.request('screen').catch(console.warn);
+                  (navigator as any).wakeLock.request('screen').catch(() => {});
                 }
               }}
               className="cursor-pointer accent-emerald-500 h-4 w-4"

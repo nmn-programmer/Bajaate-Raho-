@@ -21,6 +21,7 @@ import {
   Music2,
   Mic2,
   PanelRightClose,
+  ChevronLeft,
   Sparkles,
   Layers,
 } from 'lucide-react';
@@ -90,10 +91,10 @@ export function RightContextPanel() {
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
             <button
               onClick={() => actions.toggleFavorite(track.id)}
-              className={`rounded-full p-2 backdrop-blur-md transition-all shadow-md active:scale-95 ${
+              className={`rounded-full p-2 transition-all shadow-md active:scale-95 ${
                 track.isFavorite
                   ? 'bg-rose-500 text-white shadow-rose-500/40'
-                  : 'bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-850'
+                  : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-850'
               }`}
               title={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             >
@@ -110,10 +111,10 @@ export function RightContextPanel() {
                   ? 'Downloaded for offline play'
                   : 'Cache track in IndexedDB offline vault'
               }
-              className={`rounded-full p-2 backdrop-blur-md transition-all shadow-md active:scale-95 ${
+              className={`rounded-full p-2 transition-all shadow-md active:scale-95 ${
                 cachedOfflineTrackIds.includes(track.id)
                   ? 'bg-emerald-500 text-slate-950 shadow-emerald-500/30 font-bold'
-                  : 'bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-850'
+                  : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-850'
               }`}
             >
               {cachedOfflineTrackIds.includes(track.id) ? (
@@ -140,7 +141,7 @@ export function RightContextPanel() {
         </div>
 
         {/* Real-Time Audio Visualizer */}
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-2.5 space-y-1.5 backdrop-blur-sm">
+        <div className="rounded-xl border border-slate-800/80 bg-slate-900/80 p-2.5 space-y-1.5 shadow-inner">
           <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
             <span className="flex items-center gap-1.5">
               <Sparkles className="h-3 w-3 text-orange-400" />
@@ -319,11 +320,39 @@ export function RightContextPanel() {
       {/* Desktop Spotify-Grade Context Panel */}
       <aside
         id="right-context-panel"
-        className={`shrink-0 border-l border-slate-800/80 bg-slate-950/75 backdrop-blur-xl hidden lg:flex flex-col transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] h-full overflow-hidden select-none z-20 ${
-          isOpen ? 'w-80 xl:w-92 p-4' : 'w-0 p-0 border-l-0 opacity-0 pointer-events-none'
+        aria-label="Track Context, Queue & Lyrics"
+        className={`shrink-0 border-l hidden lg:flex flex-col transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] h-full overflow-hidden select-none z-20 ${
+          isOpen
+            ? 'w-80 xl:w-92 p-4 border-slate-800/80 bg-slate-950 opacity-100 brightness-100'
+            : 'group/rail w-10 hover:w-12 p-0 border-slate-800/80 bg-slate-950/85 hover:bg-slate-900/95 opacity-80 brightness-90 hover:opacity-100 hover:brightness-100 hover:border-orange-500/60 cursor-pointer shadow-lg hover:shadow-orange-500/10'
         }`}
+        onClick={!isOpen ? () => actions.toggleRightPanel(true) : undefined}
+        title={!isOpen ? 'Expand Side Panel (Track Info, Queue & Lyrics)' : undefined}
       >
-        {isOpen && (
+        {!isOpen ? (
+          /* Collapsed Ambient Interactive Rail (Idle: 40px, Hover: 48px with Outward Arrow) */
+          <div
+            id="collapsed-right-panel-rail"
+            className="flex flex-col items-center justify-between h-full py-6 w-full relative"
+          >
+            <div className="w-0.5 h-12 rounded-full bg-slate-700/60 group-hover/rail:bg-orange-500/70 transition-colors" />
+
+            {/* Outward-pointing expansion arrow with smooth transition */}
+            <div className="flex flex-col items-center gap-2.5">
+              <div
+                id="btn-expand-right-rail-trigger"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-800/90 group-hover/rail:bg-orange-500 group-hover/rail:text-slate-950 text-slate-300 shadow-md transition-all duration-300 group-hover/rail:scale-110"
+              >
+                <ChevronLeft className="h-4 w-4 transition-transform duration-300 group-hover/rail:-translate-x-0.5" />
+              </div>
+              <span className="[writing-mode:vertical-rl] rotate-180 text-[9px] font-bold uppercase tracking-widest text-slate-400 group-hover/rail:text-orange-400 opacity-70 group-hover/rail:opacity-100 transition-all duration-300 select-none">
+                Panel
+              </span>
+            </div>
+
+            <div className="w-0.5 h-12 rounded-full bg-slate-700/60 group-hover/rail:bg-orange-500/70 transition-colors" />
+          </div>
+        ) : (
           <div className="flex flex-col h-full overflow-hidden space-y-3">
             {/* Header: Segmented Tab Bar & Close Action */}
             <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/70 shrink-0">
@@ -389,7 +418,7 @@ export function RightContextPanel() {
       {/* Mobile / Tablet Bottom Drawer / Sheet Overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex justify-end lg:hidden animate-fadeIn"
+          className="fixed inset-0 z-50 bg-black/80 flex justify-end lg:hidden animate-fadeIn"
           onClick={() => actions.toggleRightPanel(false)}
         >
           <div

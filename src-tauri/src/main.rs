@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use walkdir::WalkDir;
 
+#[cfg(target_os = "windows")]
+use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
+#[cfg(target_os = "windows")]
+use windows::Win32::System::Threading::GetCurrentProcess;
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ScannedNativeTrack {
     #[serde(rename = "filePath")]
@@ -74,6 +79,7 @@ fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
                     let mut album = None;
                     let mut year = None;
                     let mut genre = None;
+                    let mut duration = None;
 
                     // Read ID3 tag if mp3
                     if ext_lower == "mp3" {
@@ -83,7 +89,13 @@ fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
                             album = tag.album().map(|s| s.to_string());
                             year = tag.year().map(|y| y as i32);
                             genre = tag.genre().map(|s| s.to_string());
+                            duration = tag.duration().map(|d| d as i32);
                         }
+                    }
+
+                    if duration.is_none() && file_size > 0 {
+                        // Native fast estimation: ~192 kbps (24,000 bytes/sec)
+                        duration = Some(((file_size as f64) / 24000.0).max(30.0).round() as i32);
                     }
 
                     tracks.push(ScannedNativeTrack {
@@ -95,7 +107,7 @@ fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
                         album,
                         year,
                         genre,
-                        duration: None,
+                        duration,
                         file_size,
                         format: ext_lower,
                     });
@@ -195,14 +207,48 @@ fn reveal_file(file_path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn trim_memory() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        let _ = EmptyWorkingSet(GetCurrentProcess());
+    }
+    Ok(())
+}
+
 fn main() {
+    #[cfg(target_os = "windows")]
+    {
+        if std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_err() {
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--disable-background-networking --disable-features=CalculateNativeWinOcclusion,TranslateUI --enable-features=IntensiveWakeUpThrottling --renderer-process-limit=1 --enable-zero-copy",
+            );
+        }
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .on_window_event(|window, event| {
+            #[cfg(target_os = "windows")]
+            {
+                let is_min = match event {
+                    tauri::WindowEvent::Focused(false) => window.is_minimized().unwrap_or(false),
+                    _ => false,
+                };
+                if is_min {
+                    unsafe {
+                        let _ = EmptyWorkingSet(GetCurrentProcess());
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             scan_local_folder,
             write_audio_tags,
-            reveal_file
+            reveal_file,
+            trim_memory
         ])
         .run(tauri::generate_context!())
         .expect("error while running Bajaate Raho desktop application");
