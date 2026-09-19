@@ -5,6 +5,7 @@ const { execSync } = require('child_process');
 const rootDir = path.resolve(__dirname, '..');
 const apiDir = path.join(rootDir, 'app', 'api');
 const backupDir = path.join(rootDir, 'api_routes_backup');
+const outDir = path.join(rootDir, 'out');
 
 function sleep(ms) {
   try {
@@ -42,6 +43,12 @@ function safeMoveDir(source, target, maxAttempts = 10, delayMs = 400) {
 let moved = false;
 
 try {
+  // Clean previous out directory to prevent stale caches
+  if (fs.existsSync(outDir)) {
+    console.log('[Tauri Build] Cleaning previous static out directory...');
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+
   if (fs.existsSync(apiDir)) {
     console.log('[Tauri Build] Temporarily isolating server API routes for static export...');
     safeMoveDir(apiDir, backupDir);
@@ -61,7 +68,12 @@ try {
     },
   });
 
-  console.log('[Tauri Build] Static export successfully generated in out/ folder.');
+  const indexHtmlPath = path.join(outDir, 'index.html');
+  if (fs.existsSync(indexHtmlPath)) {
+    console.log('[Tauri Build] Static export successfully verified at ' + indexHtmlPath);
+  } else {
+    throw new Error('Static export index.html was not generated in out/ folder.');
+  }
 } catch (err) {
   console.error('[Tauri Build] Build error:', err.message);
   process.exitCode = 1;

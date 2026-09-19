@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Emitter;
 use walkdir::WalkDir;
 
-use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink};
+use rodio::{Decoder, OutputStream, Sink};
 
 #[cfg(target_os = "windows")]
 use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
@@ -529,7 +529,7 @@ impl NativeAudioPlayerState {
         let _ = std::thread::Builder::new()
             .name("bajaate-native-audio".to_string())
             .spawn(move || {
-                let (mut stream, mut stream_handle) = match OutputStream::try_default() {
+                let (mut _stream, mut stream_handle) = match OutputStream::try_default() {
                     Ok((s, h)) => (Some(s), Some(h)),
                     Err(e) => {
                         eprintln!("[NativeAudio] Failed to open default audio output stream: {}", e);
@@ -550,7 +550,7 @@ impl NativeAudioPlayerState {
                                 if path.is_file() {
                                     if stream_handle.is_none() {
                                         if let Ok((s, h)) = OutputStream::try_default() {
-                                            stream = Some(s);
+                                            _stream = Some(s);
                                             stream_handle = Some(h);
                                         }
                                     }

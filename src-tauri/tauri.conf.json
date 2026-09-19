@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Bajaate Raho",
-  "version": "0.1.0",
+  "version": "3.0.0",
   "identifier": "com.bajaateraho.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -21,7 +21,8 @@
         "resizable": true,
         "decorations": true,
         "transparent": false,
-        "center": true
+        "center": true,
+        "initializationScript": "try { if ('serviceWorker' in navigator) { navigator.serviceWorker.getRegistrations().then(function(regs) { for (var i = 0; i < regs.length; i++) { regs[i].unregister(); } }); } if ('caches' in window) { caches.keys().then(function(names) { for (var i = 0; i < names.length; i++) { caches.delete(names[i]); } }); } } catch(e) {}"
       }
     ],
     "security": {

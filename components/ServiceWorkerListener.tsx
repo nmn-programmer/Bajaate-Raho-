@@ -9,14 +9,42 @@ import { useEffect } from 'react';
  */
 export function ServiceWorkerListener() {
   useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !('serviceWorker' in navigator) ||
-      (window as any).__TAURI_INTERNALS__ ||
-      (window as any).__TAURI__
-    ) {
+    if (typeof window === 'undefined') return;
+
+    const isDesktopApp =
+      Boolean((window as any).__TAURI_INTERNALS__) ||
+      Boolean((window as any).__TAURI__) ||
+      Boolean((window as any).__TAURI_METADATA__) ||
+      window.location.protocol === 'tauri:' ||
+      window.location.protocol === 'asset:' ||
+      window.location.hostname === 'tauri.localhost';
+
+    if (isDesktopApp) {
+      // In Tauri desktop apps, strictly unregister all legacy service workers and clear cache storage
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((registrations) => {
+            for (const reg of registrations) {
+              reg.unregister().catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
+      if ('caches' in window) {
+        caches
+          .keys()
+          .then((keys) => {
+            for (const key of keys) {
+              caches.delete(key).catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
       return;
     }
+
+    if (!('serviceWorker' in navigator)) return;
 
     let refreshing = false;
 

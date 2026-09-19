@@ -56,6 +56,23 @@ export function getSavedThemeColors(): DynamicThemeColors {
 export const INLINE_THEME_BOOTSTRAP_SCRIPT = `
 (function() {
   try {
+    var isTauri = Boolean(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.location.protocol === 'tauri:' || window.location.protocol === 'asset:' || window.location.hostname === 'tauri.localhost');
+    if (isTauri) {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          for (var i = 0; i < regs.length; i++) {
+            regs[i].unregister();
+          }
+        }).catch(function() {});
+      }
+      if ('caches' in window) {
+        caches.keys().then(function(names) {
+          for (var j = 0; j < names.length; j++) {
+            caches.delete(names[j]);
+          }
+        }).catch(function() {});
+      }
+    }
     var raw = localStorage.getItem('${THEME_STORAGE_KEY}');
     if (!raw) return;
     var c = JSON.parse(raw);
