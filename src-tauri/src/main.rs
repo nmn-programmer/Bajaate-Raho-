@@ -486,198 +486,241 @@ fn trim_memory() -> Result<(), String> {
 
 // =========================================================================
 // DECOUPLED NATIVE RUST AUDIO CORE (WASAPI / Symphonia via Rodio)
+// Dedicated Audio Worker Thread to ensure Thread-Safety (Send + Sync) in Tauri
 // Delivers Windows Media Player performance (~1.2% RAM, <0.1% CPU)
 // =========================================================================
 
-pub struct NativeAudioPlayer {
-    _stream: Option<OutputStream>,
-    stream_handle: Option<OutputStreamHandle>,
-    sink: Option<Sink>,
-    current_file: Option<String>,
-    current_volume: f32,
+pub enum AudioCommand {
+    Play {
+        file_path: String,
+        start_secs: f64,
+        volume: f32,
+    },
+    Pause,
+    Resume,
+    Seek {
+        pos_secs: f64,
+    },
+    SetVolume {
+        volume: f32,
+    },
+    Stop,
 }
 
-impl NativeAudioPlayer {
+pub struct NativeAudioPlayerState {
+    sender: Mutex<std::sync::mpsc::Sender<AudioCommand>>,
+    status: Arc<Mutex<NativeAudioStatus>>,
+}
+
+impl NativeAudioPlayerState {
     pub fn new() -> Self {
-        let (stream, stream_handle) = match OutputStream::try_default() {
-            Ok((s, h)) => (Some(s), Some(h)),
-            Err(e) => {
-                eprintln!("[NativeAudio] Failed to open default audio output stream: {}", e);
-                (None, None)
-            }
+        let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
+        let initial_status = NativeAudioStatus {
+            is_active: false,
+            is_playing: false,
+            is_paused: false,
+            position_secs: 0.0,
+            current_file: None,
+            volume: 1.0,
         };
+        let status = Arc::new(Mutex::new(initial_status));
+        let thread_status = Arc::clone(&status);
+
+        let _ = std::thread::Builder::new()
+            .name("bajaate-native-audio".to_string())
+            .spawn(move || {
+                let (mut stream, mut stream_handle) = match OutputStream::try_default() {
+                    Ok((s, h)) => (Some(s), Some(h)),
+                    Err(e) => {
+                        eprintln!("[NativeAudio] Failed to open default audio output stream: {}", e);
+                        (None, None)
+                    }
+                };
+
+                let mut sink: Option<Sink> = None;
+                let mut current_file: Option<String> = None;
+                let mut current_volume: f32 = 1.0;
+
+                loop {
+                    // Poll for commands with a short timeout to maintain accurate position telemetry (~20Hz)
+                    match rx.recv_timeout(std::time::Duration::from_millis(50)) {
+                        Ok(cmd) => match cmd {
+                            AudioCommand::Play { file_path, start_secs, volume } => {
+                                let path = Path::new(&file_path);
+                                if path.is_file() {
+                                    if stream_handle.is_none() {
+                                        if let Ok((s, h)) = OutputStream::try_default() {
+                                            stream = Some(s);
+                                            stream_handle = Some(h);
+                                        }
+                                    }
+
+                                    if let Some(ref handle) = stream_handle {
+                                        if let Some(s) = sink.take() {
+                                            s.stop();
+                                        }
+
+                                        if let Ok(file) = File::open(path) {
+                                            let reader = BufReader::new(file);
+                                            if let Ok(source) = Decoder::new(reader) {
+                                                if let Ok(new_sink) = Sink::try_new(handle) {
+                                                    current_volume = volume.clamp(0.0, 1.0);
+                                                    new_sink.set_volume(current_volume);
+
+                                                    if start_secs > 0.05 {
+                                                        let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(start_secs));
+                                                    }
+
+                                                    new_sink.append(source);
+                                                    new_sink.play();
+
+                                                    sink = Some(new_sink);
+                                                    current_file = Some(file_path);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            AudioCommand::Pause => {
+                                if let Some(ref s) = sink {
+                                    s.pause();
+                                }
+                            }
+                            AudioCommand::Resume => {
+                                if let Some(ref s) = sink {
+                                    s.play();
+                                }
+                            }
+                            AudioCommand::Seek { pos_secs } => {
+                                if let Some(ref s) = sink {
+                                    let _ = s.try_seek(std::time::Duration::from_secs_f64(pos_secs));
+                                }
+                            }
+                            AudioCommand::SetVolume { volume } => {
+                                current_volume = volume.clamp(0.0, 1.0);
+                                if let Some(ref s) = sink {
+                                    s.set_volume(current_volume);
+                                }
+                            }
+                            AudioCommand::Stop => {
+                                if let Some(s) = sink.take() {
+                                    s.stop();
+                                }
+                                current_file = None;
+                            }
+                        },
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            // Timeout is expected during normal playback to allow updating the position timer
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            // Channel closed, graceful thread termination
+                            if let Some(s) = sink.take() {
+                                s.stop();
+                            }
+                            break;
+                        }
+                    }
+
+                    // Update shared thread-safe status snapshot
+                    let (is_playing, is_paused, pos_secs) = if let Some(ref s) = sink {
+                        let paused = s.is_paused();
+                        let empty = s.empty();
+                        let playing = !paused && !empty;
+                        let pos = s.get_pos().as_secs_f64();
+                        (playing, paused, pos)
+                    } else {
+                        (false, false, 0.0)
+                    };
+
+                    if let Ok(mut st) = thread_status.lock() {
+                        st.is_active = sink.is_some();
+                        st.is_playing = is_playing;
+                        st.is_paused = is_paused;
+                        st.position_secs = pos_secs;
+                        st.current_file = current_file.clone();
+                        st.volume = current_volume;
+                    }
+                }
+            });
 
         Self {
-            _stream: stream,
-            stream_handle,
-            sink: None,
-            current_file: None,
-            current_volume: 1.0,
+            sender: Mutex::new(tx),
+            status,
         }
     }
 
-    pub fn play(&mut self, file_path: &str, start_pos_secs: f64, volume: f32) -> Result<(), String> {
-        let path = Path::new(file_path);
-        if !path.is_file() {
-            return Err("Audio file not found on disk".to_string());
-        }
-
-        if self.stream_handle.is_none() {
-            if let Ok((s, h)) = OutputStream::try_default() {
-                self._stream = Some(s);
-                self.stream_handle = Some(h);
-            } else {
-                return Err("Failed to acquire OS audio output device".to_string());
-            }
-        }
-
-        let handle = self.stream_handle.as_ref().ok_or("No audio output handle available")?;
-
-        if let Some(ref sink) = self.sink {
-            sink.stop();
-        }
-
-        let file = File::open(path).map_err(|e| format!("Failed to open file: {}", e))?;
-        let reader = BufReader::new(file);
-        let source = Decoder::new(reader).map_err(|e| format!("Failed to decode audio file: {}", e))?;
-
-        let sink = Sink::try_new(handle).map_err(|e| format!("Failed to create audio sink: {}", e))?;
-        
-        self.current_volume = volume.clamp(0.0, 1.0);
-        sink.set_volume(self.current_volume);
-
-        if start_pos_secs > 0.05 {
-            let _ = sink.try_seek(std::time::Duration::from_secs_f64(start_pos_secs));
-        }
-
-        sink.append(source);
-        sink.play();
-
-        self.sink = Some(sink);
-        self.current_file = Some(file_path.to_string());
-
-        Ok(())
-    }
-
-    pub fn pause(&self) -> Result<(), String> {
-        if let Some(ref sink) = self.sink {
-            sink.pause();
-            Ok(())
-        } else {
-            Err("No active audio playback to pause".to_string())
-        }
-    }
-
-    pub fn resume(&self) -> Result<(), String> {
-        if let Some(ref sink) = self.sink {
-            sink.play();
-            Ok(())
-        } else {
-            Err("No active audio playback to resume".to_string())
-        }
-    }
-
-    pub fn seek(&self, pos_secs: f64) -> Result<(), String> {
-        if let Some(ref sink) = self.sink {
-            sink.try_seek(std::time::Duration::from_secs_f64(pos_secs))
-                .map_err(|e| format!("Failed to seek: {}", e))?;
-            Ok(())
-        } else {
-            Err("No active sink to seek".to_string())
-        }
-    }
-
-    pub fn set_volume(&mut self, volume: f32) -> Result<(), String> {
-        self.current_volume = volume.clamp(0.0, 1.0);
-        if let Some(ref sink) = self.sink {
-            sink.set_volume(self.current_volume);
-        }
-        Ok(())
-    }
-
-    pub fn stop(&mut self) -> Result<(), String> {
-        if let Some(sink) = self.sink.take() {
-            sink.stop();
-        }
-        self.current_file = None;
-        Ok(())
+    pub fn send_cmd(&self, cmd: AudioCommand) -> Result<(), String> {
+        let sender = self.sender.lock().map_err(|_| "Failed to lock audio command sender".to_string())?;
+        sender.send(cmd).map_err(|e| format!("Failed to send audio command: {}", e))
     }
 
     pub fn get_status(&self) -> NativeAudioStatus {
-        let (is_playing, is_paused, pos_secs) = if let Some(ref sink) = self.sink {
-            let paused = sink.is_paused();
-            let empty = sink.empty();
-            let playing = !paused && !empty;
-            let pos = sink.get_pos().as_secs_f64();
-            (playing, paused, pos)
+        if let Ok(st) = self.status.lock() {
+            st.clone()
         } else {
-            (false, false, 0.0)
-        };
-
-        NativeAudioStatus {
-            is_active: self.sink.is_some(),
-            is_playing,
-            is_paused,
-            position_secs: pos_secs,
-            current_file: self.current_file.clone(),
-            volume: self.current_volume,
+            NativeAudioStatus {
+                is_active: false,
+                is_playing: false,
+                is_paused: false,
+                position_secs: 0.0,
+                current_file: None,
+                volume: 1.0,
+            }
         }
     }
 }
 
 #[tauri::command]
 fn native_audio_play(
-    state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>,
+    state: tauri::State<NativeAudioPlayerState>,
     file_path: String,
     start_secs: Option<f64>,
     volume: Option<f32>,
 ) -> Result<(), String> {
-    let mut player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    player.play(&file_path, start_secs.unwrap_or(0.0), volume.unwrap_or(1.0))
+    state.send_cmd(AudioCommand::Play {
+        file_path,
+        start_secs: start_secs.unwrap_or(0.0),
+        volume: volume.unwrap_or(1.0),
+    })
 }
 
 #[tauri::command]
-fn native_audio_pause(state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>) -> Result<(), String> {
-    let player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    player.pause()
+fn native_audio_pause(state: tauri::State<NativeAudioPlayerState>) -> Result<(), String> {
+    state.send_cmd(AudioCommand::Pause)
 }
 
 #[tauri::command]
-fn native_audio_resume(state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>) -> Result<(), String> {
-    let player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    player.resume()
+fn native_audio_resume(state: tauri::State<NativeAudioPlayerState>) -> Result<(), String> {
+    state.send_cmd(AudioCommand::Resume)
 }
 
 #[tauri::command]
 fn native_audio_seek(
-    state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>,
+    state: tauri::State<NativeAudioPlayerState>,
     position_secs: f64,
 ) -> Result<(), String> {
-    let player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    player.seek(position_secs)
+    state.send_cmd(AudioCommand::Seek { pos_secs: position_secs })
 }
 
 #[tauri::command]
 fn native_audio_set_volume(
-    state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>,
+    state: tauri::State<NativeAudioPlayerState>,
     volume: f32,
 ) -> Result<(), String> {
-    let mut player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    player.set_volume(volume)
+    state.send_cmd(AudioCommand::SetVolume { volume })
 }
 
 #[tauri::command]
-fn native_audio_stop(state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>) -> Result<(), String> {
-    let mut player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    player.stop()
+fn native_audio_stop(state: tauri::State<NativeAudioPlayerState>) -> Result<(), String> {
+    state.send_cmd(AudioCommand::Stop)
 }
 
 #[tauri::command]
 fn native_audio_get_status(
-    state: tauri::State<Arc<Mutex<NativeAudioPlayer>>>,
+    state: tauri::State<NativeAudioPlayerState>,
 ) -> Result<NativeAudioStatus, String> {
-    let player = state.lock().map_err(|_| "Failed to acquire audio lock")?;
-    Ok(player.get_status())
+    Ok(state.get_status())
 }
 
 fn main() {
@@ -691,10 +734,10 @@ fn main() {
         }
     }
 
-    let audio_player = Arc::new(Mutex::new(NativeAudioPlayer::new()));
+    let audio_player_state = NativeAudioPlayerState::new();
 
     tauri::Builder::default()
-        .manage(audio_player)
+        .manage(audio_player_state)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .on_window_event(|window, event| {
