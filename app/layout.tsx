@@ -7,7 +7,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Bajaate Raho! - AI Web Audio Player & Remote Library',
   description:
-    'Smart Web Audio Player with YouTube Link Import, remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
+    'Smart High-Performance Web & Desktop Audio Player with remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
   applicationName: 'Bajaate Raho!',
   appleWebApp: {
     capable: true,
@@ -37,14 +37,14 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Bajaate Raho! - AI Web Audio Player & Remote Library',
     description:
-      'Smart Web Audio Player with YouTube Link Import, remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
+      'Smart High-Performance Web & Desktop Audio Player with remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Bajaate Raho! - AI Web Audio Player & Remote Library',
     description:
-      'Smart Web Audio Player with YouTube Link Import, remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
+      'Smart High-Performance Web & Desktop Audio Player with remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
   },
 };
 

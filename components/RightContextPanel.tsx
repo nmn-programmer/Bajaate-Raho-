@@ -3,7 +3,6 @@
 import React, { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import {
   Heart,
@@ -33,7 +32,6 @@ export function RightContextPanel() {
       cachedOfflineTrackIds,
       queue,
       isPlaying,
-      visualizerMode,
       isRightPanelOpen,
       rightPanelTab,
       isEndlessRadioEnabled,
@@ -44,7 +42,6 @@ export function RightContextPanel() {
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
     queue: s.queue,
     isPlaying: s.isPlaying,
-    visualizerMode: s.audioSettings.visualizerMode,
     isRightPanelOpen: s.isRightPanelOpen,
     rightPanelTab: s.rightPanelTab,
     isEndlessRadioEnabled: s.isEndlessRadioEnabled,
@@ -138,18 +135,6 @@ export function RightContextPanel() {
             <h2 className="text-base font-black text-white truncate drop-shadow-md">{track.title}</h2>
             <p className="text-xs text-slate-300 truncate">{track.artist}</p>
           </div>
-        </div>
-
-        {/* Real-Time Audio Visualizer */}
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/80 p-2.5 space-y-1.5 shadow-inner">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="h-3 w-3 text-orange-400" />
-              Spectrum Visualizer
-            </span>
-            <span className="text-orange-400 font-mono">{isPlaying ? 'Streaming' : 'Standby'}</span>
-          </div>
-          <AudioVisualizer height={46} mode={visualizerMode} />
         </div>
 
         {/* AI Audio Intelligence Gauges */}

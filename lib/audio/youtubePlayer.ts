@@ -34,77 +34,13 @@ class YouTubePlayerManager {
     // API script will load when initialize is called in client browser
   }
 
-  public init(containerId: string = 'youtube-player-element') {
-    if (typeof window === 'undefined') return;
-
-    if ((window as any).YT && (window as any).YT.Player) {
-      this.createPlayerInstance(containerId);
-      return;
-    }
-
-    // Load YouTube IFrame Player API script if not already present
-    if (!document.getElementById('yt-iframe-api-script')) {
-      const tag = document.createElement('script');
-      tag.id = 'yt-iframe-api-script';
-      tag.src = 'https://www.youtube.com/iframe_api';
-      const firstScriptTag = document.getElementsByTagName('script')[0];
-      firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
-    }
-
-    const previousCallback = (window as any).onYouTubeIframeAPIReady;
-    (window as any).onYouTubeIframeAPIReady = () => {
-      if (typeof previousCallback === 'function') previousCallback();
-      this.isApiLoaded = true;
-      this.createPlayerInstance(containerId);
-    };
+  public init(_containerId: string = 'youtube-player-element') {
+    // YouTube player integration completely disabled to ensure zero external script or iframe execution
+    return;
   }
 
-  private createPlayerInstance(containerId: string) {
-    const el = document.getElementById(containerId);
-    if (!el || this.player) return;
-
-    try {
-      this.player = new (window as any).YT.Player(containerId, {
-        height: '200',
-        width: '200',
-        playerVars: {
-          autoplay: 0,
-          controls: 0,
-          disablekb: 1,
-          fs: 0,
-          rel: 0,
-          modestbranding: 1,
-          playsinline: 1,
-          iv_load_policy: 3,
-          enablejsapi: 1,
-        },
-        events: {
-          onReady: (event: any) => {
-            this.isPlayerReady = true;
-            if (this.pendingVideoId) {
-              const vId = this.pendingVideoId;
-              const sTime = this.pendingStartTime;
-              const aPlay = this.pendingAutoPlay;
-              this.pendingVideoId = null;
-              this.pendingStartTime = 0;
-              this.pendingAutoPlay = false;
-              this.loadAndPlayVideo(vId, sTime, aPlay);
-            }
-          },
-          onStateChange: (event: any) => {
-            this.handleStateChange(event.data);
-          },
-          onError: (event: any) => {
-            console.warn('[YouTube Player] Error code:', event.data);
-            if (this.onErrorCallback) {
-              this.onErrorCallback(event.data);
-            }
-          },
-        },
-      });
-    } catch (err) {
-      console.warn('[YouTube Player] Failed to instantiate:', err);
-    }
+  private createPlayerInstance(_containerId: string) {
+    return;
   }
 
   private handleStateChange(stateCode: number) {

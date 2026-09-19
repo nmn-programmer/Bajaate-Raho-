@@ -7,7 +7,6 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { FullScreenZenScrubber, FullScreenMainScrubber } from './FullScreenScrubberLeaf';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui/Dialog';
-import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
@@ -125,8 +124,8 @@ function FullScreenPlayerModal() {
 
   const physics = useMotionPhysics();
 
-  // Master Stage Mode: 'art' (Artwork & Specs) | 'visualizer' (Full Screen Spectrum) | 'lyrics' (Karaoke Synced Lyrics)
-  const [stageMode, setStageMode] = useState<'art' | 'visualizer' | 'lyrics'>('art');
+  // Master Stage Mode: 'art' (Artwork & Specs) | 'lyrics' (Karaoke Synced Lyrics)
+  const [stageMode, setStageMode] = useState<'art' | 'lyrics'>('art');
 
   // Sheets and Drawer Controls
   const [showUtilityDropdown, setShowUtilityDropdown] = useState(false);
@@ -203,8 +202,6 @@ function FullScreenPlayerModal() {
         actions.prevTrack();
       } else if (e.key === 'l' || e.key === 'L') {
         setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
-      } else if (e.key === 'v' || e.key === 'V') {
-        setStageMode((prev) => (prev === 'visualizer' ? 'art' : 'visualizer'));
       } else if (e.key === 'q' || e.key === 'Q') {
         setShowQueueDrawer((prev) => !prev);
       }
@@ -278,11 +275,11 @@ function FullScreenPlayerModal() {
     }, 100);
   }, [newPlaylistName, track, actions]);
 
-  // Double-tap Gesture on Artwork to toggle visualizer
+  // Double-tap Gesture on Artwork to toggle lyrics/art
   const handleArtworkTap = () => {
     const now = Date.now();
     if (now - lastTapRef.current < 350) {
-      setStageMode((prev) => (prev === 'visualizer' ? 'art' : 'visualizer'));
+      setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
     }
     lastTapRef.current = now;
   };
@@ -489,7 +486,6 @@ function FullScreenPlayerModal() {
         <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-sm relative">
           {[
             { id: 'art' as const, label: 'Art & Specs', icon: Disc },
-            { id: 'visualizer' as const, label: 'Visualizer', icon: AudioWaveform },
             { id: 'lyrics' as const, label: 'Karaoke', icon: Mic2 },
           ].map((mode) => {
             const Icon = mode.icon;
@@ -808,7 +804,7 @@ function FullScreenPlayerModal() {
             {/* Stage View Selector Tabs */}
             <div className="space-y-1.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">View Mode</span>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => { setStageMode('art'); setShowMobileMenu(false); }}
                   className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all border ${
@@ -817,17 +813,7 @@ function FullScreenPlayerModal() {
                       : 'border-slate-800 bg-slate-900/90 text-slate-300'
                   }`}
                 >
-                  <Disc className="h-3.5 w-3.5" /> Art
-                </button>
-                <button
-                  onClick={() => { setStageMode('visualizer'); setShowMobileMenu(false); }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all border ${
-                    stageMode === 'visualizer'
-                      ? 'border-orange-500 bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/20'
-                      : 'border-slate-800 bg-slate-900/90 text-slate-300'
-                  }`}
-                >
-                  <AudioWaveform className="h-3.5 w-3.5" /> Spectrum
+                  <Disc className="h-3.5 w-3.5" /> Art & Specs
                 </button>
                 <button
                   onClick={() => { setStageMode('lyrics'); setShowMobileMenu(false); }}
@@ -837,7 +823,7 @@ function FullScreenPlayerModal() {
                       : 'border-slate-800 bg-slate-900/90 text-slate-300'
                   }`}
                 >
-                  <Mic2 className="h-3.5 w-3.5" /> Karaoke
+                  <Mic2 className="h-3.5 w-3.5" /> Karaoke Lyrics
                 </button>
               </div>
             </div>
@@ -1077,16 +1063,9 @@ function FullScreenPlayerModal() {
                 }`}>
                   <div className="flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-orange-500/50 px-3 py-1.5 text-xs font-bold text-orange-400 shadow-lg">
                     <Sparkles className="h-3.5 w-3.5 animate-spin" />
-                    <span>Double-Tap for AI Vibe</span>
+                    <span>Double-Tap for Karaoke</span>
                   </div>
                 </div>
-
-                {/* Integrated Mini Waveform Bar at Bottom of Artwork (only in non-vinyl mode) */}
-                {physics.artworkMotionMode !== 'vinyl_spin' && (
-                  <div className="absolute bottom-0 inset-x-0 z-20 p-2 bg-gradient-to-t from-slate-950/90 to-transparent">
-                    <AudioVisualizer height={28} mode="bars" className="w-full" />
-                  </div>
-                )}
               </motion.div>
             </div>
 
@@ -1182,20 +1161,7 @@ function FullScreenPlayerModal() {
           </div>
         )}
 
-        {/* MODE 2: LIVE SPECTRUM VISUALIZER STAGE */}
-        {stageMode === 'visualizer' && (
-          <div className="w-full h-full flex flex-col items-center justify-center space-y-6">
-            <div className="w-full max-w-4xl h-80 sm:h-96 rounded-3xl border border-slate-800/80 bg-slate-950 p-6 shadow-2xl flex flex-col items-center justify-center relative overflow-hidden">
-              <AudioVisualizer height={260} mode="bars" className="w-full h-full" />
-              <div className="absolute bottom-4 left-6 z-20 text-left">
-                <h3 className="text-lg font-bold text-white">{track.title}</h3>
-                <p className="text-xs text-slate-400">{track.artist}</p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODE 3: KARAOKE SYNCED LYRICS STAGE */}
+        {/* MODE 2: KARAOKE SYNCED LYRICS STAGE */}
         {stageMode === 'lyrics' && (
           <div className="w-full max-w-3xl h-full max-h-[500px] rounded-3xl border border-slate-800/80 bg-slate-950 p-4 shadow-2xl overflow-hidden">
             <SyncedLyricsPanel compact={false} />

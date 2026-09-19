@@ -521,9 +521,8 @@ export const playbackActions = {
     preCacheUpcomingTracks(track, targetQueue);
 
     const isLocalNative = isTauri() && Boolean(track.filePath);
-    const isYouTubeTrack = Boolean(
-      !isOfflineCached && !isLocalNative && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
-    );
+    // YouTube iframe playback disabled to prevent external subframes and background processes
+    const isYouTubeTrack = false;
 
     if (isLocalNative && track.filePath) {
       if (audioEl) {

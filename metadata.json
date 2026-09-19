@@ -1,6 +1,6 @@
 {
   "name": "Bajaate Raho!",
-  "description": "Smart Audio Player with Tauri native filesystem streaming, physical ID3 tag writes, YouTube Import, real-time DSP, AI metadata tagging, and offline playback.",
+  "description": "Smart Audio Player with Tauri native filesystem streaming, physical ID3 tag writes, remote storage drives, real-time DSP, AI metadata tagging, and offline playback.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

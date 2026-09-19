@@ -39,7 +39,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
     notify.info(
       nextVal ? 'Battery Saver Mode Active' : 'Battery Saver Mode Disabled',
       nextVal
-        ? 'Visualizer paused, blurs and ambient glows disabled, transitions instant.'
+        ? 'Power saving enabled, blurs and ambient glows disabled, transitions instant.'
         : 'Restored standard high-performance visual preferences.'
     );
   };
@@ -67,7 +67,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Reduces CPU, GPU compositor layers, Web Audio analyser loop, and battery consumption.
+                Reduces CPU, GPU compositor layers, and background power consumption.
               </p>
             </div>
           </div>
@@ -89,13 +89,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
         </div>
 
         {/* Feature Impact Breakdown Matrix */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
-          <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800/50 flex flex-col justify-between">
-            <span className="text-slate-400">Live Visualizer</span>
-            <span className={`font-bold mt-1 ${isBatterySaver ? 'text-amber-400' : 'text-emerald-400'}`}>
-              {isBatterySaver ? 'Paused (Static Bars)' : 'Live 60fps Analyser'}
-            </span>
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
           <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800/50 flex flex-col justify-between">
             <span className="text-slate-400">Backdrop Blur</span>
             <span className={`font-bold mt-1 ${isBatterySaver ? 'text-amber-400' : 'text-emerald-400'}`}>
@@ -127,21 +121,6 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {/* Live Visualizer */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Live Audio Visualizer</p>
-              <p className="text-[10px] text-slate-400">60fps FFT analyser loop</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-visualizer"
-              checked={customization.enableVisualizer !== false && !isBatterySaver}
-              disabled={isBatterySaver}
-              onChange={(e) => actions.setCustomization({ enableVisualizer: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
 
           {/* Backdrop Blur */}
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">

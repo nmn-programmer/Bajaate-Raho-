@@ -13,10 +13,8 @@ import { HomeView } from '@/components/workspace/HomeView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { SiteBootTransition } from '@/components/transitions/SiteBootTransition';
 import { KineticRefreshTrigger } from '@/components/transitions/KineticRefreshTrigger';
-import { YouTubePlayerHost } from '@/components/player/YouTubePlayerHost';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
-import { YouTubeImportModal } from '@/components/modals/YouTubeImportModal';
 import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
 import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
 import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
@@ -117,7 +115,6 @@ function useWorkspaceInitialization(activeTab: string) {
 export default function HomePage() {
   const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
-  const [isYouTubeImportModalOpen] = usePlayerStore((s) => s.isYouTubeImportModalOpen);
   const [isBackgroundMode] = usePlayerStore((s) => s.isBackgroundMode);
   const currentTrackRef = useRef(currentTrack);
   
@@ -314,15 +311,6 @@ export default function HomePage() {
       <KeyboardShortcutsModal
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
-      />
-
-      {/* YouTube Player Audio Engine Host */}
-      <YouTubePlayerHost />
-
-      {/* YouTube Audio Link Importer Modal */}
-      <YouTubeImportModal
-        isOpen={isYouTubeImportModalOpen}
-        onClose={() => actions.closeYouTubeImportModal()}
       />
 
       {/* Global Spotlight Search & Command Modal */}

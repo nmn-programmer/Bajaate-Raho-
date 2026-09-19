@@ -61,7 +61,6 @@ export function NavigationSidebar() {
   }));
 
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
-  const [isYoutubeHovered, setIsYoutubeHovered] = useState(false);
 
   const discoverItems: NavItem[] = [
     { id: 'home', label: 'Home & For You' },
@@ -198,34 +197,6 @@ export function NavigationSidebar() {
           <nav aria-label="Main & Discover Navigation" className="space-y-1 relative">
             {discoverItems.map(renderNavButton)}
           </nav>
-
-          {/* Quick Import Action */}
-          <div className="pt-1">
-            <button
-              type="button"
-              id="btn-sidebar-import-youtube"
-              onClick={() => actions.openYouTubeImportModal()}
-              onMouseEnter={() => setIsYoutubeHovered(true)}
-              onMouseLeave={() => setIsYoutubeHovered(false)}
-              aria-label="Import Audio via YouTube Link"
-              title="Import Audio via YouTube Link"
-              className={`flex w-full items-center rounded-xl border border-red-500/30 bg-gradient-to-r from-red-500/10 via-rose-500/10 to-orange-500/10 hover:from-red-500/20 hover:to-rose-500/20 text-xs font-bold text-red-400 hover:text-red-300 transition-all shadow-sm active:scale-95 group ${
-                isCollapsed ? 'justify-center p-3' : 'justify-between px-3 py-2'
-              }`}
-            >
-              <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-2'}`}>
-                <AnimatedNavIcon
-                  tabId="youtube"
-                  isActive={false}
-                  isHovered={isYoutubeHovered}
-                  className="h-4 w-4 text-red-500 shrink-0"
-                  reduceMotion={reduceMotion}
-                />
-                {!isCollapsed && <span>Import YouTube Songs</span>}
-              </div>
-              {!isCollapsed && <Plus className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />}
-            </button>
-          </div>
         </div>
 
         {/* Bottom Pinned: Library & System Section */}

@@ -37,7 +37,6 @@ import {
   Coffee,
   CloudCheck,
   Search,
-  Youtube,
   ExternalLink,
   Zap,
   Plus,
@@ -403,17 +402,6 @@ export function LibraryView() {
           </button>
 
           <button
-            id="btn-toolbar-import-youtube"
-            onClick={() => actions.openYouTubeImportModal()}
-            title="Import lossless audio track from YouTube link"
-            className="flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-gradient-to-r from-red-500/15 to-rose-500/15 hover:from-red-500/25 hover:to-rose-500/25 px-3 py-1.5 text-xs font-bold text-red-300 transition-all active:scale-95 shadow-sm"
-          >
-            <Youtube className="h-3.5 w-3.5 text-red-400" />
-            <span className="hidden sm:inline">YouTube Link</span>
-            <span className="sm:hidden">YouTube</span>
-          </button>
-
-          <button
             onClick={() => actions.setActiveTab('drives')}
             title="Go to Drives & Storage to connect remote drives or local folders"
             className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-all active:scale-95 hidden md:flex"
@@ -693,13 +681,6 @@ export function LibraryView() {
                 className="rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20"
               >
                 Import Local Audio
-              </button>
-              <button
-                onClick={() => actions.openYouTubeImportModal()}
-                className="flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-red-500/20"
-              >
-                <Youtube className="h-3.5 w-3.5" />
-                <span>Import YouTube Songs</span>
               </button>
               <button
                 onClick={() => actions.setActiveTab('drives')}
@@ -1102,23 +1083,6 @@ export function LibraryView() {
                   <Info className="h-4 w-4 text-cyan-400" />
                   <span>View Track Metadata & Specs</span>
                 </button>
-
-                {/* Open on YouTube if YouTube source */}
-                {(activeMenuTrack.source === 'youtube' || activeMenuTrack.youtubeId) && (
-                  <a
-                    href={activeMenuTrack.sourceUrl || `https://www.youtube.com/watch?v=${activeMenuTrack.youtubeId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setActiveMenuTrack(null)}
-                    className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 hover:bg-red-500/10 text-red-400 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Youtube className="h-4 w-4 text-red-500" />
-                      <span>Watch Original on YouTube</span>
-                    </div>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                )}
 
                 {/* Delete Song from Library */}
                 <button

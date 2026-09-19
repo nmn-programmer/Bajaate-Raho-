@@ -290,9 +290,9 @@ export function MiniPlayer() {
             id="btn-expand-fullplayer"
             {...physics.buttonSpring}
             onClick={() => actions.toggleFullPlayer(true)}
-            aria-label="Expand full screen player and visualizer"
+            aria-label="Expand full screen player"
             className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-            title="Expand Full Screen Player & Visualizer"
+            title="Expand Full Screen Player"
           >
             <ChevronUp className="h-4 w-4 md:hidden text-orange-400" aria-hidden="true" />
             <Maximize2 className="h-3.5 w-3.5 hidden md:block" aria-hidden="true" />

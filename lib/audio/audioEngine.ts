@@ -512,42 +512,9 @@ export class WebAudioEngine {
     this.allowSyntheticDemo = allowed;
   }
 
-  public getVisualizerData(overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
-    const isYtPlaying = youtubePlayer.isPlayingVideo();
-    const activeEl = this.getActiveAudioElement();
-    const isAudioPlaying = Boolean(
-      overrideIsPlaying ?? (isYtPlaying || (activeEl && !activeEl.paused && activeEl.currentTime >= 0))
-    );
-
-    const binCount = this.analyserNode ? this.analyserNode.frequencyBinCount : 64;
-    const freq = new Uint8Array(binCount);
-    const wave = new Uint8Array(binCount).fill(128);
-
-    let maxFreq = 0;
-    if (this.analyserNode) {
-      this.analyserNode.getByteFrequencyData(freq);
-      this.analyserNode.getByteTimeDomainData(wave);
-      for (let i = 0; i < freq.length; i++) {
-        if (freq[i] > maxFreq) maxFreq = freq[i];
-      }
-    }
-
-    // Dynamic procedural frequency generator for iframe audio (YouTube CORS boundary) or zero-signal during active playback
-    if (isAudioPlaying && (maxFreq < 5 || isYtPlaying)) {
-      const t = Date.now() * 0.007;
-      for (let i = 0; i < freq.length; i++) {
-        const bass = Math.sin(t * 2.2 + i * 0.08) * 75;
-        const mid = Math.cos(t * 1.4 + i * 0.18) * 60;
-        const treble = Math.sin(t * 3.5 + i * 0.3) * 45;
-        const beatPulse = Math.abs(Math.sin(t * 1.8)) * 55;
-
-        const val = Math.max(25, Math.min(255, Math.floor(105 + bass + mid + treble + beatPulse)));
-        freq[i] = val;
-        wave[i] = Math.floor(128 + Math.sin(t * 4.0 + i * 0.12) * 65);
-      }
-    }
-
-    return { frequencyData: freq, waveData: wave };
+  public getVisualizerData(_overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
+    const dummy = new Uint8Array(0);
+    return { frequencyData: dummy, waveData: dummy };
   }
 
   /**

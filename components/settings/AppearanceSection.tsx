@@ -146,7 +146,7 @@ export function AppearanceSection() {
             />
           </div>
           <p className="text-xs text-slate-400">
-            Prevents smartphone display from dimming or turning off during visualizer playback.
+            Prevents smartphone display from dimming or turning off during audio playback.
           </p>
         </div>
 

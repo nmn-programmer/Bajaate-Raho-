@@ -34,7 +34,6 @@ import {
   BarChart3,
   CheckCircle2,
   HardDrive,
-  Youtube,
   Music,
   Sliders,
   Sparkle,
@@ -397,14 +396,6 @@ export function HomeView() {
             >
               <Sparkles className="h-4 w-4 text-purple-400" />
               <span>AI Mood Magic</span>
-            </button>
-
-            <button
-              onClick={() => actions.openYouTubeImportModal()}
-              className="flex items-center gap-1.5 rounded-2xl border border-red-500/40 bg-red-500/15 hover:bg-red-500/25 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-red-300 hover:text-white transition-all active:scale-95 shadow-sm hidden sm:flex"
-            >
-              <Youtube className="h-4 w-4 text-red-400" />
-              <span>Import YouTube</span>
             </button>
 
             <button

@@ -3,7 +3,6 @@
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { DEFAULT_EQ_PRESETS, EQ_FREQUENCIES } from '@/lib/audio/audioEngine';
-import { AudioVisualizer } from '@/components/visualizer/AudioVisualizer';
 import {
   Sliders,
   Volume2,
@@ -206,8 +205,8 @@ export function EqualizerView() {
         </div>
       </div>
 
-      {/* Audio Engine Processing Modules (LUFS, Vocal Suppressor, Visualizer Mode) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Audio Engine Processing Modules (LUFS Normalization, Vocal Suppressor) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* LUFS Normalization */}
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -249,34 +248,6 @@ export function EqualizerView() {
           </p>
           <div className="rounded-xl bg-slate-950/80 p-2 text-center text-xs font-mono text-pink-400 font-bold">
             Stereo Phase Inversion: {settings.karaokeVocalSuppressor ? 'ACTIVE' : 'OFF'}
-          </div>
-        </div>
-
-        {/* Visualizer Renderer Switcher */}
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-emerald-400" />
-              <h3 className="text-sm font-bold text-white">Visualizer FX Mode</h3>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 gap-1.5 pt-1">
-            {(['bars', 'spectrum', 'wave', 'circle'] as const).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => actions.setVisualizerMode(mode)}
-                className={`rounded-xl py-2 text-xs font-bold capitalize transition-all ${
-                  settings.visualizerMode === mode
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-          <div className="pt-2">
-            <AudioVisualizer height={40} mode={settings.visualizerMode} />
           </div>
         </div>
       </div>
