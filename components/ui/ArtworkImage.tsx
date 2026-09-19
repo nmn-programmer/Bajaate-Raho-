@@ -51,10 +51,17 @@ export function ArtworkImage({
     );
   }
 
-  // Handle data URLs, blob URLs, or remote URLs
-  const isDataOrBlob = src.startsWith('data:') || src.startsWith('blob:');
+  // Handle data URLs, blob URLs, Tauri asset protocol, or direct local file URLs
+  const isDirectImg =
+    src.startsWith('data:') ||
+    src.startsWith('blob:') ||
+    src.startsWith('asset:') ||
+    src.startsWith('file:') ||
+    src.includes('asset.localhost') ||
+    src.startsWith('/') ||
+    src.includes(':\\');
 
-  if (isDataOrBlob) {
+  if (isDirectImg) {
     return (
       <img
         src={src}

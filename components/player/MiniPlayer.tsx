@@ -60,9 +60,9 @@ export function MiniPlayer() {
       id="mini-audio-player"
       role="region"
       aria-label="Audio playback controls"
-      className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/98 transition-all shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
+      className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/98 transition-[bottom,background-color,border-color] duration-200 shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
       style={{
-        boxShadow: `0 -6px 24px ${dynamicColors.glow}`,
+        boxShadow: '0 -6px 24px var(--track-accent-glow, rgba(249, 115, 22, 0.45))',
       }}
     >
       {/* Precision Progress Seek Bar with Isolated Scrubber Leaf */}
@@ -75,6 +75,7 @@ export function MiniPlayer() {
           className="flex cursor-pointer items-center gap-3 min-w-0 max-w-[45%] md:max-w-[30%] group"
         >
           <motion.div
+            initial={{ scale: 1, rotate: 0 }}
             animate={
               physics.artworkMotionMode === 'breathing_pulse' && isPlaying && !physics.isReducedMotion
                 ? { scale: [1, 1.05, 1] }

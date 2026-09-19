@@ -89,6 +89,7 @@ export function SiteBootTransition() {
 
           {/* Background Ambient Plasma Glow */}
           <motion.div
+            initial={{ scale: 1, opacity: 0.15 }}
             animate={{
               scale: [1, 1.25, 1],
               opacity: [0.15, 0.35, 0.15],

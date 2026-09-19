@@ -453,25 +453,17 @@ function FullScreenPlayerModal() {
       {...physics.modalPhysics}
       className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none bg-slate-950 text-slate-100 font-sans"
     >
-      {/* 1. DYNAMIC ATMOSPHERIC MESH CANOPY BACKDROP */}
-      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-        {/* Primary Radial Glow */}
-        <div
-          className="absolute -top-32 left-1/2 -translate-x-1/2 w-[120vw] h-[120vw] max-w-[1200px] max-h-[1200px] rounded-full blur-[140px] opacity-45 transition-all duration-1000 ease-out"
-          style={{
-            background: dynamicColors.bgGradient || `radial-gradient(circle, ${dynamicColors.primary} 0%, rgba(15,23,42,0.95) 75%)`,
-          }}
-        />
-        {/* Secondary Flare Accent */}
-        <div
-          className="absolute bottom-0 right-0 w-[80vw] h-[80vw] max-w-[800px] max-h-[800px] rounded-full blur-[160px] opacity-30 transition-all duration-1000 ease-out"
-          style={{
-            backgroundColor: dynamicColors.secondary || '#f43f5e',
-          }}
-        />
-        {/* Deep Dark Solid Overlay to guarantee contrast in ANY theme mode without GPU blur cost */}
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/90 via-slate-950/95 to-slate-950" />
-      </div>
+      {/* 1. DYNAMIC ATMOSPHERIC PRE-COMPUTED GRADIENTS (Zero live Gaussian blur cost on GPU compositor) */}
+      <div
+        className="absolute inset-0 pointer-events-none z-0 overflow-hidden transition-opacity duration-700"
+        style={{
+          background: `
+            radial-gradient(circle at 50% 12%, ${dynamicColors.primary}38 0%, transparent 68%),
+            radial-gradient(circle at 85% 85%, ${dynamicColors.secondary || '#f43f5e'}26 0%, transparent 58%),
+            linear-gradient(to bottom, rgba(2, 6, 23, 0.86), rgba(2, 6, 23, 0.94) 55%, rgb(2, 6, 23))
+          `,
+        }}
+      />
 
       {/* 2. MASTER STAGE HEADER BAR */}
       <header className="relative z-20 flex items-center justify-between px-3 sm:px-8 py-3.5 border-b border-slate-800/80 bg-slate-950/95">
@@ -544,16 +536,6 @@ function FullScreenPlayerModal() {
 
         {/* Desktop Utility Header Controls (Hidden on Mobile) */}
         <div className="hidden md:flex relative items-center gap-2">
-          {/* Audio Spec Info Pill */}
-          <button
-            onClick={() => setShowSpecModal(true)}
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-sm transition-all hover:scale-105 ${audioFormatInfo.color}`}
-            title="Inspect Audio Engineering Specs"
-          >
-            <Info className="h-3 w-3" />
-            <span>{audioFormatInfo.label}</span>
-          </button>
-
           {/* Run in Background (OLED Minimal & Extreme Battery Saver) */}
           <button
             onClick={() => actions.toggleBackgroundMode(true)}
@@ -626,6 +608,21 @@ function FullScreenPlayerModal() {
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
+
+                  {/* Audio Spec Inspector */}
+                  <button
+                    onClick={() => {
+                      setShowSpecModal(true);
+                      setShowUtilityDropdown(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold transition-all ${audioFormatInfo.color} hover:opacity-90`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Info className="h-3.5 w-3.5" />
+                      <span>Audio Specs ({audioFormatInfo.label})</span>
+                    </div>
+                    <span className="text-[10px] font-mono">Inspect</span>
+                  </button>
 
                   {/* Run in Background Action */}
                   <button
@@ -989,6 +986,7 @@ function FullScreenPlayerModal() {
             <div className="md:col-span-5 flex flex-col items-center justify-center">
               <motion.div
                 onClick={handleArtworkTap}
+                initial={{ scale: 1, rotate: 0 }}
                 animate={
                   physics.artworkMotionMode === 'breathing_pulse' && isPlaying && !physics.isReducedMotion
                     ? { scale: [1, 1.04, 1] }
@@ -1361,13 +1359,26 @@ function FullScreenPlayerModal() {
       {/* 5. SLIDE-OVER QUEUE DRAWER */}
       <AnimatePresence>
         {showQueueDrawer && (
-          <motion.div
-            initial={{ opacity: 0, x: '100%' }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-y-0 right-0 z-50 w-full sm:w-96 border-l border-slate-800/80 bg-slate-950/98 p-4 sm:p-6 shadow-2xl flex flex-col justify-between"
-          >
+          <div className="fixed inset-0 z-50 overflow-hidden">
+            {/* Click-outside Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              onClick={() => setShowQueueDrawer(false)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer"
+              aria-hidden="true"
+            />
+
+            {/* Slide-over Drawer Panel */}
+            <motion.div
+              initial={{ opacity: 0, x: '100%' }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: '100%' }}
+              transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
+              className="absolute inset-y-0 right-0 z-50 w-full sm:w-96 border-l border-slate-800/80 bg-slate-950/98 p-4 sm:p-6 shadow-2xl flex flex-col justify-between"
+            >
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-4">
               <div className="flex items-center gap-2">
                 <ListMusic className="h-5 w-5 text-orange-400" />
@@ -1513,6 +1524,7 @@ function FullScreenPlayerModal() {
               </button>
             </div>
           </motion.div>
+        </div>
         )}
       </AnimatePresence>
 

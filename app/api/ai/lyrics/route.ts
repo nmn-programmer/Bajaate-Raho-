@@ -126,8 +126,8 @@ Return ONLY a valid JSON object matching this schema:
         const text = response.text;
         return parseJsonFromAiResponse<{ plainLyrics: string; songStory?: string }>(text);
       },
-      'gemini-3.5-flash',
-      'gemini-3.5-flash'
+      'gemini-3.8-flash',
+      'gemini-3.8-flash'
     );
 
     const aiData = result.data || { plainLyrics: '', songStory: '' };

@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
     const aggregatedEnriched: EnrichedTrack[] = [];
     const aggregatedFailoverLogs: any[] = [];
     let lastKeyUsed = 'Environment';
-    let lastModelUsed = 'gemini-3.5-flash';
+    let lastModelUsed = 'gemini-3.8-flash';
     let droppedMisalignedCount = 0;
 
     // Process in bounded chunks of CHUNK_SIZE to prevent model hallucinations & ID shifting
@@ -161,8 +161,8 @@ Instructions:
 
             return parseJsonFromAiResponse<any[]>(response.text);
           },
-          'gemini-3.5-flash',
-          'gemini-3.5-flash'
+          'gemini-3.8-flash',
+          'gemini-3.8-flash'
         );
 
         lastKeyUsed = result.keyUsed;

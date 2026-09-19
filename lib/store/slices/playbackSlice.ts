@@ -9,7 +9,8 @@ import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
-import { desktopBridge } from '@/lib/native/desktopBridge';
+import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 import {
   globalState,
   updateState,
@@ -29,6 +30,45 @@ import {
   setIsRehydratingStorage,
   setConsecutiveErrorCount,
 } from '../core';
+
+let nativeAudioPollTimer: NodeJS.Timeout | null = null;
+
+function stopNativeAudioSync() {
+  if (nativeAudioPollTimer) {
+    clearInterval(nativeAudioPollTimer);
+    nativeAudioPollTimer = null;
+  }
+}
+
+function startNativeAudioSync(track: Track) {
+  stopNativeAudioSync();
+  const pollInterval = globalState.isBackgroundMode ? 1000 : 250;
+  nativeAudioPollTimer = setInterval(async () => {
+    if (globalState.activePlaybackEngine !== 'native-rust') {
+      stopNativeAudioSync();
+      return;
+    }
+    const status = await nativeAudioBridge.getStatus();
+    if (!status) return;
+
+    if (status.isActive) {
+      const dur = track.duration || 180;
+      updateState({
+        currentTime: status.positionSecs,
+        duration: dur,
+        isPlaying: status.isPlaying,
+        isBuffering: false,
+      });
+      mediaSessionManager.updatePosition(status.positionSecs, dur, 1.0);
+
+      // Detect song end
+      if (!status.isPlaying && !status.isPaused && status.positionSecs > 1 && status.positionSecs >= dur - 1.5) {
+        stopNativeAudioSync();
+        playerStoreActions.nextTrack?.(true);
+      }
+    }
+  }, pollInterval);
+}
 
 export const playbackActions = {
   async initFromStorage() {
@@ -480,13 +520,40 @@ export const playbackActions = {
     // Background pre-caching for next 2 tracks into IndexedDB during idle time
     preCacheUpcomingTracks(track, targetQueue);
 
+    const isLocalNative = isTauri() && Boolean(track.filePath);
     const isYouTubeTrack = Boolean(
-      !isOfflineCached && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
+      !isOfflineCached && !isLocalNative && (track.source === 'youtube' || track.youtubeId || track.format === 'youtube' || track.id?.startsWith('yt_'))
     );
 
-    updateState({ activePlaybackEngine: isYouTubeTrack ? 'youtube-iframe' : 'html5' });
+    if (isLocalNative && track.filePath) {
+      if (audioEl) {
+        audioEl.pause();
+      }
+      youtubePlayer.pause();
+      updateState({ activePlaybackEngine: 'native-rust', isPlaying: true, isBuffering: false, playbackError: null });
 
-    if (isYouTubeTrack) {
+      const nativeStarted = await nativeAudioBridge.play(
+        track.filePath,
+        initialSeekTime,
+        globalState.isMuted ? 0 : globalState.volume
+      );
+
+      if (nativeStarted) {
+        startNativeAudioSync(track);
+      } else {
+        // Fallback to HTML5 audio if native hardware initialization was unavailable
+        updateState({ activePlaybackEngine: 'html5' });
+        if (audioEl.src !== playUrl) {
+          audioEl.src = playUrl;
+        }
+        audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
+        audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
+        await safePlayAudio(audioEl);
+      }
+    } else if (isYouTubeTrack) {
+      stopNativeAudioSync();
+      nativeAudioBridge.stop().catch(() => {});
+      updateState({ activePlaybackEngine: 'youtube-iframe' });
       const ytId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.replace('yt_', '') : '');
       if (audioEl) {
         audioEl.pause();
@@ -532,6 +599,8 @@ export const playbackActions = {
         youtubePlayer.unMute();
       }
     } else {
+      stopNativeAudioSync();
+      nativeAudioBridge.stop().catch(() => {});
       youtubePlayer.pause();
 
       if (audioEl.src !== playUrl) {
@@ -579,6 +648,21 @@ export const playbackActions = {
   togglePlayPause() {
     audioEngine.resume();
     const curTrack = globalState.currentTrack;
+
+    if (globalState.activePlaybackEngine === 'native-rust') {
+      if (globalState.isPlaying) {
+        nativeAudioBridge.pause();
+        updateState({ isPlaying: false });
+      } else {
+        nativeAudioBridge.resume();
+        updateState({ isPlaying: true });
+        if (curTrack) {
+          startNativeAudioSync(curTrack);
+        }
+      }
+      return;
+    }
+
     let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
 
     if (isYouTubeTrack && curTrack) {
@@ -637,8 +721,16 @@ export const playbackActions = {
   seekTo(timeInSec: number) {
     audioEngine.resume();
     const curTrack = globalState.currentTrack;
-    let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
     const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
+
+    if (globalState.activePlaybackEngine === 'native-rust') {
+      nativeAudioBridge.seek(targetTime);
+      updateState({ currentTime: targetTime });
+      mediaSessionManager.updatePosition(targetTime, globalState.duration, 1.0);
+      return;
+    }
+
+    let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
 
     if (isYouTubeTrack && curTrack) {
       const expectedYtId = curTrack.youtubeId || (curTrack.id.startsWith('yt_') ? curTrack.id.replace('yt_', '') : '');
@@ -783,6 +875,7 @@ export const playbackActions = {
     }
     youtubePlayer.setVolume(clamped);
     audioEngine.setMasterVolume(clamped);
+    nativeAudioBridge.setVolume(clamped).catch(() => {});
     updateState({ volume: clamped, isMuted: clamped === 0 });
   },
 
@@ -799,6 +892,7 @@ export const playbackActions = {
       youtubePlayer.setVolume(globalState.volume);
     }
     audioEngine.setMasterVolume(nextMuted ? 0 : globalState.volume);
+    nativeAudioBridge.setVolume(nextMuted ? 0 : globalState.volume).catch(() => {});
     updateState({ isMuted: nextMuted });
   },
 
@@ -887,6 +981,20 @@ export const playbackActions = {
     }));
 
     const timeout = setTimeout(() => {
+      if (globalState.activePlaybackEngine === 'native-rust') {
+        nativeAudioBridge.stop().catch(() => {});
+        stopNativeAudioSync();
+        updateState((prev) => ({
+          isPlaying: false,
+          audioSettings: {
+            ...prev.audioSettings,
+            sleepTimerDuration: null,
+            sleepTimerEndAt: null,
+          },
+        }));
+        return;
+      }
+
       const audioEl = getGlobalAudioElement();
       if (audioEl) {
         let currentVol = globalState.volume;

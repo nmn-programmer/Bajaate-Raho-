@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
 
@@ -61,39 +61,29 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
     );
   }
 
+  // Windows 11 Native Navigation: Instant concurrent mounting without sequential unmount wait delay.
+  // The new view renders immediately at t=0 and smoothly glides into place on the GPU compositor thread.
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={viewKey}
-        id={`workspace-view-${viewKey}`}
-        initial={variants.initial}
-        animate={variants.animate}
-        exit={{
-          ...variants.exit,
-          transition: { duration: 0.16, ease: [0.32, 0, 0.67, 0] },
-        }}
-        transition={variants.transition}
-        onAnimationComplete={(definition) => {
-          setIsAnimating(false);
-          // Once the entrance animation completes or on mount, ensure the scroll container is clean
-          if (definition === variants.animate || (typeof definition === 'object' && 'opacity' in definition)) {
-            const scrollEl = document.getElementById('center-workspace-scroll');
-            if (scrollEl && scrollEl.scrollTop !== 0) {
-              // Clean scroll state
-            }
-          }
-        }}
-        className="w-full transform-gpu"
-        style={{
-          transform: 'translate3d(0, 0, 0)',
-          transformOrigin,
-          willChange: isAnimating ? 'transform, opacity' : 'auto',
-          backfaceVisibility: 'hidden',
-        }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={viewKey}
+      id={`workspace-view-${viewKey}`}
+      initial={variants.initial}
+      animate={variants.animate}
+      transition={variants.transition}
+      onAnimationComplete={() => {
+        setIsAnimating(false);
+      }}
+      className="w-full transform-gpu"
+      style={{
+        transform: 'translate3d(0, 0, 0)',
+        transformOrigin,
+        willChange: isAnimating ? 'transform, opacity' : 'auto',
+        backfaceVisibility: 'hidden',
+        contain: 'layout paint',
+      }}
+    >
+      {children}
+    </motion.div>
   );
 }
 

@@ -168,13 +168,17 @@ export function FullScreenMainScrubber({ duration }: FullScreenScrubberLeafProps
       >
         {/* Dynamic Track Progress Fill */}
         <div
-          className="h-full rounded-full bg-gradient-to-r from-orange-500 via-rose-500 to-amber-400 shadow-[0_0_12px_var(--track-accent-glow)] transition-all duration-75 transform-gpu"
+          className={`h-full rounded-full bg-gradient-to-r from-orange-500 via-rose-500 to-amber-400 shadow-[0_0_12px_var(--track-accent-glow)] transform-gpu ${
+            isScrubbing ? 'transition-none' : 'transition-opacity duration-150'
+          }`}
           style={{ width: `${progressPercent}%`, willChange: 'width' }}
         />
 
         {/* Glowing Touch Handle */}
         <div
-          className="absolute top-1/2 -translate-y-1/2 h-4 w-4 rounded-full border-2 border-white bg-orange-500 shadow-lg transition-transform group-hover:scale-125 pointer-events-none transform-gpu"
+          className={`absolute top-1/2 -translate-y-1/2 h-4 w-4 rounded-full border-2 border-white bg-orange-500 shadow-lg pointer-events-none transform-gpu ${
+            isScrubbing ? 'scale-125 transition-none' : 'transition-transform group-hover:scale-125'
+          }`}
           style={{ left: `calc(${progressPercent}% - 8px)` }}
         />
 

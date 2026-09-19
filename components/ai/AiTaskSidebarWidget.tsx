@@ -217,7 +217,7 @@ export function AiTaskSidebarWidget() {
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400">Active Model:</span>
-                <span className="font-mono text-pink-400 font-bold">gemini-3.5-flash</span>
+                <span className="font-mono text-pink-400 font-bold">gemini-3.8-flash</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400">Key Pool Mode:</span>

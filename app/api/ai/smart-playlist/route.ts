@@ -213,8 +213,8 @@ Output JSON strictly conforming to the requested schema.`;
           const text = response.text;
           return parseJsonFromAiResponse<any>(text);
         },
-        'gemini-3.5-flash',
-        'gemini-3.5-flash'
+        'gemini-3.8-flash',
+        'gemini-3.8-flash'
       );
 
       resultData = result.data;

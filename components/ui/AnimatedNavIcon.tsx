@@ -37,6 +37,7 @@ export function AnimatedNavIcon({
             {/* Roof Peak */}
             <motion.path
               d="M3 10.5L12 3l9 7.5"
+              initial={{ y: 0 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, -1.5, 0] }
@@ -47,6 +48,7 @@ export function AnimatedNavIcon({
             {/* House Body */}
             <motion.path
               d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"
+              initial={{ scale: 1 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.05, 1] }
@@ -57,6 +59,7 @@ export function AnimatedNavIcon({
             {/* Center Door / Sonic Heart */}
             <motion.path
               d="M10 21v-6a2 2 0 0 1 4 0v6"
+              initial={{ strokeWidth: 2 }}
               animate={
                 animated && isActive
                   ? { strokeWidth: [2, 2.5, 2] }
@@ -84,6 +87,7 @@ export function AnimatedNavIcon({
             {/* Note Stem & Flag */}
             <motion.path
               d="M9 18V5l12-2v13"
+              initial={{ y: 0, strokeWidth: 2 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, -1.5, 0], strokeWidth: isActive ? 2.3 : 2 }
@@ -96,6 +100,7 @@ export function AnimatedNavIcon({
               cx="6"
               cy="18"
               r="3"
+              initial={{ scale: 1, fill: 'none' }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.15, 1], fill: isActive ? 'currentColor' : 'none' }
@@ -108,6 +113,7 @@ export function AnimatedNavIcon({
               cx="18"
               cy="16"
               r="3"
+              initial={{ scale: 1, fill: 'none' }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.2, 1], fill: isActive ? 'currentColor' : 'none' }
@@ -134,6 +140,7 @@ export function AnimatedNavIcon({
             {/* Top Bar */}
             <motion.path
               d="M21 15V6"
+              initial={{ y: 0 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, -2, 0] }
@@ -143,6 +150,7 @@ export function AnimatedNavIcon({
             />
             <motion.path
               d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"
+              initial={{ scale: 1, fill: 'none' }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.15, 1], fill: isActive ? 'currentColor' : 'none' }
@@ -152,6 +160,7 @@ export function AnimatedNavIcon({
             />
             <motion.path
               d="M12 12H3"
+              initial={{ x: 0, opacity: 1 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { x: [0, 2, 0], opacity: [0.7, 1, 0.7] }
@@ -161,6 +170,7 @@ export function AnimatedNavIcon({
             />
             <motion.path
               d="M16 6H3"
+              initial={{ x: 0, opacity: 1 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { x: [0, 3, 0], opacity: [0.7, 1, 0.7] }
@@ -170,6 +180,7 @@ export function AnimatedNavIcon({
             />
             <motion.path
               d="M12 18H3"
+              initial={{ x: 0, opacity: 1 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { x: [0, 1.5, 0], opacity: [0.7, 1, 0.7] }
@@ -196,6 +207,7 @@ export function AnimatedNavIcon({
             {/* Primary Magic Star */}
             <motion.path
               d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"
+              initial={{ rotate: 0, scale: 1, filter: 'none' }}
               animate={
                 animated && (isActive || isHovered)
                   ? {
@@ -210,6 +222,7 @@ export function AnimatedNavIcon({
             {/* Small Sparkle 1 */}
             <motion.path
               d="M20 3v4"
+              initial={{ scale: 1, opacity: 0.8 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [0.6, 1.3, 0.6], opacity: [0.3, 1, 0.3] }
@@ -219,6 +232,7 @@ export function AnimatedNavIcon({
             />
             <motion.path
               d="M22 5h-4"
+              initial={{ scale: 1, opacity: 0.8 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [0.6, 1.3, 0.6], opacity: [0.3, 1, 0.3] }
@@ -241,6 +255,7 @@ export function AnimatedNavIcon({
             strokeLinecap="round"
             strokeLinejoin="round"
             className="w-full h-full origin-top-left"
+            initial={{ rotate: 0, scale: 1 }}
             animate={
               animated && (isActive || isHovered)
                 ? { rotate: [0, -14, 10, -5, 0], scale: [1, 1.08, 1] }
@@ -254,6 +269,7 @@ export function AnimatedNavIcon({
               cy="7.5"
               r=".5"
               fill="currentColor"
+              initial={{ scale: 1 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { scale: [1, 1.8, 1] }
@@ -283,6 +299,7 @@ export function AnimatedNavIcon({
               x2="2"
               y1="12"
               y2="12"
+              initial={{ opacity: 1 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { opacity: [0.6, 1, 0.6] }
@@ -292,6 +309,7 @@ export function AnimatedNavIcon({
             />
             <motion.path
               d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+              initial={{ y: 0 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, -1, 0] }
@@ -306,6 +324,7 @@ export function AnimatedNavIcon({
               y1="16"
               y2="16"
               strokeWidth="3"
+              initial={{ opacity: 0.8, strokeWidth: 3 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { opacity: [0.2, 1, 0.2], strokeWidth: [2, 3.5, 2] }
@@ -319,6 +338,7 @@ export function AnimatedNavIcon({
               y1="16"
               y2="16"
               strokeWidth="3"
+              initial={{ opacity: 0.8, strokeWidth: 3 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { opacity: [1, 0.2, 1], strokeWidth: [3.5, 2, 3.5] }
@@ -344,6 +364,7 @@ export function AnimatedNavIcon({
           >
             <motion.path
               d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"
+              initial={{ y: 0 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, 1, 0] }
@@ -353,6 +374,7 @@ export function AnimatedNavIcon({
             />
             {/* Download Arrow Micro-Bounce */}
             <motion.g
+              initial={{ y: 0 }}
               animate={
                 animated && (isActive || isHovered)
                   ? { y: [0, 3, 0] }
@@ -378,6 +400,7 @@ export function AnimatedNavIcon({
             strokeLinecap="round"
             strokeLinejoin="round"
             className="w-full h-full origin-center"
+            initial={{ rotate: 0 }}
             animate={
               animated && (isActive || isHovered)
                 ? { rotate: [0, 90] }
@@ -405,6 +428,7 @@ export function AnimatedNavIcon({
           >
             <motion.path
               d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"
+              initial={{ scale: 1 }}
               animate={
                 animated && isHovered
                   ? { scale: [1, 1.05, 1] }
@@ -416,6 +440,7 @@ export function AnimatedNavIcon({
             <motion.polygon
               points="10 15 15 12 10 9 10 15"
               fill={isHovered ? 'currentColor' : 'none'}
+              initial={{ scale: 1, x: 0 }}
               animate={
                 animated && isHovered
                   ? { scale: [1, 1.25, 1], x: [0, 0.5, 0] }

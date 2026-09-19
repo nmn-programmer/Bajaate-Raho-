@@ -64,8 +64,8 @@ Return strictly a valid JSON object matching this schema:
         const parsed = parseJsonFromAiResponse<any>(response.text);
         return parsed;
       },
-      'gemini-3.5-flash',
-      'gemini-3.5-flash'
+      'gemini-3.8-flash',
+      'gemini-3.8-flash'
     );
 
     const matchData = result.data || {};

@@ -53,16 +53,16 @@ export function OfflineVaultView() {
         <div>
           <div className="flex items-center gap-2">
             <Download className="h-5 w-5 text-orange-400" />
-            <h2 className="text-base font-bold text-white">IndexedDB PWA Offline Storage Vault</h2>
+            <h2 className="text-base font-bold text-white">Downloaded Songs & Offline Storage</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Audio blobs, artwork, and synchronized .LRC lyrics stored persistently on your device for zero-network playback.
+            Audio blobs, high-resolution artwork, and synchronized .LRC lyrics stored persistently on your device for zero-network offline playback.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-bold text-emerald-400">
-            {cachedTracks.length} Offline Tracks (~{approxCacheMb} MB)
+            {cachedTracks.length} Downloaded Songs (~{approxCacheMb} MB)
           </div>
           {cachedTracks.length > 0 && (
             <button

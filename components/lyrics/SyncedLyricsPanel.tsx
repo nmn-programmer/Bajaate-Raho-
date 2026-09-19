@@ -27,15 +27,40 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   const currentOffsetSec = (currentOffsetMs / 1000).toFixed(1);
   const formattedOffsetSign = currentOffsetMs > 0 ? '+' : '';
 
-  // Auto-scroll lyrics smoothly to keep active line centered
+  const prevLyricIndexRef = useRef<number>(-1);
+
+  // Auto-scroll lyrics smoothly to keep active line centered,
+  // snapping instantly without jarring jumps if catching up after background mode or large seeks.
   useEffect(() => {
     if (activeLineRef.current && containerRef.current) {
+      const prevIdx = prevLyricIndexRef.current;
+      const isLargeJump = prevIdx < 0 || Math.abs(activeLyricIndex - prevIdx) > 2;
+
       activeLineRef.current.scrollIntoView({
-        behavior: 'smooth',
+        behavior: isLargeJump ? 'auto' : 'smooth',
         block: 'center',
       });
+      prevLyricIndexRef.current = activeLyricIndex;
     }
   }, [activeLyricIndex]);
+
+  // Window visibility catch-up: instantly snap active line when returning from background
+  useEffect(() => {
+    const handleVisibilityCatchup = () => {
+      if (document.visibilityState === 'visible' && activeLineRef.current) {
+        activeLineRef.current.scrollIntoView({
+          behavior: 'auto',
+          block: 'center',
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityCatchup);
+    window.addEventListener('focus', handleVisibilityCatchup);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityCatchup);
+      window.removeEventListener('focus', handleVisibilityCatchup);
+    };
+  }, []);
 
   const handleLineClick = (timeMs: number) => {
     actions.seekTo(timeMs / 1000);

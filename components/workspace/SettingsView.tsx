@@ -130,7 +130,7 @@ export function SettingsView() {
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-white">App Settings & Audio Engine Hub</h2>
             <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-[10px] font-bold text-orange-400 border border-orange-500/30">
-              v2.6.0
+              v3.0.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">

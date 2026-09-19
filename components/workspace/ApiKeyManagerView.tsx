@@ -516,7 +516,7 @@ export function ApiKeyManagerView() {
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  {log.latencyMs ? `${log.latencyMs}ms • ` : ''}{log.modelUsed || 'gemini-3.5-flash'}
+                  {log.latencyMs ? `${log.latencyMs}ms • ` : ''}{log.modelUsed || 'gemini-3.8-flash'}
                 </div>
               </div>
             ))

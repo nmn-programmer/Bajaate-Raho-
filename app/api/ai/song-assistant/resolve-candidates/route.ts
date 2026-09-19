@@ -114,8 +114,8 @@ Return ONLY a valid JSON array of objects (no markdown fences, no preface):
           whyMatched?: string;
         }>>(response.text);
       },
-      'gemini-3.5-flash',
-      'gemini-3.5-flash'
+      'gemini-3.8-flash',
+      'gemini-3.8-flash'
     );
 
     const rawCandidates = Array.isArray(aiResult.data) ? aiResult.data : [];

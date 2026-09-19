@@ -187,8 +187,8 @@ Return ONLY a valid JSON array of objects (no markdown fences, no preface):
         whyMatched?: string;
       }>>(response.text);
     },
-    'gemini-3.5-flash',
-    'gemini-3.5-flash'
+    'gemini-3.8-flash',
+    'gemini-3.8-flash'
   );
 
   const rawCandidates = Array.isArray(aiResult.data) ? aiResult.data : [];
@@ -443,8 +443,8 @@ Instructions:
 
           return parseJsonFromAiResponse<any>(response.text);
         },
-        'gemini-3.5-flash',
-        'gemini-3.5-flash'
+        'gemini-3.8-flash',
+        'gemini-3.8-flash'
       );
 
       if (aiAcousticsResult?.data) {
@@ -573,8 +573,8 @@ Return ONLY a valid JSON object matching this schema (no markdown fences, no pre
         summary?: string;
       }>(response.text);
     },
-    'gemini-3.5-flash',
-    'gemini-3.5-flash'
+    'gemini-3.8-flash',
+    'gemini-3.8-flash'
   );
 
   const parsedData = aiResult.data;

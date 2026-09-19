@@ -1,7 +1,7 @@
 import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
 
 const DB_NAME = 'bajaate_raho_db_v1';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export class AudioStorageDB {
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -681,6 +681,7 @@ export class AudioStorageDB {
 
   async clearFingerprintCache(): Promise<void> {
     const db = await this.getDB();
+    if (!db.objectStoreNames.contains('fingerprintCache')) return;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('fingerprintCache', 'readwrite');
       const store = tx.objectStore('fingerprintCache');
@@ -691,18 +692,24 @@ export class AudioStorageDB {
   }
 
   async getFingerprintCacheCount(): Promise<number> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('fingerprintCache', 'readonly');
-      const store = tx.objectStore('fingerprintCache');
-      const request = store.count();
-      request.onsuccess = () => resolve(request.result || 0);
-      request.onerror = () => reject(request.error);
-    });
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('fingerprintCache')) return 0;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('fingerprintCache', 'readonly');
+        const store = tx.objectStore('fingerprintCache');
+        const request = store.count();
+        request.onsuccess = () => resolve(request.result || 0);
+        request.onerror = () => resolve(0);
+      });
+    } catch {
+      return 0;
+    }
   }
 
   async clearAudioCache(): Promise<void> {
     const db = await this.getDB();
+    if (!db.objectStoreNames.contains('audioBlobs')) return;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('audioBlobs', 'readwrite');
       const store = tx.objectStore('audioBlobs');
@@ -721,51 +728,71 @@ export class AudioStorageDB {
     result: any;
     timestamp: number;
   }): Promise<void> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('smartIdCache', 'readwrite');
-      const store = tx.objectStore('smartIdCache');
-      const request = store.put(entry);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-    });
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('smartIdCache')) return;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('smartIdCache', 'readwrite');
+        const store = tx.objectStore('smartIdCache');
+        const request = store.put(entry);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    } catch (err) {
+      console.warn('Could not cache smart identification in IndexedDB:', err);
+    }
   }
 
   async getCachedSmartIdentification(cacheKey: string): Promise<any | null> {
     if (!cacheKey) return null;
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('smartIdCache', 'readonly');
-      const store = tx.objectStore('smartIdCache');
-      const request = store.get(cacheKey);
-      request.onsuccess = () => {
-        const entry = request.result;
-        resolve(entry?.result || null);
-      };
-      request.onerror = () => reject(request.error);
-    });
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('smartIdCache')) return null;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('smartIdCache', 'readonly');
+        const store = tx.objectStore('smartIdCache');
+        const request = store.get(cacheKey);
+        request.onsuccess = () => {
+          const entry = request.result;
+          resolve(entry?.result || null);
+        };
+        request.onerror = () => resolve(null);
+      });
+    } catch {
+      return null;
+    }
   }
 
   async clearSmartIdCache(): Promise<void> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('smartIdCache', 'readwrite');
-      const store = tx.objectStore('smartIdCache');
-      const request = store.clear();
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-    });
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('smartIdCache')) return;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('smartIdCache', 'readwrite');
+        const store = tx.objectStore('smartIdCache');
+        const request = store.clear();
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    } catch (err) {
+      console.warn('clearSmartIdCache error:', err);
+    }
   }
 
   async getSmartIdCacheCount(): Promise<number> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('smartIdCache', 'readonly');
-      const store = tx.objectStore('smartIdCache');
-      const request = store.count();
-      request.onsuccess = () => resolve(request.result || 0);
-      request.onerror = () => reject(request.error);
-    });
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('smartIdCache')) return 0;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('smartIdCache', 'readonly');
+        const store = tx.objectStore('smartIdCache');
+        const request = store.count();
+        request.onsuccess = () => resolve(request.result || 0);
+        request.onerror = () => resolve(0);
+      });
+    } catch {
+      return 0;
+    }
   }
 }
 

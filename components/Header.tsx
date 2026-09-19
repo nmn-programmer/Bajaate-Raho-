@@ -34,7 +34,7 @@ export function Header() {
           <div
             id="brand-logo"
             onClick={() => actions.setActiveTab('home')}
-            className="flex cursor-pointer items-center gap-2.5 transition-transform hover:scale-105"
+            className="flex cursor-pointer items-center gap-2.5 select-none"
           >
             {/* Animated Equalizer Boombox Icon */}
             <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-orange-500 via-rose-500 to-pink-600 shadow-lg shadow-orange-500/20">
@@ -53,10 +53,7 @@ export function Header() {
                   Bajaate <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v2.5.0
-                </span>
-                <span className="hidden sm:inline-block rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
-                  AI HI-FI
+                  v3.0.0
                 </span>
               </div>
               <p className="hidden md:block text-[11px] text-slate-400 leading-tight">
@@ -89,29 +86,9 @@ export function Header() {
 
         {/* Action Controls & Indicators */}
         <div className="flex items-center gap-2">
-          {/* Dark / Light Mode Toggle */}
-          <button
-            type="button"
-            id="btn-header-theme-toggle"
-            onClick={() =>
-              actions.setCustomization({
-                colorMode: customization.colorMode === 'light' ? 'dark' : 'light',
-              })
-            }
-            aria-label={`Switch to ${customization.colorMode === 'light' ? 'Dark' : 'Light'} Mode`}
-            title={`Switch to ${customization.colorMode === 'light' ? 'Dark' : 'Light'} Mode`}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-white transition-all active:scale-95"
-          >
-            {customization.colorMode === 'light' ? (
-              <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4 text-slate-300" aria-hidden="true" />
-            )}
-          </button>
-
           {/* Network / Offline Pill */}
           <div
-            className={`flex items-center gap-1 rounded-xl px-2 py-1 text-[10px] font-bold ${
+            className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10px] font-bold ${
               isOnline
                 ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
                 : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'

@@ -56,7 +56,7 @@ export interface PlayerState {
     scrollOffset: number;
   };
   aiMagicViewState: {
-    magicMode: 'sharded_playlist' | 'vibe_search';
+    magicMode: 'sharded_playlist' | 'dynamic_rules' | 'vibe_search';
     vibeQuery: string;
     vibeResults: any[];
     vibeExplanation: string;
@@ -70,7 +70,7 @@ export interface PlayerState {
   isOnline: boolean;
   isStorageLoaded: boolean;
   playbackError: { trackId: string; trackTitle: string; message: string } | null;
-  activePlaybackEngine: 'html5' | 'youtube-iframe';
+  activePlaybackEngine: 'html5' | 'youtube-iframe' | 'native-rust';
   lastLeftOffSession: {
     track: Track;
     currentTime: number;

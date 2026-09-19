@@ -53,6 +53,7 @@ export function KineticRefreshTrigger() {
         title="Trigger Kinetic Refresh & Storage Sync"
       >
         <motion.div
+          initial={{ rotate: 0 }}
           animate={
             isRefreshing
               ? { rotate: 360 }

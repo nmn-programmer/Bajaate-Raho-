@@ -181,14 +181,14 @@ Return strictly a valid JSON object matching the schema:
 
         return parsed;
       },
-      'gemini-3.5-flash',
-      'gemini-3.5-flash'
+      'gemini-3.8-flash',
+      'gemini-3.8-flash'
     );
 
     const identifiedData = result.data || {};
 
     // STEP 3: Verification Against Canonical Apple Music Store & Cross-Source Consensus (Finding 4 & 5)
-    let verifiedSource = resolvedAcoustId?.matched ? 'AcoustID + MusicBrainz' : 'Gemini 3.5 Flash';
+    let verifiedSource = resolvedAcoustId?.matched ? 'AcoustID + MusicBrainz' : 'Gemini 3.8 Flash';
     let verifiedCoverArt: string | undefined;
 
     const candidateTitle = identifiedData.title || rawTitle || fileName;

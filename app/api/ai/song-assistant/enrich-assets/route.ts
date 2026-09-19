@@ -270,8 +270,8 @@ Instructions:
 
             return parseJsonFromAiResponse<any>(response.text);
           },
-          'gemini-3.5-flash',
-          'gemini-3.5-flash'
+          'gemini-3.8-flash',
+          'gemini-3.8-flash'
         );
 
         if (aiAcousticsResult?.data) {

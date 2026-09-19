@@ -171,7 +171,7 @@ export function LibraryView() {
     count: sortedTracks.length,
     getScrollElement: () => listParentRef.current,
     estimateSize: () => 64,
-    overscan: 5,
+    overscan: 10,
   });
 
   // Preserve & restore virtualized scroll position across tab switching

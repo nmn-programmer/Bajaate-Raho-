@@ -176,7 +176,7 @@ html[data-theme="adaptive_atmosphere"] {
     background-color: var(--app-bg);
     color: var(--app-fg);
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-    transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1), color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1), color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
   }
 }
 
@@ -212,7 +212,7 @@ html[data-theme="adaptive_atmosphere"] {
   border-radius: 9999px;
   border: 1px solid transparent;
   background-clip: padding-box;
-  transition: background-color 0.4s ease, border-color 0.4s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -230,37 +230,37 @@ html[data-theme="adaptive_atmosphere"] {
 /* Dynamic Track Accent utilities */
 .track-accent-glow {
   box-shadow: 0 0 35px var(--track-accent-glow);
-  transition: box-shadow 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: box-shadow 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
 .track-accent-glow-intense {
   box-shadow: 0 0 50px var(--track-accent-glow-intense), 0 0 20px var(--track-accent-glow);
-  transition: box-shadow 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: box-shadow 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
 .track-accent-border {
   border-color: var(--track-accent-border, var(--track-accent-glow));
-  transition: border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
 .track-accent-bg-surface {
   background-color: var(--track-accent-surface);
-  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
 .track-accent-ambient {
   background-image: var(--track-accent-bg);
-  transition: background-image 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              background 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              opacity 0.8s ease-in-out;
+  transition: background-image 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              background 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              opacity 0.28s ease-in-out;
 }
 
 /* Atmosphere smooth transition helper */
 .adaptive-atmosphere-transition {
-  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              box-shadow 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              border-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              box-shadow 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
 /* Glass & Neon Accents */
@@ -269,8 +269,8 @@ html[data-theme="adaptive_atmosphere"] {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--glass-border);
-  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              border-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
 .glass-pill {
@@ -278,8 +278,13 @@ html[data-theme="adaptive_atmosphere"] {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--glass-border);
-  transition: background-color 0.8s cubic-bezier(0.4, 0, 0.2, 1),
-              border-color 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
+              border-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+/* Hardware Layer Containment */
+.contain-paint {
+  contain: paint layout;
 }
 
 /* Performance Optimization: content-visibility for off-screen rendering bypass */

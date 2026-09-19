@@ -75,13 +75,13 @@ export function MiniPlayerScrubber({ duration }: MiniPlayerScrubberProps) {
           actions.seekTo(Math.max(0, currentTime - 5));
         }
       }}
-      className="group relative h-2 w-full cursor-pointer bg-slate-800/80 hover:h-3 transition-all select-none touch-none focus:outline-none focus:ring-2 focus:ring-orange-500"
+      className="group relative h-2 w-full cursor-pointer bg-slate-800/80 hover:h-3 transition-[height] duration-150 ease-out select-none touch-none focus:outline-none focus:ring-2 focus:ring-orange-500"
     >
       <div
-        className="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 group-hover:brightness-125 transition-all relative transform-gpu"
+        className="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 group-hover:brightness-110 relative transform-gpu"
         style={{ width: `${progressPercent}%`, willChange: 'width' }}
       >
-        <span className="absolute right-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md transition-opacity" />
+        <span className="absolute right-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform active:scale-125" />
       </div>
     </div>
   );

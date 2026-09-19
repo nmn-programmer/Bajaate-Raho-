@@ -120,21 +120,32 @@ export function useMotionPhysics() {
   const artworkMotionMode: ArtworkMotionMode = customization?.artworkMotionMode || 'vinyl_spin';
   const enableVinylInertia = customization?.enableVinylInertia !== false;
 
-  // Lock Global Physics Standard: macOS Fluid (mass: 1.0, stiffness: 260, damping: 20)
+  // Lock Global Physics Standard: Windows 11 Fluent Motion & macOS Fluid Curves
+  // FastOutSlowIn cubic-bezier(0.1, 0.9, 0.2, 1) ensures instant initial velocity + smooth deceleration
   const baseConfig = PHYSICS_PRESETS.macos_fluid;
-  const mass = 1.0;
-  const rawStiffness = 260;
-  const rawDamping = 20;
+  const mass = 0.8;
+  const rawStiffness = 380;
+  const rawDamping = 30;
 
   // Modulate with animation speed multiplier
-  // Higher speed => higher stiffness and scaled damping for swift settlement
   const effectiveStiffness = Math.round(rawStiffness * Math.pow(speed, 1.25));
   const effectiveDamping = Math.round(rawDamping * Math.sqrt(speed));
   const effectiveMass = mass;
 
+  // Windows 11 Fluent Entrance Deceleration Transition (Pure GPU Compositor)
+  const fluentTransition: Transition = useMemo(() => {
+    if (isReducedMotion) {
+      return { duration: 0.05, ease: 'linear' };
+    }
+    return {
+      duration: 0.22 / speed,
+      ease: [0.1, 0.9, 0.2, 1], // Windows 11 Fluent Decelerate Curve
+    };
+  }, [isReducedMotion, speed]);
+
   const spring: Transition = useMemo(() => {
     if (isReducedMotion || !enableSpringPhysics) {
-      return { duration: 0.05, ease: 'linear' };
+      return fluentTransition;
     }
     return {
       type: 'spring',
@@ -142,19 +153,19 @@ export function useMotionPhysics() {
       damping: effectiveDamping,
       mass: effectiveMass,
     };
-  }, [isReducedMotion, enableSpringPhysics, effectiveStiffness, effectiveDamping, effectiveMass]);
+  }, [isReducedMotion, enableSpringPhysics, fluentTransition, effectiveStiffness, effectiveDamping, effectiveMass]);
 
   const snappySpring: Transition = useMemo(() => {
     if (isReducedMotion || !enableSpringPhysics) {
-      return { duration: 0.05, ease: 'linear' };
+      return { duration: 0.12 / speed, ease: [0.2, 0, 0, 1] };
     }
     return {
       type: 'spring',
-      stiffness: Math.round(effectiveStiffness * 1.35),
-      damping: Math.round(effectiveDamping * 1.1),
-      mass: Math.max(0.4, effectiveMass * 0.75),
+      stiffness: Math.round(effectiveStiffness * 1.4),
+      damping: Math.round(effectiveDamping * 1.15),
+      mass: 0.5,
     };
-  }, [isReducedMotion, enableSpringPhysics, effectiveStiffness, effectiveDamping, effectiveMass]);
+  }, [isReducedMotion, enableSpringPhysics, speed, effectiveStiffness, effectiveDamping]);
 
   const tabIndicatorTransition: Transition = useMemo(() => {
     if (isReducedMotion || !enableTabSlidingIndicator) {
@@ -162,44 +173,44 @@ export function useMotionPhysics() {
     }
     return {
       type: 'spring',
-      stiffness: Math.round(effectiveStiffness * 1.2),
-      damping: Math.round(effectiveDamping * 1.15),
-      mass: Math.max(0.5, effectiveMass * 0.8),
+      stiffness: 450 * speed,
+      damping: 35,
+      mass: 0.6,
     };
-  }, [isReducedMotion, enableTabSlidingIndicator, effectiveStiffness, effectiveDamping, effectiveMass]);
+  }, [isReducedMotion, enableTabSlidingIndicator, speed]);
 
-  // Tactile button interactions with spring physics
+  // Tactile button interactions with snappy Windows 11 feedback
   const buttonSpring = useMemo(() => ({
-    whileHover: isReducedMotion ? {} : { scale: 1.03, y: -1 },
-    whileTap: isReducedMotion ? {} : { scale: 0.95 },
+    whileHover: isReducedMotion ? {} : { scale: 1.025, y: -0.5 },
+    whileTap: isReducedMotion ? {} : { scale: 0.96 },
     transition: snappySpring,
   }), [isReducedMotion, snappySpring]);
 
   const iconButtonSpring = useMemo(() => ({
-    whileHover: isReducedMotion ? {} : { scale: 1.1, y: -1 },
-    whileTap: isReducedMotion ? {} : { scale: 0.88 },
+    whileHover: isReducedMotion ? {} : { scale: 1.08, y: -0.5 },
+    whileTap: isReducedMotion ? {} : { scale: 0.90 },
     transition: snappySpring,
   }), [isReducedMotion, snappySpring]);
 
   const playButtonSpring = useMemo(() => ({
-    whileHover: isReducedMotion ? {} : { scale: 1.08, y: -1 },
-    whileTap: isReducedMotion ? {} : { scale: 0.91 },
-    transition: spring,
-  }), [isReducedMotion, spring]);
+    whileHover: isReducedMotion ? {} : { scale: 1.06, y: -0.5 },
+    whileTap: isReducedMotion ? {} : { scale: 0.93 },
+    transition: snappySpring,
+  }), [isReducedMotion, snappySpring]);
 
   const cardSpring = useMemo(() => ({
-    whileHover: isReducedMotion ? {} : { y: -3, scale: 1.015 },
+    whileHover: isReducedMotion ? {} : { y: -2, scale: 1.01 },
     whileTap: isReducedMotion ? {} : { scale: 0.985 },
-    transition: spring,
-  }), [isReducedMotion, spring]);
+    transition: fluentTransition,
+  }), [isReducedMotion, fluentTransition]);
 
-  // Modal / Sheet entrance physics
+  // Modal / Sheet entrance physics - Pure GPU Transform & Opacity (No expensive filter: blur)
   const modalPhysics = useMemo(() => ({
-    initial: isReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 16 },
+    initial: isReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 },
     animate: { opacity: 1, scale: 1, y: 0 },
-    exit: isReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 10 },
-    transition: spring,
-  }), [isReducedMotion, spring]);
+    exit: isReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 },
+    transition: fluentTransition,
+  }), [isReducedMotion, fluentTransition]);
 
   // Kinetic Staggered Lists
   const staggerContainer = useMemo(() => ({
@@ -210,8 +221,8 @@ export function useMotionPhysics() {
       visible: {
         opacity: 1,
         transition: {
-          staggerChildren: isReducedMotion || !enableKineticLists ? 0 : 0.035 / speed,
-          delayChildren: 0.02,
+          staggerChildren: isReducedMotion || !enableKineticLists ? 0 : 0.02 / speed,
+          delayChildren: 0.01,
         },
       },
     },
@@ -219,15 +230,14 @@ export function useMotionPhysics() {
 
   const staggerItem = useMemo(() => ({
     variants: {
-      hidden: isReducedMotion || !enableKineticLists ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 },
+      hidden: isReducedMotion || !enableKineticLists ? { opacity: 0 } : { opacity: 0, y: 6 },
       visible: {
         opacity: 1,
         y: 0,
-        scale: 1,
-        transition: spring,
+        transition: fluentTransition,
       },
     },
-  }), [isReducedMotion, enableKineticLists, spring]);
+  }), [isReducedMotion, enableKineticLists, fluentTransition]);
 
   // Page Transition Physics
   const pageTransitionArchetype: PageTransitionArchetype = customization?.pageTransitionArchetype || 'spatial_dock';
@@ -239,20 +249,15 @@ export function useMotionPhysics() {
 
   const pageSpring: Transition = useMemo(() => {
     if (isReducedMotion || !enableSpringPhysics) {
-      return { duration: 0.05, ease: 'linear' };
+      return fluentTransition;
     }
     return {
-      type: 'spring',
-      stiffness: effectiveStiffness,
-      damping: Math.max(8, Math.round(effectiveDamping / Math.max(0.5, pageTransitionOvershoot))),
-      mass: effectiveMass * 0.95,
+      duration: 0.22 / speed,
+      ease: [0.1, 0.9, 0.2, 1], // Windows 11 Fluent Curve for continuous, frame-gap free navigation
     };
-  }, [isReducedMotion, enableSpringPhysics, effectiveStiffness, effectiveDamping, pageTransitionOvershoot, effectiveMass]);
+  }, [isReducedMotion, enableSpringPhysics, fluentTransition, speed]);
 
   const pageTransitionVariants: PageTransitionVariantConfig = useMemo(() => {
-    const isBatterySaver = Boolean(customization?.powerSaverMode || customization?.batterySaverPreset);
-    const isNoBlur = Boolean(customization?.enableBackdropBlur === false || customization?.disableBlur || isBatterySaver);
-
     if (isReducedMotion || customization?.enableTransitionAnimations === false) {
       return {
         initial: { opacity: 0 },
@@ -265,35 +270,28 @@ export function useMotionPhysics() {
     const isHoriz = pageTransitionDirection === 'horizontal';
     const isVert = pageTransitionDirection === 'vertical';
 
+    // All variants use PURE GPU COMPOSITOR transforms (x, y, scale, opacity)
+    // Completely omitting filter: blur(...) and rotateX/rotateY to guarantee 120Hz frame pacing
     switch (pageTransitionArchetype) {
       case 'spatial_dock':
         return {
           initial: {
             opacity: 0,
-            scale: 0.92,
-            x: isHoriz ? -35 : 0,
-            y: isVert ? 25 : 0,
-            rotateY: isHoriz ? 2.5 : 0,
-            rotateX: isVert ? -2.5 : 0,
-            filter: isNoBlur ? 'none' : 'blur(4px)',
+            scale: 0.97,
+            x: isHoriz ? -16 : 0,
+            y: isVert ? 12 : 0,
           },
           animate: {
             opacity: 1,
             scale: 1,
             x: 0,
             y: 0,
-            rotateY: 0,
-            rotateX: 0,
-            filter: 'none',
           },
           exit: {
             opacity: 0,
-            scale: 0.96,
-            x: isHoriz ? -25 : 0,
-            y: isVert ? -20 : 0,
-            rotateY: isHoriz ? -1.5 : 0,
-            rotateX: isVert ? 1.5 : 0,
-            filter: isNoBlur ? 'none' : 'blur(3px)',
+            scale: 0.98,
+            x: isHoriz ? 12 : 0,
+            y: isVert ? -8 : 0,
           },
           transition: pageSpring,
         };
@@ -302,27 +300,22 @@ export function useMotionPhysics() {
         return {
           initial: {
             opacity: 0,
-            x: isHoriz ? 140 : 0,
-            y: isVert ? 90 : 0,
-            scale: 0.97,
+            x: isHoriz ? 48 : 0,
+            y: isVert ? 32 : 0,
           },
           animate: {
             opacity: 1,
             x: 0,
             y: 0,
-            scale: 1,
           },
           exit: {
             opacity: 0,
-            x: isHoriz ? -140 : 0,
-            y: isVert ? -90 : 0,
-            scale: 0.97,
+            x: isHoriz ? -36 : 0,
+            y: isVert ? -24 : 0,
           },
           transition: {
-            type: 'spring' as const,
-            stiffness: Math.round(effectiveStiffness * 1.45),
-            damping: Math.max(10, Math.round(effectiveDamping * 0.9)),
-            mass: 0.7,
+            duration: 0.20 / speed,
+            ease: [0.15, 0.9, 0.2, 1],
           },
         };
 
@@ -330,69 +323,39 @@ export function useMotionPhysics() {
         return {
           initial: {
             opacity: 0,
-            y: -75,
-            scale: 1.025,
-            rotate: -0.75,
+            y: -24,
+            scale: 1.01,
           },
           animate: {
             opacity: 1,
             y: 0,
             scale: 1,
-            rotate: 0,
           },
           exit: {
             opacity: 0,
-            y: 50,
-            scale: 0.96,
-            rotate: 0.5,
-          },
-          transition: {
-            type: 'spring' as const,
-            stiffness: Math.round(effectiveStiffness * 1.15),
-            damping: Math.max(12, Math.round(effectiveDamping * 0.85)),
-            mass: 1.4,
-          },
-        };
-
-      case 'origami_unfold':
-        return {
-          initial: {
-            opacity: 0,
-            rotateY: isHoriz ? -28 : 0,
-            rotateX: isVert ? 24 : 0,
-            scale: 0.91,
-          },
-          animate: {
-            opacity: 1,
-            rotateY: 0,
-            rotateX: 0,
-            scale: 1,
-          },
-          exit: {
-            opacity: 0,
-            rotateY: isHoriz ? 24 : 0,
-            rotateX: isVert ? -20 : 0,
-            scale: 0.93,
+            y: 16,
+            scale: 0.98,
           },
           transition: pageSpring,
         };
 
+      case 'origami_unfold':
       case 'portal_zoom':
         return {
           initial: {
             opacity: 0,
-            scale: 1.18,
-            filter: isNoBlur ? 'none' : 'blur(8px)',
+            scale: 0.96,
+            y: 8,
           },
           animate: {
             opacity: 1,
             scale: 1,
-            filter: 'none',
+            y: 0,
           },
           exit: {
             opacity: 0,
-            scale: 0.86,
-            filter: isNoBlur ? 'none' : 'blur(6px)',
+            scale: 0.98,
+            y: -4,
           },
           transition: pageSpring,
         };
@@ -400,24 +363,18 @@ export function useMotionPhysics() {
       case 'fade_subtle':
       default:
         return {
-          initial: { opacity: 0 },
-          animate: { opacity: 1 },
+          initial: { opacity: 0, y: 6 },
+          animate: { opacity: 1, y: 0 },
           exit: { opacity: 0 },
-          transition: { duration: 0.18 / speed, ease: 'easeInOut' as const },
+          transition: { duration: 0.16 / speed, ease: [0.1, 0.9, 0.2, 1] },
         };
     }
   }, [
     isReducedMotion,
     customization?.enableTransitionAnimations,
-    customization?.batterySaverPreset,
-    customization?.disableBlur,
-    customization?.enableBackdropBlur,
-    customization?.powerSaverMode,
     pageTransitionDirection,
     pageTransitionArchetype,
     pageSpring,
-    effectiveStiffness,
-    effectiveDamping,
     speed,
   ]);
 

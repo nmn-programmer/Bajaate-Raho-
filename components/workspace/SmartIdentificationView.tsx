@@ -291,13 +291,16 @@ export function SmartIdentificationView() {
     }
   };
 
-  // Clear local cache
+  // Clear local cache (IndexedDB + Fingerprints + Memory)
   const handleClearCache = async () => {
-    if (confirm('Clear the Smart Identification local cache? Cached tracks will re-query public APIs.')) {
+    try {
       await smartIdManager.clearCache();
+      await audioStorage.clearFingerprintCache();
       setCacheCount(0);
       setActiveResult(null);
-      notify.info('Cache Cleared', 'IndexedDB Smart Identification cache reset.');
+      notify.success('Cache Cleared', 'Smart Identification and fingerprint caches have been reset.');
+    } catch (err: any) {
+      notify.error('Cache Clear Error', err?.message || 'Could not reset local cache.');
     }
   };
 
@@ -371,16 +374,19 @@ export function SmartIdentificationView() {
 
         {/* Global Stats and Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-300">
+          <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800/90 rounded-xl px-3 py-1.5 text-xs text-slate-300 shadow-sm">
             <Database className="h-3.5 w-3.5 text-orange-400" />
             <span>Cache:</span>
             <span className="font-mono font-bold text-white">{cacheCount}</span>
             <button
+              id="btn-clear-smartid-cache"
+              type="button"
               onClick={handleClearCache}
               title="Clear Local Cache"
-              className="text-slate-500 hover:text-rose-400 ml-1 transition-colors"
+              className="flex items-center gap-1 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-md px-1.5 py-0.5 ml-1 transition-colors cursor-pointer active:scale-95"
             >
               <Trash2 className="h-3 w-3" />
+              <span className="text-[10px] font-semibold">Clear</span>
             </button>
           </div>
 
