@@ -481,6 +481,10 @@ fn trim_memory() -> Result<(), String> {
     unsafe {
         let _ = EmptyWorkingSet(GetCurrentProcess());
     }
+    #[cfg(target_os = "linux")]
+    unsafe {
+        libc::malloc_trim(0);
+    }
     Ok(())
 }
 
@@ -734,6 +738,14 @@ fn main() {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    {
+        // Smooth WebKitGTK rendering under Wayland and X11 on Arch Linux & CachyOS
+        if std::env::var("WEBKIT_FORCE_COMPOSITING_MODE").is_err() {
+            std::env::set_var("WEBKIT_FORCE_COMPOSITING_MODE", "1");
+        }
+    }
+
     let audio_player_state = NativeAudioPlayerState::new();
 
     tauri::Builder::default()
@@ -754,6 +766,12 @@ fn main() {
                             let _ = EmptyWorkingSet(GetCurrentProcess());
                         }
                     }
+                    #[cfg(target_os = "linux")]
+                    if is_min {
+                        unsafe {
+                            libc::malloc_trim(0);
+                        }
+                    }
                 }
                 tauri::WindowEvent::Resized(_) => {
                     let is_min = window.is_minimized().unwrap_or(false);
@@ -765,6 +783,12 @@ fn main() {
                     if is_min {
                         unsafe {
                             let _ = EmptyWorkingSet(GetCurrentProcess());
+                        }
+                    }
+                    #[cfg(target_os = "linux")]
+                    if is_min {
+                        unsafe {
+                            libc::malloc_trim(0);
                         }
                     }
                 }

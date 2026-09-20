@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Bajaate Raho
+Comment=Ultra power-efficient high-fidelity desktop music player & tagging studio
+Exec=bajaate-raho %U
+Icon=bajaate-raho
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;Music;
+MimeType=audio/mpeg;audio/x-mpeg;audio/flac;audio/x-flac;audio/ogg;audio/wav;audio/x-wav;audio/aac;audio/mp4;audio/x-m4a;
+StartupWMClass=bajaate-raho
+Keywords=music;player;audio;mp3;flac;equalizer;tags;

@@ -50,7 +50,7 @@ export function Header() {
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
-                  Bajaate <span className="bg-[#2b2b2b] border border-[#ffffff] text-[#ffffff] px-1.5 py-0.5 rounded">Raho!</span>
+                  Bajaate <span className="text-[#ffffff]">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
                   v3.0.0

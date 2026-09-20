@@ -1,0 +1,45 @@
+# Maintainer: Bajaate Raho Team <nmn.varshney019@gmail.com>
+pkgname=bajaate-raho
+pkgver=3.0.0
+pkgrel=1
+pkgdesc="Ultra power-efficient high-fidelity desktop music player & tagging studio for Windows & CachyOS/Arch"
+arch=('x86_64')
+url="https://github.com/your-repo/bajaate-raho"
+license=('MIT')
+depends=(
+    'webkit2gtk-4.1'
+    'libsoup3'
+    'openssl'
+    'alsa-lib'
+    'libayatana-appindicator'
+)
+optdepends=(
+    'pipewire-pulse: Default modern audio server on CachyOS'
+    'pulseaudio: Alternative Linux sound server'
+    'xdg-utils: Open enclosing folder from player'
+)
+makedepends=('nodejs>=18' 'npm' 'rust' 'cargo')
+
+build() {
+    cd "${srcdir}/.."
+    npm install
+    # Optimize for native CPU microarchitecture on CachyOS (AVX2/AVX-512/x86-64-v3/v4)
+    export RUSTFLAGS="-C target-cpu=native -C opt-level=3"
+    npm run tauri:build
+}
+
+package() {
+    cd "${srcdir}/.."
+    
+    # Install binary
+    install -Dm755 "src-tauri/target/release/bajaate-raho" "${pkgdir}/usr/bin/bajaate-raho"
+    
+    # Install XDG Desktop Entry
+    install -Dm644 "packaging/bajaate-raho.desktop" "${pkgdir}/usr/share/applications/bajaate-raho.desktop"
+    
+    # Install Icons into standard hicolor directories
+    install -Dm644 "src-tauri/icons/icon.png" "${pkgdir}/usr/share/icons/hicolor/512x512/apps/bajaate-raho.png"
+    install -Dm644 "src-tauri/icons/128x128.png" "${pkgdir}/usr/share/icons/hicolor/128x128/apps/bajaate-raho.png"
+    install -Dm644 "src-tauri/icons/64x64.png" "${pkgdir}/usr/share/icons/hicolor/64x64/apps/bajaate-raho.png"
+    install -Dm644 "src-tauri/icons/32x32.png" "${pkgdir}/usr/share/icons/hicolor/32x32/apps/bajaate-raho.png"
+}
