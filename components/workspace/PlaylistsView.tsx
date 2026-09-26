@@ -43,6 +43,8 @@ import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelSharde
 import { VirtualizedTrackList } from '@/components/ui';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
 import { getTrackMap } from '@/lib/store/libraryIndex';
+import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
+import { evaluatePlaylistRules, SMART_PLAYLIST_PRESETS } from '@/lib/audio/smartPlaylists';
 
 export function PlaylistsView() {
   const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives }, actions] =
@@ -98,10 +100,13 @@ export function PlaylistsView() {
 
   const selectedPlaylistTracks = useMemo(() => {
     if (!selectedPlaylist) return [];
-    return selectedPlaylist.trackIds
+    const trackIds = selectedPlaylist.isSmart && selectedPlaylist.smartRules && selectedPlaylist.smartRules.length > 0
+      ? evaluatePlaylistRules(selectedPlaylist, tracks)
+      : selectedPlaylist.trackIds;
+    return trackIds
       .map((id) => trackMap.get(id))
       .filter((t): t is Track => Boolean(t));
-  }, [selectedPlaylist, trackMap]);
+  }, [selectedPlaylist, trackMap, tracks]);
 
   // Collated 4-quadrant album art helper with O(1) lookups and zero allocation overhead
   const getCollatedCoverArt = (trackIds: string[]) => {
@@ -203,8 +208,8 @@ export function PlaylistsView() {
   const isLongPressTriggeredRef = useRef<boolean>(false);
 
   // Multi-select track actions
-  const toggleTrackSelect = (id: string, idx?: number, isAlt?: boolean) => {
-    if (isAlt && lastSelectedIndexRef.current !== null && idx !== undefined && selectedPlaylistTracks) {
+  const toggleTrackSelect = (id: string, idx?: number, isRange?: boolean, isToggle?: boolean) => {
+    if (isRange && lastSelectedIndexRef.current !== null && idx !== undefined && selectedPlaylistTracks) {
       const start = Math.min(lastSelectedIndexRef.current, idx);
       const end = Math.max(lastSelectedIndexRef.current, idx);
       const rangeIds = selectedPlaylistTracks.slice(start, end + 1).map((t) => t.id);
@@ -313,11 +318,14 @@ export function PlaylistsView() {
         if (rule.field === 'genre') val = t.genre || '';
         else if (rule.field === 'artist') val = t.artist || '';
         else if (rule.field === 'album') val = t.album || '';
+        else if (rule.field === 'title') val = t.title || '';
         else if (rule.field === 'year') val = t.year || 0;
         else if (rule.field === 'bpm') val = t.bpm || 0;
         else if (rule.field === 'energy') val = t.energy ? Math.round(t.energy * 100) : 0;
         else if (rule.field === 'isFavorite') val = Boolean(t.isFavorite);
         else if (rule.field === 'hasLyrics') val = Boolean(t.lrcLyrics && t.lrcLyrics.length > 20);
+        else if (rule.field === 'format') val = (t.format || '').toLowerCase();
+        else if (rule.field === 'playCount') val = t.playCount || 0;
 
         const targetStr = String(rule.value).toLowerCase();
         const currentStr = String(val).toLowerCase();
@@ -552,6 +560,34 @@ export function PlaylistsView() {
             </div>
           </div>
 
+          {/* 1-Click Smart Rule Presets */}
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-300 block mb-2">
+              ⚡ 1-Click Smart Presets
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {SMART_PLAYLIST_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setRuleMatchMode(preset.ruleMatchMode);
+                    setSmartRules(preset.rules ? [...preset.rules] : []);
+                    notify.success(`Loaded Preset: ${preset.name}`);
+                  }}
+                  className="rounded-2xl border border-purple-500/20 bg-slate-900/60 hover:bg-purple-900/20 hover:border-purple-500/50 p-3 text-left transition-all group cursor-pointer"
+                >
+                  <p className="text-xs font-bold text-white group-hover:text-purple-300 transition-colors">
+                    {preset.name}
+                  </p>
+                  <p className="text-[10px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                    {preset.description}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-3">
             {smartRules.map((rule) => (
               <div
@@ -566,9 +602,12 @@ export function PlaylistsView() {
                   <option value="genre">Genre</option>
                   <option value="artist">Artist</option>
                   <option value="album">Album</option>
+                  <option value="title">Title</option>
                   <option value="year">Release Year</option>
                   <option value="bpm">BPM Tempo</option>
                   <option value="energy">Energy %</option>
+                  <option value="format">Audio Format (FLAC/WAV/MP3)</option>
+                  <option value="playCount">Play Count</option>
                   <option value="isFavorite">Is Favorite</option>
                   <option value="hasLyrics">Has Synced Lyrics</option>
                 </select>
@@ -881,6 +920,19 @@ export function PlaylistsView() {
                   <Reorder.Item
                     key={tr.id}
                     value={tr}
+                    data-context-type="track"
+                    data-track-id={tr.id}
+                    onContextMenu={(e) => {
+                      let batch: Track[] | undefined = undefined;
+                      if (selectedTrackIds.includes(tr.id) && selectedTrackIds.length > 1) {
+                        batch = selectedPlaylistTracks.filter((t) => selectedTrackIds.includes(t.id));
+                      }
+                      openContextMenuGlobal(e, {
+                        type: 'track',
+                        track: tr,
+                        selectedTracks: batch,
+                      });
+                    }}
                     className={`group flex items-center justify-between p-3 rounded-2xl border transition-all select-none content-visibility-auto ${
                       isPlayingThis
                         ? 'bg-orange-500/15 border-orange-500/40'
@@ -897,8 +949,13 @@ export function PlaylistsView() {
                       onClick={(e) => {
                         if (isLongPressTriggeredRef.current) return;
                         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
-                        if (selectedTrackIds.length > 0) {
-                          toggleTrackSelect(tr.id, idx, e.altKey);
+                        const isRange = e.shiftKey;
+                        const isToggle = e.ctrlKey || e.metaKey;
+                        if (isRange || isToggle) {
+                          e.preventDefault();
+                          toggleTrackSelect(tr.id, idx, isRange, isToggle);
+                        } else if (selectedTrackIds.length > 0) {
+                          toggleTrackSelect(tr.id, idx, false, false);
                         } else {
                           actions.playTrack(tr, selectedPlaylistTracks);
                         }
@@ -1003,13 +1060,85 @@ export function PlaylistsView() {
         </motion.div>
       ) : (
         /* Playlist Grid Overview */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="space-y-4">
+          {playlists.length <= 1 && playlists.every((p) => p.trackIds.length === 0) && (
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 p-10 sm:p-14 text-center space-y-5">
+              <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-purple-500/10 border border-purple-500/20 text-purple-400 shadow-xl shadow-purple-500/10">
+                <ListMusic className="h-8 w-8" />
+              </div>
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-white">No playlists created yet</h3>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
+                  Craft your custom track collections, build dynamic BPM rule mixes, or generate instant vibe playlists with AI.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Create Playlist</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('ai_prompt')}
+                  className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-300 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>AI Smart Playlist</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('rules')}
+                  className="flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-4 py-2.5 text-xs font-bold text-purple-300 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Filter className="h-4 w-4" />
+                  <span>Dynamic Rule Mix</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Upload className="h-4 w-4 text-slate-400" />
+                  <span>Import .M3U</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {playlists.map((pl) => {
             const count = pl.trackIds.length;
 
             return (
               <div
                 key={pl.id}
+                data-context-type="playlist"
+                data-playlist-id={pl.id}
+                onContextMenu={(e) => openContextMenuGlobal(e, { type: 'playlist', playlist: pl })}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'copy';
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try {
+                    const raw = e.dataTransfer.getData('application/json');
+                    if (raw) {
+                      const parsed = JSON.parse(raw);
+                      if (parsed && Array.isArray(parsed.trackIds)) {
+                        actions.addTrackToPlaylist(pl.id, parsed.trackIds);
+                        notify.success(`Added ${parsed.trackIds.length} tracks to ${pl.name}`);
+                      }
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }}
                 onClick={() => setSelectedPlaylistId(pl.id)}
                 className="group cursor-pointer rounded-3xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3 hover:border-orange-500/40 hover:bg-slate-900/80 transition-all shadow-lg"
               >
@@ -1109,6 +1238,7 @@ export function PlaylistsView() {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

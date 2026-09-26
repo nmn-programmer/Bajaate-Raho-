@@ -410,6 +410,122 @@ export function HomeView() {
       </motion.div>
 
       {/* ========================================================================= */}
+      {/* 3-STEP GUIDED ONBOARDING SETUP CARD (When library is empty)               */}
+      {/* ========================================================================= */}
+      {tracks.length === 0 && (
+        <motion.div
+          initial={reduceMotion ? {} : { opacity: 0, scale: 0.98, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+          className="rounded-3xl border border-orange-500/30 bg-gradient-to-br from-slate-900/95 via-slate-900/80 to-slate-950 p-6 sm:p-8 space-y-6 shadow-2xl"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+            <div>
+              <div className="flex items-center gap-2 text-orange-400 font-extrabold text-sm">
+                <Sparkles className="h-4 w-4" />
+                <span>Get Started in 3 Simple Steps</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
+                Your Personal Audio Sanctuary is Ready
+              </h2>
+            </div>
+            <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-3 py-1 text-xs font-bold text-orange-400 shrink-0 w-fit">
+              Ready for Music
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Step 1 */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5 flex flex-col justify-between space-y-4 hover:border-orange-500/40 transition-colors group">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400 font-black text-xs">
+                    01
+                  </span>
+                  <FolderPlus className="h-5 w-5 text-slate-500 group-hover:text-orange-400 transition-colors" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Import Audio Files</h3>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Drag and drop audio files anywhere, or select local folders. Supports FLAC, MP3, WAV, AAC, M4A, OGG.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-2">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex-1 min-w-[110px] rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-2 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95 text-center cursor-pointer"
+                >
+                  Browse Files
+                </button>
+                <button
+                  onClick={() => actions.importDeviceMusicFolder()}
+                  className="flex-1 min-w-[110px] rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all active:scale-95 text-center cursor-pointer"
+                >
+                  Scan Folder
+                </button>
+              </div>
+            </div>
+
+            {/* Step 2 */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5 flex flex-col justify-between space-y-4 hover:border-emerald-500/40 transition-colors group">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 font-black text-xs">
+                    02
+                  </span>
+                  <HardDrive className="h-5 w-5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Connect Remote Storage</h3>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Stream your lossless audio collection directly from your Home NAS (Nextcloud WebDAV) or AWS S3 cloud buckets.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  onClick={() => actions.setActiveTab('drives')}
+                  className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-bold text-emerald-300 transition-all active:scale-95 text-center cursor-pointer"
+                >
+                  Connect Drive / Cloud
+                </button>
+              </div>
+            </div>
+
+            {/* Step 3 */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5 flex flex-col justify-between space-y-4 hover:border-purple-500/40 transition-colors group">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-500/20 text-purple-400 font-black text-xs">
+                    03
+                  </span>
+                  <Sparkles className="h-5 w-5 text-slate-500 group-hover:text-purple-400 transition-colors" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">AI Magic & Smart Mixes</h3>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Generate natural language mood mixes, acoustic vibe radios, and automatic sharded playlists.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  onClick={() => actions.setActiveTab('ai_magic')}
+                  className="w-full rounded-xl border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-3 py-2 text-xs font-bold text-purple-300 transition-all active:scale-95 text-center cursor-pointer"
+                >
+                  Explore AI Magic
+                </button>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ========================================================================= */}
       {/* 2. PINNED PLAYLISTS (NEW 1ST CLASS FEATURE)                               */}
       {/* ========================================================================= */}
       <motion.section
@@ -783,6 +899,13 @@ export function HomeView() {
               return (
                 <div
                   key={track.id}
+                  data-context-type="track"
+                  data-track-id={track.id}
+                  draggable={true}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/json', JSON.stringify({ trackIds: [track.id] }));
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
                   onClick={() => handlePlayTrack(track, recentlyPlayedTracks)}
                   className={`group relative flex items-center gap-3 rounded-2xl border p-2.5 transition-all duration-200 cursor-pointer overflow-hidden ${
                     isCurrent
@@ -1271,14 +1394,22 @@ export function HomeView() {
                 Top Artists
               </h2>
             </div>
+            <button
+              onClick={() => actions.openArtist()}
+              className="text-xs font-bold text-orange-400 hover:text-orange-300 flex items-center gap-1 transition-colors group cursor-pointer"
+              title="View all artists and discographies"
+            >
+              <span>All Artists</span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </button>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {artistsList.slice(0, 6).map((artist, idx) => (
               <div
                 key={idx}
-                onClick={() => handlePlayMix(artist.tracks, `${artist.artist} Radio`)}
-                className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
+                onClick={() => actions.openArtist(artist.artist)}
+                className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg relative"
               >
                 <div className="relative h-16 w-16 overflow-hidden rounded-full bg-slate-950 border border-white/10 shadow-md mb-2">
                   <img
@@ -1286,9 +1417,16 @@ export function HomeView() {
                     alt={artist.artist}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
                   />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePlayMix(artist.tracks, `${artist.artist} Radio`);
+                    }}
+                    className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"
+                    title={`Play ${artist.artist}`}
+                  >
                     <Play className="h-4 w-4 fill-orange-400 text-orange-400 ml-0.5" />
-                  </div>
+                  </button>
                 </div>
                 <p className="text-xs font-bold text-white truncate max-w-full group-hover:text-orange-400 transition-colors">
                   {artist.artist}

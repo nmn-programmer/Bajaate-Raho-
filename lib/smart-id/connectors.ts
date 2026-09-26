@@ -950,3 +950,7 @@ export async function resolveSyncedLyricsStage4(
 
   return null;
 }
+
+export const queryAppleMusicPublic = queryItunesPublic;
+export const queryLrclibPublic = resolveSyncedLyricsStage4;
+

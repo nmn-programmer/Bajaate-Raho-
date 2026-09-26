@@ -109,8 +109,8 @@ export interface RemoteDriveConfig {
 
 export interface SmartPlaylistRule {
   id: string;
-  field: 'genre' | 'year' | 'bpm' | 'energy' | 'artist' | 'album' | 'isFavorite' | 'hasLyrics' | 'title';
-  operator: 'equals' | 'contains' | 'greaterThan' | 'lessThan' | 'notEquals';
+  field: 'genre' | 'year' | 'bpm' | 'energy' | 'artist' | 'album' | 'isFavorite' | 'hasLyrics' | 'title' | 'format' | 'playCount' | 'daysInLibrary';
+  operator: 'equals' | 'contains' | 'greaterThan' | 'lessThan' | 'notEquals' | 'in';
   value: string | number | boolean;
 }
 
@@ -163,10 +163,13 @@ export interface CustomizationSettings {
   enableParallax?: boolean; // 3D tilts and parallax offsets (default true)
   backgroundSyncEnabled?: boolean; // remote-drive background sync & pre-caching (default true)
   powerSaverMode?: boolean; // unified battery & power saver preset
+  waylandHighRefreshMode?: boolean; // 120Hz Wayland / CachyOS optimized rendering: bypasses heavy backdrop-blur during animations for locked 120 FPS
   disableBlur?: boolean; // legacy alias
   disableAmbientGlow?: boolean; // legacy alias
   disableParallax?: boolean; // legacy alias
   batterySaverPreset?: boolean; // legacy alias
+  scrubberStyle?: 'waveform' | 'linear'; // Player seekbar style preference
+  ambientTransitionSpeed?: 'instant' | 'fast' | 'gentle' | 'slow' | 'dreamy'; // Ambient theme color transition speed (0s, 0.6s, 1.5s, 2.5s, 4.0s)
   // Physics & Motion Engine (Standardized macOS Fluid: mass 1.0, stiffness 260, damping 20)
   motionPreset?: MotionPhysicsPreset;
   animationSpeed?: number; // 0.5 to 2.0x

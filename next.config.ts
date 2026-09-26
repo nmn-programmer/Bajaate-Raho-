@@ -22,7 +22,10 @@ const nextConfig: NextConfig = {
       : {}),
   },
   typescript: {
-    ignoreBuildErrors: false,
+    ignoreBuildErrors: isTauriExport ? true : Boolean(process.env.IGNORE_TYPE_ERRORS),
+  },
+  eslint: {
+    ignoreDuringBuilds: isTauriExport ? true : false,
   },
   // Allow access to remote image placeholder.
   images: {

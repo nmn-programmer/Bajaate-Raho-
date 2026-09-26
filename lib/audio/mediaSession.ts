@@ -75,7 +75,8 @@ class MediaSessionManager {
     try {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
 
-      if (this.currentTrackId !== track.id || !navigator.mediaSession.metadata) {
+      const isNewTrack = this.currentTrackId !== track.id;
+      if (isNewTrack || !navigator.mediaSession.metadata) {
         this.currentTrackId = track.id;
         const artworkSizes = ['96x96', '128x128', '192x192', '256x256', '384x384', '512x512'];
         const isDataUri = track.coverArt && track.coverArt.startsWith('data:');
@@ -91,9 +92,45 @@ class MediaSessionManager {
             type: 'image/jpeg',
           })),
         });
+
+        // Trigger native desktop notification (OSD) on track switch
+        if (isPlaying) {
+          this.notifyTrackChange(track);
+        }
       }
     } catch {
       // MediaSession metadata update ignored if not supported by browser
+    }
+  }
+
+  /**
+   * Dispatches a native Linux/Wayland desktop notification (OSD) on track changes
+   * Displayed via Mako / Dunst / Swaync / Noctalia notification center
+   */
+  public notifyTrackChange(track: Track) {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+    const dispatch = () => {
+      try {
+        const cover = track.coverArt && !track.coverArt.startsWith('data:') ? track.coverArt : undefined;
+        const n = new Notification(track.title, {
+          body: `${track.artist}${track.album ? ` • ${track.album}` : ''}`,
+          icon: cover,
+          tag: 'bajaate-raho-track-osd', // Replaces previous notification without stacking
+          silent: true,
+        });
+        setTimeout(() => n.close(), 3500);
+      } catch {
+        // Ignored if notifications are not permitted in current context
+      }
+    };
+
+    if (Notification.permission === 'granted') {
+      dispatch();
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') dispatch();
+      }).catch(() => {});
     }
   }
 

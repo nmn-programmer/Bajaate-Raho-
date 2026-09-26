@@ -4,6 +4,8 @@ import React, { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
+import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
+import { notify } from '@/lib/toast';
 import {
   Heart,
   Download,
@@ -35,6 +37,7 @@ export function RightContextPanel() {
       isRightPanelOpen,
       rightPanelTab,
       isEndlessRadioEnabled,
+      tracks,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -45,6 +48,7 @@ export function RightContextPanel() {
     isRightPanelOpen: s.isRightPanelOpen,
     rightPanelTab: s.rightPanelTab,
     isEndlessRadioEnabled: s.isEndlessRadioEnabled,
+    tracks: s.tracks,
   }));
 
   const track = currentTrack;
@@ -62,9 +66,23 @@ export function RightContextPanel() {
   const renderNowPlayingView = () => {
     if (!track) {
       return (
-        <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-500 p-6">
-          <ListMusic className="h-10 w-10 mb-2 opacity-30 text-slate-400" />
-          <p className="text-xs font-medium">No track currently loaded</p>
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400">
+            <Music2 className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-white">No track currently loaded</p>
+            <p className="text-[11px] text-slate-400 mt-1 max-w-[200px] leading-relaxed">
+              Select any song from your library or start a playlist to view album art, lyrics, and metadata.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => actions.setActiveTab('library')}
+            className="rounded-xl bg-orange-500 hover:bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md active:scale-95 transition-all cursor-pointer"
+          >
+            Open Library
+          </button>
         </div>
       );
     }
@@ -185,7 +203,30 @@ export function RightContextPanel() {
   };
 
   const renderQueueView = () => (
-    <div className="flex-1 flex flex-col min-h-0 space-y-3">
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const raw = e.dataTransfer.getData('application/json');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.trackIds)) {
+              const tracksToAdd = tracks.filter((t) => parsed.trackIds.includes(t.id));
+              tracksToAdd.forEach((t) => actions.addToQueue(t));
+              notify.success(`Added ${tracksToAdd.length} tracks to queue`);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }}
+      className="flex-1 flex flex-col min-h-0 space-y-3"
+    >
       <div className="flex items-center justify-between pb-1 border-b border-slate-800/60">
         <div className="flex items-center gap-1.5 text-xs font-bold text-white">
           <ListMusic className="h-4 w-4 text-orange-400" />
@@ -208,7 +249,22 @@ export function RightContextPanel() {
 
       <div ref={queueParentRef} className="flex-1 overflow-y-auto pr-1 scrollbar-spotify relative">
         {queue.length === 0 ? (
-          <div className="text-center py-8 text-slate-500 text-xs">Queue is currently empty</div>
+          <div className="flex flex-col items-center justify-center text-center p-6 space-y-3 my-auto py-12">
+            <ListMusic className="h-8 w-8 text-slate-600" />
+            <div>
+              <p className="text-xs font-bold text-slate-300">Queue is currently empty</p>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-[200px]">
+                Play any track or right-click to enqueue songs for your listening session.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => actions.setActiveTab('library')}
+              className="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3.5 py-1.5 text-xs font-bold text-orange-400 active:scale-95 transition-all cursor-pointer"
+            >
+              Browse Library
+            </button>
+          </div>
         ) : (
           <div
             style={{
@@ -226,6 +282,9 @@ export function RightContextPanel() {
                   key={`${qTrack.id}-${idx}`}
                   data-index={virtualRow.index}
                   ref={queueVirtualizer.measureElement}
+                  data-context-type="track"
+                  data-track-id={qTrack.id}
+                  onContextMenu={(e) => openContextMenuGlobal(e, { type: 'track', track: qTrack })}
                   onClick={() => actions.playTrack(qTrack)}
                   style={{
                     position: 'absolute',

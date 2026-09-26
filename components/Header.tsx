@@ -53,7 +53,7 @@ export function Header() {
                   Bajaate <span className="text-[#ffffff]">Raho!</span>
                 </h1>
                 <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v3.0.0
+                  v5.1.0
                 </span>
               </div>
               <p className="hidden md:block text-[11px] text-slate-400 leading-tight">

@@ -22,6 +22,7 @@ const SHORTCUTS: ShortcutItem[] = [
   { keys: ['Cmd / Ctrl', '←'], description: 'Skip to previous track', category: 'Playback' },
   { keys: ['M'], description: 'Toggle mute audio', category: 'Playback' },
   { keys: ['F'], description: 'Expand player / Full-screen canvas', category: 'Playback' },
+  { keys: ['P'], description: 'Toggle compact desktop mini-dock / PiP mode', category: 'Playback' },
   { keys: ['N'], description: 'Minimize player', category: 'Playback' },
   { keys: ['L'], description: 'Toggle synchronized lyrics sheet', category: 'Playback' },
   { keys: ['Cmd / Ctrl', 'K'], description: 'Focus quick search bar', category: 'Navigation' },

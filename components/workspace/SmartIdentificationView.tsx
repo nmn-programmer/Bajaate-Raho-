@@ -94,25 +94,22 @@ export function SmartIdentificationView() {
   // When active track changes, attempt to load cached result or clear
   const activeTrackId = activeTrack?.id;
   useEffect(() => {
-    if (!activeTrackId) return;
+    if (!activeTrackId || !activeTrack) return;
     let isCancelled = false;
 
-    // Fast memory/storage cache lookup
+    // Fast memory/storage cache lookup only - zero background network requests
     smartIdManager
-      .identifyTrack(
-        {
-          trackId: activeTrack.id,
-          title: activeTrack.title,
-          artist: activeTrack.artist,
-          album: activeTrack.album,
-          duration: activeTrack.duration,
-          existingCoverArt: activeTrack.coverArt,
-          filename: activeTrack.filePath ? activeTrack.filePath.split(/[/\\]/).pop() : undefined,
-        },
-        { skipCache: false }
-      )
+      .getCachedResult({
+        trackId: activeTrack.id,
+        title: activeTrack.title,
+        artist: activeTrack.artist,
+        album: activeTrack.album,
+        duration: activeTrack.duration,
+        existingCoverArt: activeTrack.coverArt,
+        filename: activeTrack.filePath ? activeTrack.filePath.split(/[/\\]/).pop() : undefined,
+      })
       .then((res) => {
-        if (!isCancelled && res.fromCache) {
+        if (!isCancelled && res) {
           setActiveResult(res);
         }
       })

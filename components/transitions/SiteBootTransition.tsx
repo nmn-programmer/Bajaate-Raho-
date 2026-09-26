@@ -7,21 +7,21 @@ import { Disc3, Radio, Sparkles, Volume2, X } from 'lucide-react';
 
 export function SiteBootTransition() {
   const physics = useMotionPhysics();
-  const [isVisible, setIsVisible] = useState(() => {
-    if (typeof window === 'undefined') return false;
+  const [isVisible, setIsVisible] = useState(false);
+  const [bootPhase, setBootPhase] = useState<'dropping' | 'spinning' | 'blooming' | 'complete'>('dropping');
+  const [statusText, setStatusText] = useState('Initializing Bajaate Raho! Audio Engine...');
+
+  useEffect(() => {
     try {
       const hasBooted = sessionStorage.getItem('bajaate_boot_completed');
       if (!hasBooted) {
         sessionStorage.setItem('bajaate_boot_completed', 'true');
-        return true;
+        setIsVisible(true);
       }
     } catch {
       // Storage unavailable in sandbox/incognito
     }
-    return false;
-  });
-  const [bootPhase, setBootPhase] = useState<'dropping' | 'spinning' | 'blooming' | 'complete'>('dropping');
-  const [statusText, setStatusText] = useState('Initializing Bajaate Raho! Audio Engine...');
+  }, []);
 
   useEffect(() => {
     // Listener for manual replay triggered from Settings

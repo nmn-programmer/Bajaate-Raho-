@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Bajaate Raho",
-  "version": "3.0.0",
-  "identifier": "com.bajaateraho.app",
+  "version": "5.1.0",
+  "identifier": "com.bajaateraho.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:3000",
@@ -55,7 +55,7 @@
         ]
       },
       "appimage": {
-        "bundleMediaFramework": true
+        "bundleMediaFramework": false
       }
     },
     "windows": {

@@ -36,6 +36,14 @@ export function useBackgroundPowerOptimizer() {
       audioEngine.setBackgroundMode(shouldSavePower);
       youtubePlayer.setBackgroundMode(shouldSavePower);
 
+      if (typeof document !== 'undefined') {
+        if (shouldSavePower) {
+          document.documentElement.classList.add('app-background-throttled');
+        } else {
+          document.documentElement.classList.remove('app-background-throttled');
+        }
+      }
+
       if (shouldSavePower && isTauri()) {
         nativeAudioBridge.trimMemory();
       }

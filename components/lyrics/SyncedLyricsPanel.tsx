@@ -3,7 +3,21 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
-import { Sparkles, Mic2, Music, RefreshCw, Volume2, SlidersHorizontal, RotateCcw, Target, ChevronDown, ChevronUp } from 'lucide-react';
+import { subscribeCurrentTime, getCurrentTime } from '@/lib/store/core';
+import {
+  Sparkles,
+  Mic2,
+  Music,
+  RefreshCw,
+  Volume2,
+  SlidersHorizontal,
+  RotateCcw,
+  Target,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Radio,
+} from 'lucide-react';
 
 interface SyncedLyricsPanelProps {
   compact?: boolean;
@@ -18,7 +32,36 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   const activeLineRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const [showSyncControls, setShowSyncControls] = useState<boolean>(true);
+  const [showSyncControls, setShowSyncControls] = useState<boolean>(false);
+  const [focusVocalMode, setFocusVocalMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('bajaate_focus_vocal_mode') === 'true') {
+        setFocusVocalMode(true);
+      }
+    } catch {}
+  }, []);
+
+  const [currentTimeSec, setCurrentTimeSec] = useState<number>(() => getCurrentTime());
+
+  // High-frequency subscription for smooth instrumental countdown and active vocal animations
+  useEffect(() => {
+    const unsub = subscribeCurrentTime(() => {
+      setCurrentTimeSec(getCurrentTime());
+    });
+    return unsub;
+  }, []);
+
+  const toggleFocusVocalMode = () => {
+    setFocusVocalMode((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('bajaate_focus_vocal_mode', String(next));
+      }
+      return next;
+    });
+  };
 
   const lyrics = (currentTrack?.parsedLyrics && currentTrack.parsedLyrics.length > 0)
     ? currentTrack.parsedLyrics
@@ -29,8 +72,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
   const prevLyricIndexRef = useRef<number>(-1);
 
-  // Auto-scroll lyrics smoothly to keep active line centered,
-  // snapping instantly without jarring jumps if catching up after background mode or large seeks.
+  // Auto-scroll lyrics smoothly to keep active line centered
   useEffect(() => {
     if (activeLineRef.current && containerRef.current) {
       const prevIdx = prevLyricIndexRef.current;
@@ -44,7 +86,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     }
   }, [activeLyricIndex]);
 
-  // Window visibility catch-up: instantly snap active line when returning from background
+  // Window visibility catch-up
   useEffect(() => {
     const handleVisibilityCatchup = () => {
       if (document.visibilityState === 'visible' && activeLineRef.current) {
@@ -100,6 +142,9 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     );
   }
 
+  // Calculate current effective playhead in ms with track offset applied
+  const effectiveCurrentTimeMs = (currentTimeSec * 1000) + currentOffsetMs;
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Panel Header */}
@@ -107,29 +152,44 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
         <div className="flex items-center gap-2">
           <Mic2 className="h-4 w-4 text-orange-400" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-            Synced Karaoke Lyrics
+            Synced Karaoke
           </h3>
           {currentOffsetMs !== 0 && (
             <span className="rounded-md border border-orange-500/40 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-              Offset: {formattedOffsetSign}{currentOffsetSec}s
+              {formattedOffsetSign}{currentOffsetSec}s
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {/* Focus Vocal Toggle */}
+          <button
+            type="button"
+            onClick={toggleFocusVocalMode}
+            title={focusVocalMode ? 'Disable Focus Vocal mode' : 'Enable Apple Music style Focus Vocal typography'}
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+              focusVocalMode
+                ? 'border-purple-500/60 bg-purple-500/20 text-purple-300 shadow-sm shadow-purple-500/20'
+                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Eye className="h-3 w-3" />
+            <span>Focus Vocal</span>
+          </button>
+
           {lyrics.length > 0 && (
             <button
               type="button"
               onClick={() => setShowSyncControls((prev) => !prev)}
               title="Toggle Karaoke Sync Nudge Calibration"
-              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all ${
                 showSyncControls
                   ? 'border-orange-500/60 bg-orange-500/20 text-orange-300'
                   : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
               }`}
             >
               <SlidersHorizontal className="h-3 w-3" />
-              <span>Sync Nudge</span>
+              <span>Nudge</span>
               {showSyncControls ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
             </button>
           )}
@@ -137,10 +197,10 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
           <button
             onClick={handleFetchLyrics}
             title="Open Smart Song Assistant (LRCLIB & AI Synced Karaoke)"
-            className="flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold text-orange-400 hover:bg-orange-500/20 transition-all"
+            className="flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 px-2 py-1 text-[11px] font-semibold text-orange-400 hover:bg-orange-500/20 transition-all"
           >
             <Sparkles className="h-3 w-3" />
-            <span>Smart Assistant</span>
+            <span className="hidden sm:inline">Smart Assistant</span>
           </button>
         </div>
       </div>
@@ -224,9 +284,6 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
               </button>
             </div>
           </div>
-          <p className="text-[10px] text-slate-500 italic text-center pt-0.5">
-            Tip: Hover any line below and click <Target className="inline h-3 w-3 text-rose-400 -mt-0.5" /> to snap that line directly to current audio playback!
-          </p>
         </div>
       )}
 
@@ -235,55 +292,112 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
         ref={containerRef}
         className="flex-1 overflow-y-auto px-4 py-6 space-y-4 scroll-smooth"
       >
+        {/* Intro Instrumental Interlude check before line 0 */}
+        {lyrics.length > 0 && lyrics[0].timeMs >= 7000 && (
+          (() => {
+            const introBreakActive = effectiveCurrentTimeMs < (lyrics[0].timeMs - 400);
+            const remainingIntroSec = Math.max(1, Math.ceil((lyrics[0].timeMs - effectiveCurrentTimeMs) / 1000));
+
+            if (!introBreakActive) return null;
+
+            return (
+              <div className="flex items-center justify-center py-2.5 px-4 my-2 rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-500/10 via-slate-900/90 to-rose-500/10 shadow-lg mx-auto w-fit animate-in fade-in zoom-in-95 duration-200">
+                <div className="flex items-center gap-1.5 mr-3">
+                  <span className="h-2 w-2 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.3s]" />
+                  <span className="h-2 w-2 rounded-full bg-rose-400 animate-bounce [animation-delay:-0.15s]" />
+                  <span className="h-2 w-2 rounded-full bg-pink-400 animate-bounce" />
+                </div>
+                <span className="font-mono text-xs font-bold text-orange-300">
+                  Intro Instrumental • {remainingIntroSec}s
+                </span>
+              </div>
+            );
+          })()
+        )}
+
         {lyrics.length > 0 ? (
           lyrics.map((line, idx) => {
             const isActive = idx === activeLyricIndex;
             const isPast = idx < activeLyricIndex;
 
+            // Check if there is an upcoming interlude break between this line and next line (>= 7 seconds gap)
+            const nextLine = lyrics[idx + 1];
+            const gapToNext = nextLine ? (nextLine.timeMs - line.timeMs) : 0;
+            const hasInterludeBreak = gapToNext >= 7000;
+            const isInterludeBreakActive = hasInterludeBreak &&
+              effectiveCurrentTimeMs >= (line.timeMs + 2500) &&
+              effectiveCurrentTimeMs < (nextLine.timeMs - 400);
+            const remainingInterludeSec = isInterludeBreakActive
+              ? Math.max(1, Math.ceil((nextLine.timeMs - effectiveCurrentTimeMs) / 1000))
+              : 0;
+
             return (
-              <div
-                key={`${line.timeMs}-${idx}`}
-                ref={isActive ? activeLineRef : null}
-                onClick={() => handleLineClick(line.timeMs)}
-                className={`group relative cursor-pointer transition-all duration-300 rounded-xl px-3 py-2 text-left ${
-                  isActive
-                    ? 'bg-gradient-to-r from-orange-500/20 via-rose-500/15 to-pink-500/10 border-l-4 border-orange-400 scale-[1.02] shadow-lg shadow-orange-500/10'
-                    : isPast
-                    ? 'text-slate-500 hover:text-slate-300 opacity-70'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p
-                    className={`font-semibold tracking-wide transition-all ${
-                      isActive
-                        ? 'text-base sm:text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-300 via-rose-300 to-pink-300 leading-snug'
-                        : 'text-xs sm:text-sm font-medium leading-relaxed'
-                    }`}
-                  >
-                    {line.text}
-                  </p>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => handleAlignLine(e, idx)}
-                      title="Snap & Align this line to current audio position"
-                      className="opacity-0 group-hover:opacity-100 flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-300 transition-opacity"
+              <React.Fragment key={`${line.timeMs}-${idx}`}>
+                <div
+                  ref={isActive ? activeLineRef : null}
+                  onClick={() => handleLineClick(line.timeMs)}
+                  className={`group relative cursor-pointer transition-all duration-300 rounded-2xl px-3.5 py-2.5 text-left ${
+                    isActive
+                      ? focusVocalMode
+                        ? 'bg-gradient-to-r from-orange-500/25 via-rose-500/20 to-pink-500/15 border-l-4 border-orange-400 scale-[1.03] shadow-xl shadow-orange-500/20 my-3'
+                        : 'bg-gradient-to-r from-orange-500/20 via-rose-500/15 to-pink-500/10 border-l-4 border-orange-400 scale-[1.02] shadow-lg shadow-orange-500/10'
+                      : isPast
+                      ? focusVocalMode
+                        ? 'opacity-25 hover:opacity-70 blur-[0.4px] transition-all'
+                        : 'text-slate-500 hover:text-slate-300 opacity-70'
+                      : focusVocalMode
+                      ? 'opacity-40 hover:opacity-80 transition-all'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p
+                      className={`font-semibold tracking-wide transition-all ${
+                        isActive
+                          ? focusVocalMode
+                            ? 'text-xl sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-200 via-rose-200 to-amber-200 leading-snug drop-shadow-[0_0_24px_rgba(249,115,22,0.45)]'
+                            : 'text-base sm:text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-300 via-rose-300 to-pink-300 leading-snug'
+                          : 'text-xs sm:text-sm font-medium leading-relaxed'
+                      }`}
                     >
-                      <Target className="h-3 w-3 text-rose-400" />
-                      <span className="hidden sm:inline">Sync Here</span>
-                    </button>
+                      {line.text}
+                    </p>
 
-                    <span className="text-[10px] font-mono text-slate-600">
-                      {Math.floor(line.timeMs / 60000)}:
-                      {Math.floor((line.timeMs % 60000) / 1000)
-                        .toString()
-                        .padStart(2, '0')}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => handleAlignLine(e, idx)}
+                        title="Snap & Align this line to current audio position"
+                        className="opacity-0 group-hover:opacity-100 flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-300 transition-opacity"
+                      >
+                        <Target className="h-3 w-3 text-rose-400" />
+                        <span className="hidden sm:inline">Sync Here</span>
+                      </button>
+
+                      <span className="text-[10px] font-mono text-slate-600">
+                        {Math.floor(line.timeMs / 60000)}:
+                        {Math.floor((line.timeMs % 60000) / 1000)
+                          .toString()
+                          .padStart(2, '0')}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
+
+                {/* Apple Music Style Instrumental Break Counter between lines */}
+                {isInterludeBreakActive && (
+                  <div className="flex items-center justify-center py-2.5 px-4 my-2 rounded-2xl border border-rose-500/30 bg-gradient-to-r from-purple-500/15 via-slate-900/90 to-rose-500/15 shadow-xl mx-auto w-fit animate-in fade-in zoom-in-95 duration-200">
+                    <div className="flex items-center gap-1.5 mr-3">
+                      <span className="h-2 w-2 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.3s]" />
+                      <span className="h-2 w-2 rounded-full bg-rose-400 animate-bounce [animation-delay:-0.15s]" />
+                      <span className="h-2 w-2 rounded-full bg-pink-400 animate-bounce" />
+                    </div>
+                    <span className="font-mono text-xs font-bold text-rose-300">
+                      Instrumental Break • {remainingInterludeSec}s
+                    </span>
+                  </div>
+                )}
+              </React.Fragment>
             );
           })
         ) : (
@@ -302,4 +416,5 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     </div>
   );
 }
+
 

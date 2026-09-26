@@ -56,6 +56,55 @@ export class SmartIdentificationManager {
   }
 
   /**
+   * Fast memory and IndexedDB cache lookup without triggering network resolution
+   */
+  public async getCachedResult(
+    input: IdentificationInput
+  ): Promise<SmartIdentificationResult | null> {
+    try {
+      const normalized = extractAndNormalizeStage1({
+        filename: input.filename,
+        rawQuery: input.rawQuery,
+        title: input.title,
+        artist: input.artist,
+        album: input.album,
+        duration: input.duration,
+        arrayBuffer: input.arrayBuffer,
+      });
+
+      const cacheKey = generateSmartIdCacheKey(
+        normalized.cleanedArtist,
+        normalized.cleanedTitle,
+        normalized.extractedDuration
+      );
+
+      // Memory Cache hit
+      if (this.memoryCache.has(cacheKey)) {
+        const cached = this.memoryCache.get(cacheKey)!;
+        return {
+          ...cached,
+          fromCache: true,
+          trackId: input.trackId || cached.trackId,
+        };
+      }
+
+      // IndexedDB hit
+      const stored = await audioStorage.getCachedSmartIdentification(cacheKey);
+      if (stored) {
+        this.memoryCache.set(cacheKey, stored);
+        return {
+          ...stored,
+          fromCache: true,
+          trackId: input.trackId || stored.trackId,
+        };
+      }
+    } catch {
+      // cache lookup failure is non-fatal
+    }
+    return null;
+  }
+
+  /**
    * Main 5-Stage Sequential Pipeline for a single track or file
    */
   public async identifyTrack(

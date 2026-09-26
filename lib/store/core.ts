@@ -173,6 +173,8 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   disableAmbientGlow: false,
   disableParallax: false,
   batterySaverPreset: false,
+  waylandHighRefreshMode: false,
+  scrubberStyle: 'waveform',
   // Physics & Motion Engine Defaults (Standardized macOS Fluid: mass 1.0, stiffness 260, damping 20)
   motionPreset: 'macos_fluid',
   animationSpeed: 1.0,
@@ -188,6 +190,7 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   enableBootAnimation: true,
   bootAnimationArchetype: 'vinyl_needle_drop',
   enablePullToRefresh: true,
+  ambientTransitionSpeed: 'gentle',
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
@@ -221,19 +224,27 @@ export function triggerHaptic(durationMs = 25) {
 // Global Store State
 export let globalState: PlayerState = {
   tracks: INITIAL_TRACKS,
-  currentTrack: INITIAL_TRACKS[0],
+  currentTrack: null,
   isPlaying: false,
   isBuffering: false,
   currentTime: 0,
-  duration: INITIAL_TRACKS[0].duration || 185,
+  duration: 0,
   volume: 0.85,
   isMuted: false,
-  queue: INITIAL_TRACKS,
+  queue: [],
   history: [],
   shuffle: false,
   repeatMode: 'all',
   activeTab: 'home',
+  selectedArtistName: null,
+  artistViewState: {
+    viewMode: 'grid',
+    sortBy: 'trackCount',
+    filterGenre: 'ALL',
+    searchQuery: '',
+  },
   isFullPlayerOpen: false,
+  isCompactMode: false,
   isBackgroundMode: false,
   isLyricsOpen: false,
   isEqualizerModalOpen: false,

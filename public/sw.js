@@ -1,5 +1,5 @@
-const CACHE_NAME = 'bajaate-raho-v2.5.0';
-const AUDIO_CACHE_NAME = 'bajaate-raho-audio-v2';
+const CACHE_NAME = 'bajaate-raho-v5.0.0';
+const AUDIO_CACHE_NAME = 'bajaate-raho-audio-v5';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',

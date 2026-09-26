@@ -24,8 +24,16 @@ export interface PlayerState {
   history: Track[];
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
-  activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+  activeTab: 'home' | 'library' | 'artists' | 'playlists' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'settings';
+  selectedArtistName: string | null;
+  artistViewState: {
+    viewMode: 'grid' | 'list';
+    sortBy: 'trackCount' | 'name' | 'playCount' | 'recent';
+    filterGenre: string;
+    searchQuery: string;
+  };
   isFullPlayerOpen: boolean;
+  isCompactMode: boolean;
   isBackgroundMode: boolean;
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
@@ -74,7 +82,7 @@ export interface PlayerState {
   lastLeftOffSession: {
     track: Track;
     currentTime: number;
-    activeTab: 'home' | 'library' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'playlists' | 'settings';
+    activeTab: 'home' | 'library' | 'artists' | 'playlists' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'settings';
     savedAt: string;
     dismissed?: boolean;
   } | null;

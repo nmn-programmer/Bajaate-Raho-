@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useCurrentTime, usePlayerStore } from '@/lib/store/playerStore';
+import { WaveformScrubber } from './WaveformScrubber';
 
 interface FullScreenScrubberLeafProps {
   duration: number;
@@ -87,11 +88,15 @@ export function FullScreenZenScrubber({ duration }: FullScreenScrubberLeafProps)
 
 export function FullScreenMainScrubber({ duration }: FullScreenScrubberLeafProps) {
   const currentTime = useCurrentTime();
-  const [, actions] = usePlayerStore(() => ({}));
+  const [{ currentTrack, customization }, actions] = usePlayerStore((s) => ({
+    currentTrack: s.currentTrack,
+    customization: s.customization,
+  }));
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverXRatio, setHoverXRatio] = useState<number>(0);
+  const isWaveformMode = customization?.scrubberStyle !== 'linear';
   const scrubBarRef = useRef<HTMLDivElement>(null);
 
   const activeDisplayTime = isScrubbing && scrubTime !== null ? scrubTime : currentTime;
@@ -157,41 +162,55 @@ export function FullScreenMainScrubber({ duration }: FullScreenScrubberLeafProps
   }, [isScrubbing, scrubTime, actions, handleScrubMove]);
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-1.5">
-      <div
-        ref={scrubBarRef}
-        onMouseDown={handleScrubStart}
-        onTouchStart={handleScrubStart}
-        onMouseMove={handleBarMouseMove}
-        onMouseLeave={() => setHoverTime(null)}
-        className="group relative h-3 w-full cursor-pointer flex items-center rounded-full bg-slate-800/80 p-0.5 transition-all hover:h-4 select-none touch-none"
-      >
-        {/* Dynamic Track Progress Fill */}
+    <div className="w-full max-w-4xl mx-auto space-y-2">
+      {isWaveformMode ? (
+        <div className="relative group/wave py-1">
+          <WaveformScrubber
+            track={currentTrack}
+            duration={duration}
+            height={32}
+            barCount={128}
+            interactive={true}
+            showTimeTooltip={true}
+            className="px-1"
+          />
+        </div>
+      ) : (
         <div
-          className={`h-full rounded-full bg-gradient-to-r from-orange-500 via-rose-500 to-amber-400 shadow-[0_0_12px_var(--track-accent-glow)] transform-gpu ${
-            isScrubbing ? 'transition-none' : 'transition-opacity duration-150'
-          }`}
-          style={{ width: `${progressPercent}%`, willChange: 'width' }}
-        />
-
-        {/* Glowing Touch Handle */}
-        <div
-          className={`absolute top-1/2 -translate-y-1/2 h-4 w-4 rounded-full border-2 border-white bg-orange-500 shadow-lg pointer-events-none transform-gpu ${
-            isScrubbing ? 'scale-125 transition-none' : 'transition-transform group-hover:scale-125'
-          }`}
-          style={{ left: `calc(${progressPercent}% - 8px)` }}
-        />
-
-        {/* Hover Tooltip Timestamp Preview */}
-        {hoverTime !== null && (
+          ref={scrubBarRef}
+          onMouseDown={handleScrubStart}
+          onTouchStart={handleScrubStart}
+          onMouseMove={handleBarMouseMove}
+          onMouseLeave={() => setHoverTime(null)}
+          className="group relative h-3 w-full cursor-pointer flex items-center rounded-full bg-slate-800/80 p-0.5 transition-all hover:h-4 select-none touch-none"
+        >
+          {/* Dynamic Track Progress Fill */}
           <div
-            className="absolute -top-8 -translate-x-1/2 rounded-md bg-slate-900 border border-slate-700 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400 shadow-md pointer-events-none"
-            style={{ left: `${hoverXRatio * 100}%` }}
-          >
-            {formatTime(hoverTime)}
-          </div>
-        )}
-      </div>
+            className={`h-full rounded-full bg-gradient-to-r from-orange-500 via-rose-500 to-amber-400 shadow-[0_0_12px_var(--track-accent-glow)] transform-gpu ${
+              isScrubbing ? 'transition-none' : 'transition-opacity duration-150'
+            }`}
+            style={{ width: `${progressPercent}%`, willChange: 'width' }}
+          />
+
+          {/* Glowing Touch Handle */}
+          <div
+            className={`absolute top-1/2 -translate-y-1/2 h-4 w-4 rounded-full border-2 border-white bg-orange-500 shadow-lg pointer-events-none transform-gpu ${
+              isScrubbing ? 'scale-125 transition-none' : 'transition-transform group-hover:scale-125'
+            }`}
+            style={{ left: `calc(${progressPercent}% - 8px)` }}
+          />
+
+          {/* Hover Tooltip Timestamp Preview */}
+          {hoverTime !== null && (
+            <div
+              className="absolute -top-8 -translate-x-1/2 rounded-md bg-slate-900 border border-slate-700 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400 shadow-md pointer-events-none"
+              style={{ left: `${hoverXRatio * 100}%` }}
+            >
+              {formatTime(hoverTime)}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Time Labels */}
       <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-400 px-1 select-none">

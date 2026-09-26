@@ -5,6 +5,7 @@ export interface DynamicThemeColors {
   primary: string;
   secondary: string;
   tertiary?: string;
+  tertiaryRgb?: string;
   glow: string;
   glowIntense: string;
   bgGradient: string;
@@ -23,20 +24,38 @@ export interface DynamicThemeColors {
 
 const colorCache = new Map<string, DynamicThemeColors>();
 
-export function applyThemeVariablesToDocument(colors: DynamicThemeColors) {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
+interface RGB {
+  r: number;
+  g: number;
+  b: number;
+}
 
-  // Persist colors for instant retrieval on next app restart/reload
-  saveThemeColors(colors);
+function parseHexToRgb(hex: string): RGB {
+  if (!hex) return { r: 249, g: 115, b: 22 };
+  const clean = hex.replace('#', '');
+  if (clean.length === 6) {
+    return {
+      r: parseInt(clean.substring(0, 2), 16) || 249,
+      g: parseInt(clean.substring(2, 4), 16) || 115,
+      b: parseInt(clean.substring(4, 6), 16) || 22,
+    };
+  }
+  return { r: 249, g: 115, b: 22 };
+}
 
-  // Track & Accent Core Variables
+function lerpVal(a: number, b: number, t: number): number {
+  return Math.round(a + (b - a) * t);
+}
+
+function setRawCssProperties(root: HTMLElement, colors: DynamicThemeColors) {
   root.style.setProperty('--track-accent-color', colors.primary);
   root.style.setProperty('--track-accent-secondary', colors.secondary);
+  root.style.setProperty('--track-accent-tertiary', colors.tertiary || colors.secondary);
   root.style.setProperty('--track-accent-glow', colors.glow);
   root.style.setProperty('--track-accent-glow-intense', colors.glowIntense);
   root.style.setProperty('--track-accent-rgb', colors.rgb);
   root.style.setProperty('--track-secondary-rgb', colors.secondaryRgb);
+  root.style.setProperty('--track-tertiary-rgb', colors.tertiaryRgb || colors.secondaryRgb);
   root.style.setProperty('--track-accent-surface', colors.surface);
   root.style.setProperty('--track-accent-surface-active', colors.surfaceActive);
   root.style.setProperty('--track-accent-border', colors.border);
@@ -56,6 +75,113 @@ export function applyThemeVariablesToDocument(colors: DynamicThemeColors) {
   root.style.setProperty('--ambient-bg-gradient', colors.bgGradient);
 }
 
+let activeColorAnimId: number | null = null;
+let activeCurrentRgbState: { p: RGB; s: RGB; t: RGB } | null = null;
+
+export function applyThemeVariablesToDocument(colors: DynamicThemeColors, durationMsOverride?: number) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+
+  // Persist colors for instant retrieval on next app restart/reload
+  saveThemeColors(colors);
+
+  // Determine user-configured transition duration
+  let durationMs = 1500;
+  if (typeof durationMsOverride === 'number') {
+    durationMs = durationMsOverride;
+  } else if (typeof window !== 'undefined') {
+    try {
+      const savedCustom = localStorage.getItem('bajaate_customization_settings');
+      if (savedCustom) {
+        const parsed = JSON.parse(savedCustom);
+        const speed = parsed?.ambientTransitionSpeed;
+        if (speed === 'instant') durationMs = 0;
+        else if (speed === 'fast') durationMs = 600;
+        else if (speed === 'gentle') durationMs = 1500;
+        else if (speed === 'slow') durationMs = 2500;
+        else if (speed === 'dreamy') durationMs = 4000;
+      }
+    } catch {}
+  }
+
+  const targetP = parseHexToRgb(colors.primary);
+  const targetS = parseHexToRgb(colors.secondary);
+  const targetT = parseHexToRgb(colors.tertiary || colors.secondary);
+
+  // If first run or instant mode, apply immediately
+  if (!activeCurrentRgbState || durationMs <= 50) {
+    if (activeColorAnimId) cancelAnimationFrame(activeColorAnimId);
+    activeCurrentRgbState = { p: targetP, s: targetS, t: targetT };
+    setRawCssProperties(root, colors);
+    return;
+  }
+
+  const startP = { ...activeCurrentRgbState.p };
+  const startS = { ...activeCurrentRgbState.s };
+  const startT = { ...activeCurrentRgbState.t };
+  const startTime = performance.now();
+
+  if (activeColorAnimId) {
+    cancelAnimationFrame(activeColorAnimId);
+  }
+
+  const tick = (now: number) => {
+    const elapsed = now - startTime;
+    const progress = Math.min(1, elapsed / durationMs);
+    // Smooth cosine ease-in-out
+    const eased = 0.5 - 0.5 * Math.cos(progress * Math.PI);
+
+    const curP = {
+      r: lerpVal(startP.r, targetP.r, eased),
+      g: lerpVal(startP.g, targetP.g, eased),
+      b: lerpVal(startP.b, targetP.b, eased),
+    };
+    const curS = {
+      r: lerpVal(startS.r, targetS.r, eased),
+      g: lerpVal(startS.g, targetS.g, eased),
+      b: lerpVal(startS.b, targetS.b, eased),
+    };
+    const curT = {
+      r: lerpVal(startT.r, targetT.r, eased),
+      g: lerpVal(startT.g, targetT.g, eased),
+      b: lerpVal(startT.b, targetT.b, eased),
+    };
+
+    activeCurrentRgbState = { p: curP, s: curS, t: curT };
+
+    const hexP = rgbToHex(curP.r, curP.g, curP.b);
+    const hexS = rgbToHex(curS.r, curS.g, curS.b);
+    const hexT = rgbToHex(curT.r, curT.g, curT.b);
+
+    root.style.setProperty('--track-accent-color', hexP);
+    root.style.setProperty('--track-accent-secondary', hexS);
+    root.style.setProperty('--track-accent-tertiary', hexT);
+    root.style.setProperty('--track-accent-glow', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.45)`);
+    root.style.setProperty('--track-accent-glow-intense', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.85)`);
+    root.style.setProperty('--track-accent-rgb', `${curP.r}, ${curP.g}, ${curP.b}`);
+    root.style.setProperty('--track-secondary-rgb', `${curS.r}, ${curS.g}, ${curS.b}`);
+    root.style.setProperty('--track-tertiary-rgb', `${curT.r}, ${curT.g}, ${curT.b}`);
+    root.style.setProperty('--track-accent-surface', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.14)`);
+    root.style.setProperty('--track-accent-surface-active', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.28)`);
+    root.style.setProperty('--track-accent-border', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.32)`);
+    root.style.setProperty('--track-accent-border-active', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.70)`);
+    root.style.setProperty('--ambient-glow', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.45)`);
+    root.style.setProperty('--ambient-border', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.32)`);
+    root.style.setProperty('--ambient-surface', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.14)`);
+    root.style.setProperty('--ambient-scrollbar-thumb', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.45)`);
+    root.style.setProperty('--ambient-scrollbar-hover', hexP);
+
+    if (progress < 1) {
+      activeColorAnimId = requestAnimationFrame(tick);
+    } else {
+      setRawCssProperties(root, colors);
+      activeColorAnimId = null;
+    }
+  };
+
+  activeColorAnimId = requestAnimationFrame(tick);
+}
+
 // Deterministic aesthetic vibrant palette generator when image has strict CORS or is unavailable
 export function hashPalette(str: string): DynamicThemeColors {
   let hash = 0;
@@ -65,19 +191,25 @@ export function hashPalette(str: string): DynamicThemeColors {
   }
   const hue1 = Math.abs(hash % 360);
   const hue2 = (hue1 + 40 + ((hash >> 3) % 80)) % 360;
+  const hue3 = (hue1 + 180 + ((hash >> 5) % 60)) % 360;
 
   const rgb1 = hslToRgb(hue1 / 360, 0.85, 0.55);
   const rgb2 = hslToRgb(hue2 / 360, 0.80, 0.48);
+  const rgb3 = hslToRgb(hue3 / 360, 0.75, 0.50);
 
   const hex1 = rgbToHex(rgb1.r, rgb1.g, rgb1.b);
   const hex2 = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
+  const hex3 = rgbToHex(rgb3.r, rgb3.g, rgb3.b);
 
   const rgbStr = `${rgb1.r}, ${rgb1.g}, ${rgb1.b}`;
   const secRgbStr = `${rgb2.r}, ${rgb2.g}, ${rgb2.b}`;
+  const tertRgbStr = `${rgb3.r}, ${rgb3.g}, ${rgb3.b}`;
 
   return {
     primary: hex1,
     secondary: hex2,
+    tertiary: hex3,
+    tertiaryRgb: tertRgbStr,
     glow: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.45)`,
     glowIntense: `rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.85)`,
     bgGradient: `radial-gradient(ellipse 80% 55% at 50% 10%, rgba(${rgb1.r}, ${rgb1.g}, ${rgb1.b}, 0.38) 0%, rgba(${rgb2.r}, ${rgb2.g}, ${rgb2.b}, 0.20) 48%, rgba(6, 9, 17, 0.96) 88%)`,
@@ -101,6 +233,8 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
   const defaultPalette: DynamicThemeColors = {
     primary: '#f97316',
     secondary: '#f43f5e',
+    tertiary: '#fb923c',
+    tertiaryRgb: '251, 146, 60',
     glow: 'rgba(249, 115, 22, 0.45)',
     glowIntense: 'rgba(249, 115, 22, 0.85)',
     bgGradient: 'radial-gradient(ellipse 80% 55% at 50% 10%, rgba(249, 115, 22, 0.36) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%)',
@@ -274,12 +408,36 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
         const rgbStr = `${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}`;
         const secRgbStr = `${tunedSecondary.r}, ${tunedSecondary.g}, ${tunedSecondary.b}`;
 
+        // Select distinct tertiary harmonic accent
+        let tertiaryBkt = vibrantSorted.find(
+          (bkt) =>
+            Math.abs(bkt.r - primaryBkt.r) + Math.abs(bkt.g - primaryBkt.g) + Math.abs(bkt.b - primaryBkt.b) > 75 &&
+            (!secondaryBkt || Math.abs(bkt.r - secondaryBkt.r) + Math.abs(bkt.g - secondaryBkt.g) + Math.abs(bkt.b - secondaryBkt.b) > 60)
+        );
+
+        let tunedTertiary: { r: number; g: number; b: number };
+        if (tertiaryBkt) {
+          let tertHsl = rgbToHsl(tertiaryBkt.r, tertiaryBkt.g, tertiaryBkt.b);
+          if (tertHsl.s < 0.35) tertHsl.s = Math.min(0.85, tertHsl.s + 0.3);
+          tertHsl.l = Math.max(0.44, Math.min(0.62, tertHsl.l));
+          tunedTertiary = hslToRgb(tertHsl.h, tertHsl.s, tertHsl.l);
+        } else {
+          // Triadic harmonic offset
+          const tertH = (primaryHsl.h + 0.33) % 1.0;
+          tunedTertiary = hslToRgb(tertH, Math.min(0.85, primaryHsl.s), Math.max(0.48, primaryHsl.l));
+        }
+
+        const hex3 = rgbToHex(tunedTertiary.r, tunedTertiary.g, tunedTertiary.b);
+        const tertRgbStr = `${tunedTertiary.r}, ${tunedTertiary.g}, ${tunedTertiary.b}`;
+
         const lum = (0.299 * tunedPrimary.r + 0.587 * tunedPrimary.g + 0.114 * tunedPrimary.b) / 255;
         const textOnAccent = lum > 0.62 ? '#080c15' : '#ffffff';
 
         const palette: DynamicThemeColors = {
           primary: hex1,
           secondary: hex2,
+          tertiary: hex3,
+          tertiaryRgb: tertRgbStr,
           glow: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.45)`,
           glowIntense: `rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.85)`,
           bgGradient: `radial-gradient(ellipse 80% 60% at 50% 12%, rgba(${tunedPrimary.r}, ${tunedPrimary.g}, ${tunedPrimary.b}, 0.42) 0%, rgba(${tunedSecondary.r}, ${tunedSecondary.g}, ${tunedSecondary.b}, 0.22) 48%, rgba(6, 9, 17, 0.96) 88%)`,

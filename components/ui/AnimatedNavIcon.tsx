@@ -125,6 +125,68 @@ export function AnimatedNavIcon({
         </div>
       );
 
+    case 'artists':
+      return (
+        <div className={`relative flex items-center justify-center ${className}`}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="w-full h-full"
+          >
+            {/* Artist Head */}
+            <motion.circle
+              cx="12"
+              cy="7"
+              r="4"
+              initial={{ scale: 1 }}
+              animate={
+                animated && (isActive || isHovered)
+                  ? { scale: [1, 1.12, 1], y: [0, -1, 0] }
+                  : { scale: 1, y: 0 }
+              }
+              transition={{ duration: 0.6, repeat: isActive ? Infinity : 0 }}
+            />
+            {/* Artist Body / Stage presence */}
+            <motion.path
+              d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"
+              initial={{ opacity: 0.9 }}
+              animate={
+                animated && (isActive || isHovered)
+                  ? { opacity: [0.9, 1, 0.9] }
+                  : { opacity: 0.9 }
+              }
+              transition={{ duration: 0.6 }}
+            />
+            {/* Left Sound Wave / Acoustic Aura */}
+            <motion.path
+              d="M4 11a7 7 0 0 0 0 6"
+              initial={{ opacity: 0.3, x: 0 }}
+              animate={
+                animated && (isActive || isHovered)
+                  ? { opacity: [0.3, 1, 0.3], x: [-1, 0, -1] }
+                  : { opacity: 0.3, x: 0 }
+              }
+              transition={{ duration: 0.8, repeat: isActive ? Infinity : 0 }}
+            />
+            {/* Right Sound Wave / Acoustic Aura */}
+            <motion.path
+              d="M20 11a7 7 0 0 1 0 6"
+              initial={{ opacity: 0.3, x: 0 }}
+              animate={
+                animated && (isActive || isHovered)
+                  ? { opacity: [0.3, 1, 0.3], x: [1, 0, 1] }
+                  : { opacity: 0.3, x: 0 }
+              }
+              transition={{ duration: 0.8, repeat: isActive ? Infinity : 0, delay: 0.2 }}
+            />
+          </svg>
+        </div>
+      );
+
     case 'playlists':
       return (
         <div className={`relative flex items-center justify-center ${className}`}>

@@ -4,6 +4,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { notify } from '@/lib/toast';
 import { MiniPlayerScrubber, MiniPlayerTimeLabels } from './MiniPlayerScrubber';
 import {
   Play,
@@ -20,6 +21,7 @@ import {
   Heart,
   ChevronUp,
   ListMusic,
+  PictureInPicture2,
 } from 'lucide-react';
 
 export function MiniPlayer() {
@@ -37,6 +39,7 @@ export function MiniPlayer() {
       isRightPanelOpen,
       rightPanelTab,
       dynamicColors,
+      tracks,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -51,6 +54,7 @@ export function MiniPlayer() {
     isRightPanelOpen: s.isRightPanelOpen,
     rightPanelTab: s.rightPanelTab,
     dynamicColors: s.dynamicColors,
+    tracks: s.tracks,
   }));
 
   if (!track) return null;
@@ -60,6 +64,27 @@ export function MiniPlayer() {
       id="mini-audio-player"
       role="region"
       aria-label="Audio playback controls"
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const raw = e.dataTransfer.getData('application/json');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.trackIds)) {
+              const tracksToAdd = tracks.filter((t) => parsed.trackIds.includes(t.id));
+              tracksToAdd.forEach((t) => actions.addToQueue(t));
+              notify.success(`Added ${tracksToAdd.length} tracks to queue`);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }}
       className="fixed bottom-12 md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/98 transition-[bottom,background-color,border-color] duration-200 shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
       style={{
         boxShadow: '0 -6px 24px var(--track-accent-glow, rgba(249, 115, 22, 0.45))',
@@ -71,6 +96,8 @@ export function MiniPlayer() {
       <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-2 sm:px-6">
         {/* Left: Track Info & Artwork */}
         <div
+          data-context-type="track"
+          data-track-id={track.id}
           onClick={() => actions.toggleFullPlayer(true)}
           className="flex cursor-pointer items-center gap-3 min-w-0 max-w-[45%] md:max-w-[30%] group"
         >
@@ -283,6 +310,20 @@ export function MiniPlayer() {
               className="h-1.5 w-20 cursor-pointer accent-orange-500 bg-slate-800 rounded-lg"
             />
           </div>
+
+          {/* Compact Mini-Dock / PiP Mode Toggle */}
+          <motion.button
+            type="button"
+            id="btn-toggle-compact-dock"
+            {...physics.buttonSpring}
+            onClick={() => actions.toggleCompactMode(true)}
+            aria-label="Enter compact mini-dock player"
+            className="hidden sm:flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+            title="Compact Mini-Dock Mode (P)"
+          >
+            <PictureInPicture2 className="h-3.5 w-3.5 text-orange-400" aria-hidden="true" />
+            <span className="hidden xl:inline">Mini-Dock</span>
+          </motion.button>
 
           {/* Mobile Swipe Up / Expand Full Player Button */}
           <motion.button

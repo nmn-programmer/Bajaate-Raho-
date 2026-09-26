@@ -1,13 +1,14 @@
 {
-  "name": "Bajaate Raho! Audio & AI Metadata System",
+  "name": "Bajaate Raho! Audio & AI Metadata Studio",
   "short_name": "Bajaate Raho!",
-  "description": "High-fidelity Web Audio Player & AI Metadata Management System with remote drive syncing, audio fingerprinting, synced lyrics, and offline playback.",
-  "version": "2.5.0",
+  "description": "High-fidelity Web Audio Player & AI Metadata Management System with remote drive syncing, audio fingerprinting, synced lyrics, 10-band DSP equalizer, and offline playback.",
+  "version": "5.0.0",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090d16",
   "theme_color": "#f97316",
   "orientation": "any",
+  "categories": ["music", "entertainment", "productivity", "utilities"],
   "icons": [
     {
       "src": "/icon-192.png",

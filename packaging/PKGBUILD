@@ -1,6 +1,6 @@
 # Maintainer: Bajaate Raho Team <nmn.varshney019@gmail.com>
 pkgname=bajaate-raho
-pkgver=3.0.0
+pkgver=5.0.0
 pkgrel=1
 pkgdesc="Ultra power-efficient high-fidelity desktop music player & tagging studio for Windows & CachyOS/Arch"
 arch=('x86_64')
@@ -21,15 +21,31 @@ optdepends=(
 makedepends=('nodejs>=18' 'npm' 'rust' 'cargo')
 
 build() {
-    cd "${srcdir}/.."
+    # Resolve repository root
+    local repo_root="${startdir}/.."
+    if [ ! -f "${repo_root}/package.json" ]; then
+        repo_root="$(pwd)/.."
+    fi
+    if [ ! -f "${repo_root}/package.json" ]; then
+        repo_root="$(pwd)"
+    fi
+    cd "${repo_root}"
+
     npm install
     # Optimize for native CPU microarchitecture on CachyOS (AVX2/AVX-512/x86-64-v3/v4)
     export RUSTFLAGS="-C target-cpu=native -C opt-level=3"
-    npm run tauri:build
+    npm run tauri:build:bin
 }
 
 package() {
-    cd "${srcdir}/.."
+    local repo_root="${startdir}/.."
+    if [ ! -f "${repo_root}/package.json" ]; then
+        repo_root="$(pwd)/.."
+    fi
+    if [ ! -f "${repo_root}/package.json" ]; then
+        repo_root="$(pwd)"
+    fi
+    cd "${repo_root}"
     
     # Install binary
     install -Dm755 "src-tauri/target/release/bajaate-raho" "${pkgdir}/usr/bin/bajaate-raho"

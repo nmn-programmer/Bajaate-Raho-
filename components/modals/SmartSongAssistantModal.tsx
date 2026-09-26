@@ -3,15 +3,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
-import { Track, SyncedLyricLine } from '@/types/audio';
+import { Track } from '@/types/audio';
 import { Dialog } from '@/components/ui/Dialog';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors } from '@/lib/audio/colorExtractor';
-import { audioEngine } from '@/lib/audio/audioEngine';
-import { audioStorage } from '@/lib/storage/indexedDb';
-import { desktopBridge, isTauri, supportsFileSystemAccess } from '@/lib/native/desktopBridge';
-import { resolveSongCandidates, enrichSongAssets, transcribeAudioLyrics } from '@/lib/ai/songAssistantClient';
+import { desktopBridge } from '@/lib/native/desktopBridge';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
+import { resolveSongCandidates, enrichSongAssets, SongCandidate, EnrichedSongAssets } from '@/lib/ai/songAssistantClient';
 import { notify } from '@/lib/toast';
 import {
   Sparkles,
@@ -33,9 +31,7 @@ import {
   Pause,
   Upload,
   Link as LinkIcon,
-  Mic,
   Disc,
-  Radio,
   ExternalLink,
   Layers,
   CheckCircle2,
@@ -44,60 +40,6 @@ import {
   Volume2,
 } from 'lucide-react';
 
-export interface SongCandidate {
-  id: string;
-  title: string;
-  artist: string;
-  album?: string;
-  year?: number;
-  genre?: string;
-  confidenceScore: number;
-  matchedLyricsSnippet?: string;
-  youtubeVideoId?: string;
-  coverArtUrl?: string;
-  previewAudioUrl?: string;
-  whyMatched?: string;
-  provenance: string;
-}
-
-export interface AssistantResult {
-  success: boolean;
-  trackId: string;
-  confidenceScore: number;
-  sourceSummary: string;
-  metadata?: {
-    title?: string;
-    artist?: string;
-    album?: string;
-    year?: number;
-    genre?: string;
-  };
-  acoustics?: {
-    bpm?: number;
-    musicalKey?: string;
-    energy?: number;
-  };
-  artwork?: {
-    url: string;
-    previewUrl?: string;
-    source: string;
-    dimensions: string;
-    alternatives?: Array<{
-      url: string;
-      previewUrl?: string;
-      source: string;
-      dimensions: string;
-      label: string;
-    }>;
-  };
-  lyrics?: {
-    syncedLyrics?: string;
-    plainLyrics?: string;
-    source: string;
-    isEstimatedSync?: boolean;
-  };
-}
-
 interface ModalContentProps {
   track: Track;
   onClose: () => void;
@@ -105,20 +47,42 @@ interface ModalContentProps {
 
 type WizardStep = 1 | 2 | 3 | 4 | 5;
 
+export function SmartSongAssistantModal(props?: {
+  isOpen?: boolean;
+  onClose?: () => void;
+  track?: Track | null;
+}) {
+  const [storeIsOpen, actions] = usePlayerStore((s) => s.isSongAssistantModalOpen);
+  const [storeTargetTrack] = usePlayerStore((s) => s.songAssistantTargetTrack);
+
+  const isOpen = props?.isOpen !== undefined ? props.isOpen : storeIsOpen;
+  const track = props?.track !== undefined ? props.track : storeTargetTrack;
+
+  const handleClose = () => {
+    if (props?.onClose) {
+      props.onClose();
+    } else {
+      actions.closeSongAssistant();
+    }
+  };
+
+  if (!isOpen || !track) return null;
+
+  return <SmartSongAssistantModalContent track={track} onClose={handleClose} />;
+}
+
 function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   const [
     {
       currentTrack,
       isPlaying,
       dynamicColors,
-      apiKeyConfig,
     },
     actions,
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
     dynamicColors: s.dynamicColors,
-    apiKeyConfig: s.apiKeyConfig,
   }));
 
   const currentTime = useCurrentTime();
@@ -126,42 +90,20 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   // 5-Step Stepper Wizard state
   const [step, setStep] = useState<WizardStep>(1);
 
-  // Step 1 State: Input / Listen
-  const [inputMode, setInputMode] = useState<'type' | 'listen'>('type');
-  const [typedLyrics, setTypedLyrics] = useState('');
-  const [includeTitleHint, setIncludeTitleHint] = useState(true);
-  const [isTranscribing, setIsTranscribing] = useState(false);
-  const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
-  const [transcriptionResult, setTranscriptionResult] = useState<{
-    lyrics: string;
-    language: string;
-    vocalConfidence: number;
-    isInstrumental: boolean;
-    summary: string;
-  } | null>(null);
-
-  // Step 2 State: Candidates
+  // Step 1: Search & Candidates
+  const [searchQuery, setSearchQuery] = useState(() => `${track.artist} ${track.title}`.trim());
   const [isSearchingCandidates, setIsSearchingCandidates] = useState(false);
-  const [candidatesError, setCandidatesError] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<SongCandidate[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<SongCandidate | null>(null);
-  const [candidateSummary, setCandidateSummary] = useState('');
+  const [searchSummary, setSearchSummary] = useState('');
 
   // Audio Preview Player for Candidates
   const [playingPreviewCandidateId, setPlayingPreviewCandidateId] = useState<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Step 3 State: Deep Asset Enrichment
-  const [enrichmentStageText, setEnrichmentStageText] = useState('Initiating multi-source catalog query...');
-  const [enrichmentCheckpoints, setEnrichmentCheckpoints] = useState<Array<{ text: string; done: boolean }>>([
-    { text: 'YouTube Closed Captions & LRCLIB Synced Timestamps', done: false },
-    { text: 'Apple Music CDN 1400×1400 Studio Master Artwork', done: false },
-    { text: 'Acoustic Profiling (BPM, Musical Key, Energy)', done: false },
-    { text: 'Cross-Source Catalog Verification & Consensus Scoring', done: false },
-  ]);
-
-  // Step 4 & 5 State: Enriched Result & Selection
-  const [result, setResult] = useState<AssistantResult | null>(null);
+  // Step 3 State: Enriched Result
+  const [isEnriching, setIsEnriching] = useState(false);
+  const [result, setResult] = useState<EnrichedSongAssets | null>(null);
   const [customImageUrl, setCustomImageUrl] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPreviewingTheme, setIsPreviewingTheme] = useState(false);
@@ -169,7 +111,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   const [lyricsCalibrationOffset, setLyricsCalibrationOffset] = useState<number>(0);
   const [activeScrubIndex, setActiveScrubIndex] = useState<number | null>(null);
 
-  // Step 5: Selective Apply Checkboxes
+  // Selective Apply Checkboxes
   const [selectedFields, setSelectedFields] = useState<Record<string, boolean>>({
     title: true,
     artist: true,
@@ -178,15 +120,12 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     genre: true,
     artwork: true,
     lyrics: true,
-    bpm: true,
-    musicalKey: true,
-    energy: true,
   });
 
   const [isCommitting, setIsCommitting] = useState(false);
   const [isSmartIdentifying, setIsSmartIdentifying] = useState(false);
 
-  // Instant zero-cost 5-stage client-side Smart Identification
+  // Instant 1-Click Zero-Cost Smart Identification Pipeline
   const handleRunSmartIdentification = async () => {
     setIsSmartIdentifying(true);
     try {
@@ -204,7 +143,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       const art = meta.artwork;
       const lyrics = smartRes.lyrics;
 
-      const adaptedResult: AssistantResult = {
+      const adaptedResult: EnrichedSongAssets = {
         success: true,
         trackId: track.id,
         confidenceScore: smartRes.compositeConfidence,
@@ -223,22 +162,24 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         artwork: art
           ? {
               url: art.url,
+              previewUrl: art.url,
               source: art.source,
               dimensions: `${art.width}x${art.height}`,
               alternatives: (meta.alternativeArtworks || []).map((a) => ({
                 url: a.url,
+                previewUrl: a.url,
                 source: a.source,
                 dimensions: `${a.width}x${a.height}`,
                 label: `${a.source.toUpperCase()} (${a.width}px)`,
               })),
             }
-          : undefined,
+          : null,
         lyrics: lyrics
           ? {
               syncedLyrics: lyrics.syncedLyrics,
               plainLyrics: lyrics.plainLyrics,
               source: lyrics.sourceProvider,
-              isEstimatedSync: lyrics.isEstimatedSync,
+              isEstimatedSync: lyrics.isEstimatedSync || false,
             }
           : undefined,
       };
@@ -246,7 +187,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       setResult(adaptedResult);
       setStep(4);
       notify.success(
-        smartRes.fromCache ? 'Loaded from Local Cache' : 'Smart Identification Complete',
+        smartRes.fromCache ? 'Loaded from Local Vault' : 'Zero-Cost Identification Complete',
         `${meta.artist} — ${meta.title} (${smartRes.compositeConfidence}% match)`
       );
     } catch (err: any) {
@@ -257,7 +198,62 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     }
   };
 
-  // Stop candidate audio preview on unmount or candidate switch
+  // Perform Catalog Search for Candidates
+  const handleSearchCandidates = async (queryText?: string) => {
+    const term = (queryText !== undefined ? queryText : searchQuery).trim();
+    if (!term) return;
+
+    setIsSearchingCandidates(true);
+    try {
+      const res = await resolveSongCandidates({
+        currentTitle: term,
+        currentArtist: '',
+        duration: track.duration,
+      });
+
+      setCandidates(res.candidates);
+      setSearchSummary(res.searchSummary);
+      if (res.candidates.length > 0) {
+        setSelectedCandidate(res.candidates[0]);
+      }
+    } catch (err: any) {
+      console.warn('Candidate search warning:', err);
+      notify.error('Search Failed', err?.message || 'Could not query public catalogs.');
+    } finally {
+      setIsSearchingCandidates(false);
+    }
+  };
+
+  // Search initial candidates on mount
+  useEffect(() => {
+    let active = true;
+    const initialQuery = `${track.artist} ${track.title}`.trim();
+    if (!initialQuery) return;
+
+    resolveSongCandidates({
+      currentTitle: initialQuery,
+      currentArtist: '',
+      duration: track.duration,
+    })
+      .then((res) => {
+        if (!active) return;
+        setCandidates(res.candidates);
+        setSearchSummary(res.searchSummary);
+        if (res.candidates.length > 0) {
+          setSelectedCandidate(res.candidates[0]);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.warn('Initial candidate search warning:', err);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [track.artist, track.title, track.duration]);
+
+  // Audio Preview Player
   useEffect(() => {
     return () => {
       if (previewAudioRef.current) {
@@ -304,199 +300,48 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     setPlayingPreviewCandidateId(candidate.id);
   };
 
-  // STEP 1 HANDLERS: Transcribe Audio
-  const handleAutoTranscribeFromTrack = async () => {
-    setIsTranscribing(true);
-    setTranscriptionError(null);
-
-    try {
-      // 1. Resolve playable audio URL or blob for the track
-      let audioUrl = track.url;
-      if (!audioUrl || audioUrl.startsWith('asset://')) {
-        const resolved = await desktopBridge.resolveTrackAudioUrl(track);
-        if (resolved) audioUrl = resolved;
-      }
-
-      if (!audioUrl) {
-        throw new Error('Track audio source is not accessible for transcription.');
-      }
-
-      // 2. Extract a 15-second vocal audio snippet (from current playhead or ~30% into song)
-      const offsetSeconds = isPlaying && currentTime > 5 ? Math.max(0, currentTime - 2) : undefined;
-      const snippet = await audioEngine.extractAudioSnippet(audioUrl, 15, offsetSeconds);
-
-      if (!snippet.base64Audio) {
-        throw new Error('Failed to generate audio slice from track.');
-      }
-
-      // 3. Transcribe Lyrics via Client / API Engine
-      const data = await transcribeAudioLyrics({
-        audioSnippetBase64: snippet.base64Audio,
-        audioMimeType: 'audio/wav',
-        vocalLanguageHint: undefined,
-        keyConfig: apiKeyConfig,
-      });
-
-      setTranscriptionResult({
-        lyrics: data.transcribedLyrics || '',
-        language: data.language || 'English',
-        vocalConfidence: data.vocalConfidence || 90,
-        isInstrumental: Boolean(data.isInstrumental),
-        summary: data.summary || 'Vocal transcription completed.',
-      });
-
-      if (data.transcribedLyrics) {
-        setTypedLyrics(data.transcribedLyrics);
-      }
-
-      notify.success('Vocal Transcription Complete', `Transcribed ${data.language || ''} vocal lines.`);
-    } catch (err: any) {
-      console.error('Transcription error:', err);
-      setTranscriptionError(err.message || 'Could not transcribe lyrics from audio.');
-      notify.error('Transcription Failed', err.message || 'Check audio source.');
-    } finally {
-      setIsTranscribing(false);
-    }
-  };
-
-  // STEP 1 -> STEP 2: Search Candidates
-  const handleSearchCandidates = async () => {
-    const query = typedLyrics.trim();
-    if (!query && !track.title) {
-      notify.error('Lyrics Required', 'Please enter or transcribe a few lines of lyrics first.');
-      return;
-    }
-
-    setIsSearchingCandidates(true);
-    setCandidatesError(null);
-    setCandidates([]);
-    setStep(2);
-
-    try {
-      const res = await fetch('/api/ai/song-assistant/resolve-candidates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lyricsSnippet: query,
-          currentTitle: includeTitleHint ? track.title : undefined,
-          currentArtist: includeTitleHint ? track.artist : undefined,
-          duration: track.duration,
-          languageHint: transcriptionResult?.language,
-          keyConfig: apiKeyConfig,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.candidates || data.candidates.length === 0) {
-        throw new Error(data.error || 'No matching songs found for these lyrics.');
-      }
-
-      setCandidates(data.candidates);
-      setCandidateSummary(data.searchSummary || `Found ${data.candidates.length} verified candidate(s).`);
-      setSelectedCandidate(data.candidates[0]); // Default to highest confidence match
-    } catch (err: any) {
-      console.error('Resolve candidates error:', err);
-      setCandidatesError(err.message || 'Failed to resolve song candidates.');
-    } finally {
-      setIsSearchingCandidates(false);
-    }
-  };
-
-  // STEP 2 -> STEP 3: Confirm Candidate & Enrich
-  const handleConfirmCandidate = async (candidate: SongCandidate) => {
+  // Proceed from Candidate to Enrichment
+  const handleProceedWithCandidate = async (candidate: SongCandidate) => {
     setSelectedCandidate(candidate);
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      setPlayingPreviewCandidateId(null);
-    }
-
+    setIsEnriching(true);
     setStep(3);
-    setEnrichmentStageText('Locking canonical song identity...');
-
-    // Progress simulation for visual delight
-    const timer1 = setTimeout(() => {
-      setEnrichmentCheckpoints((prev) => [
-        { ...prev[0], done: true },
-        prev[1],
-        prev[2],
-        prev[3],
-      ]);
-      setEnrichmentStageText('Querying Apple Music & Deezer for 1400×1400 studio master artwork...');
-    }, 400);
-
-    const timer2 = setTimeout(() => {
-      setEnrichmentCheckpoints((prev) => [
-        prev[0],
-        { ...prev[1], done: true },
-        prev[2],
-        prev[3],
-      ]);
-      setEnrichmentStageText('Calculating musical key, tempo BPM, and acoustic profile...');
-    }, 900);
 
     try {
-      const res = await fetch('/api/ai/song-assistant/enrich-assets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trackId: track.id,
-          confirmedTitle: candidate.title,
-          confirmedArtist: candidate.artist,
-          confirmedAlbum: candidate.album,
-          youtubeVideoId: candidate.youtubeVideoId,
-          duration: track.duration,
-          keyConfig: apiKeyConfig,
-        }),
-      });
-
-      const data: AssistantResult = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error((data as any).error || 'Failed to enrich song assets.');
-      }
-
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-
-      setEnrichmentCheckpoints([
-        { text: 'YouTube Closed Captions & LRCLIB Synced Timestamps', done: true },
-        { text: 'Apple Music CDN 1400×1400 Studio Master Artwork', done: true },
-        { text: 'Acoustic Profiling (BPM, Musical Key, Energy)', done: true },
-        { text: 'Cross-Source Catalog Verification & Consensus Scoring', done: true },
-      ]);
-
-      setResult(data);
-
-      // Brief delay so user sees all green checkmarks
-      setTimeout(() => {
-        setStep(4);
-      }, 500);
+      const enriched = await enrichSongAssets(candidate);
+      setResult(enriched);
+      setStep(4);
+      notify.success('Metadata & Assets Resolved', `${enriched.metadata.artist} — ${enriched.metadata.title}`);
     } catch (err: any) {
-      console.error('Enrichment error:', err);
-      notify.error('Enrichment Failed', err.message || 'Could not retrieve all assets.');
-      // Return to candidates on failure
+      console.error('Enrichment failed:', err);
+      notify.error('Enrichment Failed', err?.message || 'Could not enrich candidate assets.');
       setStep(2);
+    } finally {
+      setIsEnriching(false);
     }
   };
 
-  // STEP 4: Calibrated lyrics lines
-  const calibratedLyricsLines = useMemo<SyncedLyricLine[]>(() => {
-    if (!result?.lyrics?.syncedLyrics) return [];
-    try {
-      const parsed = parseLrcLyrics(result.lyrics.syncedLyrics);
-      if (lyricsCalibrationOffset === 0) return parsed;
-      return parsed.map((line) => ({
-        ...line,
-        timeMs: Math.max(0, line.timeMs + lyricsCalibrationOffset * 1000),
-      }));
-    } catch {
-      return [];
-    }
-  }, [result, lyricsCalibrationOffset]);
+  // Parsed lyrics for Step 4
+  const syncedLyrics = result?.lyrics?.syncedLyrics;
+  const parsedLyrics = useMemo(() => {
+    if (!syncedLyrics) return [];
+    return parseLrcLyrics(syncedLyrics);
+  }, [syncedLyrics]);
 
-  // Scrub audio to lyric line
-  const handleScrubSeek = (timeMs: number, index: number) => {
-    const seconds = timeMs / 1000;
-    actions.seekTo(seconds);
+  // Active lyric line during playback
+  const activeLyricIndex = useMemo(() => {
+    if (!parsedLyrics.length) return -1;
+    const effectiveTimeMs = (currentTime * 1000) + lyricsCalibrationOffset;
+    for (let i = parsedLyrics.length - 1; i >= 0; i--) {
+      if (effectiveTimeMs >= parsedLyrics[i].timeMs) {
+        return i;
+      }
+    }
+    return -1;
+  }, [parsedLyrics, currentTime, lyricsCalibrationOffset]);
+
+  // Scrub audio to lyric timestamp
+  const handleScrubToLyric = (timeMs: number, index: number) => {
+    actions.seekTo(Math.max(0, timeMs / 1000));
     setActiveScrubIndex(index);
     if (!isPlaying) {
       actions.togglePlayPause();
@@ -511,6 +356,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       artwork: {
         ...result.artwork!,
         url,
+        previewUrl: url,
         source,
         dimensions,
       },
@@ -598,55 +444,42 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       if (selectedFields.lyrics && result.lyrics) {
         if (result.lyrics.syncedLyrics) {
           updates.lrcLyrics = result.lyrics.syncedLyrics;
-          updates.parsedLyrics = calibratedLyricsLines;
+          updates.parsedLyrics = parseLrcLyrics(result.lyrics.syncedLyrics);
         }
-        if (result.lyrics.plainLyrics) {
-          updates.lyrics = result.lyrics.plainLyrics;
-        }
-      }
-      if (selectedFields.bpm && typeof result.acoustics?.bpm === 'number') {
-        updates.bpm = result.acoustics.bpm;
-      }
-      if (selectedFields.musicalKey && result.acoustics?.musicalKey) {
-        updates.musicalKey = result.acoustics.musicalKey;
-      }
-      if (selectedFields.energy && typeof result.acoustics?.energy === 'number') {
-        updates.energy = result.acoustics.energy;
       }
 
-      updates.aiConfidence = result.confidenceScore;
+      updates.aiConfidence = result.confidenceScore || 95;
       updates.aiIdentified = true;
+      updates.tagsDirty = true;
 
-      // 1. Commit to Redux/IndexedDB store
-      await actions.applySongAssistantUpdates(track.id, updates);
+      // Update Track in Store and IndexedDB
+      await actions.updateTrack(track.id, updates);
 
-      // 2. If running on Desktop (Tauri or File System Access), write physical ID3 tags & artwork to disk!
-      if (track.filePath || (track.source === 'local_dir' && supportsFileSystemAccess())) {
+      // Attempt native physical write via desktop bridge if in desktop app
+      if (track.filePath) {
         try {
-          await desktopBridge.writeTagsToDisk(track, {
+          await desktopBridge.writeTrackTags(track.filePath, {
             title: updates.title,
             artist: updates.artist,
             album: updates.album,
             year: updates.year,
             genre: updates.genre,
-            bpm: updates.bpm,
-            musicalKey: updates.musicalKey,
+            coverArtUrl: updates.coverArt,
             lrcLyrics: updates.lrcLyrics,
-            coverArt: updates.coverArt,
           });
-
-          if (updates.coverArt) {
-            await desktopBridge.writeCoverArtToDisk(track, updates.coverArt);
-          }
-          notify.success('Physical File Updated', 'Tags written directly to audio file on your hard drive.');
-        } catch (diskErr) {
-          console.warn('Physical disk write note:', diskErr);
+        } catch (e) {
+          console.warn('Native tag file update skipped:', e);
         }
       }
 
-      onClose();
+      notify.success(
+        'Track Metadata Updated',
+        `Successfully applied ${selectedCount} field updates to "${updates.title || track.title}".`
+      );
+
+      handleClose();
     } catch (err: any) {
-      console.error('Apply updates error:', err);
+      console.error('Commit error:', err);
       notify.error('Commit Error', err.message || 'Could not save updates.');
     } finally {
       setIsCommitting(false);
@@ -664,7 +497,13 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   };
 
   return (
-    <Dialog isOpen={true} onClose={handleClose} showCloseButton={false}>
+    <Dialog
+      isOpen={true}
+      onClose={handleClose}
+      showCloseButton={false}
+      overlayClassName="z-[70]"
+      className="max-w-4xl p-0 bg-transparent border-0 shadow-none"
+    >
       <div
         id="smart-song-assistant-modal"
         className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl bg-slate-950/95 border border-slate-800/90 text-white shadow-2xl backdrop-blur-2xl"
@@ -673,14 +512,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         <div className="border-b border-slate-800/80 px-6 py-4 bg-slate-900/50 shrink-0">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/25">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 text-slate-950 shadow-lg shadow-orange-500/25">
                 <Sparkles className="h-5 w-5 stroke-[2.5]" />
               </div>
               <div>
                 <h2 className="text-base font-black tracking-tight text-white flex items-center gap-2">
-                  <span>Smart Song Identification Engine</span>
-                  <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-400 border border-orange-500/30">
-                    Google Search Grounded
+                  <span>Smart Song Identification & Tag Studio</span>
+                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400 border border-emerald-500/30">
+                    100% Zero-Cost • Free Public Catalogs
                   </span>
                 </h2>
                 <p className="text-xs text-slate-400">
@@ -701,11 +540,11 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
           {/* 5-STEP WIZARD PROGRESS BAR */}
           <div className="grid grid-cols-5 gap-2 pt-1">
             {[
-              { num: 1, label: 'Input Lyrics' },
-              { num: 2, label: 'Select Song' },
-              { num: 3, label: 'Enriching' },
+              { num: 1, label: 'Search & Candidates' },
+              { num: 2, label: 'Select Match' },
+              { num: 3, label: 'Enrich Assets' },
               { num: 4, label: 'Verify Sync' },
-              { num: 5, label: 'Apply' },
+              { num: 5, label: 'Apply Tags' },
             ].map((s) => {
               const isPassed = step > s.num;
               const isCurrent = step === s.num;
@@ -716,7 +555,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                       isPassed
                         ? 'bg-emerald-500'
                         : isCurrent
-                        ? 'bg-gradient-to-r from-orange-500 to-rose-500 shadow-sm shadow-orange-500/40'
+                        ? 'bg-gradient-to-r from-orange-500 to-amber-500 shadow-sm shadow-orange-500/40'
                         : 'bg-slate-800'
                     }`}
                   />
@@ -739,14 +578,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
         {/* MODAL BODY (STEP CONTENT) */}
         <div className="flex-1 overflow-y-auto p-6 scrollbar-spotify">
-          {/* STEP 1: INPUT / LISTEN */}
+          {/* STEP 1: SEARCH & CANDIDATES */}
           {step === 1 && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               className="space-y-6"
             >
-              {/* Zero-Cost Client-Side Spotube Smart Identification Hero */}
+              {/* 1-Click Zero-Cost Smart Identification Hero */}
               <div className="rounded-2xl border border-orange-500/40 bg-gradient-to-br from-orange-500/10 via-slate-900/80 to-slate-950 p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
@@ -755,14 +594,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                         ⚡
                       </span>
                       <h4 className="text-sm font-black text-white tracking-wide">
-                        Zero-Cost Smart Identification
+                        1-Click Auto Identification
                       </h4>
                       <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[9px] font-mono font-bold text-emerald-300">
-                        NO API KEY REQUIRED
+                        ZERO API KEYS
                       </span>
                     </div>
                     <p className="text-xs text-slate-300">
-                      Runs the client-side 5-stage Spotube pipeline: tag normalization, canonical metadata, 1400px artwork, ±5s audio matching, and synced .lrc lyrics.
+                      Executes the 5-stage pipeline: audio metadata cleansing, Spotify & Apple Music 1400px studio art, ±5s duration acoustic matching, and LRCLIB synced lyrics.
                     </p>
                   </div>
 
@@ -773,962 +612,371 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                     className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-4 py-2.5 text-xs font-black text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all shrink-0 disabled:opacity-50"
                   >
                     <Sparkles className={`h-4 w-4 ${isSmartIdentifying ? 'animate-spin' : ''}`} />
-                    <span>{isSmartIdentifying ? 'Resolving Pipeline...' : 'Run Smart ID Now'}</span>
+                    <span>{isSmartIdentifying ? 'Resolving Pipeline...' : 'Run Auto ID Now'}</span>
                   </button>
                 </div>
               </div>
 
+              {/* Free Public Catalog Search Bar */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
-                    <Disc className="h-4 w-4 text-orange-400" />
-                    <span>How would you like to identify this song?</span>
+                    <Search className="h-4 w-4 text-orange-400" />
+                    <span>Search Public Catalogs (Apple Music, Deezer, MusicBrainz, LRCLIB)</span>
                   </h3>
-                  <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setInputMode('type')}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                        inputMode === 'type'
-                          ? 'bg-orange-500 text-slate-950 shadow-md'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      <span>Type Lyric Lines</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInputMode('listen')}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                        inputMode === 'listen'
-                          ? 'bg-rose-500 text-white shadow-md'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <Mic className="h-3.5 w-3.5" />
-                      <span>AI Auto-Listen</span>
-                    </button>
-                  </div>
                 </div>
 
-                {inputMode === 'type' ? (
-                  <div className="space-y-3">
-                    <p className="text-xs text-slate-300">
-                      Enter a few words or lines you remember (especially from the hook or chorus).
-                      Gemini will search official lyrics across Genius, YouTube, and Spotify to find the canonical match:
-                    </p>
-                    <textarea
-                      value={typedLyrics}
-                      onChange={(e) => setTypedLyrics(e.target.value)}
-                      placeholder="e.g. 'I want it that way, tell me why' or 'Apna bana le piya, dil ke nagar mein'..."
-                      rows={4}
-                      className="w-full rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500 font-sans"
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSearchCandidates();
+                        }
+                      }}
+                      placeholder="Search by artist, title, or keywords (e.g. 'Arijit Singh Kesariya' or 'Dua Lipa Levitating')..."
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
                     />
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={includeTitleHint}
-                          onChange={(e) => setIncludeTitleHint(e.target.checked)}
-                          className="h-4 w-4 rounded accent-orange-500"
-                        />
-                        <span>Include raw filename/title clue as hint ({track.title})</span>
-                      </label>
-                      <span className="text-[11px] text-slate-500">
-                        Multilingual support: English, Hindi, Spanish, Punjabi, Korean, etc.
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <p className="text-xs text-slate-300">
-                      Let Gemini listen to a 15-second vocal slice of this track to automatically transcribe
-                      the exact sung lyrics and detect the language:
-                    </p>
-
-                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-6 flex flex-col items-center text-center space-y-4">
-                      <div
-                        className={`flex h-16 w-16 items-center justify-center rounded-full border ${
-                          isTranscribing
-                            ? 'border-rose-500 bg-rose-500/20 text-rose-400 animate-pulse'
-                            : 'border-slate-700 bg-slate-800 text-slate-300'
-                        }`}
-                      >
-                        <Mic className="h-8 w-8" />
-                      </div>
-
-                      {isTranscribing ? (
-                        <div className="space-y-1">
-                          <span className="text-sm font-bold text-white flex items-center justify-center gap-2">
-                            <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping" />
-                            Slicing audio & transcribing vocals with Gemini...
-                          </span>
-                          <p className="text-xs text-slate-400">
-                            Analyzing vocal frequencies from the audio stream.
-                          </p>
-                        </div>
-                      ) : transcriptionResult ? (
-                        <div className="w-full space-y-3 text-left">
-                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                            <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                              <CheckCircle2 className="h-4 w-4" /> Transcribed Lyrics ({transcriptionResult.language})
-                            </span>
-                            <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
-                              {transcriptionResult.vocalConfidence}% Vocal Confidence
-                            </span>
-                          </div>
-                          <div className="rounded-xl bg-slate-900/80 p-3 font-mono text-xs text-slate-200 border border-slate-800">
-                            {transcriptionResult.lyrics || 'No vocals detected.'}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleAutoTranscribeFromTrack}
-                            className="text-xs text-slate-400 hover:text-white underline"
-                          >
-                            Listen to a different 15s slice
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <p className="text-xs text-slate-400 max-w-md">
-                            Click below to capture a 15-second snippet around the chorus of &quot;{track.title}&quot;
-                            and feed it directly to the AI model.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={handleAutoTranscribeFromTrack}
-                            className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 px-6 py-3 text-xs font-extrabold text-white shadow-lg shadow-rose-500/25 hover:opacity-95 active:scale-95 transition-all"
-                          >
-                            <Radio className="h-4 w-4" />
-                            <span>Capture Vocal Snippet & Transcribe</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {transcriptionError && (
-                        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-                          {transcriptionError}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* API KEY INDICATOR */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 text-xs text-slate-400">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                  <span>
-                    Gemini AI Engine:{' '}
-                    <span className="font-semibold text-slate-200">
-                      {apiKeyConfig?.primaryKey ? 'User API Key Active' : 'Internal Engine Ready'}
-                    </span>
-                  </span>
-                </div>
-                <span className="text-[11px] text-slate-500">
-                  Rate-limit protected with memory caching & round-robin failover.
-                </span>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 2: CANDIDATE MATCHING & SELECTION GATE */}
-          {step === 2 && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="space-y-6"
-            >
-              {isSearchingCandidates ? (
-                <div className="py-16 flex flex-col items-center justify-center text-center space-y-4">
-                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-orange-500 to-rose-500 p-0.5 animate-spin">
-                    <div className="h-full w-full rounded-2xl bg-slate-950 flex items-center justify-center">
-                      <Search className="h-5 w-5 text-orange-400" />
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-base font-bold text-white">Searching Music Discographies...</h3>
-                    <p className="text-xs text-slate-400 max-w-md">
-                      Gemini is querying Genius, YouTube Official Audio, Spotify, and Apple Music
-                      with Google Search Grounding to identify authentic candidate releases.
-                    </p>
-                  </div>
-                </div>
-              ) : candidatesError ? (
-                <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center space-y-4">
-                  <AlertTriangle className="h-8 w-8 text-rose-400 mx-auto" />
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-bold text-rose-300">Identification Unsuccessful</h4>
-                    <p className="text-xs text-slate-300">{candidatesError}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setStep(1)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-700 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                    onClick={() => handleSearchCandidates()}
+                    disabled={isSearchingCandidates}
+                    className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 border border-slate-700 transition-colors shrink-0 disabled:opacity-50"
                   >
-                    <ArrowLeft className="h-4 w-4" />
-                    <span>Return to Edit Lyrics</span>
+                    <Search className={`h-3.5 w-3.5 ${isSearchingCandidates ? 'animate-spin' : ''}`} />
+                    <span>{isSearchingCandidates ? 'Searching...' : 'Search'}</span>
                   </button>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                    <div>
-                      <h3 className="text-sm font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                        <span>Select Verified Song Identity</span>
-                      </h3>
-                      <p className="text-xs text-slate-400">{candidateSummary}</p>
+
+                {/* Candidate List */}
+                <div className="space-y-2 pt-2">
+                  <span className="text-xs font-bold text-slate-400">
+                    {searchSummary || 'Verified Candidate Matches:'}
+                  </span>
+
+                  {isSearchingCandidates ? (
+                    <div className="py-8 flex flex-col items-center justify-center text-center space-y-2">
+                      <div className="h-8 w-8 rounded-full border-2 border-orange-500 border-t-transparent animate-spin" />
+                      <p className="text-xs text-slate-400">Querying free catalog APIs...</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="text-xs text-orange-400 hover:text-orange-300 font-bold flex items-center gap-1"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" /> Refine Search Query
-                    </button>
-                  </div>
-
-                  {/* CANDIDATES LIST */}
-                  <div className="grid grid-cols-1 gap-3.5">
-                    {candidates.map((cand, idx) => {
-                      const isSelected = selectedCandidate?.id === cand.id;
-                      const isHighConf = cand.confidenceScore >= 90;
-                      const isMidConf = cand.confidenceScore >= 75 && cand.confidenceScore < 90;
-                      const isPreviewPlaying = playingPreviewCandidateId === cand.id;
-
-                      return (
+                  ) : candidates.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                      {candidates.map((candidate) => (
                         <div
-                          key={cand.id}
-                          className={`relative rounded-2xl border p-4 transition-all ${
-                            isSelected
-                              ? 'border-orange-500 bg-orange-500/10 shadow-lg shadow-orange-500/10'
-                              : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'
-                          }`}
+                          key={candidate.id}
+                          className="flex items-center justify-between rounded-xl border border-slate-800/90 bg-slate-950/80 p-3 hover:border-orange-500/50 hover:bg-slate-900 transition-all group"
                         >
-                          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                            {/* Left: Artwork + Title + Artist */}
-                            <div className="flex items-center gap-3.5 flex-1 min-w-0">
-                              <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-700/80 shadow-md">
-                                <img
-                                  src={cand.coverArtUrl || 'https://picsum.photos/seed/song/200/200'}
-                                  alt={cand.title}
-                                  className="h-full w-full object-cover"
-                                />
-                                {cand.previewAudioUrl && (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleCandidateAudioPreview(cand)}
-                                    title="Listen to 30s audio sample to verify"
-                                    className={`absolute inset-0 flex items-center justify-center bg-black/60 transition-opacity ${
-                                      isPreviewPlaying ? 'opacity-100' : 'opacity-0 hover:opacity-100'
-                                    }`}
-                                  >
-                                    {isPreviewPlaying ? (
-                                      <Pause className="h-6 w-6 text-orange-400 fill-orange-400" />
-                                    ) : (
-                                      <Play className="h-6 w-6 text-white fill-white ml-0.5" />
-                                    )}
-                                  </button>
-                                )}
+                          <div className="flex items-center gap-3 min-w-0">
+                            {candidate.coverArtUrl ? (
+                              <img
+                                src={candidate.coverArtUrl}
+                                alt={candidate.title}
+                                className="h-11 w-11 rounded-lg object-cover border border-slate-800 shrink-0"
+                              />
+                            ) : (
+                              <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-800 text-slate-500 shrink-0">
+                                <Music className="h-5 w-5" />
                               </div>
+                            )}
 
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-sm font-black text-white truncate">
-                                    {cand.title}
-                                  </span>
-                                  <span
-                                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                                      isHighConf
-                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                        : isMidConf
-                                        ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                        : 'bg-slate-800 text-slate-300'
-                                    }`}
-                                  >
-                                    {cand.confidenceScore}% Match
-                                  </span>
-                                  {idx === 0 && (
-                                    <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[9px] font-black text-orange-400 uppercase tracking-wider">
-                                      Canonical
-                                    </span>
-                                  )}
-                                </div>
-
-                                <p className="text-xs font-semibold text-slate-300 truncate">
-                                  {cand.artist}
-                                  {cand.album ? ` • ${cand.album}` : ''}
-                                  {cand.year ? ` (${cand.year})` : ''}
-                                </p>
-
-                                {cand.matchedLyricsSnippet && (
-                                  <p className="mt-1 text-[11px] text-slate-400 italic line-clamp-1 border-l-2 border-orange-500/50 pl-2">
-                                    &quot;{cand.matchedLyricsSnippet}&quot;
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Right: Audio preview button + Confirm CTA */}
-                            <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-end">
-                              {cand.previewAudioUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCandidateAudioPreview(cand)}
-                                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
-                                    isPreviewPlaying
-                                      ? 'border-orange-500 bg-orange-500/20 text-orange-300'
-                                      : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white'
-                                  }`}
-                                >
-                                  {isPreviewPlaying ? (
-                                    <>
-                                      <Pause className="h-3.5 w-3.5 fill-current" />
-                                      <span>Playing Sample</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Play className="h-3.5 w-3.5 fill-current" />
-                                      <span>Listen Sample</span>
-                                    </>
-                                  )}
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => handleConfirmCandidate(cand)}
-                                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 px-4 py-2 text-xs font-black text-white shadow-md shadow-orange-500/20 hover:opacity-95 active:scale-95 transition-all"
-                              >
-                                <Check className="h-4 w-4 stroke-[3]" />
-                                <span>Confirm Song</span>
-                              </button>
+                            <div className="min-w-0">
+                              <h5 className="text-sm font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                                {candidate.title}
+                              </h5>
+                              <p className="text-xs text-slate-400 truncate">
+                                {candidate.artist}
+                                {candidate.album ? ` • ${candidate.album}` : ''}
+                                {candidate.year ? ` (${candidate.year})` : ''}
+                              </p>
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                {candidate.provenance}
+                              </span>
                             </div>
                           </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {candidate.previewAudioUrl && (
+                              <button
+                                type="button"
+                                onClick={() => toggleCandidateAudioPreview(candidate)}
+                                className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
+                                  playingPreviewCandidateId === candidate.id
+                                    ? 'border-orange-500 bg-orange-500 text-slate-950'
+                                    : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
+                                }`}
+                                title="Play 30s Audio Preview"
+                              >
+                                {playingPreviewCandidateId === candidate.id ? (
+                                  <Pause className="h-4 w-4" />
+                                ) : (
+                                  <Play className="h-4 w-4 fill-current ml-0.5" />
+                                )}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleProceedWithCandidate(candidate)}
+                              className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95"
+                            >
+                              <span>Select & Enrich</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+                      No candidates found. Type a query above or click &quot;Run Auto ID Now&quot;.
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </motion.div>
           )}
 
-          {/* STEP 3: DEEP ASSET ENRICHMENT (ANIMATED LOADER) */}
+          {/* STEP 3: ENRICHING ASSETS */}
           {step === 3 && (
             <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="py-12 flex flex-col items-center justify-center text-center space-y-6"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="py-16 flex flex-col items-center justify-center text-center space-y-4"
             >
-              <div className="relative">
-                <div className="h-20 w-20 rounded-3xl bg-gradient-to-tr from-orange-500 to-rose-500 p-1 animate-spin">
-                  <div className="h-full w-full rounded-2xl bg-slate-950 flex items-center justify-center">
-                    <Disc className="h-8 w-8 text-orange-400" />
-                  </div>
+              <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 p-0.5 animate-spin">
+                <div className="h-full w-full rounded-2xl bg-slate-950 flex items-center justify-center">
+                  <Sparkles className="h-6 w-6 text-orange-400" />
                 </div>
               </div>
-
-              <div className="space-y-2">
-                <h3 className="text-lg font-black text-white">
-                  Enriching Canonical Song Assets
-                </h3>
-                <p className="text-xs text-slate-300 font-medium">{enrichmentStageText}</p>
-                {selectedCandidate && (
-                  <p className="text-xs font-mono text-orange-400">
-                    {selectedCandidate.title} — {selectedCandidate.artist}
-                  </p>
-                )}
-              </div>
-
-              {/* SEQUENTIAL CHECKPOINTS */}
-              <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-2.5 text-left text-xs">
-                {enrichmentCheckpoints.map((cp, idx) => (
-                  <div key={idx} className="flex items-center gap-3">
-                    <div
-                      className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${
-                        cp.done
-                          ? 'border-emerald-500 bg-emerald-500 text-slate-950'
-                          : 'border-slate-700 bg-slate-800 text-slate-500'
-                      }`}
-                    >
-                      {cp.done ? <Check className="h-3 w-3 stroke-[3]" /> : <span className="text-[10px]">{idx + 1}</span>}
-                    </div>
-                    <span className={cp.done ? 'font-bold text-white' : 'text-slate-400'}>
-                      {cp.text}
-                    </span>
-                  </div>
-                ))}
+              <div className="space-y-1">
+                <h4 className="text-base font-bold text-white">Enriching Canonical Metadata & Synced Lyrics</h4>
+                <p className="text-xs text-slate-400 max-w-sm">
+                  Fetching 1400px studio master artwork from Apple Music CDN and synced timestamp lines from LRCLIB.
+                </p>
               </div>
             </motion.div>
           )}
 
-          {/* STEP 4: VERIFICATION & LYRICS / ARTWORK INSPECTOR */}
+          {/* STEP 4: VERIFY SYNC & DIFF */}
           {step === 4 && result && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               className="space-y-6"
             >
-              {/* SUMMARY HEADER */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+              {/* Canonical Metadata Match Banner */}
+              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400">
-                    <ShieldCheck className="h-6 w-6" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 font-bold">
+                    <CheckCircle2 className="h-6 w-6" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-black text-emerald-400">
-                        {result.confidenceScore}% Verified Canonical Match
-                      </span>
-                    </div>
+                    <h4 className="text-sm font-black text-emerald-300">
+                      {result.metadata.artist} — {result.metadata.title}
+                    </h4>
                     <p className="text-xs text-slate-300">
-                      Multi-Source Consensus: <span className="font-semibold text-white">{result.sourceSummary}</span>
+                      {result.metadata.album || 'Single'} • {result.metadata.year || 'Unknown Year'} • {result.metadata.genre || 'Various'}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setStep(2)}
-                    className="text-xs text-slate-400 hover:text-white underline font-semibold"
-                  >
-                    Change Selected Candidate
-                  </button>
+                <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-3 py-1 text-xs font-mono font-bold text-emerald-300">
+                  {result.confidenceScore}% Consensus
+                </span>
+              </div>
+
+              {/* Side-by-Side Diff Table */}
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                  <Sliders className="h-4 w-4 text-orange-400" />
+                  <span>Metadata Diff (Current Track vs New Canonical Tags)</span>
+                </h4>
+
+                <div className="grid grid-cols-2 gap-4 text-xs">
+                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                    <span className="font-bold text-slate-400 uppercase text-[10px]">Original Track Tags</span>
+                    <p><span className="text-slate-500">Title:</span> <span className="text-slate-200 font-semibold">{track.title}</span></p>
+                    <p><span className="text-slate-500">Artist:</span> <span className="text-slate-200 font-semibold">{track.artist}</span></p>
+                    <p><span className="text-slate-500">Album:</span> <span className="text-slate-200">{track.album || '—'}</span></p>
+                    <p><span className="text-slate-500">Year:</span> <span className="text-slate-200">{track.year || '—'}</span></p>
+                    <p><span className="text-slate-500">Genre:</span> <span className="text-slate-200">{track.genre || '—'}</span></p>
+                  </div>
+
+                  <div className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-3 space-y-2">
+                    <span className="font-bold text-orange-400 uppercase text-[10px]">New Canonical Tags</span>
+                    <p><span className="text-slate-500">Title:</span> <span className="text-orange-300 font-bold">{result.metadata.title}</span></p>
+                    <p><span className="text-slate-500">Artist:</span> <span className="text-orange-300 font-bold">{result.metadata.artist}</span></p>
+                    <p><span className="text-slate-500">Album:</span> <span className="text-orange-300">{result.metadata.album || '—'}</span></p>
+                    <p><span className="text-slate-500">Year:</span> <span className="text-orange-300">{result.metadata.year || '—'}</span></p>
+                    <p><span className="text-slate-500">Genre:</span> <span className="text-orange-300">{result.metadata.genre || '—'}</span></p>
+                  </div>
                 </div>
               </div>
 
-              {/* SECTION A: STUDIO ARTWORK INSPECTOR & THEME PREVIEW */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
-                    <ImageIcon className="h-4 w-4 text-rose-400" />
-                    <span>Studio Artwork & Theme Palette Manager</span>
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleThemePreview}
-                    disabled={!result.artwork?.url}
-                    className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all shadow-md active:scale-95 ${
-                      isPreviewingTheme
-                        ? 'border-orange-400 bg-orange-500 text-slate-950 font-extrabold shadow-orange-500/20'
-                        : 'border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-600 hover:text-white'
-                    }`}
-                  >
-                    <Palette className="h-3.5 w-3.5" />
-                    <span>{isPreviewingTheme ? 'Theme Preview Active' : 'Preview Theme Glow'}</span>
-                  </button>
-                </div>
-
-                {/* SIDE-BY-SIDE ARTWORK COMPARISON */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex flex-col items-center text-center space-y-2">
-                    <span className="text-[11px] font-bold text-slate-400">Current Artwork</span>
-                    <img
-                      src={track.coverArt || 'https://picsum.photos/seed/placeholder/300/300'}
-                      alt="Current"
-                      className="h-36 w-36 rounded-xl object-cover border border-slate-700/60 shadow-lg"
-                    />
-                    <span className="text-[10px] font-mono text-slate-500 truncate max-w-full">
-                      {track.source.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div className="rounded-xl border border-orange-500/40 bg-orange-500/5 p-3 flex flex-col items-center text-center space-y-2">
-                    <span className="text-[11px] font-bold text-orange-400 flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5" /> Enriched 1400×1400 Studio Master
-                    </span>
-                    <img
-                      src={result.artwork?.url || 'https://picsum.photos/seed/placeholder/300/300'}
-                      alt="Enriched Studio Master"
-                      className="h-36 w-36 rounded-xl object-cover border border-orange-500/30 shadow-2xl"
-                    />
-                    <span className="text-[10px] font-mono text-slate-300 truncate max-w-full">
-                      {result.artwork?.source || 'Apple Music CDN'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* EXTRACTED ARTWORK ALTERNATIVES GALLERY */}
-                {result.artwork?.alternatives && result.artwork.alternatives.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-slate-800">
-                    <span className="text-[11px] font-bold text-slate-300">
-                      Alternative Resolution Sources (Click to Switch):
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {result.artwork.alternatives.map((alt, idx) => {
-                        const isSelected = result.artwork?.url === alt.url;
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => handleSelectArtworkOption(alt.url, alt.source, alt.dimensions)}
-                            className={`flex flex-col items-center p-2 rounded-xl border text-left transition-all ${
-                              isSelected
-                                ? 'border-orange-500 bg-orange-500/20 text-white'
-                                : 'border-slate-800 bg-slate-900/50 hover:border-slate-700 text-slate-300'
-                            }`}
-                          >
-                            <img
-                              src={alt.url}
-                              alt={alt.label}
-                              className="h-14 w-14 rounded-lg object-cover border border-slate-700 mb-1"
-                            />
-                            <span className="text-[10px] font-bold line-clamp-1">{alt.label}</span>
-                            <span className="text-[9px] font-mono text-slate-400">{alt.dimensions}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* SECTION B: LIVE KARAOKE LYRICS SCRUB PREVIEW */}
-              {result.lyrics && (
+              {/* Artwork & Synced Lyrics Section */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Artwork Card */}
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <Music className="h-4 w-4 text-emerald-400" />
-                      <span className="text-xs font-black uppercase tracking-wider text-slate-200">
-                        Synchronized Karaoke Lyrics Sheet
-                      </span>
-                      <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                        {calibratedLyricsLines.length} Synced Lines ({result.lyrics.source})
-                      </span>
-                    </div>
-
-                    {/* TIMING CALIBRATION NUDGE */}
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-orange-400" /> Sync Nudge:
-                      </span>
-                      <div className="flex items-center rounded-xl bg-slate-950 border border-slate-800 p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setLyricsCalibrationOffset((prev) => prev - 0.5)}
-                          className="rounded-lg px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-800 hover:text-white"
-                        >
-                          -0.5s
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLyricsCalibrationOffset(0)}
-                          className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
-                            lyricsCalibrationOffset === 0 ? 'text-slate-500' : 'text-orange-400 font-extrabold'
-                          }`}
-                        >
-                          {lyricsCalibrationOffset === 0
-                            ? 'Reset'
-                            : `${lyricsCalibrationOffset > 0 ? '+' : ''}${lyricsCalibrationOffset.toFixed(1)}s`}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLyricsCalibrationOffset((prev) => prev + 0.5)}
-                          className="rounded-lg px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-800 hover:text-white"
-                        >
-                          +0.5s
-                        </button>
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                      <ImageIcon className="h-4 w-4 text-orange-400" />
+                      Studio Artwork ({result.artwork?.dimensions || '1400x1400'})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleToggleThemePreview}
+                      className="text-[11px] font-bold text-orange-400 hover:underline flex items-center gap-1"
+                    >
+                      <Palette className="h-3 w-3" />
+                      {isPreviewingTheme ? 'Reset Theme' : 'Preview Theme Glow'}
+                    </button>
                   </div>
 
-                  <p className="text-[11px] text-slate-400">
-                    Click any lyric line below to scrub the audio player to that exact timestamp to verify synchronization.
-                  </p>
-
-                  <div className="max-h-56 overflow-y-auto space-y-1.5 p-2 rounded-xl bg-slate-950/80 border border-slate-800/80 scrollbar-spotify">
-                    {calibratedLyricsLines.length > 0 ? (
-                      calibratedLyricsLines.map((line, idx) => {
-                        const isActive = idx === activeScrubIndex;
-                        return (
-                          <div
-                            key={`${line.timeMs}-${idx}`}
-                            onClick={() => handleScrubSeek(line.timeMs, idx)}
-                            className={`cursor-pointer flex items-center justify-between rounded-xl px-3 py-2 text-left transition-all ${
-                              isActive
-                                ? 'bg-orange-500/20 border border-orange-500/40 text-white font-black scale-[1.01]'
-                                : 'hover:bg-slate-900 text-slate-300'
-                            }`}
-                          >
-                            <span className="text-xs">{line.text}</span>
-                            <span className="text-[10px] font-mono text-slate-500 shrink-0 ml-2">
-                              {Math.floor(line.timeMs / 60000)}:
-                              {Math.floor((line.timeMs % 60000) / 1000)
-                                .toString()
-                                .padStart(2, '0')}
-                            </span>
-                          </div>
-                        );
-                      })
+                  <div className="flex items-center gap-3">
+                    {result.artwork?.url ? (
+                      <img
+                        src={result.artwork.url}
+                        alt="Enriched Art"
+                        className="h-24 w-24 rounded-xl object-cover border border-slate-800 shadow-md shrink-0"
+                      />
                     ) : (
-                      <div className="p-4 text-center text-xs text-slate-400">
-                        {result.lyrics.plainLyrics ? (
-                          <pre className="whitespace-pre-wrap font-sans text-xs text-slate-300">
-                            {result.lyrics.plainLyrics}
-                          </pre>
-                        ) : (
-                          'No lyrics returned for this query.'
-                        )}
+                      <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-slate-800 text-slate-500 shrink-0">
+                        <ImageIcon className="h-8 w-8" />
                       </div>
                     )}
+                    <div className="space-y-1 text-xs text-slate-400">
+                      <p className="font-semibold text-slate-200">{result.artwork?.source || 'Public CDN'}</p>
+                      <p className="text-[11px] text-slate-400">High-resolution album cover verified against master release catalogs.</p>
+                    </div>
                   </div>
                 </div>
-              )}
 
-              {/* SECTION C: ACOUSTIC PROFILE */}
-              {result.acoustics && (
+                {/* Synced Lyrics Card */}
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
-                    <Activity className="h-4 w-4 text-orange-400" />
-                    <span>Acoustic Metrics & Harmonics</span>
+                  <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                    <FileText className="h-4 w-4 text-orange-400" />
+                    Synced LRC Lyrics ({parsedLyrics.length} Lines)
                   </span>
-                  <div className="grid grid-cols-3 gap-3">
-                    {result.acoustics.bpm && (
-                      <div className="rounded-xl bg-slate-950 p-3 border border-slate-800">
-                        <span className="text-[10px] font-semibold text-slate-400 block">Tempo (BPM)</span>
-                        <span className="text-sm font-black text-white">{result.acoustics.bpm} BPM</span>
-                      </div>
-                    )}
-                    {result.acoustics.musicalKey && (
-                      <div className="rounded-xl bg-slate-950 p-3 border border-slate-800">
-                        <span className="text-[10px] font-semibold text-slate-400 block">Musical Key</span>
-                        <span className="text-sm font-black text-white">{result.acoustics.musicalKey}</span>
-                      </div>
-                    )}
-                    {typeof result.acoustics.energy === 'number' && (
-                      <div className="rounded-xl bg-slate-950 p-3 border border-slate-800">
-                        <span className="text-[10px] font-semibold text-slate-400 block">Energy</span>
-                        <span className="text-sm font-black text-white">{result.acoustics.energy}%</span>
-                      </div>
+
+                  <div className="h-24 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-xs font-mono text-slate-300 scrollbar-spotify">
+                    {parsedLyrics.length > 0 ? (
+                      parsedLyrics.slice(0, 6).map((line, idx) => (
+                        <div key={idx} className="truncate py-0.5">
+                          <span className="text-orange-500/80 mr-2">[{Math.floor(line.timeMs / 60000)}:{Math.floor((line.timeMs % 60000) / 1000).toString().padStart(2, '0')}]</span>
+                          <span>{line.text}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-slate-500 py-4 text-center">No synchronized lyrics found for this track.</div>
                     )}
                   </div>
                 </div>
-              )}
+              </div>
+
+              {/* Navigation Footer */}
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300 transition-colors"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to Search</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStep(5)}
+                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-6 py-2.5 text-xs font-black text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+                >
+                  <span>Continue to Apply Tags</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </motion.div>
           )}
 
-          {/* STEP 5: SELECTIVE COMMIT & DIFF REVIEW */}
+          {/* STEP 5: SELECTIVE TAG APPLY & COMMIT */}
           {step === 5 && result && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               className="space-y-6"
             >
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <Sliders className="h-4 w-4 text-orange-400" />
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-200">
-                      Selective Field Commit & Diff
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const allSelected = Object.values(selectedFields).every(Boolean);
-                      const next: Record<string, boolean> = {};
-                      Object.keys(selectedFields).forEach((k) => (next[k] = !allSelected));
-                      setSelectedFields(next);
-                    }}
-                    className="text-[11px] font-bold text-orange-400 hover:text-orange-300"
-                  >
-                    Toggle All Fields
-                  </button>
-                </div>
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+                <h4 className="text-sm font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                  <Check className="h-4 w-4 text-orange-400" />
+                  <span>Select Fields to Update & Write to File</span>
+                </h4>
 
-                <p className="text-xs text-slate-300">
-                  Select which enriched properties you would like to apply to this track:
-                </p>
-
-                {/* DIFF TABLE */}
-                <div className="space-y-2.5 text-xs">
-                  {/* Title Diff */}
-                  {result.metadata?.title && (
-                    <div
-                      onClick={() => toggleField('title')}
-                      className={`cursor-pointer rounded-xl border p-3 flex items-center justify-between gap-3 transition-all ${
-                        selectedFields.title ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {[
+                    { key: 'title', label: 'Title', val: result.metadata.title },
+                    { key: 'artist', label: 'Artist', val: result.metadata.artist },
+                    { key: 'album', label: 'Album', val: result.metadata.album || 'Single' },
+                    { key: 'year', label: 'Year', val: result.metadata.year ? String(result.metadata.year) : '—' },
+                    { key: 'genre', label: 'Genre', val: result.metadata.genre || '—' },
+                    { key: 'artwork', label: 'Cover Art (1400px)', val: result.artwork?.dimensions || 'Applied' },
+                    { key: 'lyrics', label: 'LRC Lyrics', val: `${parsedLyrics.length} Lines` },
+                  ].map((field) => (
+                    <label
+                      key={field.key}
+                      className={`flex flex-col justify-between rounded-xl border p-3 cursor-pointer select-none transition-all ${
+                        selectedFields[field.key]
+                          ? 'border-orange-500/60 bg-orange-500/10 text-white shadow-sm'
+                          : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          {field.label}
+                        </span>
                         <input
                           type="checkbox"
-                          checked={selectedFields.title}
-                          onChange={() => {}}
-                          className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
+                          checked={Boolean(selectedFields[field.key])}
+                          onChange={() => toggleField(field.key)}
+                          className="h-4 w-4 rounded accent-orange-500"
                         />
-                        <div>
-                          <span className="font-bold text-slate-400 block text-[10px] uppercase">Song Title</span>
-                          <span className="font-bold text-white text-xs">{result.metadata.title}</span>
-                        </div>
                       </div>
-                      <span className="text-[11px] text-slate-500 line-through truncate max-w-[180px]">
-                        {track.title}
+                      <span className="text-xs font-bold text-slate-200 truncate">
+                        {field.val}
                       </span>
-                    </div>
-                  )}
-
-                  {/* Artist Diff */}
-                  {result.metadata?.artist && (
-                    <div
-                      onClick={() => toggleField('artist')}
-                      className={`cursor-pointer rounded-xl border p-3 flex items-center justify-between gap-3 transition-all ${
-                        selectedFields.artist ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={selectedFields.artist}
-                          onChange={() => {}}
-                          className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
-                        />
-                        <div>
-                          <span className="font-bold text-slate-400 block text-[10px] uppercase">Artist</span>
-                          <span className="font-bold text-white text-xs">{result.metadata.artist}</span>
-                        </div>
-                      </div>
-                      <span className="text-[11px] text-slate-500 line-through truncate max-w-[180px]">
-                        {track.artist}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Album Diff */}
-                  {result.metadata?.album && (
-                    <div
-                      onClick={() => toggleField('album')}
-                      className={`cursor-pointer rounded-xl border p-3 flex items-center justify-between gap-3 transition-all ${
-                        selectedFields.album ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={selectedFields.album}
-                          onChange={() => {}}
-                          className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
-                        />
-                        <div>
-                          <span className="font-bold text-slate-400 block text-[10px] uppercase">Album</span>
-                          <span className="font-bold text-white text-xs">{result.metadata.album}</span>
-                        </div>
-                      </div>
-                      <span className="text-[11px] text-slate-500 line-through truncate max-w-[180px]">
-                        {track.album || 'Unknown'}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Year & Genre */}
-                  {(result.metadata?.year || result.metadata?.genre) && (
-                    <div className="grid grid-cols-2 gap-2">
-                      {result.metadata?.year && (
-                        <div
-                          onClick={() => toggleField('year')}
-                          className={`cursor-pointer rounded-xl border p-3 flex items-center gap-2.5 transition-all ${
-                            selectedFields.year ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedFields.year}
-                            onChange={() => {}}
-                            className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
-                          />
-                          <div>
-                            <span className="font-bold text-slate-400 block text-[10px] uppercase">Release Year</span>
-                            <span className="font-bold text-white text-xs">{result.metadata.year}</span>
-                          </div>
-                        </div>
-                      )}
-
-                      {result.metadata?.genre && (
-                        <div
-                          onClick={() => toggleField('genre')}
-                          className={`cursor-pointer rounded-xl border p-3 flex items-center gap-2.5 transition-all ${
-                            selectedFields.genre ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedFields.genre}
-                            onChange={() => {}}
-                            className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
-                          />
-                          <div>
-                            <span className="font-bold text-slate-400 block text-[10px] uppercase">Genre</span>
-                            <span className="font-bold text-white text-xs">{result.metadata.genre}</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Artwork Checkbox */}
-                  {result.artwork?.url && (
-                    <div
-                      onClick={() => toggleField('artwork')}
-                      className={`cursor-pointer rounded-xl border p-3 flex items-center justify-between gap-3 transition-all ${
-                        selectedFields.artwork ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={selectedFields.artwork}
-                          onChange={() => {}}
-                          className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
-                        />
-                        <img src={result.artwork.url} alt="Target Artwork" className="h-9 w-9 rounded-lg object-cover" />
-                        <div>
-                          <span className="font-bold text-slate-400 block text-[10px] uppercase">Cover Artwork</span>
-                          <span className="font-bold text-white text-xs">
-                            {result.artwork.dimensions || '1400×1400'} Studio Master
-                          </span>
-                        </div>
-                      </div>
-                      <span className="text-[11px] text-slate-400">{result.artwork.source}</span>
-                    </div>
-                  )}
-
-                  {/* Synced Lyrics Checkbox */}
-                  {result.lyrics && (
-                    <div
-                      onClick={() => toggleField('lyrics')}
-                      className={`cursor-pointer rounded-xl border p-3 flex items-center justify-between gap-3 transition-all ${
-                        selectedFields.lyrics ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-800 bg-slate-950/40 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={selectedFields.lyrics}
-                          onChange={() => {}}
-                          className="h-4 w-4 rounded accent-orange-500 cursor-pointer"
-                        />
-                        <div>
-                          <span className="font-bold text-slate-400 block text-[10px] uppercase">Karaoke Lyrics</span>
-                          <span className="font-bold text-white text-xs">
-                            {calibratedLyricsLines.length} Timestamp-Synced Lines (.lrc)
-                          </span>
-                        </div>
-                      </div>
-                      <span className="text-[11px] text-slate-400">{result.lyrics.source}</span>
-                    </div>
-                  )}
+                    </label>
+                  ))}
                 </div>
               </div>
 
-              {/* DISK SYNC NOTICE IF DESKTOP MODE */}
-              {(track.filePath || track.source === 'local_dir') && (
-                <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300 flex items-center gap-3">
-                  <Layers className="h-5 w-5 shrink-0 text-rose-400" />
-                  <span>
-                    <strong>Physical Disk Sync:</strong> These updates will be written directly into the audio file
-                    (ID3v2 tags & embedded artwork) on your device storage.
-                  </span>
-                </div>
-              )}
+              {/* Commit Action */}
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(4)}
+                  className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300 transition-colors"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to Preview</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleApplyUpdates}
+                  disabled={isCommitting || selectedCount === 0}
+                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 px-6 py-3 text-xs font-black text-slate-950 shadow-lg shadow-emerald-500/25 active:scale-95 transition-all disabled:opacity-50"
+                >
+                  <Check className={`h-4 w-4 ${isCommitting ? 'animate-spin' : ''}`} />
+                  <span>{isCommitting ? 'Saving Tags to Vault...' : `Apply & Save ${selectedCount} Fields`}</span>
+                </button>
+              </div>
             </motion.div>
           )}
         </div>
-
-        {/* MODAL FOOTER ACTIONS */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 px-6 py-4 bg-slate-900/60 shrink-0">
-          <div>
-            {step > 1 && step !== 3 && (
-              <button
-                type="button"
-                onClick={() => setStep((prev) => Math.max(1, prev - 1) as WizardStep)}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-300 hover:text-white"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
-            >
-              Cancel
-            </button>
-
-            {step === 1 && (
-              <button
-                type="button"
-                onClick={handleSearchCandidates}
-                disabled={!typedLyrics.trim() && !track.title}
-                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 px-6 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-orange-500/25 hover:opacity-95 active:scale-95 transition-all disabled:opacity-40"
-              >
-                <Sparkles className="h-4 w-4 stroke-[2.5]" />
-                <span>Search Candidates</span>
-              </button>
-            )}
-
-            {step === 4 && (
-              <button
-                type="button"
-                onClick={() => setStep(5)}
-                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 px-6 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-orange-500/25 hover:opacity-95 active:scale-95 transition-all"
-              >
-                <span>Proceed to Selective Apply</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            )}
-
-            {step === 5 && (
-              <button
-                type="button"
-                onClick={handleApplyUpdates}
-                disabled={selectedCount === 0 || isCommitting}
-                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 hover:opacity-95 active:scale-95 transition-all disabled:opacity-40"
-              >
-                <Check className="h-4 w-4 stroke-[3]" />
-                <span>{isCommitting ? 'Writing Tags...' : `Apply & Save (${selectedCount} fields)`}</span>
-              </button>
-            )}
-          </div>
-        </div>
       </div>
     </Dialog>
-  );
-}
-
-export function SmartSongAssistantModal() {
-  const [
-    {
-      isSongAssistantModalOpen,
-      songAssistantTargetTrack,
-      currentTrack,
-    },
-    actions,
-  ] = usePlayerStore((s) => ({
-    isSongAssistantModalOpen: s.isSongAssistantModalOpen,
-    songAssistantTargetTrack: s.songAssistantTargetTrack,
-    currentTrack: s.currentTrack,
-  }));
-
-  const track = songAssistantTargetTrack || currentTrack;
-
-  if (!isSongAssistantModalOpen || !track) return null;
-
-  return (
-    <SmartSongAssistantModalContent
-      key={`${track.id}-${isSongAssistantModalOpen}`}
-      track={track}
-      onClose={() => actions.closeSongAssistant()}
-    />
   );
 }

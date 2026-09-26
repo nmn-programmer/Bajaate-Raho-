@@ -8,7 +8,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::io::BufReader;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::Emitter;
 use walkdir::WalkDir;
@@ -135,6 +135,204 @@ fn get_covers_cache_dir() -> std::path::PathBuf {
     p
 }
 
+/// Resolves a file path across operating systems, specifically for Linux users running a dual-boot
+/// setup with their music stored on a permanently or dynamically mounted Windows NTFS/FAT partition.
+/// Automatically handles Windows drive letter prefixes (e.g., C:\Users\... or C:/Users/...),
+/// discovers mounted partitions from /proc/mounts and /run/media/$USER, and resolves directory
+/// casing differences between Windows and Linux.
+pub fn resolve_audio_file_path(input_path: &str) -> Option<PathBuf> {
+    let raw = Path::new(input_path);
+    if raw.is_file() {
+        return Some(raw.to_path_buf());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        // 1. Normalize all backslashes to forward slashes
+        let normalized = input_path.replace('\\', "/");
+
+        // 2. Extract potential Windows drive letter (e.g., "C:/Users/..." -> 'c', "Users/...")
+        let (drive_letter, remainder) = if normalized.len() >= 3
+            && normalized.chars().nth(1) == Some(':')
+            && (normalized.chars().nth(2) == Some('/') || normalized.chars().nth(2) == Some('\\'))
+        {
+            let l = normalized.chars().next().unwrap().to_ascii_lowercase();
+            (l, normalized[3..].trim_start_matches('/'))
+        } else {
+            ('c', normalized.trim_start_matches('/'))
+        };
+
+        // 3. Build candidate mount locations
+        let mut mount_candidates: Vec<String> = Vec::new();
+
+        // Standard mount points
+        mount_candidates.push(format!("/mnt/{}", drive_letter));
+        mount_candidates.push(format!("/media/{}", drive_letter));
+        mount_candidates.push(format!("/run/media/{}", drive_letter));
+        mount_candidates.push("/mnt/c".to_string());
+        mount_candidates.push("/mnt/d".to_string());
+        mount_candidates.push("/mnt/windows".to_string());
+        mount_candidates.push("/mnt/Windows".to_string());
+        mount_candidates.push("/windows".to_string());
+        mount_candidates.push("/Windows".to_string());
+
+        // Parse /proc/mounts for active NTFS / FAT / fuseblk filesystem mounts
+        if let Ok(mounts_content) = std::fs::read_to_string("/proc/mounts") {
+            for line in mounts_content.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() >= 3 {
+                    let mount_point = parts[1];
+                    let fs_type = parts[2];
+                    if fs_type == "fuseblk"
+                        || fs_type == "ntfs"
+                        || fs_type == "ntfs3"
+                        || fs_type == "vfat"
+                        || fs_type == "exfat"
+                    {
+                        mount_candidates.push(mount_point.to_string());
+                    }
+                }
+            }
+        }
+
+        // Check user media directories (/run/media/$USER/* and /media/$USER/*)
+        if let Ok(user) = std::env::var("USER") {
+            let run_media_user = format!("/run/media/{}", user);
+            if let Ok(entries) = std::fs::read_dir(&run_media_user) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    mount_candidates.push(entry.path().to_string_lossy().to_string());
+                }
+            }
+            let media_user = format!("/media/{}", user);
+            if let Ok(entries) = std::fs::read_dir(&media_user) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    mount_candidates.push(entry.path().to_string_lossy().to_string());
+                }
+            }
+        }
+
+        // Deduplicate candidates
+        mount_candidates.sort();
+        mount_candidates.dedup();
+
+        // 4. Test direct path under candidate mounts
+        for mount in &mount_candidates {
+            let candidate = Path::new(mount).join(remainder);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+
+        // 5. Case-insensitive segment traversal for NTFS case divergence
+        for mount in &mount_candidates {
+            let mount_path = Path::new(mount);
+            if !mount_path.is_dir() {
+                continue;
+            }
+
+            let segments: Vec<&str> = remainder.split('/').filter(|s| !s.is_empty()).collect();
+            let mut curr = mount_path.to_path_buf();
+            let mut matched = true;
+
+            for seg in segments {
+                let seg_lower = seg.to_lowercase();
+                let mut found_child = None;
+                if let Ok(entries) = std::fs::read_dir(&curr) {
+                    for entry in entries.filter_map(|e| e.ok()) {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        if name.to_lowercase() == seg_lower {
+                            found_child = Some(entry.path());
+                            break;
+                        }
+                    }
+                }
+                if let Some(next_dir) = found_child {
+                    curr = next_dir;
+                } else {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if matched && curr.is_file() {
+                return Some(curr);
+            }
+        }
+    }
+
+    None
+}
+
+/// Resolves a folder path across dual-boot Windows partitions mounted under Linux
+pub fn resolve_audio_folder_path(input_path: &str) -> Option<PathBuf> {
+    let raw = Path::new(input_path);
+    if raw.is_dir() {
+        return Some(raw.to_path_buf());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let normalized = input_path.replace('\\', "/");
+        let (drive_letter, remainder) = if normalized.len() >= 3
+            && normalized.chars().nth(1) == Some(':')
+            && (normalized.chars().nth(2) == Some('/') || normalized.chars().nth(2) == Some('\\'))
+        {
+            let l = normalized.chars().next().unwrap().to_ascii_lowercase();
+            (l, normalized[3..].trim_start_matches('/'))
+        } else {
+            ('c', normalized.trim_start_matches('/'))
+        };
+
+        let mut mount_candidates: Vec<String> = Vec::new();
+        mount_candidates.push(format!("/mnt/{}", drive_letter));
+        mount_candidates.push(format!("/media/{}", drive_letter));
+        mount_candidates.push(format!("/run/media/{}", drive_letter));
+        mount_candidates.push("/mnt/c".to_string());
+        mount_candidates.push("/mnt/windows".to_string());
+        mount_candidates.push("/mnt/Windows".to_string());
+        mount_candidates.push("/windows".to_string());
+
+        if let Ok(mounts_content) = std::fs::read_to_string("/proc/mounts") {
+            for line in mounts_content.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() >= 3 {
+                    let mount_point = parts[1];
+                    let fs_type = parts[2];
+                    if fs_type == "fuseblk"
+                        || fs_type == "ntfs"
+                        || fs_type == "ntfs3"
+                        || fs_type == "vfat"
+                        || fs_type == "exfat"
+                    {
+                        mount_candidates.push(mount_point.to_string());
+                    }
+                }
+            }
+        }
+
+        if let Ok(user) = std::env::var("USER") {
+            let run_media_user = format!("/run/media/{}", user);
+            if let Ok(entries) = std::fs::read_dir(&run_media_user) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    mount_candidates.push(entry.path().to_string_lossy().to_string());
+                }
+            }
+        }
+
+        mount_candidates.sort();
+        mount_candidates.dedup();
+
+        for mount in &mount_candidates {
+            let candidate = Path::new(mount).join(remainder);
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+    }
+
+    None
+}
+
 /// Helper to cache sidecar image files persistently
 fn cache_sidecar_file(src_path: &Path) -> Option<String> {
     let mut hasher = DefaultHasher::new();
@@ -200,9 +398,10 @@ fn cache_embedded_artwork(track_path: &Path, mime_type: &str, data: &[u8]) -> Op
 
 #[tauri::command]
 fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
-    let root = Path::new(&folder_path);
+    let resolved = resolve_audio_folder_path(&folder_path).unwrap_or_else(|| PathBuf::from(&folder_path));
+    let root = resolved.as_path();
     if !root.exists() || !root.is_dir() {
-        return Err("Directory does not exist or is not accessible".to_string());
+        return Err(format!("Directory does not exist or is not accessible on disk: {}", folder_path));
     }
 
     let mut tracks = Vec::new();
@@ -564,23 +763,33 @@ impl NativeAudioPlayerState {
                                             s.stop();
                                         }
 
-                                        if let Ok(file) = File::open(path) {
-                                            let reader = BufReader::new(file);
-                                            if let Ok(source) = Decoder::new(reader) {
-                                                if let Ok(new_sink) = Sink::try_new(handle) {
-                                                    current_volume = volume.clamp(0.0, 1.0);
-                                                    new_sink.set_volume(current_volume);
+                                         match File::open(path) {
+                                            Ok(file) => {
+                                                let reader = BufReader::new(file);
+                                                match Decoder::new(reader) {
+                                                    Ok(source) => {
+                                                        if let Ok(new_sink) = Sink::try_new(handle) {
+                                                            current_volume = volume.clamp(0.0, 1.0);
+                                                            new_sink.set_volume(current_volume);
 
-                                                    if start_secs > 0.05 {
-                                                        let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(start_secs));
+                                                            if start_secs > 0.05 {
+                                                                let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(start_secs));
+                                                            }
+
+                                                            new_sink.append(source);
+                                                            new_sink.play();
+
+                                                            sink = Some(new_sink);
+                                                            current_file = Some(file_path);
+                                                        }
                                                     }
-
-                                                    new_sink.append(source);
-                                                    new_sink.play();
-
-                                                    sink = Some(new_sink);
-                                                    current_file = Some(file_path);
+                                                    Err(e) => {
+                                                        eprintln!("[NativeAudio] Decoder error for {}: {}", path.display(), e);
+                                                    }
                                                 }
+                                            }
+                                            Err(e) => {
+                                                eprintln!("[NativeAudio] File open error for {}: {}", path.display(), e);
                                             }
                                         }
                                     }
@@ -682,11 +891,36 @@ fn native_audio_play(
     start_secs: Option<f64>,
     volume: Option<f32>,
 ) -> Result<(), String> {
+    // 1. Resolve path across Linux mounts and Windows drive representations
+    let resolved = resolve_audio_file_path(&file_path)
+        .ok_or_else(|| format!("Audio file not found on disk or mounted partition: {}", file_path))?;
+
+    let resolved_str = resolved.to_string_lossy().to_string();
+    let ext = resolved.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+
+    // Rodio 0.20 default features decode MP3, WAV, FLAC, OGG/Vorbis.
+    // If format is M4A, AAC, Opus, or ALAC, return Err so it routes to WebKit HTML5 audio hardware engine!
+    if ext == "m4a" || ext == "aac" || ext == "alac" || ext == "wma" {
+        return Err(format!("Format .{} will be rendered via WebKit hardware engine", ext));
+    }
+
+    // Verify file is readable before spawning playback
+    let _ = File::open(&resolved).map_err(|e| format!("Cannot open audio file: {}", e))?;
+
     state.send_cmd(AudioCommand::Play {
-        file_path,
+        file_path: resolved_str,
         start_secs: start_secs.unwrap_or(0.0),
         volume: volume.unwrap_or(1.0),
     })
+}
+
+#[tauri::command]
+fn resolve_audio_path(file_path: String) -> Result<String, String> {
+    if let Some(resolved) = resolve_audio_file_path(&file_path) {
+        Ok(resolved.to_string_lossy().to_string())
+    } else {
+        Err(format!("Could not resolve path: {}", file_path))
+    }
 }
 
 #[tauri::command]
@@ -740,9 +974,28 @@ fn main() {
 
     #[cfg(target_os = "linux")]
     {
-        // Smooth WebKitGTK rendering under Wayland and X11 on Arch Linux & CachyOS
+        // Smooth WebKitGTK rendering under Wayland and X11 on Arch Linux & CachyOS (Intel/AMD/Nvidia)
+        if std::env::var("GDK_BACKEND").is_err() {
+            // Prioritize native Wayland backend on Niri/Hyprland/Sway/GNOME Wayland
+            std::env::set_var("GDK_BACKEND", "wayland,x11");
+        }
         if std::env::var("WEBKIT_FORCE_COMPOSITING_MODE").is_err() {
+            // Force hardware EGL compositing
             std::env::set_var("WEBKIT_FORCE_COMPOSITING_MODE", "1");
+        }
+        if std::env::var("WEBKIT_DISABLE_COMPOSITING_MODE").is_err() {
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "0");
+        }
+        if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
+            // Ensure zero-copy DMA-BUF GPU buffer sharing with Wayland compositor
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "0");
+        }
+        if std::env::var("WEBKIT_USE_POLICY_CACHE").is_err() {
+            std::env::set_var("WEBKIT_USE_POLICY_CACHE", "1");
+        }
+        if std::env::var("LIBVA_DRIVER_NAME").is_err() {
+            // Intel hardware video & image decode driver (Intel Core 5 210H / Iris Xe / Arc)
+            std::env::set_var("LIBVA_DRIVER_NAME", "iHD");
         }
     }
 
@@ -800,6 +1053,7 @@ fn main() {
             write_audio_tags,
             reveal_file,
             trim_memory,
+            resolve_audio_path,
             native_audio_play,
             native_audio_pause,
             native_audio_resume,

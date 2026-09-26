@@ -44,7 +44,7 @@ export function VirtualizedTrackList({
     count: tracks.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => itemHeight,
-    overscan: 5,
+    overscan: 10,
   });
 
   if (tracks.length === 0) {
@@ -85,7 +85,9 @@ export function VirtualizedTrackList({
                 top: 0,
                 left: 0,
                 width: '100%',
-                transform: `translateY(${virtualRow.start}px)`,
+                transform: `translate3d(0, ${virtualRow.start}px, 0)`,
+                willChange: 'transform',
+                contain: 'layout style paint',
               }}
               onClick={(e) => {
                 if (onSelectTrack) {

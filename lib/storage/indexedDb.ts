@@ -794,6 +794,63 @@ export class AudioStorageDB {
       return 0;
     }
   }
+
+  // --- Total Factory Wipe / Purge All Storage ---
+  async wipeEntireDatabase(): Promise<void> {
+    if (typeof window === 'undefined') return;
+
+    try {
+      // 1. If DB is currently open, try to clear all object stores first
+      if (this.dbPromise) {
+        try {
+          const db = await this.dbPromise;
+          const storeNames = Array.from(db.objectStoreNames);
+          if (storeNames.length > 0) {
+            const tx = db.transaction(storeNames, 'readwrite');
+            for (const storeName of storeNames) {
+              try {
+                tx.objectStore(storeName).clear();
+              } catch {}
+            }
+            await new Promise<void>((resolve) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+              tx.onabort = () => resolve();
+            });
+          }
+          db.close();
+        } catch (err) {
+          console.warn('Non-fatal error clearing stores before DB delete:', err);
+        }
+      }
+
+      this.dbPromise = null;
+
+      // 2. Delete the main IndexedDB database
+      await new Promise<void>((resolve) => {
+        const req = indexedDB.deleteDatabase(DB_NAME);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      });
+
+      // 3. Scan for any legacy or extra databases and delete if supported
+      if ('databases' in indexedDB && typeof indexedDB.databases === 'function') {
+        try {
+          const dbs = await indexedDB.databases();
+          for (const d of dbs) {
+            if (d.name && (d.name.includes('bajaate') || d.name.includes('audio') || d.name.includes('applet'))) {
+              try {
+                indexedDB.deleteDatabase(d.name);
+              } catch {}
+            }
+          }
+        } catch {}
+      }
+    } catch (err) {
+      console.warn('Error during IndexedDB wipe:', err);
+    }
+  }
 }
 
 export const audioStorage = new AudioStorageDB();

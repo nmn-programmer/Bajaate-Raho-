@@ -32,8 +32,14 @@ export const nativeAudioBridge = {
     if (!isTauri()) return false;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
+      let targetPath = filePath;
+      try {
+        const resolved = await invoke<string>('resolve_audio_path', { filePath });
+        if (resolved) targetPath = resolved;
+      } catch {}
+
       await invoke('native_audio_play', {
-        filePath,
+        filePath: targetPath,
         startSecs,
         volume,
       });
@@ -143,6 +149,20 @@ export const nativeAudioBridge = {
       await invoke('trim_memory');
     } catch {
       // Non-fatal Windows API call
+    }
+  },
+
+  /**
+   * Resolve potentially cross-platform paths (e.g. Windows drive letters on dual-boot Linux)
+   */
+  async resolveAudioPath(filePath: string): Promise<string> {
+    if (!isTauri()) return filePath;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const resolved = await invoke<string>('resolve_audio_path', { filePath });
+      return resolved || filePath;
+    } catch {
+      return filePath;
     }
   },
 };

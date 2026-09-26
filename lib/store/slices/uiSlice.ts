@@ -46,6 +46,35 @@ export const uiActions = {
     updateState((prev) => ({ isFullPlayerOpen: open !== undefined ? open : !prev.isFullPlayerOpen }));
   },
 
+  toggleCompactMode(active?: boolean) {
+    const nextActive = active !== undefined ? active : !globalState.isCompactMode;
+    updateState({ isCompactMode: nextActive });
+
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('bajaate_compact_mode', String(nextActive));
+      } catch {}
+
+      // Native desktop window resize on Tauri (CachyOS Linux / Windows / macOS)
+      if ((window as any).__TAURI_INTERNALS__ || (window as any).__TAURI__) {
+        try {
+          import('@tauri-apps/api/window').then(({ getCurrentWindow, LogicalSize }) => {
+            const appWin = getCurrentWindow();
+            if (appWin) {
+              if (nextActive) {
+                appWin.setSize(new LogicalSize(420, 160)).catch(() => {});
+                appWin.setAlwaysOnTop(true).catch(() => {});
+              } else {
+                appWin.setSize(new LogicalSize(1280, 800)).catch(() => {});
+                appWin.setAlwaysOnTop(false).catch(() => {});
+              }
+            }
+          }).catch(() => {});
+        } catch {}
+      }
+    }
+  },
+
   toggleBackgroundMode(active?: boolean) {
     const nextActive = active !== undefined ? active : !globalState.isBackgroundMode;
     audioEngine.setBackgroundMode(nextActive);
@@ -223,6 +252,35 @@ export const uiActions = {
   setAiMagicViewState(partial: Partial<PlayerState['aiMagicViewState']>) {
     updateState((prev) => ({
       aiMagicViewState: { ...prev.aiMagicViewState, ...partial },
+    }));
+  },
+
+  openArtist(artistName?: string) {
+    updateState({
+      activeTab: 'artists',
+      selectedArtistName: artistName ? artistName.trim() : null,
+    });
+    if (typeof window !== 'undefined') {
+      const scrollEl = document.getElementById('center-workspace-scroll');
+      if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
+    }
+  },
+
+  clearSelectedArtist() {
+    updateState({ selectedArtistName: null });
+    if (typeof window !== 'undefined') {
+      const scrollEl = document.getElementById('center-workspace-scroll');
+      if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
+    }
+  },
+
+  setArtistViewState(partial: Partial<PlayerState['artistViewState']>) {
+    updateState((prev) => ({
+      artistViewState: { ...prev.artistViewState, ...partial },
     }));
   },
 };

@@ -18,6 +18,9 @@ import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsMod
 import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
 import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
 import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
+import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
+import { UniversalContextMenu } from '@/components/ui/UniversalContextMenu';
+import { CompactMiniDock } from '@/components/player/CompactMiniDock';
 import { useBackgroundPowerOptimizer } from '@/lib/hooks/useBackgroundPowerOptimizer';
 
 const ViewSkeleton = () => (
@@ -29,6 +32,10 @@ const ViewSkeleton = () => (
 
 // Dynamically split heavy workspace views and modals to minimize initial JS bundle size
 const LibraryView = dynamic(() => import('@/components/workspace/LibraryView').then((m) => m.LibraryView), {
+  loading: () => <ViewSkeleton />,
+  ssr: false,
+});
+const ArtistsView = dynamic(() => import('@/components/workspace/ArtistsView').then((m) => m.ArtistsView), {
   loading: () => <ViewSkeleton />,
   ssr: false,
 });
@@ -177,6 +184,9 @@ export default function HomePage() {
         setIsCommandSearchOpen(false);
         actions.toggleFullPlayer(false);
         actions.toggleLyrics(false);
+      } else if ((e.key === 'p' || e.key === 'P') && !isMeta) {
+        e.preventDefault();
+        actions.toggleCompactMode();
       } else if ((e.key === 'm' || e.key === 'M') && !isMeta) {
         e.preventDefault();
         actions.toggleMute();
@@ -230,6 +240,8 @@ export default function HomePage() {
         return <HomeView />;
       case 'library':
         return <LibraryView />;
+      case 'artists':
+        return <ArtistsView />;
       case 'playlists':
         return <PlaylistsView />;
       case 'ai_magic':
@@ -258,21 +270,21 @@ export default function HomePage() {
         Skip to main content
       </a>
 
-      {/* Ambient Lighting Mesh Gradient Overlay (Adapts dynamically to active song cover art, disabled in Background Mode) */}
-      {!isBackgroundMode && (
-        <div
-          id="ambient-artwork-glow"
-          className="pointer-events-none absolute inset-0 z-0 opacity-20 dark:opacity-35 transition-all duration-700 ease-out track-accent-ambient"
-        />
-      )}
+      {/* Dynamic Ambient Lighting Glow Engine with Smooth 1.2s Dual-Buffered Cross-Fade */}
+      <DynamicAmbientGlow />
+
+      {/* Universal Native-Grade Desktop Context Menu */}
+      <UniversalContextMenu />
 
       {/* Top App Header */}
-      <header role="banner" className="relative z-30 shrink-0">
-        <Header />
-      </header>
+      <Header />
 
       {/* Main Responsive 3-Pane Body (Left Nav, Center Workspace, Right Context) */}
-      <div className="relative z-10 flex flex-1 min-h-0 overflow-hidden pb-24 md:pb-20">
+      <div
+        className={`relative z-10 flex flex-1 min-h-0 overflow-hidden transition-[padding] duration-200 ${
+          currentTrack ? 'pb-32 md:pb-24' : 'pb-14 md:pb-0'
+        }`}
+      >
         {/* Left Pane: Desktop Collapsible Navigation Sidebar / Icon-Rail */}
         <NavigationSidebar />
 
@@ -324,6 +336,9 @@ export default function HomePage() {
 
       {/* Unified Add to Playlist Modal */}
       <AddToPlaylistModal />
+
+      {/* Floating Desktop PiP Mini-Dock */}
+      <CompactMiniDock />
 
       {/* Physics-Overloaded Site Bootloader & Startup Sequence */}
       <SiteBootTransition />

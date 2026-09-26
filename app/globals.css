@@ -7,6 +7,30 @@
 @source "../hooks";
 @source "../src";
 
+@property --track-accent-color {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f97316;
+}
+
+@property --track-accent-secondary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f43f5e;
+}
+
+@property --track-accent-glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(249, 115, 22, 0.45);
+}
+
+@property --track-accent-surface {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(249, 115, 22, 0.14);
+}
+
 :root {
   --app-bg: #080c14;
   --app-fg: #f1f5f9;
@@ -316,6 +340,24 @@ html[data-theme="adaptive_atmosphere"] {
   animation-play-state: paused;
 }
 
+/* Ambient mesh breathing motion */
+@keyframes ambient-breathe {
+  0%, 100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.035) translate3d(0, -6px, 0);
+  }
+}
+
+.animate-ambient-breathe {
+  animation: ambient-breathe 14s ease-in-out infinite;
+}
+
+.duration-1200 {
+  transition-duration: 1200ms !important;
+}
+
 /* Pulsing audio wave animation */
 @keyframes wave-bar {
   0%, 100% { height: 20%; }
@@ -353,6 +395,9 @@ html[data-theme="adaptive_atmosphere"] {
 .no-blur .glass-panel,
 .no-blur .glass-pill,
 .no-blur [class*="backdrop-blur"],
+.wayland-120hz .glass-panel,
+.wayland-120hz .glass-pill,
+.wayland-120hz [class*="backdrop-blur"],
 .battery-saver-active .glass-panel,
 .battery-saver-active .glass-pill,
 .battery-saver-active [class*="backdrop-blur"],
@@ -363,12 +408,55 @@ html[data-theme="adaptive_atmosphere"] {
   -webkit-backdrop-filter: none !important;
 }
 
-.battery-saver-active [class*="blur-"],
-.no-ambient-glow [class*="blur-"],
-.window-hidden [class*="blur-"] {
-  filter: none !important;
-  opacity: 0 !important;
+.wayland-120hz .glass-panel,
+.wayland-120hz [class*="backdrop-blur"],
+.high-refresh-display .glass-panel,
+.high-refresh-display [class*="backdrop-blur"],
+.battery-saver-active .glass-panel,
+.battery-saver-active [class*="backdrop-blur"],
+.no-blur .glass-panel,
+.no-blur [class*="backdrop-blur"] {
+  background-color: rgba(12, 17, 29, 0.96) !important;
+}
+
+/* GPU Hardware compositing layer helper for 120Hz Wayland / Niri */
+.gpu-layer,
+.wayland-120hz .gpu-accelerate,
+.high-refresh-display .gpu-accelerate {
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  contain: paint layout;
+}
+
+/* Ensure Left Navigation Sidebar is permanently visible, interactive, and accessible */
+@media (min-width: 768px) {
+  #left-navigation-sidebar {
+    display: flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+}
+
+/* Ambient decorative background glows: only hide decorative pointer-events-none blur orbs */
+.battery-saver-active .pointer-events-none.blur-3xl,
+.battery-saver-active .pointer-events-none.blur-2xl,
+.no-ambient-glow .pointer-events-none.blur-3xl,
+.no-ambient-glow .pointer-events-none.blur-2xl,
+.window-hidden .pointer-events-none.blur-3xl,
+.window-hidden .pointer-events-none.blur-2xl {
   display: none !important;
+  opacity: 0 !important;
+  filter: none !important;
+}
+
+.battery-saver-active .blur-3xl,
+.battery-saver-active .blur-2xl,
+.no-ambient-glow .blur-3xl,
+.no-ambient-glow .blur-2xl,
+.window-hidden .blur-3xl,
+.window-hidden .blur-2xl {
+  filter: none !important;
 }
 
 .no-ambient-glow [class*="shadow-orange-"],
@@ -391,8 +479,7 @@ html[data-theme="adaptive_atmosphere"] {
 
 .no-parallax,
 .battery-saver-active .no-parallax,
-.battery-saver-active [class*="transform"],
-.window-hidden [class*="transform"] {
+.window-hidden .no-parallax {
   transform: none !important;
   perspective: none !important;
 }
@@ -445,5 +532,13 @@ div[class*="dev-overlay"],
   visibility: hidden !important;
   pointer-events: none !important;
   opacity: 0 !important;
+}
+
+/* Phase 4: Zero-CPU background battery saver when minimized or hidden on Wayland/CachyOS */
+.app-background-throttled *,
+.app-background-throttled *::before,
+.app-background-throttled *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0ms !important;
 }
 

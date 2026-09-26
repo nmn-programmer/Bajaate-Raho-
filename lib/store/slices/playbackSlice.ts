@@ -43,6 +43,8 @@ function stopNativeAudioSync() {
 function startNativeAudioSync(track: Track) {
   stopNativeAudioSync();
   const pollInterval = globalState.isBackgroundMode ? 1000 : 250;
+  let inactivePollCount = 0;
+
   nativeAudioPollTimer = setInterval(async () => {
     if (globalState.activePlaybackEngine !== 'native-rust') {
       stopNativeAudioSync();
@@ -52,6 +54,7 @@ function startNativeAudioSync(track: Track) {
     if (!status) return;
 
     if (status.isActive) {
+      inactivePollCount = 0;
       const dur = track.duration || 180;
       updateState({
         currentTime: status.positionSecs,
@@ -65,6 +68,26 @@ function startNativeAudioSync(track: Track) {
       if (!status.isPlaying && !status.isPaused && status.positionSecs > 1 && status.positionSecs >= dur - 1.5) {
         stopNativeAudioSync();
         playerStoreActions.nextTrack?.(true);
+      }
+    } else {
+      // If native player engine didn't become active within 3 polls (~750ms), fallback to HTML5 WebKit
+      inactivePollCount++;
+      if (inactivePollCount >= 4) {
+        stopNativeAudioSync();
+        console.warn(`[Player] Native audio playback did not activate for "${track.title}". Seamlessly falling back to HTML5 WebKit.`);
+        updateState({ activePlaybackEngine: 'html5' });
+        desktopBridge.resolveTrackAudioUrl(track).then((resolvedUrl) => {
+          const audioEl = getGlobalAudioElement();
+          if (audioEl) {
+            const finalSrc = resolvedUrl || track.url;
+            if (finalSrc) {
+              audioEl.src = finalSrc;
+              audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
+              audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
+              safePlayAudio(audioEl).catch(silentCatch);
+            }
+          }
+        }).catch(silentCatch);
       }
     }
   }, pollInterval);
@@ -80,8 +103,8 @@ export const playbackActions = {
         console.warn('Storage load watchdog triggered: forcing isStorageLoaded = true');
         updateState({
           isStorageLoaded: true,
-          tracks: globalState.tracks.length > 0 ? globalState.tracks : INITIAL_TRACKS,
-          queue: globalState.queue.length > 0 ? globalState.queue : INITIAL_TRACKS,
+          tracks: globalState.tracks || [],
+          queue: globalState.queue || [],
         });
       }
     }, 2500);
@@ -541,9 +564,12 @@ export const playbackActions = {
         startNativeAudioSync(track);
       } else {
         // Fallback to HTML5 audio if native hardware initialization was unavailable
+        console.info(`[Player] Native audio unavailable for "${track.title}", routing to HTML5 WebKit engine.`);
         updateState({ activePlaybackEngine: 'html5' });
-        if (audioEl.src !== playUrl) {
-          audioEl.src = playUrl;
+        const fallbackUrl = await desktopBridge.resolveTrackAudioUrl(track);
+        const resolvedSrc = fallbackUrl || playUrl;
+        if (audioEl.src !== resolvedSrc) {
+          audioEl.src = resolvedSrc;
         }
         audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
         audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;

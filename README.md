@@ -1,6 +1,6 @@
-# 🎵 Bajaate Raho (v3.0.0)
+# 🎵 Bajaate Raho (v5.1.0 - Production Release)
 
-> Ultra power-efficient, high-fidelity desktop music player, equalizer, and tagging studio built with Next.js, Tailwind CSS, and Tauri (Rust). Designed for zero-lag playback, minimal RAM footprint, and 100% feature parity across **Windows 10/11** and **CachyOS / Arch Linux**.
+> Ultra power-efficient, high-fidelity desktop & web music player, 10-band DSP equalizer, acoustic fingerprinting, and tagging studio built with Next.js, Tailwind CSS, and Tauri (Rust). Designed for zero-lag playback, minimal RAM footprint, and 100% feature parity across **Windows 10/11**, **CachyOS / Arch Linux**, and **Modern Browsers/PWA**.
 
 ---
 

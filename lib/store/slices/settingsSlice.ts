@@ -2,7 +2,27 @@ import { AudioEngineSettings, CustomizationSettings } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
-import { globalState, updateState, silentCatch, getGlobalAudioElement } from '../core';
+import { mediaSessionManager } from '@/lib/audio/mediaSession';
+import { notify } from '@/lib/toast';
+import { DEFAULT_THEME_COLORS } from '@/lib/audio/themeStorage';
+import {
+  INITIAL_TRACKS,
+  INITIAL_REMOTE_DRIVES,
+  INITIAL_API_KEY_CONFIG,
+  INITIAL_PLAYLISTS,
+} from '@/lib/data/initialCatalog';
+import {
+  globalState,
+  updateState,
+  silentCatch,
+  getGlobalAudioElement,
+  DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_CUSTOMIZATION,
+  setActiveBlobUrlRef,
+  sleepTimerTimeoutId,
+  setSleepTimerTimeoutId,
+  ensureSystemFavoritesPlaylist,
+} from '../core';
 
 export const settingsActions = {
   setEqualizerPreset(presetId: string) {
@@ -113,6 +133,12 @@ export const settingsActions = {
     updateState({ customization: nextCustomization });
     audioStorage.saveCustomizationSettings(nextCustomization).catch(silentCatch);
 
+    if (nextCustomization.scrubberStyle && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('bajaate_scrubber_mode', nextCustomization.scrubberStyle);
+      } catch {}
+    }
+
     // Apply data-theme and data-color-mode immediately to DOM
     if (typeof document !== 'undefined') {
       if (nextCustomization.theme) {
@@ -128,6 +154,181 @@ export const settingsActions = {
           document.documentElement.classList.add('dark');
         }
       }
+    }
+  },
+
+  /**
+   * Total Factory Wipe & Site Data Reset:
+   * Completely purges all client-side browser storage (IndexedDB, offline audio blobs,
+   * localStorage, sessionStorage, CacheStorage, API keys, custom playlists, EQ settings,
+   * theme settings) without touching files on the user's hard drive. Restores app to
+   * pristine out-of-the-box defaults.
+   */
+  async factoryResetAllSiteData(onProgress?: (step: string, percent: number) => void): Promise<void> {
+    try {
+      onProgress?.('Halting active playback and audio engine...', 15);
+
+      // 1. Stop audio playback & cancel any active streams or timers
+      if (sleepTimerTimeoutId) {
+        clearTimeout(sleepTimerTimeoutId);
+        setSleepTimerTimeoutId(null);
+      }
+
+      try {
+        const audioEl = getGlobalAudioElement();
+        if (audioEl) {
+          audioEl.pause();
+          audioEl.removeAttribute('src');
+          audioEl.load();
+        }
+      } catch {}
+
+      try {
+        youtubePlayer.stop();
+      } catch {}
+
+      try {
+        audioEngine.reset();
+      } catch {}
+
+      try {
+        mediaSessionManager.updateMetadata(null, false);
+      } catch {}
+
+      setActiveBlobUrlRef(null);
+
+      onProgress?.('Wiping IndexedDB database & offline audio vault...', 40);
+
+      // 2. Wipe IndexedDB database completely
+      await audioStorage.wipeEntireDatabase();
+
+      onProgress?.('Clearing browser local & session storage...', 65);
+
+      // 3. Clear LocalStorage and SessionStorage
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.clear();
+        } catch {}
+        try {
+          sessionStorage.clear();
+        } catch {}
+      }
+
+      onProgress?.('Purging Service Worker caches & application state...', 80);
+
+      // 4. Purge Service Worker cache storage if available
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        try {
+          const cacheKeys = await window.caches.keys();
+          await Promise.all(cacheKeys.map((k) => window.caches.delete(k)));
+        } catch {}
+      }
+
+      // 5. Reset DOM theme attributes
+      if (typeof document !== 'undefined') {
+        try {
+          document.documentElement.setAttribute('data-theme', 'default');
+          document.documentElement.setAttribute('data-color-mode', 'dark');
+          document.documentElement.classList.remove('light');
+          document.documentElement.classList.add('dark');
+        } catch {}
+      }
+
+      onProgress?.('Restoring pristine factory catalog & settings...', 95);
+
+      // 6. Reset in-memory state to pristine factory defaults
+      const initialFavoritesPlaylist = ensureSystemFavoritesPlaylist(INITIAL_PLAYLISTS, INITIAL_TRACKS);
+
+      updateState({
+        tracks: INITIAL_TRACKS,
+        queue: INITIAL_TRACKS,
+        history: [],
+        currentTrack: null,
+        isPlaying: false,
+        isBuffering: false,
+        currentTime: 0,
+        duration: 0,
+        volume: 0.85,
+        isMuted: false,
+        shuffle: false,
+        repeatMode: 'all',
+        activeTab: 'home',
+        selectedArtistName: null,
+        artistViewState: {
+          viewMode: 'grid',
+          sortBy: 'trackCount',
+          filterGenre: 'ALL',
+          searchQuery: '',
+        },
+        isFullPlayerOpen: false,
+        isCompactMode: false,
+        isBackgroundMode: false,
+        isLyricsOpen: false,
+        isEqualizerModalOpen: false,
+        isYouTubeImportModalOpen: false,
+        isAddToPlaylistModalOpen: false,
+        addToPlaylistTarget: null,
+        isSongAssistantModalOpen: false,
+        songAssistantTargetTrack: null,
+        isLeftSidebarCollapsed: true,
+        isRightPanelOpen: false,
+        rightPanelTab: 'now_playing',
+        activeLyricIndex: 0,
+        dynamicColors: DEFAULT_THEME_COLORS,
+        audioSettings: DEFAULT_AUDIO_SETTINGS,
+        customization: DEFAULT_CUSTOMIZATION,
+        apiKeyConfig: INITIAL_API_KEY_CONFIG,
+        remoteDrives: INITIAL_REMOTE_DRIVES,
+        localFolders: [],
+        playlists: initialFavoritesPlaylist,
+        failoverLogs: [],
+        cachedOfflineTrackIds: [],
+        searchQuery: '',
+        selectedTaggingTrackIds: [],
+        libraryViewState: {
+          viewMode: 'list',
+          sortBy: 'title',
+          activeShelf: 'all',
+          scrollOffset: 0,
+        },
+        aiMagicViewState: {
+          magicMode: 'sharded_playlist',
+          vibeQuery: '',
+          vibeResults: [],
+          vibeExplanation: '',
+        },
+        isAiProcessing: false,
+        aiStatusMessage: '',
+        isAiTaskModalOpen: false,
+        aiTask: null,
+        aiTaskHistory: [],
+        isEndlessRadioEnabled: true,
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+        isStorageLoaded: true,
+        activePlaybackEngine: 'html5',
+        playbackError: null,
+        lastLeftOffSession: null,
+      });
+
+      // 7. Seed fresh IndexedDB with initial factory defaults so subsequent reloads are immediately initialized
+      try {
+        await audioStorage.saveTracks(INITIAL_TRACKS);
+        await audioStorage.savePlaylists(initialFavoritesPlaylist);
+        await audioStorage.saveRemoteDrives(INITIAL_REMOTE_DRIVES);
+        await audioStorage.saveApiKeyConfig(INITIAL_API_KEY_CONFIG);
+        await audioStorage.saveAudioSettings(DEFAULT_AUDIO_SETTINGS);
+        await audioStorage.saveCustomizationSettings(DEFAULT_CUSTOMIZATION);
+        await audioStorage.setStorageInitialized();
+      } catch (saveErr) {
+        console.warn('Post-reset seeding warning (non-fatal):', saveErr);
+      }
+
+      onProgress?.('Complete! App reset to brand new state.', 100);
+      notify.success('Factory Reset Complete', 'All site data erased. The app is fresh and newly installed.');
+    } catch (err: any) {
+      console.error('Factory reset error:', err);
+      notify.error('Reset Failed', err?.message || 'Could not complete factory reset.');
+      throw err;
     }
   },
 };

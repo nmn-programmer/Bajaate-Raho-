@@ -5,6 +5,7 @@ import { motion, AnimatePresence, Reorder } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { FullScreenZenScrubber, FullScreenMainScrubber } from './FullScreenScrubberLeaf';
+import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui/Dialog';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
@@ -148,22 +149,21 @@ function FullScreenPlayerModal() {
   const lastTapRef = useRef<number>(0);
 
   // Recent Playlist Helper
-  const [recentPlaylist, setRecentPlaylist] = useState<{ id: string; name: string } | null>(() => {
+  const [recentPlaylist, setRecentPlaylist] = useState<{ id: string; name: string } | null>(null);
+
+  useEffect(() => {
     try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('bajaate_recent_playlist');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (new Date().getTime() - parsed.timestamp < 5 * 60 * 1000) {
-            return { id: parsed.id, name: parsed.name };
-          }
+      const stored = localStorage.getItem('bajaate_recent_playlist');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (new Date().getTime() - parsed.timestamp < 5 * 60 * 1000) {
+          setRecentPlaylist({ id: parsed.id, name: parsed.name });
         }
       }
     } catch {
       // ignore
     }
-    return null;
-  });
+  }, []);
 
   // Lock Body Scroll when full-screen modal is open
   useEffect(() => {
@@ -450,17 +450,8 @@ function FullScreenPlayerModal() {
       {...physics.modalPhysics}
       className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none bg-slate-950 text-slate-100 font-sans"
     >
-      {/* 1. DYNAMIC ATMOSPHERIC PRE-COMPUTED GRADIENTS (Zero live Gaussian blur cost on GPU compositor) */}
-      <div
-        className="absolute inset-0 pointer-events-none z-0 overflow-hidden transition-opacity duration-700"
-        style={{
-          background: `
-            radial-gradient(circle at 50% 12%, ${dynamicColors.primary}38 0%, transparent 68%),
-            radial-gradient(circle at 85% 85%, ${dynamicColors.secondary || '#f43f5e'}26 0%, transparent 58%),
-            linear-gradient(to bottom, rgba(2, 6, 23, 0.86), rgba(2, 6, 23, 0.94) 55%, rgb(2, 6, 23))
-          `,
-        }}
-      />
+      {/* 1. DYNAMIC ATMOSPHERIC CHROMATIC MESH GRADIENT (Dual-Buffered 1.2s smooth cross-fade) */}
+      <DynamicAmbientGlow fullscreen intensity="deep" />
 
       {/* 2. MASTER STAGE HEADER BAR */}
       <header className="relative z-20 flex items-center justify-between px-3 sm:px-8 py-3.5 border-b border-slate-800/80 bg-slate-950/95">

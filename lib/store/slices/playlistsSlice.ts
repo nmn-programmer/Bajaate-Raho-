@@ -592,7 +592,7 @@ export const playlistsActions = {
   },
 
   getFrequentlyAddedPlaylist(): Playlist | null {
-    if (typeof window !== 'undefined') return null;
+    if (typeof window === 'undefined') return null;
     try {
       const stored = localStorage.getItem('bajaate_recent_playlist');
       if (stored) {

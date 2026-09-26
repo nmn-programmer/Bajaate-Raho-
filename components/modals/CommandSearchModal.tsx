@@ -23,6 +23,7 @@ import {
   X,
   Clock,
   Check,
+  User,
 } from 'lucide-react';
 
 interface CommandSearchModalProps {
@@ -33,10 +34,18 @@ interface CommandSearchModalProps {
 type NavItem = { type: 'navigation'; label: string; tab: string; icon: React.ElementType; description: string };
 type DspItem = { type: 'dsp'; label: string; action: () => void; icon: React.ElementType; description: string };
 type AiItem = { type: 'ai'; label: string; action: () => void; icon: React.ElementType; description: string };
+type ArtistItem = {
+  type: 'artist';
+  artist: string;
+  coverArt: string;
+  trackCount: number;
+  albumCount: number;
+};
 
 type ResultItem =
   | { type: 'track'; track: Track }
   | { type: 'playlist'; playlist: Playlist }
+  | ArtistItem
   | NavItem
   | DspItem
   | AiItem;
@@ -80,6 +89,13 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
         tab: 'library',
         icon: Music,
         description: 'Browse all tracks, albums, artists and local files',
+      },
+      {
+        type: 'navigation',
+        label: 'Artists & Discographies Hub',
+        tab: 'artists',
+        icon: User,
+        description: 'Explore full musician catalog, albums, ranking & tracklists',
       },
       {
         type: 'navigation',
@@ -209,6 +225,30 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       return [...navItems, ...dspItems.slice(0, 2), ...aiItems.slice(0, 2)];
     }
 
+    // Match artists across catalog
+    const artistMatchMap = new Map<string, { artist: string; coverArt: string; tracks: Track[]; albums: Set<string> }>();
+    for (const t of tracks) {
+      const a = (t.artist || '').trim();
+      if (a && a.toLowerCase().includes(q)) {
+        let entry = artistMatchMap.get(a);
+        if (!entry) {
+          entry = { artist: a, coverArt: t.coverArt, tracks: [], albums: new Set() };
+          artistMatchMap.set(a, entry);
+        }
+        entry.tracks.push(t);
+        if (t.album) entry.albums.add(t.album.trim());
+      }
+    }
+    const matchedArtists: ArtistItem[] = Array.from(artistMatchMap.values())
+      .slice(0, 3)
+      .map((entry) => ({
+        type: 'artist',
+        artist: entry.artist,
+        coverArt: entry.coverArt,
+        trackCount: entry.tracks.length,
+        albumCount: Math.max(1, entry.albums.size),
+      }));
+
     // Match tracks
     const matchedTracks = tracks
       .filter(
@@ -243,12 +283,14 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       (a) => a.label.toLowerCase().includes(q) || a.description.toLowerCase().includes(q)
     );
 
-    return [...matchedTracks, ...matchedPlaylists, ...filteredNav, ...filteredDsp, ...filteredAi];
+    return [...matchedArtists, ...matchedTracks, ...matchedPlaylists, ...filteredNav, ...filteredDsp, ...filteredAi];
   }, [query, tracks, playlists, currentTrack, actions]);
 
   const handleSelect = (item: ResultItem) => {
     if (item.type === 'track') {
       actions.playTrack(item.track);
+    } else if (item.type === 'artist') {
+      actions.openArtist(item.artist);
     } else if (item.type === 'playlist') {
       actions.setActiveTab('playlists');
     } else if (item.type === 'navigation') {
@@ -334,6 +376,41 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
           ) : (
             results.map((item, idx) => {
               const isSelected = idx === selectedIndex;
+
+              if (item.type === 'artist') {
+                return (
+                  <div
+                    key={`artist-${item.artist}`}
+                    onClick={() => handleSelect(item)}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    className={`flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 transition-colors ${
+                      isSelected ? 'bg-orange-500/20 text-white' : 'hover:bg-slate-800/60 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-slate-950 border border-orange-500/30 shadow-sm">
+                        <img src={item.coverArt} alt={item.artist} className="h-full w-full object-cover" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className={`truncate text-xs sm:text-sm font-bold ${isSelected ? 'text-orange-400' : 'text-white'}`}>
+                            {item.artist}
+                          </p>
+                          <span className="rounded bg-orange-500/20 px-1.5 py-0.2 text-[9px] font-bold text-orange-400">
+                            ARTIST
+                          </span>
+                        </div>
+                        <p className="truncate text-[11px] text-slate-400">
+                          {item.trackCount} {item.trackCount === 1 ? 'song' : 'songs'} • {item.albumCount} {item.albumCount === 1 ? 'release' : 'releases'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                      VIEW
+                    </span>
+                  </div>
+                );
+              }
 
               if (item.type === 'track') {
                 const track = item.track;

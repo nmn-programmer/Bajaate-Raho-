@@ -97,19 +97,19 @@ export function SettingsView() {
   }, []);
 
   // Sleep Timer Countdown State
-  const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(() => {
-    if (!audioSettings.sleepTimerDuration || !audioSettings.sleepTimerEndAt) return null;
-    return Math.max(0, Math.ceil((audioSettings.sleepTimerEndAt - Date.now()) / 1000));
-  });
+  const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
 
   useEffect(() => {
     if (!audioSettings.sleepTimerDuration || !audioSettings.sleepTimerEndAt) {
+      setRemainingSleepSeconds(null);
       return;
     }
-    const interval = setInterval(() => {
+    const updateRemaining = () => {
       const remaining = Math.max(0, Math.ceil((audioSettings.sleepTimerEndAt! - Date.now()) / 1000));
       setRemainingSleepSeconds(remaining);
-    }, 1000);
+    };
+    updateRemaining();
+    const interval = setInterval(updateRemaining, 1000);
     return () => clearInterval(interval);
   }, [audioSettings.sleepTimerDuration, audioSettings.sleepTimerEndAt]);
 
@@ -130,7 +130,7 @@ export function SettingsView() {
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-white">App Settings & Audio Engine Hub</h2>
             <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-[10px] font-bold text-orange-400 border border-orange-500/30">
-              v3.0.0
+              v5.0.0
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">

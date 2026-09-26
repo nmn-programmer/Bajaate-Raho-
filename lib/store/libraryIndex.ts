@@ -11,6 +11,14 @@ export interface ArtistAggregate {
   artist: string;
   coverArt: string;
   tracks: Track[];
+  albumCount: number;
+  albums: string[];
+  totalDurationSec: number;
+  formattedDuration: string;
+  totalPlays: number;
+  dominantGenre: string;
+  genres: string[];
+  topTrack: Track | null;
 }
 
 export interface GenreAggregate {
@@ -86,23 +94,95 @@ export function getArtistsAggregate(tracks: Track[]): ArtistAggregate[] {
   ensureCacheFreshness(tracks);
   if (cachedArtists) return cachedArtists;
 
-  const map = new Map<string, ArtistAggregate>();
+  const map = new Map<string, {
+    artist: string;
+    coverArt: string;
+    tracks: Track[];
+    albumSet: Set<string>;
+    genreCountMap: Map<string, number>;
+    totalDurationSec: number;
+    totalPlays: number;
+    topTrack: Track | null;
+  }>();
+
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i];
-    const artistName = t.artist || 'Unknown Artist';
-    const existing = map.get(artistName);
-    if (!existing) {
-      map.set(artistName, {
+    const artistName = t.artist ? t.artist.trim() : 'Unknown Artist';
+    let entry = map.get(artistName);
+
+    if (!entry) {
+      entry = {
         artist: artistName,
         coverArt: t.coverArt,
-        tracks: [t],
-      });
-    } else {
-      existing.tracks.push(t);
+        tracks: [],
+        albumSet: new Set<string>(),
+        genreCountMap: new Map<string, number>(),
+        totalDurationSec: 0,
+        totalPlays: 0,
+        topTrack: t,
+      };
+      map.set(artistName, entry);
+    }
+
+    entry.tracks.push(t);
+    if (t.album) {
+      entry.albumSet.add(t.album.trim());
+    }
+    const g = (t.genre || 'Other').trim();
+    entry.genreCountMap.set(g, (entry.genreCountMap.get(g) || 0) + 1);
+
+    const dur = t.duration || 0;
+    entry.totalDurationSec += dur;
+    const plays = t.playCount || 0;
+    entry.totalPlays += plays;
+
+    if (!entry.topTrack || plays > (entry.topTrack.playCount || 0)) {
+      entry.topTrack = t;
+    }
+    // Prefer higher quality or non-default coverArt if available
+    if (t.coverArt && (!entry.coverArt || entry.coverArt.includes('default') || entry.coverArt.includes('placeholder'))) {
+      entry.coverArt = t.coverArt;
     }
   }
 
-  cachedArtists = Array.from(map.values());
+  const result: ArtistAggregate[] = [];
+  for (const entry of map.values()) {
+    // Determine dominant genre
+    let dominantGenre = 'Various';
+    let maxGenreCount = 0;
+    for (const [gen, count] of entry.genreCountMap.entries()) {
+      if (count > maxGenreCount) {
+        maxGenreCount = count;
+        dominantGenre = gen;
+      }
+    }
+
+    const totalSec = entry.totalDurationSec;
+    let formattedDuration = '';
+    if (totalSec >= 3600) {
+      formattedDuration = `${(totalSec / 3600).toFixed(1)} hrs`;
+    } else {
+      formattedDuration = `${Math.floor(totalSec / 60)} min`;
+    }
+
+    const albums = Array.from(entry.albumSet);
+
+    result.push({
+      artist: entry.artist,
+      coverArt: entry.coverArt,
+      tracks: entry.tracks,
+      albumCount: Math.max(1, albums.length),
+      albums,
+      totalDurationSec: totalSec,
+      formattedDuration,
+      totalPlays: entry.totalPlays,
+      dominantGenre,
+      genres: Array.from(entry.genreCountMap.keys()),
+      topTrack: entry.topTrack,
+    });
+  }
+
+  cachedArtists = result;
   return cachedArtists;
 }
 

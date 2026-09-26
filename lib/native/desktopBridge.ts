@@ -482,8 +482,17 @@ export const desktopBridge = {
     // 1. Tauri Native Desktop mode: stream directly from file path
     if (isTauri() && track.filePath) {
       try {
-        const { convertFileSrc } = await import('@tauri-apps/api/core');
-        return convertFileSrc(track.filePath);
+        const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
+        let targetPath = track.filePath;
+        try {
+          const resolved = await invoke<string>('resolve_audio_path', { filePath: track.filePath });
+          if (resolved) {
+            targetPath = resolved;
+          }
+        } catch {
+          // Fall back to original file path if resolution is not needed
+        }
+        return convertFileSrc(targetPath);
       } catch {
         return `asset://${track.filePath}`;
       }
@@ -677,6 +686,7 @@ export const desktopBridge = {
       genre?: string;
       coverArtUrl?: string;
       lyrics?: string;
+      lrcLyrics?: string;
     }
   ): Promise<boolean> {
     if (isTauri() && filePath) {
@@ -692,7 +702,7 @@ export const desktopBridge = {
             year: tags.year,
             genre: tags.genre,
             comment: '',
-            lrcLyrics: tags.lyrics,
+            lrcLyrics: tags.lrcLyrics || tags.lyrics,
             coverArtBase64: imgData?.dataBase64,
             coverArtMime: imgData?.mimeType,
           },
@@ -704,5 +714,24 @@ export const desktopBridge = {
       }
     }
     return false;
+  },
+
+  /**
+   * Write track tags alias for desktop bridge
+   */
+  async writeTrackTags(
+    filePath: string,
+    tags: {
+      title?: string;
+      artist?: string;
+      album?: string;
+      year?: number;
+      genre?: string;
+      coverArtUrl?: string;
+      lyrics?: string;
+      lrcLyrics?: string;
+    }
+  ): Promise<boolean> {
+    return this.saveTagsToAudioFile(filePath, tags);
   },
 };

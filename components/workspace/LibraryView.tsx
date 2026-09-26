@@ -7,6 +7,7 @@ import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
 import { getSortedTracks } from '@/lib/store/libraryIndex';
+import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import {
   Play,
   Shuffle,
@@ -27,6 +28,7 @@ import {
   FolderPlus,
   FolderOpen,
   Info,
+  User,
   ListPlus,
   X,
   Trash2,
@@ -217,8 +219,8 @@ export function LibraryView() {
     }
   };
 
-  const handleToggleSelect = (id: string, idx?: number, isAlt?: boolean) => {
-    if (isAlt && lastSelectedIndexRef.current !== null && idx !== undefined && sortedTracks) {
+  const handleToggleSelect = (id: string, idx?: number, isRange?: boolean, isToggle?: boolean) => {
+    if (isRange && lastSelectedIndexRef.current !== null && idx !== undefined && sortedTracks) {
       const start = Math.min(lastSelectedIndexRef.current, idx);
       const end = Math.max(lastSelectedIndexRef.current, idx);
       const rangeIds = sortedTracks.slice(start, end + 1).map((t) => t.id);
@@ -552,11 +554,11 @@ export function LibraryView() {
         </button>
       </div>
 
-      {/* Bulk Operations Floating Toolbar */}
+      {/* Floating Batch Action Dock */}
       {selectedTaggingTrackIds.length > 0 && (
-        <div className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-orange-500/40 bg-slate-950/95 backdrop-blur-xl p-3 shadow-xl shadow-orange-500/10 animate-fadeIn">
+        <div className="fixed bottom-24 md:bottom-22 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/50 bg-slate-950/95 backdrop-blur-2xl px-4 py-2.5 shadow-2xl shadow-orange-500/20 max-w-4xl w-[94%] animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-black text-slate-950">
+            <span className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
               {selectedTaggingTrackIds.length} Selected
             </span>
             <button
@@ -570,23 +572,23 @@ export function LibraryView() {
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={handleBulkPlay}
-              className="flex items-center gap-1 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all"
+              className="flex items-center gap-1 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-sm active:scale-95"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Play</span>
+              <span>Play ({selectedTaggingTrackIds.length})</span>
             </button>
 
             <button
               onClick={handleBulkAddToQueue}
-              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all"
+              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all active:scale-95"
             >
               <ListMusic className="h-3.5 w-3.5 text-orange-400" />
-              <span>Queue</span>
+              <span>Queue ({selectedTaggingTrackIds.length})</span>
             </button>
 
             <button
               onClick={() => actions.openAddToPlaylistModal(selectedTaggingTrackIds)}
-              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all"
+              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all active:scale-95"
             >
               <ListPlus className="h-3.5 w-3.5 text-rose-400" />
               <span>Playlist</span>
@@ -594,32 +596,20 @@ export function LibraryView() {
 
             <button
               onClick={handleBulkCacheOffline}
-              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all"
+              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all active:scale-95"
             >
               <Download className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Save Offline</span>
+              <span>Offline</span>
             </button>
 
             <button
               onClick={() => {
                 actions.setActiveTab('tagging');
               }}
-              className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-md shadow-orange-500/20"
+              className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-md shadow-orange-500/20 active:scale-95"
             >
               <Sparkles className="h-3.5 w-3.5 fill-current" />
-              <span>Smart Identify</span>
-            </button>
-
-            <button
-              onClick={() => {
-                actions.enrichBatchTracksWithAI(selectedTaggingTrackIds);
-                notify.info('AI batch enrichment queued', `${selectedTaggingTrackIds.length} tracks`);
-              }}
-              disabled={isAiProcessing}
-              className="flex items-center gap-1 rounded-xl bg-purple-600 hover:bg-purple-700 px-3 py-1.5 text-xs font-bold text-white transition-all disabled:opacity-50"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>AI Enrich</span>
+              <span>Batch AI Tag</span>
             </button>
 
             <button
@@ -628,7 +618,7 @@ export function LibraryView() {
               title="Delete all selected tracks from library & playlists"
             >
               <Trash2 className="h-3.5 w-3.5 text-rose-400" />
-              <span>Delete ({selectedTaggingTrackIds.length})</span>
+              <span>Delete</span>
             </button>
 
             <button
@@ -660,42 +650,63 @@ export function LibraryView() {
 
       {/* Empty State */}
       {isStorageLoaded && sortedTracks.length === 0 && (!isAiProcessing || tracks.length > 0) && (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/20 p-12 text-center space-y-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400">
-            {tracks.length === 0 ? <Music className="h-7 w-7" /> : <Search className="h-7 w-7" />}
+        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 p-10 sm:p-14 text-center space-y-5">
+          <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-orange-500/10 border border-orange-500/20 text-orange-400 shadow-xl shadow-orange-500/10">
+            {tracks.length === 0 ? <Music className="h-8 w-8" /> : <Search className="h-8 w-8" />}
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white">
-              {tracks.length === 0 ? 'Your Audio Library is Empty' : 'No Tracks Matched Your Filters'}
+            <h3 className="text-base sm:text-lg font-black text-white">
+              {tracks.length === 0 ? 'No songs added yet' : 'No Tracks Matched Your Filters'}
             </h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm">
+            <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
               {tracks.length === 0
-                ? 'Import your local audio collection or connect WebDAV/S3 remote storage drives to get started.'
-                : `No results found for current shelf filter "${activeShelf}" or query "${searchQuery}".`}
+                ? 'Your music library is clean and ready. Add your audio tracks, scan local music folders, or stream from your cloud drives.'
+                : `No results found for filter "${activeShelf}" or query "${searchQuery}".`}
             </p>
           </div>
           {tracks.length === 0 ? (
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
               <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20"
+                className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
               >
-                Import Local Audio
+                <FolderPlus className="h-4 w-4" />
+                <span>Import Audio Files</span>
               </button>
               <button
-                onClick={() => actions.setActiveTab('drives')}
-                className="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-200"
+                type="button"
+                onClick={() => actions.importDeviceMusicFolder()}
+                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-300 active:scale-95 transition-all cursor-pointer"
               >
-                Connect Remote Drive
+                <FolderOpen className="h-4 w-4" />
+                <span>Scan Music Folder</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.toggleYouTubeImportModal(true)}
+                className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-4 py-2.5 text-xs font-bold text-rose-300 active:scale-95 transition-all cursor-pointer"
+              >
+                <Zap className="h-4 w-4" />
+                <span>Add Stream / YouTube</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.setActiveTab('drives')}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 active:scale-95 transition-all cursor-pointer"
+              >
+                <HardDrive className="h-4 w-4 text-slate-400" />
+                <span>Connect Drive</span>
               </button>
             </div>
           ) : (
             <button
+              type="button"
               onClick={() => {
                 actions.setSearchQuery('');
                 setActiveShelf('all');
               }}
-              className="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-orange-400"
+              className="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-orange-400 cursor-pointer"
             >
               Reset Filters & Search
             </button>
@@ -756,14 +767,40 @@ export function LibraryView() {
                       width: '100%',
                       transform: `translateY(${virtualRow.start}px)`,
                     }}
+                    data-context-type="track"
+                    data-track-id={track.id}
+                    draggable={true}
+                    onDragStart={(e) => {
+                      const idsToDrag = selectedTaggingTrackIds.includes(track.id)
+                        ? selectedTaggingTrackIds
+                        : [track.id];
+                      e.dataTransfer.setData('application/json', JSON.stringify({ trackIds: idsToDrag }));
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    onContextMenu={(e) => {
+                      let batch: Track[] | undefined = undefined;
+                      if (selectedTaggingTrackIds.includes(track.id) && selectedTaggingTrackIds.length > 1) {
+                        batch = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+                      }
+                      openContextMenuGlobal(e, {
+                        type: 'track',
+                        track,
+                        selectedTracks: batch,
+                      });
+                    }}
                     onMouseDown={() => handleTouchStart(track.id, idx)}
                     onMouseUp={handleTouchEnd}
                     onTouchStart={() => handleTouchStart(track.id, idx)}
                     onTouchEnd={handleTouchEnd}
                     onClick={(e) => {
                       if (isLongPressTriggeredRef.current) return;
-                      if (selectedTaggingTrackIds.length > 0) {
-                        handleToggleSelect(track.id, idx, e.altKey);
+                      const isRange = e.shiftKey;
+                      const isToggle = e.ctrlKey || e.metaKey;
+                      if (isRange || isToggle) {
+                        e.preventDefault();
+                        handleToggleSelect(track.id, idx, isRange, isToggle);
+                      } else if (selectedTaggingTrackIds.length > 0) {
+                        handleToggleSelect(track.id, idx, false, false);
                       } else {
                         actions.playTrack(track, sortedTracks);
                       }
@@ -866,7 +903,37 @@ export function LibraryView() {
             return (
               <div
                 key={track.id}
-                onClick={() => actions.playTrack(track, sortedTracks)}
+                data-context-type="track"
+                data-track-id={track.id}
+                draggable={true}
+                onDragStart={(e) => {
+                  const idsToDrag = selectedTaggingTrackIds.includes(track.id)
+                    ? selectedTaggingTrackIds
+                    : [track.id];
+                  e.dataTransfer.setData('application/json', JSON.stringify({ trackIds: idsToDrag }));
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+                onContextMenu={(e) => {
+                  let batch: Track[] | undefined = undefined;
+                  if (selectedTaggingTrackIds.includes(track.id) && selectedTaggingTrackIds.length > 1) {
+                    batch = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+                  }
+                  openContextMenuGlobal(e, {
+                    type: 'track',
+                    track,
+                    selectedTracks: batch,
+                  });
+                }}
+                onClick={(e) => {
+                  const isRange = e.shiftKey;
+                  const isToggle = e.ctrlKey || e.metaKey;
+                  if (isRange || isToggle) {
+                    e.preventDefault();
+                    handleToggleSelect(track.id, undefined, isRange, isToggle);
+                  } else {
+                    actions.playTrack(track, sortedTracks);
+                  }
+                }}
                 className={`group cursor-pointer rounded-2xl border p-3 transition-all content-visibility-grid ${
                   isCurrent
                     ? 'border-orange-500/50 bg-gradient-to-b from-orange-500/15 to-slate-900 shadow-lg shadow-orange-500/10'
@@ -1070,6 +1137,18 @@ export function LibraryView() {
                 >
                   <Sparkles className="h-4 w-4 text-orange-400" />
                   <span>Smart Identification (5-Stage Pipeline)</span>
+                </button>
+
+                {/* Go to Artist Discography */}
+                <button
+                  onClick={() => {
+                    actions.openArtist(activeMenuTrack.artist);
+                    setActiveMenuTrack(null);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-orange-500/10 text-slate-200 hover:text-white transition-colors"
+                >
+                  <User className="h-4 w-4 text-orange-400" />
+                  <span className="truncate">Go to Artist ({activeMenuTrack.artist})</span>
                 </button>
 
                 {/* View Song Information Details */}

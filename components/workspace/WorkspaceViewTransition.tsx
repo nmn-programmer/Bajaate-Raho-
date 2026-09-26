@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useState, useMemo } from 'react';
+import { motion, TargetAndTransition, Transition } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
 
@@ -25,16 +25,74 @@ const TAB_VERTICAL_ORIGIN_MAP: Record<string, string> = {
   customizer: '0px 465px',
 };
 
+// Distinct Per-Tab Motion Archetypes tailored to each section's semantic function
+const TAB_SPECIFIC_ANIMATIONS: Record<
+  string,
+  {
+    initial: Record<string, any>;
+    animate: Record<string, any>;
+    transition: Transition;
+  }
+> = {
+  home: {
+    initial: { opacity: 0, y: -12, scale: 0.985 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    transition: { type: 'spring', stiffness: 380, damping: 28, mass: 0.5 },
+  },
+  library: {
+    initial: { opacity: 0, y: 16 },
+    animate: { opacity: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 420, damping: 30, mass: 0.45 },
+  },
+  playlists: {
+    initial: { opacity: 0, scale: 0.96, y: 10 },
+    animate: { opacity: 1, scale: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 360, damping: 26, mass: 0.5 },
+  },
+  ai_magic: {
+    initial: { opacity: 0, scale: 0.97, filter: 'blur(6px)' },
+    animate: { opacity: 1, scale: 1, filter: 'blur(0px)' },
+    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
+  },
+  tagging: {
+    initial: { opacity: 0, x: 20 },
+    animate: { opacity: 1, x: 0 },
+    transition: { type: 'spring', stiffness: 400, damping: 28, mass: 0.5 },
+  },
+  offline: {
+    initial: { opacity: 0, scale: 0.98, y: 10 },
+    animate: { opacity: 1, scale: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 380, damping: 28, mass: 0.5 },
+  },
+  drives: {
+    initial: { opacity: 0, x: -16 },
+    animate: { opacity: 1, x: 0 },
+    transition: { type: 'spring', stiffness: 390, damping: 28, mass: 0.5 },
+  },
+  equalizer: {
+    initial: { opacity: 0, scale: 0.97, y: 12 },
+    animate: { opacity: 1, scale: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 370, damping: 27, mass: 0.5 },
+  },
+  settings: {
+    initial: { opacity: 0, y: 14 },
+    animate: { opacity: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
+  },
+  customizer: {
+    initial: { opacity: 0, y: 14 },
+    animate: { opacity: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
+  },
+};
+
 /**
  * WorkspaceViewTransition provides smooth physics-based transitions
- * when navigating between workspace views.
- * Uses mode="wait" so outgoing views gracefully exit before the incoming
- * view enters, eliminating layout conflicts, scroll jumps, and double-render flashes.
+ * when navigating between workspace views, with distinct motion personalities per tab.
  */
 export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTransitionProps) {
   const [customization] = usePlayerStore((s) => s.customization);
   const physics = useMotionPhysics();
-  const variants = physics.pageTransitionVariants;
   const transformOrigin = TAB_VERTICAL_ORIGIN_MAP[viewKey] || '0% 40%';
 
   const [prevViewKey, setPrevViewKey] = useState(viewKey);
@@ -45,11 +103,10 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
     setIsAnimating(true);
   }
 
-  // Pure CSS/Opacity Crossfade Alternative for Low-Spec / Battery-Saver Modes:
-  // When batterySaverPreset is enabled, bypass Framer Motion spring calculations entirely.
+  // Pure CSS/Opacity Crossfade Alternative for Low-Spec / Battery-Saver Modes
   const isBatterySaver = Boolean(customization?.batterySaverPreset || customization?.powerSaverMode);
 
-  if (isBatterySaver) {
+  if (isBatterySaver || customization?.reduceMotion) {
     return (
       <div
         key={viewKey}
@@ -61,15 +118,20 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
     );
   }
 
-  // Windows 11 Native Navigation: Instant concurrent mounting without sequential unmount wait delay.
-  // The new view renders immediately at t=0 and smoothly glides into place on the GPU compositor thread.
+  // Distinct Per-Tab Motion Archetype with fallback to global physics preset
+  const tabAnim = TAB_SPECIFIC_ANIMATIONS[viewKey] || {
+    initial: physics.pageTransitionVariants.initial,
+    animate: physics.pageTransitionVariants.animate,
+    transition: physics.pageTransitionVariants.transition,
+  };
+
   return (
     <motion.div
       key={viewKey}
       id={`workspace-view-${viewKey}`}
-      initial={variants.initial}
-      animate={variants.animate}
-      transition={variants.transition}
+      initial={tabAnim.initial}
+      animate={tabAnim.animate}
+      transition={tabAnim.transition}
       onAnimationComplete={() => {
         setIsAnimating(false);
       }}

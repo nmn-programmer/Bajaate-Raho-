@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Bajaate Raho
 Comment=Ultra power-efficient high-fidelity desktop music player & tagging studio
-Exec=bajaate-raho %U
+Exec=env GDK_BACKEND=wayland,x11 WEBKIT_FORCE_COMPOSITING_MODE=1 WEBKIT_DISABLE_COMPOSITING_MODE=0 WEBKIT_DISABLE_DMABUF_RENDERER=0 bajaate-raho %U
 Icon=bajaate-raho
 Terminal=false
 Type=Application

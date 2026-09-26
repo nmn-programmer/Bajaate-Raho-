@@ -24,6 +24,9 @@ const preloadTabChunk = (tab: PlayerState['activeTab']) => {
     case 'library':
       import('@/components/workspace/LibraryView');
       break;
+    case 'artists':
+      import('@/components/workspace/ArtistsView');
+      break;
     case 'playlists':
       import('@/components/workspace/PlaylistsView');
       break;
@@ -47,10 +50,11 @@ const preloadTabChunk = (tab: PlayerState['activeTab']) => {
 
 export function NavigationSidebar() {
   const [
-    { trackCount, dirtyTagsCount, playlistsCount, remoteDrivesCount, offlineCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
+    { trackCount, artistsCount, dirtyTagsCount, playlistsCount, remoteDrivesCount, offlineCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
     actions,
   ] = usePlayerStore((s) => ({
     trackCount: s.tracks.length,
+    artistsCount: new Set(s.tracks.map((t) => (t.artist || '').trim()).filter(Boolean)).size,
     dirtyTagsCount: s.tracks.filter((t) => t.tagsDirty).length,
     playlistsCount: s.playlists.length,
     remoteDrivesCount: s.remoteDrives.length,
@@ -65,6 +69,7 @@ export function NavigationSidebar() {
   const discoverItems: NavItem[] = [
     { id: 'home', label: 'Home & For You' },
     { id: 'library', label: 'Audio Library', badge: trackCount },
+    { id: 'artists', label: 'Artists', badge: artistsCount },
     { id: 'playlists', label: 'Playlists', badge: playlistsCount },
     { id: 'ai_magic', label: 'AI Magic & Vibes' },
     { id: 'tagging', label: 'Smart Identification', badge: dirtyTagsCount || undefined },
@@ -160,15 +165,15 @@ export function NavigationSidebar() {
     <aside
       id="left-navigation-sidebar"
       className={`shrink-0 flex flex-col justify-between border-r border-slate-800/80 bg-slate-950/80 backdrop-blur-xl hidden md:flex transition-[width,padding] duration-200 ease-[cubic-bezier(0.1,0.9,0.2,1)] h-full overflow-hidden select-none z-20 ${
-        isCollapsed ? 'w-[72px] p-2.5' : 'w-60 lg:w-64 p-3.5'
+        isCollapsed ? 'w-[72px] p-2.5 pb-6' : 'w-60 lg:w-64 p-3.5 pb-8'
       }`}
       style={{ contain: 'layout paint' }}
     >
-      <div className="flex flex-col h-full justify-between overflow-hidden">
-        {/* Top: Header & Discover Navigation */}
-        <div className="flex flex-col overflow-y-auto overflow-x-hidden scrollbar-spotify space-y-4">
+      <div className="flex flex-col h-full justify-between min-h-0 overflow-hidden">
+        {/* Top: Header & Discover Navigation (Independently scrollable) */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden scrollbar-spotify space-y-3.5 pr-0.5 pb-2">
           {/* Navigation Header & Collapse Control */}
-          <div className="flex items-center justify-between px-1.5 py-1">
+          <div className="flex items-center justify-between px-1.5 py-1 shrink-0">
             {!isCollapsed && (
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Main / Discover
@@ -199,8 +204,8 @@ export function NavigationSidebar() {
           </nav>
         </div>
 
-        {/* Bottom Pinned: Library & System Section */}
-        <div className="border-t border-slate-800/80 pt-3 space-y-1">
+        {/* Bottom Pinned: Library & System Section (Elevated with extra bottom padding & margin) */}
+        <div className="shrink-0 border-t border-slate-800/80 pt-3 pb-3 mb-2 space-y-1 mt-auto">
           {!isCollapsed && (
             <div className="px-1.5 pb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">

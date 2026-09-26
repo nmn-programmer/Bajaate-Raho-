@@ -69,6 +69,8 @@ export function ResumeLeftOffBanner() {
     switch (tab) {
       case 'library':
         return 'Music Library';
+      case 'artists':
+        return 'Artists Hub';
       case 'drives':
         return 'Remote Drives';
       case 'ai_magic':

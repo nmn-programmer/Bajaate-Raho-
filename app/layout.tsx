@@ -57,9 +57,41 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Bajaate Raho!',
+  operatingSystem: 'Windows, Linux, macOS, Android, iOS, Web',
+  applicationCategory: 'MultimediaApplication',
+  softwareVersion: '5.0.0',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+  description:
+    'Smart High-Performance Web & Desktop Audio Player with remote storage drives, real-time DSP, AI metadata tagging, synced lyrics, and offline playback.',
+  featureList: [
+    '10-Band Graphic Equalizer with Presets',
+    'Center Vocal Phase Cancellation & Spatial Stereo Widening',
+    'Chromaprint Acoustic Fingerprinting & AI Metadata Tagging',
+    'Multi-Cloud Remote Storage Drives (S3, WebDAV, Google Drive)',
+    'IndexedDB Offline Song Caching & Vault',
+    'Time-Synced Karaoke Lyrics with Auto-Pacing',
+    'Zero-Copy DMA-BUF Wayland 120Hz Hardware Compositing',
+  ],
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        <script
+          id="schema-org-jsonld"
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      </head>
       <body className="bg-slate-950 text-slate-100 h-screen h-[100dvh] w-screen max-w-[100vw] overflow-hidden antialiased selection:bg-orange-500 selection:text-white" suppressHydrationWarning>
         <script
           id="theme-bootstrap-prehydrate"
