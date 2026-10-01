@@ -37,6 +37,47 @@ export function incrementConsecutiveErrorCount(): number {
   return consecutiveErrorCount;
 }
 
+export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason?: string) {
+  consecutiveErrorCount++;
+
+  if (consecutiveErrorCount < 2) {
+    if (failedTrack) {
+      notify.error(`Skipped "${failedTrack.title}"`, 'Audio stream unavailable — skipping to next song');
+    }
+    if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
+    autoSkipTimeoutId = setTimeout(() => {
+      playerStoreActions.nextTrack?.(true);
+    }, 600);
+  } else {
+    // Trip the circuit breaker!
+    consecutiveErrorCount = 0;
+    if (autoSkipTimeoutId) {
+      clearTimeout(autoSkipTimeoutId);
+      autoSkipTimeoutId = null;
+    }
+    updateState({
+      isPlaying: false,
+      isBuffering: false,
+      playbackError: {
+        trackId: failedTrack?.id || '',
+        trackTitle: failedTrack?.title || '',
+        message: 'Playback Paused: Multiple unplayable files encountered in queue. Please verify local folder permissions or file paths.',
+      },
+    });
+
+    if (globalAudioElement) {
+      try {
+        globalAudioElement.pause();
+      } catch {}
+    }
+
+    notify.error(
+      'Playback Paused',
+      'Playback Paused: Multiple unplayable files encountered in queue. Please verify local folder permissions or file paths.'
+    );
+  }
+}
+
 export async function safeFetchJson<T = any>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, options);
   const text = await res.text();
@@ -288,7 +329,7 @@ export let globalState: PlayerState = {
   isAiTaskModalOpen: false,
   aiTask: null,
   aiTaskHistory: [],
-  isEndlessRadioEnabled: true,
+  isEndlessRadioEnabled: false,
   isOnline: true,
   isStorageLoaded: false,
   activePlaybackEngine: 'html5',
@@ -456,6 +497,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('canplay', () => {
+      consecutiveErrorCount = 0;
       syncElementDuration();
       if (globalState.isBuffering) {
         updateState({ isBuffering: false });
@@ -633,33 +675,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         return;
       }
 
-      consecutiveErrorCount++;
-
-      updateState({
-        isPlaying: false,
-        isBuffering: false,
-        playbackError: track
-          ? {
-              trackId: track.id,
-              trackTitle: track.title,
-              message: `Audio playback failed for "${track.title}". Auto-skipping...`,
-            }
-          : null,
-      });
-
-      const maxErrors = Math.max(1, globalState.queue.length || globalState.tracks.length || 1);
-      if (consecutiveErrorCount <= maxErrors) {
-        if (track) {
-          notify.error(`Skipped "${track.title}"`, 'Audio stream unavailable — skipping to next song');
-        }
-        if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
-        autoSkipTimeoutId = setTimeout(() => {
-          playerStoreActions.nextTrack?.(true);
-        }, 700);
-      } else {
-        consecutiveErrorCount = 0;
-        notify.error('Playback Halted', 'Multiple audio streams failed to load.');
-      }
+      handlePlaybackCircuitBreaker(track);
     });
   }
   return globalAudioElement;

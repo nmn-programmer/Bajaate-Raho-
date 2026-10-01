@@ -150,13 +150,13 @@ export async function scanDirectoryHandle(
   fileRegistry.setDirHandle(folderId, dirHandle);
   await persistDirectoryHandle(folderId, dirHandle.name, dirHandle);
 
-  const audioExtensions = new Set(['mp3', 'flac', 'wav', 'm4a', 'ogg', 'aac', 'opus', 'wma', 'aiff', 'alac']);
+  const audioExtensions = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'wma', 'aiff', 'alac', 'm4b']);
 
   async function processDirectory(currentDir: FileSystemDirectoryHandle, relativePath: string = '') {
     for await (const entry of (currentDir as any).values()) {
       if (entry.kind === 'directory') {
         const subPath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
-        await processDirectory(entry, subPath);
+        await processDirectory(entry, subPath.replace(/\\/g, '/'));
       } else if (entry.kind === 'file') {
         const ext = entry.name.split('.').pop()?.toLowerCase() || '';
         if (audioExtensions.has(ext)) {
@@ -164,22 +164,34 @@ export async function scanDirectoryHandle(
             const file = await (entry as FileSystemFileHandle).getFile();
             onProgress?.(tracks.length + 1, entry.name);
 
-            // Read header bytes (first 256KB is plenty for ID3v2/Vorbis tags)
-            const headerSlice = file.slice(0, Math.min(file.size, 256 * 1024));
+            // Dynamic Header Reading: read first 10 bytes to get exact ID3 tag size
+            const header10Buf = await file.slice(0, 10).arrayBuffer();
+            const header10 = new Uint8Array(header10Buf);
+            let id3TagSize = 0;
+            if (header10.length >= 10 && header10[0] === 0x49 && header10[1] === 0x44 && header10[2] === 0x33) {
+              id3TagSize =
+                ((header10[6] & 0x7f) << 21) |
+                ((header10[7] & 0x7f) << 14) |
+                ((header10[8] & 0x7f) << 7) |
+                (header10[9] & 0x7f);
+            }
+
+            // Dynamically slice Math.max(512KB, id3TagSize + 4096) to extract full APIC art and metadata
+            const sliceSize = Math.min(file.size, Math.max(512 * 1024, id3TagSize + 4096));
+            const headerSlice = file.slice(0, sliceSize);
             const headerBuffer = await headerSlice.arrayBuffer();
-            const extractedMeta = extractId3Metadata(headerBuffer);
+            const extractedMeta = extractId3Metadata(headerBuffer, file.size);
 
             const trackId = `device-${entry.name.replace(/[^a-zA-Z0-9_-]/g, '_')}-${file.size}-${file.lastModified}`;
             fileRegistry.setFileHandle(trackId, entry);
 
-            const pathParts = (relativePath ? `${relativePath}/${entry.name}` : entry.name).split('/');
+            const normalizedRelative = (relativePath ? `${relativePath}/${entry.name}` : entry.name).replace(/\\/g, '/');
+            const pathParts = normalizedRelative.split('/');
             const folderAlbum = pathParts.length > 1 ? pathParts[pathParts.length - 2] : dirHandle.name;
 
             const title = extractedMeta.title || entry.name.replace(/\.[^/.]+$/, '');
             const artist = extractedMeta.artist || 'Unknown Artist';
-
-            // Rough duration estimation based on bitrate if not parsed
-            const estimatedSec = Math.max(30, Math.round(file.size / (192 * 1024 / 8)));
+            const normalizedFilePath = `${dirHandle.name}/${normalizedRelative}`.replace(/\\/g, '/');
 
             const track: Track = {
               id: trackId,
@@ -189,7 +201,7 @@ export async function scanDirectoryHandle(
               year: extractedMeta.year || new Date(file.lastModified).getFullYear(),
               genre: extractedMeta.genre || 'Local Audio',
               bpm: extractedMeta.bpm,
-              duration: extractedMeta.duration || estimatedSec,
+              duration: extractedMeta.duration || 0,
               coverArt: extractedMeta.coverArt || generateProceduralCoverArt(title, artist),
               lrcLyrics: extractedMeta.lrcLyrics,
               parsedLyrics: extractedMeta.parsedLyrics,
@@ -197,8 +209,8 @@ export async function scanDirectoryHandle(
               format: ext as any,
               fileSize: file.size,
               source: 'local_dir',
-              remotePath: relativePath ? `${relativePath}/${entry.name}` : entry.name,
-              filePath: relativePath ? `${dirHandle.name}/${relativePath}/${entry.name}` : `${dirHandle.name}/${entry.name}`,
+              remotePath: normalizedRelative,
+              filePath: normalizedFilePath,
               localFolderName: dirHandle.name,
               localFileHandleId: trackId,
               lastModifiedMs: file.lastModified,
@@ -484,6 +496,21 @@ export const desktopBridge = {
   },
 
   /**
+   * Re-hydrates in-memory directory handles from persistent storage on boot.
+   */
+  async rehydratePersistedHandles(): Promise<number> {
+    try {
+      const persisted = await getPersistedDirectoryHandles();
+      for (const p of persisted) {
+        fileRegistry.setDirHandle(p.id, p.handle);
+      }
+      return persisted.length;
+    } catch {
+      return 0;
+    }
+  },
+
+  /**
    * Resolve a playable audio URL for a local track without loading a duplicate blob into IndexedDB.
    */
   async resolveTrackAudioUrl(track: Track): Promise<string | null> {
@@ -491,23 +518,62 @@ export const desktopBridge = {
     if (isTauri() && track.filePath) {
       try {
         const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
-        let targetPath = track.filePath;
+        let targetPath = track.filePath.replace(/\\/g, '/');
         try {
-          const resolved = await invoke<string>('resolve_audio_path', { filePath: track.filePath });
+          const resolved = await invoke<string>('resolve_audio_path', { filePath: targetPath });
           if (resolved) {
-            targetPath = resolved;
+            targetPath = resolved.replace(/\\/g, '/');
           }
         } catch {
           // Fall back to original file path if resolution is not needed
         }
         return convertFileSrc(targetPath);
       } catch {
-        return `asset://${track.filePath}`;
+        return `asset://${track.filePath.replace(/\\/g, '/')}`;
       }
     }
 
     // 2. File System Access Handle mode
-    const handle = fileRegistry.getFileHandle(track.id);
+    let handle = fileRegistry.getFileHandle(track.id);
+
+    // Automatic Handle Re-Hydration & Fallback: If in-memory handle is lost (e.g. reload), re-resolve from persisted directory
+    if (!handle && (track.remotePath || track.filePath) && supportsFileSystemAccess()) {
+      try {
+        const persisted = await getPersistedDirectoryHandles();
+        const dirMatch = persisted.find(
+          (p) =>
+            p.name === track.localFolderName ||
+            (track.filePath && track.filePath.replace(/\\/g, '/').startsWith(p.name)) ||
+            p.id === track.localFolderId
+        ) || (persisted.length === 1 ? persisted[0] : undefined);
+
+        if (dirMatch?.handle) {
+          fileRegistry.setDirHandle(dirMatch.id, dirMatch.handle);
+          const cleanRel = (track.remotePath || track.filePath || '').replace(/\\/g, '/');
+          const parts = cleanRel.split('/').filter(Boolean);
+          // If first part is folder name, shift it
+          if (parts.length > 1 && parts[0] === dirMatch.name) {
+            parts.shift();
+          }
+
+          let currentDir = dirMatch.handle;
+          for (let i = 0; i < parts.length - 1; i++) {
+            currentDir = await (currentDir as any).getDirectoryHandle(parts[i]);
+          }
+          if (parts.length > 0) {
+            const fileName = parts[parts.length - 1];
+            const rehydratedHandle = await (currentDir as any).getFileHandle(fileName);
+            if (rehydratedHandle) {
+              fileRegistry.setFileHandle(track.id, rehydratedHandle);
+              handle = rehydratedHandle;
+            }
+          }
+        }
+      } catch (rehydrateErr) {
+        console.warn('[DesktopBridge] Handle re-hydration fallback:', rehydrateErr);
+      }
+    }
+
     if (handle) {
       try {
         const file = await handle.getFile();
@@ -518,6 +584,16 @@ export const desktopBridge = {
         console.warn('Failed to get file from handle:', e);
       }
     }
+
+    // Fallback: check IndexedDB audio vault without dropping track entry
+    try {
+      const cached = await audioStorage.getCachedTrackAudioEntry(track.id);
+      if (cached && cached.blob && cached.blob.size > 1000) {
+        const blobUrl = URL.createObjectURL(cached.blob);
+        fileRegistry.registerBlobUrl(track.id, blobUrl);
+        return blobUrl;
+      }
+    } catch {}
 
     // 3. Fallback: if track.url is already valid http or blob
     if (track.url && (track.url.startsWith('http') || track.url.startsWith('blob:'))) {
@@ -531,6 +607,7 @@ export const desktopBridge = {
    * CRITICAL FEATURE: Write updated ID3 / Vorbis tags directly to the audio file on disk.
    * When Tag Editor or Smart Identification modifies metadata, this physically writes
    * into the file on the user's hard drive!
+   * Enforces in-place overwriting without generating duplicate files.
    */
   async writeTagsToDisk(
     track: Track,
@@ -544,7 +621,7 @@ export const desktopBridge = {
       try {
         const { invoke } = await import('@tauri-apps/api/core');
         await invoke('write_audio_tags', {
-          filePath: track.filePath,
+          filePath: track.filePath.replace(/\\/g, '/'),
           metadata: {
             title: updatedMeta.title ?? track.title,
             artist: updatedMeta.artist ?? track.artist,
@@ -566,8 +643,14 @@ export const desktopBridge = {
       }
     }
 
-    // 2. File System Access API mode (Direct disk file write via createWritable)
-    const handle = fileRegistry.getFileHandle(track.id);
+    // 2. File System Access API mode (Direct in-place disk file write via createWritable)
+    let handle = fileRegistry.getFileHandle(track.id);
+    if (!handle && (track.remotePath || track.filePath)) {
+      // Re-hydrate handle before write
+      await this.resolveTrackAudioUrl(track);
+      handle = fileRegistry.getFileHandle(track.id);
+    }
+
     if (handle) {
       try {
         const file = await handle.getFile();
@@ -583,6 +666,8 @@ export const desktopBridge = {
           musicalKey: updatedMeta.musicalKey ?? track.musicalKey,
           comment: updatedMeta.comment ?? track.comment,
           lrcLyrics: updatedMeta.lrcLyrics ?? track.lrcLyrics,
+          duration: track.duration,
+          trackNumber: updatedMeta.trackNumber ?? track.trackNumber,
         };
 
         let coverBytes: Uint8Array | undefined;
@@ -596,8 +681,8 @@ export const desktopBridge = {
 
         const updatedTaggedBuffer = writeId3v2TagsToAudio(buffer, fullMeta, coverBytes, imgData?.mimeType);
 
-        // Write directly back to physical file on disk
-        const writable = await (handle as any).createWritable();
+        // Strict in-place overwrite on the same physical file path without creating duplicates
+        const writable = await (handle as any).createWritable({ keepExistingData: false });
         await writable.write(updatedTaggedBuffer);
         await writable.close();
 
@@ -695,6 +780,7 @@ export const desktopBridge = {
       coverArtUrl?: string;
       lyrics?: string;
       lrcLyrics?: string;
+      trackNumber?: number;
     }
   ): Promise<boolean> {
     if (isTauri() && filePath) {
@@ -709,6 +795,7 @@ export const desktopBridge = {
             album: tags.album,
             year: tags.year,
             genre: tags.genre,
+            trackNumber: tags.trackNumber,
             comment: '',
             lrcLyrics: tags.lrcLyrics || tags.lyrics,
             coverArtBase64: imgData?.dataBase64,

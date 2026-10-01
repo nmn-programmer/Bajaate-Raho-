@@ -11,6 +11,7 @@ import {
   Activity,
   SlidersHorizontal,
   Sparkles,
+  Radio,
 } from 'lucide-react';
 
 interface AudioSectionProps {
@@ -24,9 +25,10 @@ function formatSeconds(secs: number): string {
 }
 
 export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
-  const [{ audioSettings, customization }, actions] = usePlayerStore((s) => ({
+  const [{ audioSettings, customization, isEndlessRadioEnabled }, actions] = usePlayerStore((s) => ({
     audioSettings: s.audioSettings,
     customization: s.customization,
+    isEndlessRadioEnabled: s.isEndlessRadioEnabled,
   }));
 
   const [subTab, setSubTab] = useState<'dsp' | 'eq'>('dsp');
@@ -284,6 +286,26 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
               Automatically fetches synchronized LRC lyrics from AI engine when starting playback.
+            </p>
+          </div>
+
+          {/* Endless Radio Mode */}
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Radio className="h-4 w-4 text-amber-400" />
+                <h3 className="text-sm font-bold text-white">Endless Radio Mode</h3>
+              </div>
+              <input
+                type="checkbox"
+                id="pref-endless-radio"
+                checked={isEndlessRadioEnabled}
+                onChange={(e) => actions.toggleEndlessRadio(e.target.checked)}
+                className="cursor-pointer accent-amber-500 h-4 w-4"
+              />
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Discovers and queues acoustically matching songs when the queue reaches the end.
             </p>
           </div>
 

@@ -534,7 +534,23 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
         None
     };
 
-    // 1. Format-specific tag writing
+    // 1. Safe Duplicates Backup Subfolder Management:
+    // Pre-emptively preserve a backup inside dedicated .duplicates_backup/ before in-place rewrite
+    if let Some(parent) = path.parent() {
+        let backup_dir = parent.join(".duplicates_backup");
+        if std::fs::create_dir_all(&backup_dir).is_ok() {
+            let timestamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            if let Some(file_name) = path.file_name() {
+                let backup_file = backup_dir.join(format!("{}_{}.bak", file_name.to_string_lossy(), timestamp));
+                let _ = std::fs::copy(path, backup_file);
+            }
+        }
+    }
+
+    // 2. Direct In-Place Tag Writing
     if ext == "mp3" {
         let mut tag = id3::Tag::read_from_path(path).unwrap_or_else(|_| id3::Tag::new());
 
@@ -613,26 +629,8 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
         }
     }
 
-    // 2. Universal Disk Sidecar Updates for all formats
-    if let Some(ref lrc) = metadata.lrc_lyrics {
-        let lrc_path = path.with_extension("lrc");
-        let _ = std::fs::write(&lrc_path, lrc);
-    }
-
-    if let Some(ref bytes) = cover_art_bytes {
-        let is_png = metadata.cover_art_mime.as_deref().map(|m| m.contains("png")).unwrap_or(false);
-        let img_ext = if is_png { "png" } else { "jpg" };
-        let sidecar_img = path.with_extension(img_ext);
-        let _ = std::fs::write(&sidecar_img, bytes);
-
-        if let Some(parent) = path.parent() {
-            let folder_cover = parent.join(format!("cover.{}", img_ext));
-            if !folder_cover.exists() {
-                let _ = std::fs::write(&folder_cover, bytes);
-            }
-        }
-    }
-
+    // Direct in-place tags & artwork are already fully embedded into the audio container itself.
+    // Sidecar files are avoided to prevent cluttering user directories with duplicate files.
     Ok(())
 }
 

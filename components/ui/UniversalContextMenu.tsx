@@ -9,6 +9,7 @@ import {
   Play,
   CornerDownRight,
   ListPlus,
+  ListRestart,
   Radio,
   Sparkles,
   Download,
@@ -265,6 +266,13 @@ export function UniversalContextMenu() {
       closeMenu();
     };
 
+    const handleReplaceQueue = () => {
+      const tracksToQueue = batch || [track];
+      actions.replaceQueue(tracksToQueue);
+      notify.success('Queue Replaced', `Playing ${tracksToQueue.length} track${tracksToQueue.length > 1 ? 's' : ''}`);
+      closeMenu();
+    };
+
     const handleStartRadio = () => {
       actions.generateSimilarVibePlaylist(track);
       closeMenu();
@@ -368,6 +376,15 @@ export function UniversalContextMenu() {
           >
             <ListPlus className="h-3.5 w-3.5 text-cyan-400" />
             <span className="font-medium">Add to Queue</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReplaceQueue}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
+          >
+            <ListRestart className="h-3.5 w-3.5 text-indigo-400" />
+            <span className="font-medium">Replace Queue</span>
           </button>
 
           {/* Add to Playlist with Flyout Submenu */}
@@ -543,6 +560,18 @@ export function UniversalContextMenu() {
           <button
             type="button"
             onClick={() => {
+              if (plTracks.length > 0) actions.replaceQueue(plTracks);
+              closeMenu();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
+          >
+            <ListRestart className="h-3.5 w-3.5 text-indigo-400" />
+            <span className="font-medium">Replace Queue with Playlist</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               plTracks.forEach((t) => actions.addToQueue(t));
               notify.success(`Added ${plTracks.length} tracks to queue`);
               closeMenu();
@@ -607,6 +636,18 @@ export function UniversalContextMenu() {
           >
             <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
             <span className="font-medium">Play Album</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (albumTracks.length > 0) actions.replaceQueue(albumTracks);
+              closeMenu();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
+          >
+            <ListRestart className="h-3.5 w-3.5 text-indigo-400" />
+            <span className="font-medium">Replace Queue with Album</span>
           </button>
 
           <button

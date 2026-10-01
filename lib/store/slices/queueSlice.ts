@@ -78,6 +78,24 @@ export const queueActions = {
     });
   },
 
+  replaceQueue(tracks: Track | Track[]) {
+    triggerHaptic(30);
+    const targetTracks = Array.isArray(tracks) ? tracks : [tracks];
+    if (targetTracks.length === 0) return;
+    updateState({
+      queue: targetTracks,
+      isEndlessRadioEnabled: false,
+    });
+    audioStorage.saveQueueState({
+      queue: targetTracks,
+      currentTrackId: targetTracks[0]?.id || null,
+      currentTime: 0,
+    }).catch(silentCatch);
+    if (playerStoreActions.playTrack && targetTracks[0]) {
+      playerStoreActions.playTrack(targetTracks[0], targetTracks, 0);
+    }
+  },
+
   toggleEndlessRadio(enabled?: boolean) {
     updateState((prev) => ({
       isEndlessRadioEnabled: enabled !== undefined ? enabled : !prev.isEndlessRadioEnabled,

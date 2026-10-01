@@ -625,7 +625,8 @@ export const libraryActions = {
     updateState({ isAiProcessing: true, aiStatusMessage: `Writing updated ID3 tags back to ${drive ? drive.name : 'storage'}...` });
 
     try {
-      const targetPath = track.remotePath || `${drive?.basePath || '/music'}/${track.artist} - ${track.title}.${track.format || 'mp3'}`;
+      const rawPath = track.remotePath || `${drive?.basePath || '/music'}/${track.artist} - ${track.title}.${track.format || 'mp3'}`;
+      const targetPath = rawPath.replace(/\\/g, '/');
 
       const res = await fetch('/api/remote/sync', {
         method: 'POST',

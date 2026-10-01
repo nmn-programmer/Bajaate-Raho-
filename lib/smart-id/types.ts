@@ -36,6 +36,8 @@ export interface ResolvedMetadata {
   genre?: string;
   bpm?: number;
   musicalKey?: string;
+  trackNumber?: number;
+  duration?: number;
   artwork: SmartArtwork | null;
   alternativeArtworks?: SmartArtwork[];
   sourceProvider: 'spotify' | 'musicbrainz' | 'itunes' | 'deezer';

@@ -3,19 +3,20 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
+import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
 import { globalState, updateState, safeFetchJson } from '../core';
 
 export const aiActions = {
-  // --- Smart Zero-Cost Identification Operations ---
-  async identifyTrackWithAI(trackId: string) {
+  // --- Smart Zero-Cost Identification Operations with Lyric Resolution ---
+  async smartIdentifyTrack(trackId: string): Promise<Track | undefined> {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
 
     updateState({
       isAiProcessing: true,
-      aiStatusMessage: `Resolving zero-cost tags & metadata for "${track.title}"...`,
+      aiStatusMessage: `Identifying "${track.title}" & resolving synchronized lyrics...`,
     });
 
     try {
@@ -33,28 +34,101 @@ export const aiActions = {
         { skipCache: false }
       );
 
-      const updatedTrack = smartIdManager.applyResultToTrack(track, res);
-      await audioStorage.updateTrack(updatedTrack);
+      let identifiedTrack = smartIdManager.applyResultToTrack(track, res);
+      const targetArtist = identifiedTrack.artist || track.artist;
+      const targetTitle = identifiedTrack.title || track.title;
+      const targetDuration = identifiedTrack.duration || track.duration || 180;
+
+      let lrcText: string | undefined = identifiedTrack.lrcLyrics || track.lrcLyrics;
+
+      // 1. Integrated Lyric Resolution: Query LRCLIB API if lyrics not already resolved
+      if (!lrcText && targetTitle) {
+        try {
+          const lrclibUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
+            targetArtist || ''
+          )}&track_name=${encodeURIComponent(targetTitle)}${
+            targetDuration > 0 ? `&duration=${Math.round(targetDuration)}` : ''
+          }`;
+
+          const lrclibRes = await fetch(lrclibUrl, {
+            headers: { 'User-Agent': 'BajaateRahoAudioIdentifier/2.5' },
+            signal: AbortSignal.timeout(5000),
+          });
+
+          if (lrclibRes.ok) {
+            const lrclibData = await lrclibRes.json();
+            if (lrclibData.syncedLyrics) {
+              lrcText = lrclibData.syncedLyrics;
+            } else if (lrclibData.plainLyrics) {
+              const paced = computeAlgorithmicLrcTimestamps(lrclibData.plainLyrics, targetDuration);
+              lrcText = paced.lrcLyrics;
+            }
+          }
+        } catch (lrclibErr) {
+          console.warn('LRCLIB lyric fetch fallback:', lrclibErr);
+        }
+      }
+
+      // Fallback to Gemini AI structured lyric generation if still absent
+      if (!lrcText && targetTitle && targetArtist) {
+        try {
+          const aiLyricsJson = await safeFetchJson('/api/ai/lyrics', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: targetTitle,
+              artist: targetArtist,
+              album: identifiedTrack.album || track.album,
+              duration: targetDuration,
+              vocalOnsetSec: 3.5,
+              detectedBpm: identifiedTrack.bpm || track.bpm || 120,
+              keyConfig: globalState.apiKeyConfig,
+            }),
+          });
+          if (aiLyricsJson?.success && aiLyricsJson?.data?.lrcLyrics) {
+            lrcText = aiLyricsJson.data.lrcLyrics;
+          }
+        } catch (aiLyricsErr) {
+          console.warn('Gemini AI lyrics generation fallback:', aiLyricsErr);
+        }
+      }
+
+      // 2. Dual-Property Assignment: Always parse LRC and populate both lrcLyrics and parsedLyrics
+      const parsedLyrics = lrcText ? parseLrcLyrics(lrcText) : undefined;
+
+      const finalTrack: Track = {
+        ...identifiedTrack,
+        lrcLyrics: lrcText,
+        parsedLyrics,
+        tagsDirty: true,
+      };
+
+      await audioStorage.updateTrack(finalTrack);
 
       updateState((prev) => ({
-        tracks: prev.tracks.map((t) => (t.id === trackId ? updatedTrack : t)),
-        currentTrack: prev.currentTrack?.id === trackId ? updatedTrack : prev.currentTrack,
+        tracks: prev.tracks.map((t) => (t.id === trackId ? finalTrack : t)),
+        queue: prev.queue.map((t) => (t.id === trackId ? finalTrack : t)),
+        currentTrack: prev.currentTrack?.id === trackId ? finalTrack : prev.currentTrack,
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
 
       notify.success(
-        res.fromCache ? 'Loaded from Local Cache (0ms)' : 'Zero-Cost Identification Complete',
-        `${updatedTrack.artist} — ${updatedTrack.title} (${res.compositeConfidence}% confidence)`
+        res.fromCache ? 'Loaded from Local Cache' : 'Smart Identification Complete',
+        `${finalTrack.artist} — ${finalTrack.title}${parsedLyrics && parsedLyrics.length > 0 ? ' (with Synced Lyrics)' : ''}`
       );
 
-      return updatedTrack;
+      return finalTrack;
     } catch (err: any) {
-      console.error('Zero-cost identify failed:', err);
+      console.error('Smart identification error:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
       notify.error('Identification Error', err?.message || 'Could not resolve track tags.');
       throw err;
     }
+  },
+
+  async identifyTrackWithAI(trackId: string) {
+    return aiActions.smartIdentifyTrack(trackId);
   },
 
   async runAiFingerprint(track: Track) {

@@ -30,6 +30,7 @@ import {
   setSleepTimerTimeoutId,
   setIsRehydratingStorage,
   setConsecutiveErrorCount,
+  handlePlaybackCircuitBreaker,
 } from '../core';
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
@@ -152,6 +153,7 @@ export const playbackActions = {
       if (savedFolders && Array.isArray(savedFolders) && savedFolders.length > 0) {
         updateState({ localFolders: savedFolders });
       }
+      desktopBridge.rehydratePersistedHandles().catch(silentCatch);
 
       // Load API keys
       if (savedKeys) updateState({ apiKeyConfig: savedKeys });
@@ -479,22 +481,15 @@ export const playbackActions = {
     }
     if (playSessionId !== currentPlaySessionId) return;
 
-    // Safety guard against expired ephemeral blob URLs
-    if (playUrl?.startsWith('blob:') && !isOfflineCached && track.source !== 'local_dir') {
-      console.warn(`[Player] Stale ephemeral blob URL encountered without cached audio for "${track.title}".`);
-      notify.error('Audio Unavailable', `The audio file for "${track.title}" is not available in browser memory. Please re-import this track.`);
-      updateState({
-        isPlaying: false,
-        playbackError: {
-          trackId: track.id,
-          trackTitle: track.title,
-          message: `Audio file unavailable for "${track.title}". Please re-import this track.`,
-        },
-      });
+    // Safety guard against expired ephemeral blob URLs or unplayable paths
+    if (!playUrl || (playUrl.startsWith('blob:') && !isOfflineCached && track.source !== 'local_dir')) {
+      console.warn(`[Player] Unplayable audio stream encountered for "${track.title}".`);
+      handlePlaybackCircuitBreaker(track, `Audio stream unavailable for "${track.title}"`);
       return;
     }
 
     const targetQueue = newQueue || globalState.queue;
+    const isExplicitQueueAction = Boolean(newQueue && newQueue.length > 0);
     const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
 
     if (playSessionId !== currentPlaySessionId) return;
@@ -516,6 +511,7 @@ export const playbackActions = {
       duration: track.duration || 180,
       activeLyricIndex: 0,
       playbackError: null,
+      ...(isExplicitQueueAction ? { isEndlessRadioEnabled: false } : {}),
     });
 
     // Persist queue to IndexedDB
@@ -889,11 +885,12 @@ export const playbackActions = {
         }
       }
 
-      if (repeatMode === 'off' && autoTriggered) {
-        updateState({ isPlaying: false, currentTime: 0 });
+      if (repeatMode === 'off') {
+        updateState({ isPlaying: false, currentTime: 0, isBuffering: false });
         const audioEl = getGlobalAudioElement();
         if (audioEl) {
           try {
+            audioEl.pause();
             audioEl.currentTime = 0;
           } catch {}
         }

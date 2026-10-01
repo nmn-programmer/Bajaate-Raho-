@@ -457,6 +457,8 @@ export class SmartIdentificationManager {
       genre: meta.genre || track.genre,
       bpm: meta.bpm || track.bpm,
       musicalKey: meta.musicalKey || track.musicalKey,
+      trackNumber: meta.trackNumber ?? track.trackNumber,
+      duration: meta.duration && meta.duration > 0 ? meta.duration : (result.audioSource?.durationSec && result.audioSource.durationSec > 0 ? result.audioSource.durationSec : track.duration),
       coverArt: artUrl,
       lrcLyrics: effectiveLrc,
       lyrics: plainLyrics || track.lyrics,

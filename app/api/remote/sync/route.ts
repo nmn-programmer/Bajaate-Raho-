@@ -223,7 +223,8 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const targetPath = body.remotePath || metadata?.remotePath || `${driveConfig.basePath || '/music'}/${metadata?.title || 'track'}.mp3`;
+      const rawTarget = body.remotePath || metadata?.remotePath || `${driveConfig.basePath || '/music'}/${metadata?.title || 'track'}.mp3`;
+      const targetPath = rawTarget.replace(/\\/g, '/');
 
       if (driveConfig.type === 's3') {
         if (!driveConfig.bucket || !driveConfig.accessKeyId || !driveConfig.secretAccessKey) {

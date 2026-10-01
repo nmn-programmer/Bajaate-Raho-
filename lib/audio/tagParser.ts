@@ -65,7 +65,7 @@ export function uint8ArrayToDataUrl(bytes: Uint8Array, mimeType: string = 'image
  * - OGG / Opus: Vorbis comments & picture metadata
  * - WAV: RIFF fmt/data exact duration, INFO chunk tags, embedded id3 chunk
  */
-export function extractAudioMetadata(buffer: ArrayBuffer): Partial<Track> & { coverArt?: string; duration?: number } {
+export function extractAudioMetadata(buffer: ArrayBuffer, totalFileSize?: number): Partial<Track> & { coverArt?: string; duration?: number } {
   const bytes = new Uint8Array(buffer);
   const metadata: Partial<Track> & { coverArt?: string; duration?: number } = {};
 
@@ -103,6 +103,7 @@ export function extractAudioMetadata(buffer: ArrayBuffer): Partial<Track> & { co
 
     // 5. Check ID3v2 (MP3, AIFF, or prepended ID3)
     let id3Offset = -1;
+    let id3TagSize = 0;
     if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
       id3Offset = 0;
     } else {
@@ -117,7 +118,16 @@ export function extractAudioMetadata(buffer: ArrayBuffer): Partial<Track> & { co
     }
 
     if (id3Offset >= 0) {
-      parseId3v2(bytes, id3Offset, metadata);
+      id3TagSize = parseId3v2(bytes, id3Offset, metadata);
+    }
+
+    // Header-accurate MP3 Duration parsing (Xing/VBRI VBR or MPEG sync frame CBR)
+    if (!metadata.duration) {
+      const audioDataOffset = id3Offset >= 0 ? id3Offset + 10 + id3TagSize : 0;
+      const parsedDur = parseMp3AudioDuration(bytes, audioDataOffset, totalFileSize);
+      if (parsedDur && parsedDur > 0) {
+        metadata.duration = parsedDur;
+      }
     }
 
     // 6. Check ID3v1 at the end of the file if title or artist is still missing
@@ -137,7 +147,7 @@ export const extractId3Metadata = extractAudioMetadata;
 /**
  * ID3v2.2, ID3v2.3, and ID3v2.4 Parser
  */
-function parseId3v2(bytes: Uint8Array, id3Offset: number, metadata: Partial<Track> & { coverArt?: string; duration?: number }) {
+function parseId3v2(bytes: Uint8Array, id3Offset: number, metadata: Partial<Track> & { coverArt?: string; duration?: number }): number {
   const version = bytes[id3Offset + 3]; // 2, 3, or 4
   const tagSize =
     ((bytes[id3Offset + 6] & 0x7f) << 21) |
@@ -210,6 +220,11 @@ function parseId3v2(bytes: Uint8Array, id3Offset: number, metadata: Partial<Trac
       else if (frameId === 'TYER' || frameId === 'TDRC') metadata.year = parseInt(decodeId3Text(frameData).slice(0, 4), 10) || undefined;
       else if (frameId === 'TBPM') metadata.bpm = parseInt(decodeId3Text(frameData), 10) || undefined;
       else if (frameId === 'TCON') metadata.genre = decodeId3Text(frameData);
+      else if (frameId === 'TRCK') {
+        const rawTrack = decodeId3Text(frameData);
+        const parsedNum = parseInt(rawTrack.split('/')[0], 10);
+        if (!isNaN(parsedNum) && parsedNum > 0) metadata.trackNumber = parsedNum;
+      }
       else if (frameId === 'TLEN') {
         const durMs = parseInt(decodeId3Text(frameData), 10);
         if (durMs > 1000) metadata.duration = Math.round(durMs / 1000);
@@ -231,6 +246,139 @@ function parseId3v2(bytes: Uint8Array, id3Offset: number, metadata: Partial<Trac
       offset += frameHeaderSize + frameSize;
     }
   }
+
+  return tagSize;
+}
+
+/**
+ * Header-accurate MP3 duration parser:
+ * Checks for Xing / Info / VBRI VBR headers or calculates CBR duration from the first valid MPEG sync frame bitrate.
+ */
+export function parseMp3AudioDuration(
+  bytes: Uint8Array,
+  id3TagEndOffset: number = 0,
+  totalFileSize?: number
+): number | undefined {
+  if (!bytes || bytes.length < id3TagEndOffset + 4) return undefined;
+
+  let syncOffset = id3TagEndOffset;
+  const searchLimit = Math.min(bytes.length - 4, id3TagEndOffset + 65536);
+
+  while (syncOffset < searchLimit) {
+    if (bytes[syncOffset] === 0xff && (bytes[syncOffset + 1] & 0xe0) === 0xe0) {
+      const b1 = bytes[syncOffset + 1];
+      const b2 = bytes[syncOffset + 2];
+      const b3 = bytes[syncOffset + 3];
+
+      const versionBits = (b1 >> 3) & 0x03; // 00=2.5, 01=reserved, 10=2, 11=1
+      const layerBits = (b1 >> 1) & 0x03;   // 01=Layer III, 10=Layer II, 11=Layer I
+      const bitrateIdx = (b2 >> 4) & 0x0f;
+      const sampleRateIdx = (b2 >> 2) & 0x03;
+      const channelMode = (b3 >> 6) & 0x03; // 11 = Single channel (mono)
+
+      // Skip invalid header values
+      if (versionBits !== 1 && layerBits !== 0 && bitrateIdx !== 0 && bitrateIdx !== 15 && sampleRateIdx !== 3) {
+        const isMpeg1 = versionBits === 3;
+        const isMpeg2 = versionBits === 2;
+        const isMpeg25 = versionBits === 0;
+
+        let sampleRate = 44100;
+        if (isMpeg1) {
+          const rates = [44100, 48000, 32000];
+          sampleRate = rates[sampleRateIdx] || 44100;
+        } else if (isMpeg2) {
+          const rates = [22050, 24000, 16000];
+          sampleRate = rates[sampleRateIdx] || 22050;
+        } else if (isMpeg25) {
+          const rates = [11025, 12000, 8000];
+          sampleRate = rates[sampleRateIdx] || 11025;
+        }
+
+        // Bitrates table for Layer III
+        let bitrateKbps = 128;
+        if (layerBits === 1) { // Layer III
+          if (isMpeg1) {
+            const mpeg1L3Bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
+            bitrateKbps = mpeg1L3Bitrates[bitrateIdx] || 128;
+          } else {
+            const mpeg2L3Bitrates = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
+            bitrateKbps = mpeg2L3Bitrates[bitrateIdx] || 64;
+          }
+        }
+
+        // Check for Xing / Info header
+        const isMono = channelMode === 3;
+        const sideInfoLen = isMpeg1 ? (isMono ? 17 : 32) : (isMono ? 9 : 17);
+        const xingOffset = syncOffset + 4 + sideInfoLen;
+
+        if (xingOffset + 12 <= bytes.length) {
+          const xingTag = String.fromCharCode(
+            bytes[xingOffset],
+            bytes[xingOffset + 1],
+            bytes[xingOffset + 2],
+            bytes[xingOffset + 3]
+          );
+
+          if (xingTag === 'Xing' || xingTag === 'Info') {
+            const flags =
+              (bytes[xingOffset + 4] << 24) |
+              (bytes[xingOffset + 5] << 16) |
+              (bytes[xingOffset + 6] << 8) |
+              bytes[xingOffset + 7];
+
+            const hasFrames = (flags & 0x0001) !== 0;
+            if (hasFrames && xingOffset + 12 <= bytes.length) {
+              const framesCount =
+                (bytes[xingOffset + 8] << 24) |
+                (bytes[xingOffset + 9] << 16) |
+                (bytes[xingOffset + 10] << 8) |
+                bytes[xingOffset + 11];
+
+              const samplesPerFrame = isMpeg1 ? (layerBits === 1 ? 1152 : 1152) : (layerBits === 1 ? 576 : 1152);
+              if (framesCount > 0 && sampleRate > 0) {
+                return Math.round((framesCount * samplesPerFrame) / sampleRate);
+              }
+            }
+          }
+        }
+
+        // Check for Fraunhofer VBRI header (always at syncOffset + 4 + 32)
+        const vbriOffset = syncOffset + 4 + 32;
+        if (vbriOffset + 18 <= bytes.length) {
+          const vbriTag = String.fromCharCode(
+            bytes[vbriOffset],
+            bytes[vbriOffset + 1],
+            bytes[vbriOffset + 2],
+            bytes[vbriOffset + 3]
+          );
+
+          if (vbriTag === 'VBRI') {
+            const framesCount =
+              (bytes[vbriOffset + 14] << 24) |
+              (bytes[vbriOffset + 15] << 16) |
+              (bytes[vbriOffset + 16] << 8) |
+              bytes[vbriOffset + 17];
+
+            if (framesCount > 0 && sampleRate > 0) {
+              return Math.round((framesCount * 1152) / sampleRate);
+            }
+          }
+        }
+
+        // CBR fallback from frame bitrate
+        const effectiveFileSize = totalFileSize || bytes.length;
+        const audioDataSize = Math.max(0, effectiveFileSize - id3TagEndOffset);
+        if (bitrateKbps > 0 && audioDataSize > 0) {
+          return Math.round((audioDataSize * 8) / (bitrateKbps * 1000));
+        }
+
+        break;
+      }
+    }
+    syncOffset++;
+  }
+
+  return undefined;
 }
 
 /**
@@ -869,15 +1017,35 @@ export function writeId3v2TagsToAudio(
 
     const createCommentFrame = (text: string) => {
       if (!text) return;
-      const textBytes = new TextEncoder().encode(text);
-      const frameDataSize = 1 + 3 + 1 + textBytes.length;
-      const frameData = new Uint8Array(frameDataSize);
-      frameData[0] = 0; // ISO-8859-1
-      frameData[1] = 0x65; // 'e'
-      frameData[2] = 0x6e; // 'n'
-      frameData[3] = 0x67; // 'g'
-      frameData[4] = 0; // null terminator
-      frameData.set(textBytes, 5);
+      const isAscii = /^[\x00-\x7F]*$/.test(text);
+      let frameData: Uint8Array;
+      if (isAscii) {
+        const textBytes = new TextEncoder().encode(text);
+        frameData = new Uint8Array(1 + 3 + 1 + textBytes.length);
+        frameData[0] = 0; // ISO-8859-1 for ID3v2.3
+        frameData[1] = 0x65; // 'e'
+        frameData[2] = 0x6e; // 'n'
+        frameData[3] = 0x67; // 'g'
+        frameData[4] = 0; // null terminator for descriptor
+        frameData.set(textBytes, 5);
+      } else {
+        const utf16LE = new Uint8Array((text.length + 1) * 2);
+        utf16LE[0] = 0xff; // BOM LE
+        utf16LE[1] = 0xfe;
+        for (let i = 0; i < text.length; i++) {
+          const code = text.charCodeAt(i);
+          utf16LE[2 + i * 2] = code & 0xff;
+          utf16LE[2 + i * 2 + 1] = (code >> 8) & 0xff;
+        }
+        frameData = new Uint8Array(1 + 3 + 2 + utf16LE.length);
+        frameData[0] = 1; // UTF-16 with BOM for ID3v2.3
+        frameData[1] = 0x65;
+        frameData[2] = 0x6e;
+        frameData[3] = 0x67;
+        frameData[4] = 0; // 2-byte null terminator for descriptor in UTF-16
+        frameData[5] = 0;
+        frameData.set(utf16LE, 6);
+      }
 
       const frameHeader = new Uint8Array(10);
       frameHeader[0] = 0x43; // C
@@ -897,15 +1065,35 @@ export function writeId3v2TagsToAudio(
 
     const createUsltFrame = (lyrics: string) => {
       if (!lyrics) return;
-      const textBytes = new TextEncoder().encode(lyrics);
-      const frameDataSize = 1 + 3 + 1 + textBytes.length;
-      const frameData = new Uint8Array(frameDataSize);
-      frameData[0] = 3; // UTF-8
-      frameData[1] = 0x65; // 'e'
-      frameData[2] = 0x6e; // 'n'
-      frameData[3] = 0x67; // 'g'
-      frameData[4] = 0; // null terminator for descriptor
-      frameData.set(textBytes, 5);
+      const isAscii = /^[\x00-\x7F]*$/.test(lyrics);
+      let frameData: Uint8Array;
+      if (isAscii) {
+        const textBytes = new TextEncoder().encode(lyrics);
+        frameData = new Uint8Array(1 + 3 + 1 + textBytes.length);
+        frameData[0] = 0; // ISO-8859-1 for ID3v2.3
+        frameData[1] = 0x65; // 'e'
+        frameData[2] = 0x6e; // 'n'
+        frameData[3] = 0x67; // 'g'
+        frameData[4] = 0; // null terminator for descriptor
+        frameData.set(textBytes, 5);
+      } else {
+        const utf16LE = new Uint8Array((lyrics.length + 1) * 2);
+        utf16LE[0] = 0xff; // BOM LE
+        utf16LE[1] = 0xfe;
+        for (let i = 0; i < lyrics.length; i++) {
+          const code = lyrics.charCodeAt(i);
+          utf16LE[2 + i * 2] = code & 0xff;
+          utf16LE[2 + i * 2 + 1] = (code >> 8) & 0xff;
+        }
+        frameData = new Uint8Array(1 + 3 + 2 + utf16LE.length);
+        frameData[0] = 1; // UTF-16 with BOM for ID3v2.3 (NEVER 3/UTF-8)
+        frameData[1] = 0x65;
+        frameData[2] = 0x6e;
+        frameData[3] = 0x67;
+        frameData[4] = 0; // 2-byte null terminator for descriptor in UTF-16
+        frameData[5] = 0;
+        frameData.set(utf16LE, 6);
+      }
 
       const frameHeader = new Uint8Array(10);
       frameHeader[0] = 0x55; // U
@@ -929,7 +1117,9 @@ export function writeId3v2TagsToAudio(
     if (metadata.year) createTextFrame('TYER', metadata.year.toString());
     if (metadata.genre) createTextFrame('TCON', metadata.genre);
     if (metadata.bpm) createTextFrame('TBPM', metadata.bpm.toString());
+    if (metadata.trackNumber && metadata.trackNumber > 0) createTextFrame('TRCK', metadata.trackNumber.toString());
     if (metadata.musicalKey) createTextFrame('TKEY', metadata.musicalKey);
+    if (metadata.duration && metadata.duration > 0) createTextFrame('TLEN', Math.round(metadata.duration * 1000).toString());
     if (metadata.comment) createCommentFrame(metadata.comment);
     if (metadata.lrcLyrics) createUsltFrame(metadata.lrcLyrics);
 
