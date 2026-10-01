@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { notify } from '@/lib/toast';
+import type { Track } from '@/types/audio';
 import {
   Heart,
   Download,

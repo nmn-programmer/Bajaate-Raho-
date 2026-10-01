@@ -94,15 +94,18 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     }
   };
 
+  const parsedLyrics = currentTrack?.parsedLyrics;
+  const lrcLyrics = currentTrack?.lrcLyrics;
+
   const lyrics = useMemo(() => {
-    if (currentTrack?.parsedLyrics && currentTrack.parsedLyrics.length > 0) {
-      return currentTrack.parsedLyrics;
+    if (parsedLyrics && parsedLyrics.length > 0) {
+      return parsedLyrics;
     }
-    if (currentTrack?.lrcLyrics) {
-      return parseLrcLyrics(currentTrack.lrcLyrics);
+    if (lrcLyrics) {
+      return parseLrcLyrics(lrcLyrics);
     }
     return [];
-  }, [currentTrack?.parsedLyrics, currentTrack?.lrcLyrics]);
+  }, [parsedLyrics, lrcLyrics]);
 
   const currentOffsetMs = currentTrack?.lyricsSyncOffsetMs || 0;
   const currentOffsetSec = (currentOffsetMs / 1000).toFixed(1);

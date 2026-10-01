@@ -23,6 +23,8 @@ import {
   Dices,
 } from 'lucide-react';
 
+const DEFAULT_GAINS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
 interface VerticalSliderProps {
   freq: number;
   idx: number;
@@ -228,13 +230,13 @@ export function EqualizerView() {
 
   const handleSaveCustomPreset = () => {
     if (!customPresetName.trim()) return;
-    const gains = settings.equalizerGains || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const gains = settings.equalizerGains || DEFAULT_GAINS;
     actions.saveCustomEqPreset(customPresetName.trim(), gains);
     setCustomPresetName('');
     setShowSavePresetInput(false);
   };
 
-  const gains = settings.equalizerGains || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const gains = settings.equalizerGains || DEFAULT_GAINS;
   const customPresets = settings.customEqPresets || [];
 
   // Generate smooth SVG Catmull-Rom spline points for the response curve
