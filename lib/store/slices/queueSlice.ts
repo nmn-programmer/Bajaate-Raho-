@@ -1,6 +1,6 @@
 import { Track } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
-import { globalState, updateState, silentCatch, triggerHaptic } from '../core';
+import { globalState, updateState, silentCatch, triggerHaptic, playerStoreActions } from '../core';
 
 export const queueActions = {
   playNext(track: Track) {

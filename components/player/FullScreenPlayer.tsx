@@ -42,6 +42,7 @@ import {
   Download,
   CheckCircle,
   Activity,
+  Wrench,
   Zap,
   Moon,
   Gauge,
@@ -54,6 +55,7 @@ import {
   CornerDownRight,
   AlertTriangle,
   RefreshCw,
+  Terminal,
   Plus,
   FolderPlus,
   Volume2,
@@ -1164,17 +1166,87 @@ function FullScreenPlayerModal() {
       <footer className="relative z-20 flex flex-col space-y-3 px-4 sm:px-8 py-4 border-t border-slate-800/80 bg-slate-950/95">
         {/* Playback Error Warning Banner */}
         {playbackError && (
-          <div className="flex items-center justify-between rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-300">
+          <div className="flex flex-wrap items-center justify-between rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-300 gap-2">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-red-400" />
+              <AlertTriangle className="h-4 w-4 text-red-400 shrink-0" />
               <span>{playbackError.message}</span>
             </div>
-            <button
-              onClick={() => actions.playTrack(track)}
-              className="rounded-lg bg-red-500/20 px-2 py-0.5 text-red-200 hover:bg-red-500/40"
-            >
-              Retry
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {track && (
+                <>
+                  <label className="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer" title="Pick the audio file from your device to restore playback">
+                    <FolderPlus className="w-3.5 h-3.5" />
+                    <span>Restore Audio File</span>
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        notify.info('Restoring Track', `Reading audio payload for "${track.title}"...`);
+                        try {
+                          const buffer = await file.arrayBuffer();
+                          const { detectAudioContainerAndMime } = await import('@/lib/audio/mediaInspector');
+                          const bytes = new Uint8Array(buffer.slice(0, 512));
+                          const info = detectAudioContainerAndMime(bytes);
+                          const verifiedBlob = file.type && file.type.startsWith('audio/')
+                            ? file
+                            : new Blob([buffer], { type: info.mimeType });
+                          const { audioStorage } = await import('@/lib/storage/indexedDb');
+                          const { objectUrlRegistry } = await import('@/lib/storage/objectUrlRegistry');
+                          await audioStorage.cacheTrackAudio(track.id, verifiedBlob, undefined, true, true);
+                          const objectUrl = objectUrlRegistry.create(verifiedBlob, track.id);
+                          const updatedTrack = { ...track, url: objectUrl, isOfflineCached: true };
+                          await audioStorage.updateTrack(updatedTrack);
+                          actions.updateState((prev) => ({
+                            tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
+                          }));
+                          notify.success('Track Restored & Playing', `"${track.title}" audio restored.`);
+                          actions.playTrack(updatedTrack);
+                        } catch (err: any) {
+                          notify.error('Restore Failed', err?.message || 'Could not restore file');
+                        }
+                      }}
+                    />
+                  </label>
+                  <button
+                    onClick={async () => {
+                      const { autoFixTrackAudio } = await import('@/lib/audio/mediaInspector');
+                      notify.info('Auto-Fixing Track', `Repairing audio headers and format for "${track.title}"...`);
+                      const res = await autoFixTrackAudio(track);
+                      if (res.success && res.repairedTrack) {
+                        actions.playTrack(res.repairedTrack);
+                      } else {
+                        notify.error('Fix Failed', res.message);
+                      }
+                    }}
+                    className="rounded-lg bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border border-orange-500/40 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    Auto-Fix Song
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => actions.openMediaInspector()}
+                className="rounded-lg bg-red-500/20 hover:bg-red-500/40 text-red-200 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <Activity className="w-3.5 h-3.5" />
+                Inspect Health
+              </button>
+              <button
+                onClick={() => {
+                  actions.toggleFullPlayer(false);
+                  actions.setActiveTab('settings');
+                }}
+                className="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                title="View Full Playback & Demuxer Diagnostics Logs in Settings"
+              >
+                <Terminal className="w-3.5 h-3.5 text-orange-400" />
+                Diagnostics Logs
+              </button>
+            </div>
           </div>
         )}
 

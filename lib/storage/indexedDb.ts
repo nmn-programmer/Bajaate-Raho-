@@ -182,7 +182,7 @@ export class AudioStorageDB {
   }
 
   // --- Audio Blob Offline Cache Methods with LRU Eviction & Quota Boundaries ---
-  private readonly MAX_CACHED_TRACKS = 60;
+  private readonly MAX_CACHED_TRACKS = 1000;
 
   async evictOldestCachedTracks(countToEvict: number = 1): Promise<void> {
     if (countToEvict <= 0) return;
@@ -192,9 +192,11 @@ export class AudioStorageDB {
       const store = tx.objectStore('audioBlobs');
       const request = store.getAll();
       request.onsuccess = () => {
-        const rows = (request.result as Array<{ trackId: string; cachedAt?: number }>) || [];
-        rows.sort((a, b) => (a.cachedAt || 0) - (b.cachedAt || 0));
-        const toDelete = rows.slice(0, countToEvict);
+        const rows = (request.result as Array<{ trackId: string; cachedAt?: number; isPermanent?: boolean; sourceUrl?: string }>) || [];
+        // CRITICAL: NEVER evict user's locally imported audio files or permanently saved tracks!
+        const evictableRows = rows.filter((r) => !r.isPermanent && !r.trackId?.startsWith('local-file-') && r.sourceUrl);
+        evictableRows.sort((a, b) => (a.cachedAt || 0) - (b.cachedAt || 0));
+        const toDelete = evictableRows.slice(0, countToEvict);
         toDelete.forEach((item) => store.delete(item.trackId));
         resolve();
       };
@@ -204,7 +206,13 @@ export class AudioStorageDB {
 
   // `sourceUrl`/`verified` record provenance so a cached blob can be trusted (or
   // invalidated) later instead of being treated as correct just because it exists.
-  async cacheTrackAudio(trackId: string, blob: Blob, sourceUrl?: string, verified: boolean = true): Promise<void> {
+  async cacheTrackAudio(
+    trackId: string,
+    blob: Blob,
+    sourceUrl?: string,
+    verified: boolean = true,
+    isPermanent: boolean = false
+  ): Promise<void> {
     const db = await this.getDB();
 
     // Check storage quota and evict LRU if usage is high (>85%) or track count reaches maximum boundary
@@ -225,11 +233,21 @@ export class AudioStorageDB {
       await this.evictOldestCachedTracks(cachedKeys.length - this.MAX_CACHED_TRACKS + 1);
     }
 
+    // Automatically mark local files as permanent so they are never evicted
+    const permanentFlag = isPermanent || trackId.startsWith('local-file-') || !sourceUrl;
+
     try {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('audioBlobs', 'readwrite');
         const store = tx.objectStore('audioBlobs');
-        const request = store.put({ trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null, verified });
+        const request = store.put({
+          trackId,
+          blob,
+          cachedAt: Date.now(),
+          sourceUrl: sourceUrl || null,
+          verified,
+          isPermanent: permanentFlag,
+        });
         request.onsuccess = () => resolve();
         request.onerror = () => reject(request.error);
       });

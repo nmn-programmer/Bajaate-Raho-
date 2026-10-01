@@ -24,7 +24,7 @@ export interface PlayerState {
   history: Track[];
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
-  activeTab: 'home' | 'library' | 'artists' | 'playlists' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'settings';
+  activeTab: 'home' | 'library' | 'artists' | 'playlists' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'settings' | 'media_inspector';
   selectedArtistName: string | null;
   artistViewState: {
     viewMode: 'grid' | 'list';
@@ -37,6 +37,7 @@ export interface PlayerState {
   isBackgroundMode: boolean;
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
+  isMediaInspectorOpen: boolean;
   isYouTubeImportModalOpen: boolean;
   isAddToPlaylistModalOpen: boolean;
   addToPlaylistTarget: { track?: Track | null; trackIds: string[] } | null;

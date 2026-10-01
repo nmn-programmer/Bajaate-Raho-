@@ -283,4 +283,16 @@ export const uiActions = {
       artistViewState: { ...prev.artistViewState, ...partial },
     }));
   },
+
+  openMediaInspector() {
+    updateState({ isMediaInspectorOpen: true });
+  },
+
+  closeMediaInspector() {
+    updateState({ isMediaInspectorOpen: false });
+  },
+
+  updateState(partial: Partial<PlayerState> | ((prev: PlayerState) => Partial<PlayerState>)) {
+    updateState(partial);
+  },
 };

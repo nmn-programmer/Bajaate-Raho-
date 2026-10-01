@@ -18,6 +18,7 @@ import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsMod
 import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
 import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
 import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
+import { MediaHealthModal } from '@/components/modals/MediaHealthModal';
 import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { UniversalContextMenu } from '@/components/ui/UniversalContextMenu';
 import { CompactMiniDock } from '@/components/player/CompactMiniDock';
@@ -286,6 +287,13 @@ export default function HomePage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [actions, isCommandSearchOpen, isShortcutsOpen]);
 
+  useEffect(() => {
+    if (activeTab === 'media_inspector') {
+      actions.openMediaInspector();
+      actions.setActiveTab('home');
+    }
+  }, [activeTab, actions]);
+
   // Dynamically render only the active workspace view.
   // This enables clean Framer Motion unmounting, completely eliminates the ghost transition stutter,
   // halts background re-renders/polling on inactive tabs, and avoids eager loading of all code-split chunks at launch.
@@ -311,6 +319,8 @@ export default function HomePage() {
         return <ApiKeyManagerView />;
       case 'offline':
         return <OfflineVaultView />;
+      case 'media_inspector':
+        return <HomeView />;
       case 'settings':
         return <SettingsView />;
       default:
@@ -393,6 +403,9 @@ export default function HomePage() {
 
       {/* Unified Add to Playlist Modal */}
       <AddToPlaylistModal />
+
+      {/* Media Health & Diagnostics Inspector Modal */}
+      <MediaHealthModal />
 
       {/* Floating Desktop PiP Mini-Dock */}
       <CompactMiniDock />

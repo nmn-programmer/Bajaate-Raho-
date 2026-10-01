@@ -481,10 +481,40 @@ export const playbackActions = {
     }
     if (playSessionId !== currentPlaySessionId) return;
 
-    // Safety guard against expired ephemeral blob URLs or unplayable paths
-    if (!playUrl || (playUrl.startsWith('blob:') && !isOfflineCached && track.source !== 'local_dir')) {
-      console.warn(`[Player] Unplayable audio stream encountered for "${track.title}".`);
-      handlePlaybackCircuitBreaker(track, `Audio stream unavailable for "${track.title}"`);
+    // Safety guard against expired ephemeral blob URLs, missing local cache, or unplayable paths
+    if (
+      !playUrl ||
+      playUrl.startsWith('local://') ||
+      (playUrl.startsWith('blob:') && !isOfflineCached)
+    ) {
+      console.warn(`[Player] Unplayable or missing audio stream encountered for "${track.title}".`);
+      import('@/lib/audio/playbackDiagnostics').then(({ playbackDiagnostics }) => {
+        playbackDiagnostics.log({
+          level: 'error',
+          category: 'playback',
+          trackTitle: track.title,
+          trackArtist: track.artist,
+          trackId: track.id,
+          trackFormat: track.format,
+          trackUrl: track.url,
+          message: `Audio data for "${track.title}" is missing from browser storage.`,
+          technicalDetails: `URL: ${track.url}\nSource: ${track.source}\nLocal Path: ${track.remotePath || track.filePath || 'none'}\nThe offline IndexedDB audio blob was not found. Please re-import this track to restore audio.`,
+          recommendedAction: 'Click "Re-import File" in Diagnostics or import your music folder to restore playback.',
+          canAutoFix: false,
+        });
+      }).catch(() => {});
+
+      updateState({
+        isPlaying: false,
+        isBuffering: false,
+        playbackError: {
+          trackId: track.id,
+          trackTitle: track.title,
+          message: `Audio data for "${track.title}" is missing from storage. Please re-import this track or folder from your device.`,
+        },
+      });
+
+      handlePlaybackCircuitBreaker(track, `Audio stream data missing for "${track.title}"`);
       return;
     }
 

@@ -9,6 +9,7 @@ import {
   generateProceduralCoverArt,
   parseLrcLyrics,
 } from '@/lib/audio/tagParser';
+import { detectAudioContainerAndMime } from '@/lib/audio/mediaInspector';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist } from '../core';
@@ -225,6 +226,12 @@ export const libraryActions = {
             const trackArtist = extractedMeta.artist || 'Unknown Artist';
             const trackId = `local-file-${Date.now()}-${globalIdx}-${Math.random().toString(36).slice(2, 6)}`;
 
+            const bytes = new Uint8Array(buffer.slice(0, 512));
+            const detectedInfo = detectAudioContainerAndMime(bytes);
+            const verifiedMimeBlob = file.type && file.type.startsWith('audio/')
+              ? file
+              : new Blob([buffer], { type: detectedInfo.mimeType });
+
             const track: Track = {
               id: trackId,
               title: trackTitle,
@@ -245,7 +252,7 @@ export const libraryActions = {
               isOfflineCached: true,
             };
 
-            await audioStorage.cacheTrackAudio(track.id, file);
+            await audioStorage.cacheTrackAudio(track.id, verifiedMimeBlob);
             newTracks.push(track);
           } catch (err) {
             console.warn('Error processing file:', file.name, err);

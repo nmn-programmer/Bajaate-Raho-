@@ -83,7 +83,7 @@ export class WebAudioEngine {
         source = this.ctx.createMediaElementSource(audioEl);
         WebAudioEngine.mediaSourceMap.set(audioEl, source);
       } catch (err: any) {
-        console.warn('[AudioEngine] createMediaElementSource caught gracefully:', err);
+        // Silently retrieve existing source node if already connected
         source = WebAudioEngine.mediaSourceMap.get(audioEl) || null;
       }
     }

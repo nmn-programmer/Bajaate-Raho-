@@ -14,6 +14,7 @@
 
 import { Track, TrackMetadata, LocalFolderConfig } from '@/types/audio';
 import { extractId3Metadata, writeId3v2TagsToAudio, generateProceduralCoverArt, parseLrcLyrics } from '@/lib/audio/tagParser';
+import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
 
 // Runtime detection

@@ -970,7 +970,7 @@ function createApicFrame(imageBytes: Uint8Array, mimeType = 'image/jpeg'): Uint8
  */
 export function writeId3v2TagsToAudio(
   originalBuffer: ArrayBuffer,
-  metadata: TrackMetadata,
+  metadata: Partial<TrackMetadata> & { duration?: number; trackNumber?: number },
   coverArtImageBytes?: Uint8Array,
   coverArtMimeType?: string
 ): ArrayBuffer {

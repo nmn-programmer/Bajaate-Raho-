@@ -12,6 +12,7 @@ import {
   Volume2,
   KeyRound,
   HardDrive,
+  Terminal,
 } from 'lucide-react';
 import {
   AppearanceSection,
@@ -20,6 +21,7 @@ import {
   AudioSection,
   AccountsSection,
   DataStorageSection,
+  DiagnosticsLogsSection,
 } from '@/components/settings';
 
 export function SettingsView() {
@@ -29,9 +31,9 @@ export function SettingsView() {
 
   const physics = useMotionPhysics();
 
-  // 6 Clean Categories Architecture with Motion & Physics Engine
+  // 7 Clean Categories Architecture with Motion & Physics Engine
   const [activeCategory, setActiveCategory] = useState<
-    'appearance' | 'motion' | 'performance' | 'audio' | 'accounts_keys' | 'data_storage'
+    'appearance' | 'motion' | 'performance' | 'audio' | 'accounts_keys' | 'data_storage' | 'diagnostics_logs'
   >('appearance');
 
   // Storage and Audio Diagnostics
@@ -120,11 +122,12 @@ export function SettingsView() {
     { id: 'audio', label: 'Audio & DSP', icon: Volume2 },
     { id: 'accounts_keys', label: 'Accounts & API Keys', icon: KeyRound },
     { id: 'data_storage', label: 'Data & Storage', icon: HardDrive },
+    { id: 'diagnostics_logs', label: 'Playback Logs & Diagnostics', icon: Terminal },
   ] as const;
 
   return (
     <div className="space-y-6">
-      {/* 6-Category Navigation Tabs Header */}
+      {/* 7-Category Navigation Tabs Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
         <div>
           <div className="flex items-center gap-2">
@@ -134,7 +137,7 @@ export function SettingsView() {
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Granular controls for physics motion curves, visual atmospheres, DSP audio filters, AI keys, and offline storage.
+            Granular controls for physics motion curves, visual atmospheres, DSP audio filters, AI keys, diagnostics logs, and offline storage.
           </p>
         </div>
 
@@ -185,6 +188,7 @@ export function SettingsView() {
           onRefreshStorage={refreshStorageEstimate}
         />
       )}
+      {activeCategory === 'diagnostics_logs' && <DiagnosticsLogsSection />}
     </div>
   );
 }

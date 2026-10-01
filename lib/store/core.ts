@@ -40,16 +40,15 @@ export function incrementConsecutiveErrorCount(): number {
 export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason?: string) {
   consecutiveErrorCount++;
 
-  if (consecutiveErrorCount < 2) {
-    if (failedTrack) {
-      notify.error(`Skipped "${failedTrack.title}"`, 'Audio stream unavailable — skipping to next song');
-    }
-    if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
-    autoSkipTimeoutId = setTimeout(() => {
-      playerStoreActions.nextTrack?.(true);
-    }, 600);
-  } else {
-    // Trip the circuit breaker!
+  // 1. Log to Playback Diagnostics with full browser demuxer error code
+  if (globalAudioElement) {
+    import('@/lib/audio/playbackDiagnostics').then(({ playbackDiagnostics }) => {
+      playbackDiagnostics.logAudioElementError(globalAudioElement!, failedTrack, _reason);
+    }).catch(() => {});
+  }
+
+  // Helper to trip breaker
+  const tripBreaker = (msg?: string) => {
     consecutiveErrorCount = 0;
     if (autoSkipTimeoutId) {
       clearTimeout(autoSkipTimeoutId);
@@ -61,7 +60,7 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
       playbackError: {
         trackId: failedTrack?.id || '',
         trackTitle: failedTrack?.title || '',
-        message: 'Playback Paused: Multiple unplayable files encountered in queue. Please verify local folder permissions or file paths.',
+        message: msg || 'Playback failed: View Settings -> Playback Logs & Diagnostics for demuxer details and 1-click repair.',
       },
     });
 
@@ -72,9 +71,51 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
     }
 
     notify.error(
-      'Playback Paused',
-      'Playback Paused: Multiple unplayable files encountered in queue. Please verify local folder permissions or file paths.'
+      'Playback Error',
+      'Check Settings -> Playback Logs & Diagnostics to inspect what caused this stream failure.'
     );
+  };
+
+  // 2. Attempt real automatic media transcode repair on the failing track
+  if (failedTrack) {
+    if (autoSkipTimeoutId) {
+      clearTimeout(autoSkipTimeoutId);
+      autoSkipTimeoutId = null;
+    }
+
+    import('@/lib/audio/mediaInspector').then(async ({ autoFixTrackAudio }) => {
+      notify.info('Auto-Repairing Stream', `Transcoding "${failedTrack.title}" to universal 320kbps MP3...`);
+      const fixResult = await autoFixTrackAudio(failedTrack);
+      if (fixResult.success && fixResult.repairedTrack) {
+        notify.success('Auto-Repaired Track', fixResult.message);
+        consecutiveErrorCount = 0;
+        playerStoreActions.playTrack?.(fixResult.repairedTrack);
+      } else {
+        if (consecutiveErrorCount < 3) {
+          notify.error(`Skipped "${failedTrack.title}"`, fixResult.message || 'Media stream error');
+          if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
+          autoSkipTimeoutId = setTimeout(() => {
+            playerStoreActions.nextTrack?.(true);
+          }, 1200);
+        } else {
+          tripBreaker(fixResult.message);
+        }
+      }
+    }).catch(() => {
+      if (consecutiveErrorCount >= 3) {
+        tripBreaker();
+      }
+    });
+    return;
+  }
+
+  if (consecutiveErrorCount >= 3) {
+    tripBreaker();
+  } else {
+    if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
+    autoSkipTimeoutId = setTimeout(() => {
+      playerStoreActions.nextTrack?.(true);
+    }, 1200);
   }
 }
 
@@ -292,6 +333,7 @@ export let globalState: PlayerState = {
   isBackgroundMode: false,
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
+  isMediaInspectorOpen: false,
   isYouTubeImportModalOpen: false,
   isAddToPlaylistModalOpen: false,
   addToPlaylistTarget: null,

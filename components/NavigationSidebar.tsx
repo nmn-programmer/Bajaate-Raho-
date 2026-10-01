@@ -77,6 +77,7 @@ export function NavigationSidebar() {
 
   const systemItems: NavItem[] = [
     { id: 'offline', label: 'Downloaded Songs', badge: offlineCount || undefined },
+    { id: 'media_inspector', label: 'Media Health' },
     { id: 'settings', label: 'Settings & DSP' },
   ];
 
@@ -91,7 +92,13 @@ export function NavigationSidebar() {
         type="button"
         key={item.id}
         id={`nav-tab-${item.id}`}
-        onClick={() => actions.setActiveTab(item.id)}
+        onClick={() => {
+          if (item.id === 'media_inspector') {
+            actions.openMediaInspector();
+          } else {
+            actions.setActiveTab(item.id);
+          }
+        }}
         onMouseEnter={() => {
           setHoveredTab(item.id);
           preloadTabChunk(item.id);

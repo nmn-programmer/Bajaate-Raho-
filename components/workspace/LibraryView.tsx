@@ -634,7 +634,7 @@ export function LibraryView() {
               </button>
               <button
                 type="button"
-                onClick={() => actions.importDeviceMusicFolder()}
+                onClick={handleOpenFolderSelect}
                 className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-300 active:scale-95 transition-all cursor-pointer"
               >
                 <FolderOpen className="h-4 w-4" />

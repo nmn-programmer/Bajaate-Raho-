@@ -451,6 +451,32 @@ export function AnimatedNavIcon({
         </div>
       );
 
+    case 'media_inspector':
+      return (
+        <div className={`relative flex items-center justify-center ${className}`}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="w-full h-full"
+          >
+            <motion.path
+              d="M22 12h-4l-3 9L9 3l-3 9H2"
+              initial={{ pathLength: 1, strokeWidth: 2 }}
+              animate={
+                animated && (isActive || isHovered)
+                  ? { strokeWidth: [2, 2.5, 2] }
+                  : { strokeWidth: 2 }
+              }
+              transition={{ duration: 0.8, repeat: isActive ? Infinity : 0 }}
+            />
+          </svg>
+        </div>
+      );
+
     case 'settings':
       return (
         <div className={`relative flex items-center justify-center ${className}`}>

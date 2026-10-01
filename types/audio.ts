@@ -15,6 +15,7 @@ export interface TrackMetadata {
   year?: number;
   genre?: string;
   trackNumber?: number;
+  duration?: number;
   bpm?: number;
   energy?: number; // 0 - 100
   mood?: string[];
@@ -54,6 +55,7 @@ export interface Track extends TrackMetadata {
   tagsDirty?: boolean; // Modified locally, needs remote write-back
   filePath?: string; // Direct filesystem path (Tauri or desktop device)
   localFolderName?: string; // Directory name on device
+  localFolderId?: string; // Directory ID or identifier
   localFileHandleId?: string; // Native file system handle reference
   lastModifiedMs?: number; // File last modified timestamp on disk
   aiConfidence?: number;
