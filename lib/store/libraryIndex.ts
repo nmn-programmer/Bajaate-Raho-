@@ -1,9 +1,11 @@
 import { Track } from '@/types/audio';
+import { generateProceduralCoverArt } from '@/lib/audio/tagParser';
 
 export interface AlbumAggregate {
   album: string;
   artist: string;
   coverArt: string;
+  year?: number;
   tracks: Track[];
 }
 
@@ -72,21 +74,36 @@ export function getAlbumsAggregate(tracks: Track[]): AlbumAggregate[] {
   const map = new Map<string, AlbumAggregate>();
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i];
-    const albumName = t.album || 'Single Releases';
+    const albumName = t.album ? t.album.trim() : 'Single Releases';
     const existing = map.get(albumName);
     if (!existing) {
       map.set(albumName, {
         album: albumName,
-        artist: t.artist || 'Various Artists',
-        coverArt: t.coverArt,
+        artist: t.artist ? t.artist.trim() : 'Various Artists',
+        coverArt: t.coverArt || generateProceduralCoverArt(albumName, t.artist || 'Album'),
+        year: t.year,
         tracks: [t],
       });
     } else {
       existing.tracks.push(t);
+      if (!existing.year && t.year) {
+        existing.year = t.year;
+      }
+      if ((!existing.coverArt || existing.coverArt.includes('placeholder')) && t.coverArt) {
+        existing.coverArt = t.coverArt;
+      }
     }
   }
 
-  cachedAlbums = Array.from(map.values());
+  // Sort albums by year descending, or alphabetical if year unavailable
+  const albumsList = Array.from(map.values()).sort((a, b) => {
+    if (a.year && b.year && a.year !== b.year) {
+      return b.year - a.year;
+    }
+    return a.album.localeCompare(b.album);
+  });
+
+  cachedAlbums = albumsList;
   return cachedAlbums;
 }
 
@@ -107,13 +124,15 @@ export function getArtistsAggregate(tracks: Track[]): ArtistAggregate[] {
 
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i];
-    const artistName = t.artist ? t.artist.trim() : 'Unknown Artist';
-    let entry = map.get(artistName);
+    const rawArtist = t.artist ? t.artist.trim() : 'Unknown Artist';
+    
+    // Group primary artists cleanly
+    let entry = map.get(rawArtist);
 
     if (!entry) {
       entry = {
-        artist: artistName,
-        coverArt: t.coverArt,
+        artist: rawArtist,
+        coverArt: t.coverArt || generateProceduralCoverArt(rawArtist, 'Artist'),
         tracks: [],
         albumSet: new Set<string>(),
         genreCountMap: new Map<string, number>(),
@@ -121,11 +140,11 @@ export function getArtistsAggregate(tracks: Track[]): ArtistAggregate[] {
         totalPlays: 0,
         topTrack: t,
       };
-      map.set(artistName, entry);
+      map.set(rawArtist, entry);
     }
 
     entry.tracks.push(t);
-    if (t.album) {
+    if (t.album && t.album.trim()) {
       entry.albumSet.add(t.album.trim());
     }
     const g = (t.genre || 'Other').trim();
@@ -166,10 +185,11 @@ export function getArtistsAggregate(tracks: Track[]): ArtistAggregate[] {
     }
 
     const albums = Array.from(entry.albumSet);
+    const resolvedCoverArt = entry.coverArt || generateProceduralCoverArt(entry.artist, 'Artist');
 
     result.push({
       artist: entry.artist,
-      coverArt: entry.coverArt,
+      coverArt: resolvedCoverArt,
       tracks: entry.tracks,
       albumCount: Math.max(1, albums.length),
       albums,

@@ -73,48 +73,80 @@ const SettingsView = dynamic(() => import('@/components/workspace/SettingsView')
 });
 
 // Unified initialization hook that ensures the active workspace view (specifically HomeView)
-// is correctly mounted and its scroll container is reliably reset to top, with explicit validation.
+// is correctly mounted and its scroll container is reliably reset to top, using a performant
+// IntersectionObserver-based approach for DOM ready state detection (eliminating recursive rAF loops).
 function useWorkspaceInitialization(activeTab: string) {
   useEffect(() => {
     let cancelled = false;
-    let rafId: number | null = null;
-    let timerId: NodeJS.Timeout | null = null;
+    let observer: IntersectionObserver | null = null;
+    let fallbackTimer: NodeJS.Timeout | null = null;
 
     const performScrollReset = () => {
       if (cancelled) return;
       const scrollEl = document.getElementById('center-workspace-scroll');
-      if (scrollEl) {
+      if (scrollEl && scrollEl.scrollTop !== 0) {
         scrollEl.scrollTop = 0;
       }
     };
 
-    if (activeTab === 'home') {
-      // Validate that HomeView container is attached and ready in DOM before scrolling
-      const validateAndResetHome = (attempts = 0) => {
-        if (cancelled) return;
-        const homeEl = document.getElementById('home-view-container');
-        const scrollEl = document.getElementById('center-workspace-scroll');
+    const setupObserver = () => {
+      if (cancelled) return;
+      const scrollEl = document.getElementById('center-workspace-scroll');
+      const targetId = activeTab === 'home' ? 'home-view-container' : `workspace-view-${activeTab}`;
+      const targetEl =
+        document.getElementById(targetId) ||
+        document.getElementById(`workspace-view-${activeTab}`) ||
+        (scrollEl?.firstElementChild as HTMLElement | null);
 
-        if (homeEl && scrollEl) {
-          scrollEl.scrollTop = 0;
-        } else if (attempts < 8) {
-          rafId = requestAnimationFrame(() => validateAndResetHome(attempts + 1));
-        } else {
-          performScrollReset();
+      if (typeof window !== 'undefined' && 'IntersectionObserver' in window && scrollEl && targetEl) {
+        if (observer) {
+          observer.disconnect();
         }
-      };
 
-      rafId = requestAnimationFrame(() => validateAndResetHome(0));
+        observer = new IntersectionObserver(
+          (entries) => {
+            if (cancelled) return;
+            for (const entry of entries) {
+              if (entry.isIntersecting || entry.target.isConnected) {
+                performScrollReset();
+                observer?.disconnect();
+                observer = null;
+                break;
+              }
+            }
+          },
+          {
+            root: scrollEl,
+            rootMargin: '0px',
+            threshold: 0,
+          }
+        );
+
+        observer.observe(targetEl);
+      } else {
+        performScrollReset();
+      }
+    };
+
+    if (activeTab === 'home') {
+      // Immediate observer setup with a single deferred fallback tick for dynamic mount
+      setupObserver();
+      fallbackTimer = setTimeout(setupObserver, 50);
     } else {
       // Coordinate scroll reset with the 160ms exit transition of the outgoing tab
       // so the exiting view doesn't abruptly snap to top while fading out
-      timerId = setTimeout(performScrollReset, 160);
+      fallbackTimer = setTimeout(setupObserver, 160);
     }
 
     return () => {
       cancelled = true;
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      if (timerId !== null) clearTimeout(timerId);
+      if (observer) {
+        observer.disconnect();
+        observer = null;
+      }
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+      }
     };
   }, [activeTab]);
 }
@@ -158,10 +190,33 @@ export default function HomePage() {
         return;
       }
 
-      // Ignore if user is typing in an input or textarea
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
+      // Ignore if user is typing in an input, textarea, select, or contenteditable
+      const targetEl = e.target as HTMLElement | null;
+      const isInput =
+        Boolean(targetEl) &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(targetEl!.tagName) ||
+          targetEl!.isContentEditable ||
+          Boolean(targetEl!.closest?.('[contenteditable="true"]')) ||
+          Boolean(targetEl!.closest?.('input, textarea, select')));
+
+      if (isInput) {
         if (e.key === 'Escape') {
-          (e.target as HTMLElement)?.blur();
+          targetEl?.blur();
+        }
+        return;
+      }
+
+      // If active modal/dialog is open, do not intercept single-key navigation/toggles
+      const hasActiveModal =
+        isCommandSearchOpen ||
+        isShortcutsOpen ||
+        Boolean(document.querySelector('[role="dialog"], dialog[open], [data-modal-open="true"]'));
+
+      if (hasActiveModal && !isMeta) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setIsShortcutsOpen(false);
+          setIsCommandSearchOpen(false);
         }
         return;
       }
@@ -229,7 +284,7 @@ export default function HomePage() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [actions]);
+  }, [actions, isCommandSearchOpen, isShortcutsOpen]);
 
   // Dynamically render only the active workspace view.
   // This enables clean Framer Motion unmounting, completely eliminates the ghost transition stutter,
@@ -282,7 +337,9 @@ export default function HomePage() {
       {/* Main Responsive 3-Pane Body (Left Nav, Center Workspace, Right Context) */}
       <div
         className={`relative z-10 flex flex-1 min-h-0 overflow-hidden transition-[padding] duration-200 ${
-          currentTrack ? 'pb-32 md:pb-24' : 'pb-14 md:pb-0'
+          currentTrack
+            ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] md:pb-24'
+            : 'pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
         }`}
       >
         {/* Left Pane: Desktop Collapsible Navigation Sidebar / Icon-Rail */}

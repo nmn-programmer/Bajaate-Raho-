@@ -6,4 +6,6 @@ export * from './Slider';
 export * from './Tooltip';
 export * from './AnimatedNavIcon';
 export * from './ArtworkImage';
+export * from './BatchSelectionDock';
 export * from './VirtualizedTrackList';
+export * from '@/lib/ui/tokens';

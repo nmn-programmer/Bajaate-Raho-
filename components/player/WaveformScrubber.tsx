@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect, useId } from 'react';
 import { Track } from '@/types/audio';
 import { useCurrentTime, usePlayerStore } from '@/lib/store/playerStore';
 import { getTrackWaveform } from '@/lib/audio/waveformCache';
@@ -27,15 +27,27 @@ export function WaveformScrubber({
   const currentTime = useCurrentTime();
   const [, actions] = usePlayerStore(() => ({}));
 
+  const uniqueId = useId().replace(/:/g, '_');
+  const gradientId = `waveform-grad-${uniqueId}`;
+  const playedClipId = `waveform-played-${uniqueId}`;
+  const unplayedClipId = `waveform-unplayed-${uniqueId}`;
+
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [hoverPosition, setHoverPosition] = useState<{ x: number; percent: number; time: number } | null>(null);
   const isPointerDownRef = useRef(false);
+  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+    };
+  }, []);
 
   const displayTime = scrubTime !== null ? scrubTime : currentTime;
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
 
-  // Retrieve cached 64-bar waveform peaks
+  // Retrieve cached 64/128-bar waveform peaks
   const peaks = useMemo(() => {
     return getTrackWaveform(track, barCount);
   }, [track, barCount]);
@@ -60,6 +72,10 @@ export function WaveformScrubber({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive || duration <= 0) return;
+    if (releaseTimerRef.current) {
+      clearTimeout(releaseTimerRef.current);
+      releaseTimerRef.current = null;
+    }
     isPointerDownRef.current = true;
     try {
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -92,11 +108,29 @@ export function WaveformScrubber({
       } catch {}
 
       if (scrubTime !== null) {
-        actions.seekTo(scrubTime);
-        setScrubTime(null);
+        const target = scrubTime;
+        actions.seekTo(target);
+        releaseTimerRef.current = setTimeout(() => {
+          if (!isPointerDownRef.current) {
+            setScrubTime(null);
+          }
+        }, 400);
       }
     }
   };
+
+  // Zero rubber-banding: clear scrubTime as soon as real currentTime catches up
+  useEffect(() => {
+    if (!isPointerDownRef.current && scrubTime !== null) {
+      if (Math.abs(currentTime - scrubTime) < 0.6) {
+        setScrubTime(null);
+        if (releaseTimerRef.current) {
+          clearTimeout(releaseTimerRef.current);
+          releaseTimerRef.current = null;
+        }
+      }
+    }
+  }, [currentTime, scrubTime]);
 
   const handlePointerLeave = () => {
     if (!isPointerDownRef.current) {
@@ -115,11 +149,36 @@ export function WaveformScrubber({
     }
   };
 
-  // SVG viewBox coordinates for dense continuous vertical lines
+  // SVG viewBox coordinates
   const svgWidth = 1000;
   const svgHeight = 100;
   const barSpacing = svgWidth / barCount;
   const barWidth = Math.max(2.4, barSpacing * 0.65);
+
+  // Single memoized SVG path D combining all 128 rounded bars:
+  // Replaces 256 individual SVG <rect> DOM elements with 2 lightweight <path> elements!
+  const barsPathD = useMemo(() => {
+    const r = barWidth / 2;
+    let path = '';
+    for (let idx = 0; idx < peaks.length; idx++) {
+      const amp = peaks[idx];
+      const barHeight = Math.max(5, amp * (svgHeight - 8));
+      const y = (svgHeight - barHeight) / 2;
+      const x = idx * barSpacing + (barSpacing - barWidth) / 2;
+
+      // Rounded rect path
+      path += `M ${x + r},${y} ` +
+        `h ${barWidth - 2 * r} ` +
+        `a ${r},${r} 0 0 1 ${r},${r} ` +
+        `v ${barHeight - 2 * r} ` +
+        `a ${r},${r} 0 0 1 -${r},${r} ` +
+        `h -${barWidth - 2 * r} ` +
+        `a ${r},${r} 0 0 1 -${r},-${r} ` +
+        `v -${barHeight - 2 * r} ` +
+        `a ${r},${r} 0 0 1 ${r},-${r} Z `;
+    }
+    return path;
+  }, [peaks, barSpacing, barWidth]);
 
   const activeCutoffX = (progressPercent / 100) * svgWidth;
   const hoverCutoffX = hoverPosition ? (hoverPosition.percent / 100) * svgWidth : null;
@@ -153,63 +212,37 @@ export function WaveformScrubber({
       >
         <defs>
           {/* Radiant Dynamic Gradient for Played Bars */}
-          <linearGradient id="waveform-played-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="var(--track-accent-color, #f97316)" />
             <stop offset="60%" stopColor="var(--track-accent-secondary, #f43f5e)" />
             <stop offset="100%" stopColor="var(--track-accent-glow, #fb923c)" />
           </linearGradient>
 
           {/* Mask for Played portion */}
-          <clipPath id={`waveform-played-clip-${track?.id || 'default'}`}>
+          <clipPath id={playedClipId}>
             <rect x="0" y="0" width={activeCutoffX} height={svgHeight} />
           </clipPath>
 
           {/* Mask for Unplayed portion */}
-          <clipPath id={`waveform-unplayed-clip-${track?.id || 'default'}`}>
+          <clipPath id={unplayedClipId}>
             <rect x={activeCutoffX} y="0" width={svgWidth - activeCutoffX} height={svgHeight} />
           </clipPath>
         </defs>
 
-        {/* 1. Base Unplayed Background Bars */}
-        <g clipPath={`url(#waveform-unplayed-clip-${track?.id || 'default'})`}>
-          {peaks.map((amp, idx) => {
-            const barHeight = Math.max(5, amp * (svgHeight - 8));
-            const y = (svgHeight - barHeight) / 2;
-            const x = idx * barSpacing + (barSpacing - barWidth) / 2;
-            return (
-              <rect
-                key={`unplayed-${idx}`}
-                x={x}
-                y={y}
-                width={barWidth}
-                height={barHeight}
-                rx={barWidth / 2}
-                className="fill-slate-700/50 group-hover:fill-slate-600/70 transition-colors duration-150"
-              />
-            );
-          })}
-        </g>
+        {/* 1. Base Unplayed Background Bars (Single combined path) */}
+        <path
+          d={barsPathD}
+          clipPath={`url(#${unplayedClipId})`}
+          className="fill-slate-700/50 group-hover:fill-slate-600/70 transition-colors duration-150"
+        />
 
-        {/* 2. Radiant Played Foreground Bars */}
-        <g clipPath={`url(#waveform-played-clip-${track?.id || 'default'})`}>
-          {peaks.map((amp, idx) => {
-            const barHeight = Math.max(5, amp * (svgHeight - 8));
-            const y = (svgHeight - barHeight) / 2;
-            const x = idx * barSpacing + (barSpacing - barWidth) / 2;
-            return (
-              <rect
-                key={`played-${idx}`}
-                x={x}
-                y={y}
-                width={barWidth}
-                height={barHeight}
-                rx={barWidth / 2}
-                fill="url(#waveform-played-gradient)"
-                className="brightness-105 filter drop-shadow-[0_0_2px_rgba(249,115,22,0.4)]"
-              />
-            );
-          })}
-        </g>
+        {/* 2. Radiant Played Foreground Bars (Single combined path) */}
+        <path
+          d={barsPathD}
+          clipPath={`url(#${playedClipId})`}
+          fill={`url(#${gradientId})`}
+          className="brightness-105 filter drop-shadow-[0_0_2px_rgba(249,115,22,0.4)]"
+        />
 
         {/* 3. Playhead Indicator Pin */}
         <line

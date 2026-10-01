@@ -60,7 +60,7 @@ export function VirtualizedTrackList({
     <div
       ref={parentRef}
       style={{ maxHeight }}
-      className={cn('overflow-y-auto divide-y divide-slate-800/40 relative', className)}
+      className={cn('overflow-y-auto divide-y divide-slate-800/40 relative overscroll-contain pb-6', className)}
     >
       <div
         style={{
@@ -95,7 +95,7 @@ export function VirtualizedTrackList({
                 }
               }}
               className={cn(
-                'flex items-center justify-between px-3 py-2 cursor-pointer transition-colors select-none content-visibility-auto',
+                'flex items-center justify-between px-3 py-2 cursor-pointer transition-colors select-none content-visibility-auto min-h-[44px] touch-pan-y',
                 isSelected
                   ? 'bg-orange-500/20 text-white font-semibold'
                   : isCurrent

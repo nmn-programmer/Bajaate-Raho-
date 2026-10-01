@@ -1,4 +1,5 @@
 import { Track } from '@/types/audio';
+import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import {
   INITIAL_TRACKS,
   INITIAL_PLAYLISTS,
@@ -32,6 +33,7 @@ import {
 } from '../core';
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
+let currentPlaySessionId = 0;
 
 function stopNativeAudioSync() {
   if (nativeAudioPollTimer) {
@@ -407,6 +409,7 @@ export const playbackActions = {
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
 
+    const playSessionId = ++currentPlaySessionId;
     audioEngine.resume();
 
     // Crossfade: If music currently playing and crossfade > 0, smoothly fade out
@@ -418,12 +421,11 @@ export const playbackActions = {
         // Continue if interrupted
       }
     }
+    if (playSessionId !== currentPlaySessionId) return;
 
     // Revoke previous active blob URL to prevent heap bloat
     if (activeBlobUrlRef) {
-      try {
-        URL.revokeObjectURL(activeBlobUrlRef);
-      } catch {}
+      objectUrlRegistry.revoke(activeBlobUrlRef);
       setActiveBlobUrlRef(null);
     }
 
@@ -440,6 +442,7 @@ export const playbackActions = {
     ) {
       try {
         const resolvedLocalUrl = await desktopBridge.resolveTrackAudioUrl(track);
+        if (playSessionId !== currentPlaySessionId) return;
         if (resolvedLocalUrl) {
           playUrl = resolvedLocalUrl;
           isOfflineCached = true;
@@ -448,6 +451,7 @@ export const playbackActions = {
         console.warn('Could not resolve device audio stream:', err);
       }
     }
+    if (playSessionId !== currentPlaySessionId) return;
 
     const isLocalOrCached =
       !isOfflineCached && (
@@ -459,8 +463,9 @@ export const playbackActions = {
 
     if (isLocalOrCached) {
       const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
+      if (playSessionId !== currentPlaySessionId) return;
       if (cachedEntry && cachedEntry.verified && cachedEntry.blob.size > 1000 && !cachedEntry.blob.type.startsWith('text/')) {
-        playUrl = URL.createObjectURL(cachedEntry.blob);
+        playUrl = objectUrlRegistry.create(cachedEntry.blob, track.id);
         setActiveBlobUrlRef(playUrl);
         isOfflineCached = true;
       } else if (cachedEntry && !cachedEntry.verified) {
@@ -472,6 +477,7 @@ export const playbackActions = {
         updateState({ cachedOfflineTrackIds: nextCachedIds });
       }
     }
+    if (playSessionId !== currentPlaySessionId) return;
 
     // Safety guard against expired ephemeral blob URLs
     if (playUrl?.startsWith('blob:') && !isOfflineCached && track.source !== 'local_dir') {
@@ -491,11 +497,16 @@ export const playbackActions = {
     const targetQueue = newQueue || globalState.queue;
     const initialSeekTime = typeof startTime === 'number' && startTime >= 0 ? startTime : 0;
 
+    if (playSessionId !== currentPlaySessionId) return;
+
     // Real client-side canvas pixel sampling color extractor
     extractArtworkColors(track.coverArt || '').then((dynColors) => {
+      if (playSessionId !== currentPlaySessionId) return;
       updateState({ dynamicColors: dynColors });
       applyThemeVariablesToDocument(dynColors);
     }).catch(silentCatch);
+
+    if (playSessionId !== currentPlaySessionId) return;
 
     updateState({
       currentTrack: track,
@@ -628,6 +639,8 @@ export const playbackActions = {
       nativeAudioBridge.stop().catch(() => {});
       youtubePlayer.pause();
 
+      if (playSessionId !== currentPlaySessionId) return;
+
       if (audioEl.src !== playUrl) {
         audioEl.src = playUrl;
       }
@@ -651,10 +664,13 @@ export const playbackActions = {
       }
       
       const playedSuccessfully = await safePlayAudio(audioEl);
+      if (playSessionId !== currentPlaySessionId) return;
       if (playedSuccessfully && crossfadeSec > 0) {
         audioEngine.fadeIn(Math.min(1.2, crossfadeSec));
       }
     }
+
+    if (playSessionId !== currentPlaySessionId) return;
 
     mediaSessionManager.updateMetadata(track, true);
 
@@ -726,7 +742,13 @@ export const playbackActions = {
         if (!audioEl.src || audioEl.src === '' || audioEl.src === 'about:blank' || (!audioEl.src.endsWith(targetSrc) && audioEl.src !== targetSrc && !audioEl.src.startsWith('blob:'))) {
           playerStoreActions.playTrack(curTrack, globalState.queue, curTime);
         } else {
-          if (curTime > 0 && Math.abs(audioEl.currentTime - curTime) > 0.5) {
+          // If song was at the end or ended flag is set, rewind to 0 before playing
+          if (audioEl.ended || (globalState.duration > 0 && curTime >= globalState.duration - 0.5)) {
+            try {
+              audioEl.currentTime = 0;
+              updateState({ currentTime: 0 });
+            } catch {}
+          } else if (curTime > 0 && Math.abs(audioEl.currentTime - curTime) > 0.5) {
             try {
               audioEl.currentTime = curTime;
             } catch (e) {
@@ -774,9 +796,14 @@ export const playbackActions = {
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
     try {
-      if (isFinite(targetTime)) {
-        audioEl.currentTime = targetTime;
-        updateState({ currentTime: targetTime });
+      const maxDuration = (audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 0.5)
+        ? audioEl.duration
+        : (globalState.duration || 0);
+      const clampedTarget = Math.max(0, Math.min(maxDuration, timeInSec));
+
+      if (isFinite(clampedTarget)) {
+        audioEl.currentTime = clampedTarget;
+        updateState({ currentTime: clampedTarget, isBuffering: false });
         if (globalState.isPlaying && audioEl.paused) {
           safePlayAudio(audioEl);
         }
@@ -863,7 +890,13 @@ export const playbackActions = {
       }
 
       if (repeatMode === 'off' && autoTriggered) {
-        updateState({ isPlaying: false });
+        updateState({ isPlaying: false, currentTime: 0 });
+        const audioEl = getGlobalAudioElement();
+        if (audioEl) {
+          try {
+            audioEl.currentTime = 0;
+          } catch {}
+        }
         return;
       }
       nextIndex = 0;
@@ -922,8 +955,12 @@ export const playbackActions = {
   },
 
   toggleShuffle() {
+    playbackActions.setShuffle(!globalState.shuffle);
+  },
+
+  setShuffle(val: boolean) {
     updateState((prev) => {
-      const nextShuffle = !prev.shuffle;
+      const nextShuffle = val;
       if (nextShuffle && prev.currentTrack) {
         const currentIdx = prev.queue.findIndex((t) => t.id === prev.currentTrack!.id);
         const played = prev.queue.slice(0, currentIdx >= 0 ? currentIdx + 1 : 0);

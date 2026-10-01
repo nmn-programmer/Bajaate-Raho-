@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
-import { VirtualizedTrackList } from '@/components/ui/VirtualizedTrackList';
+import { VirtualizedTrackList, BatchSelectionDock, Button, uiTokens } from '@/components/ui';
 import {
   Download,
   Trash2,
@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   Smartphone,
   WifiOff,
+  FolderPlus,
+  ListPlus,
+  Check,
 } from 'lucide-react';
 
 export function OfflineVaultView() {
@@ -21,6 +24,8 @@ export function OfflineVaultView() {
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
   }));
+
+  const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
 
   const cachedTracks = useMemo(
     () => tracks.filter((t) => cachedOfflineTrackIds.includes(t.id)),
@@ -43,38 +48,82 @@ export function OfflineVaultView() {
     for (const track of cachedTracks) {
       await actions.removeTrackOffline(track.id);
     }
+    setSelectedTrackIds([]);
     notify.info('Cleared offline vault cache');
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Header Info */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Download className="h-5 w-5 text-orange-400" />
-            <h2 className="text-base font-bold text-white">Downloaded Songs & Offline Storage</h2>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Audio blobs, high-resolution artwork, and synchronized .LRC lyrics stored persistently on your device for zero-network offline playback.
-          </p>
-        </div>
+  const handleToggleSelectAll = useCallback(() => {
+    if (selectedTrackIds.length === cachedTracks.length) {
+      setSelectedTrackIds([]);
+    } else {
+      setSelectedTrackIds(cachedTracks.map((t) => t.id));
+    }
+  }, [selectedTrackIds, cachedTracks]);
 
-        <div className="flex items-center gap-2">
-          <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-bold text-emerald-400">
-            {cachedTracks.length} Downloaded Songs (~{approxCacheMb} MB)
+  const handleBatchDelete = async () => {
+    if (selectedTrackIds.length === 0) return;
+    for (const id of selectedTrackIds) {
+      await actions.removeTrackOffline(id);
+    }
+    notify.info(`Removed ${selectedTrackIds.length} tracks from offline vault`);
+    setSelectedTrackIds([]);
+  };
+
+  const handleBatchEnqueue = () => {
+    const selected = cachedTracks.filter((t) => selectedTrackIds.includes(t.id));
+    if (selected.length === 0) return;
+    actions.addToQueue(selected);
+    notify.success(`Enqueued ${selected.length} offline tracks`);
+    setSelectedTrackIds([]);
+  };
+
+  const handleBatchAddToPlaylist = () => {
+    if (selectedTrackIds.length === 0) return;
+    actions.openAddToPlaylistModal(selectedTrackIds);
+    setSelectedTrackIds([]);
+  };
+
+  return (
+    <div className={`${uiTokens.spacing.sectionGap} pb-20`}>
+      {/* Header Info */}
+      <section className={`relative overflow-hidden ${uiTokens.surfaces.hero}`}>
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-xl">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider">
+              <Download className="h-4 w-4" />
+              <span>OFFLINE AUDIO REPOSITORY</span>
+            </div>
+            <h1 className={uiTokens.typography.display}>
+              Offline Audio Vault
+            </h1>
+            <p className={uiTokens.typography.displaySub}>
+              Audio blobs, high-resolution artwork, and synchronized lyrics stored persistently in IndexedDB on your device for zero-network offline playback.
+            </p>
           </div>
-          {cachedTracks.length > 0 && (
-            <button
-              onClick={handlePlayAllOffline}
-              className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Play All</span>
-            </button>
-          )}
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-center">
+              <span className="block text-xl font-extrabold text-emerald-400 font-mono tabular-nums">
+                {cachedTracks.length} Songs
+              </span>
+              <span className="text-[11px] font-mono text-slate-400">
+                ~{approxCacheMb} MB Stored
+              </span>
+            </div>
+
+            {cachedTracks.length > 0 && (
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handlePlayAllOffline}
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Play Vault</span>
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* PWA Installation & Offline Guide Banner */}
       <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-950/30 to-slate-900/60 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -85,35 +134,58 @@ export function OfflineVaultView() {
           <div>
             <h3 className="text-sm font-bold text-white">Install Bajaate Raho! as a Standalone PWA</h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              Add to Home Screen on your smartphone for full-screen audio playback, lock-screen media controls, and offline listening.
+              Add to Home Screen on your smartphone or desktop for full-screen audio playback, lock-screen media controls, and offline listening.
             </p>
           </div>
         </div>
 
-        <button
+        <Button
+          variant="accent"
+          size="sm"
           onClick={() =>
             notify.info(
               'How to install PWA',
-              'On iOS Safari: Tap Share -> Add to Home Screen. On Chrome: Tap Menu -> Install app.'
+              'On iOS Safari: Tap Share -> Add to Home Screen. On Chrome / Desktop: Tap Menu -> Install app.'
             )
           }
-          className="rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md active:scale-95 transition-all whitespace-nowrap"
         >
           Install Instructions
-        </button>
+        </Button>
       </div>
 
+      {/* Batch Action Dock */}
+      <BatchSelectionDock
+        selectedCount={selectedTrackIds.length}
+        totalCount={cachedTracks.length}
+        isAllSelected={cachedTracks.length > 0 && selectedTrackIds.length === cachedTracks.length}
+        onToggleSelectAll={handleToggleSelectAll}
+        onAddToPlaylist={handleBatchAddToPlaylist}
+        onEnqueue={handleBatchEnqueue}
+        onDelete={handleBatchDelete}
+        onClearSelection={() => setSelectedTrackIds([])}
+      />
+
       {/* Cached Tracks List */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
-        <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider">
-          <span>Cached Offline Tracks ({cachedTracks.length})</span>
+      <div className={`${uiTokens.surfaces.panel} space-y-3`}>
+        <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider pb-2 border-b border-slate-800/80">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={cachedTracks.length > 0 && selectedTrackIds.length === cachedTracks.length}
+              onChange={handleToggleSelectAll}
+              className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
+              title="Select all"
+            />
+            <span>Cached Offline Tracks ({cachedTracks.length})</span>
+          </div>
           {cachedTracks.length > 0 && (
             <button
+              type="button"
               onClick={handleClearAllOffline}
-              className="text-[11px] text-rose-400 hover:underline flex items-center gap-1"
+              className="text-[11px] text-rose-400 hover:text-rose-300 hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <Trash2 className="h-3 w-3" />
-              <span>Clear Cache</span>
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Purge Offline Storage</span>
             </button>
           )}
         </div>
@@ -128,17 +200,29 @@ export function OfflineVaultView() {
             onSelectTrack={(track) => actions.playTrack(track, cachedTracks)}
             rightAction={(track) => (
               <div className="flex items-center gap-2">
-                <span className="hidden sm:flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                <input
+                  type="checkbox"
+                  checked={selectedTrackIds.includes(track.id)}
+                  onChange={(e) => {
+                    e.stopPropagation();
+                    setSelectedTrackIds((prev) =>
+                      prev.includes(track.id) ? prev.filter((id) => id !== track.id) : [...prev, track.id]
+                    );
+                  }}
+                  className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
+                />
+                <span className="hidden sm:flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
                   <CheckCircle2 className="h-3 w-3" /> VAULT
                 </span>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     actions.removeTrackOffline(track.id);
                     notify.info('Track removed from offline cache');
                   }}
                   title="Remove from offline cache"
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors"
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -146,11 +230,11 @@ export function OfflineVaultView() {
             )}
           />
         ) : (
-          <div className="rounded-xl border border-dashed border-slate-800 p-8 text-center">
-            <WifiOff className="mx-auto h-8 w-8 text-slate-600 mb-2" />
-            <p className="text-sm font-bold text-slate-300">No tracks saved offline</p>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Tap the download button on any song in your library or player to store it in IndexedDB for internet-free playback.
+          <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center space-y-2">
+            <WifiOff className="mx-auto h-10 w-10 text-slate-600 mb-2" />
+            <p className="text-base font-bold text-slate-200">No tracks saved in offline vault</p>
+            <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
+              Tap the download button on any song in your library, playlists, or artist profiles to store it in IndexedDB for internet-free playback.
             </p>
           </div>
         )}

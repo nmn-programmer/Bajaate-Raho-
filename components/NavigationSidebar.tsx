@@ -148,7 +148,7 @@ export function NavigationSidebar() {
 
         {!isCollapsed && item.badge !== undefined && (
           <span
-            className={`relative z-10 rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 transition-colors ${
+            className={`relative z-10 rounded-full px-2 py-0.5 text-[10px] font-mono tabular-nums font-bold shrink-0 transition-colors ${
               isActive
                 ? 'bg-orange-500 text-slate-950 shadow-sm'
                 : 'bg-slate-800/90 text-slate-400 group-hover:bg-slate-700 group-hover:text-slate-200'

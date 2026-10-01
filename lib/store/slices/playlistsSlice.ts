@@ -292,10 +292,139 @@ export const playlistsActions = {
     updateState({ isAiProcessing: true, aiStatusMessage: `Matching acoustic vibes with "${seedTrack.title}"...` });
     try {
       const prompt = `Create a playlist matching the vibe, tempo, and mood of seed track "${seedTrack.title}" by ${seedTrack.artist} (Genre: ${seedTrack.genre || 'Unknown'}, BPM: ${seedTrack.bpm || 'Unknown'}, Moods: ${(seedTrack.mood || []).join(', ')})`;
-      const pl = await playlistsActions.generateAiSmartPlaylist(prompt);
-      return pl;
+      try {
+        const pl = await playlistsActions.generateAiSmartPlaylist(prompt);
+        return pl;
+      } catch (aiErr) {
+        console.warn('AI smart playlist failed, falling back to local acoustic distance heuristic:', aiErr);
+        // Fallback: local acoustic similarity
+        const seedBpm = seedTrack.bpm || 120;
+        const seedEnergy = seedTrack.energy ?? 0.6;
+        const seedGenre = (seedTrack.genre || '').toLowerCase();
+        const seedMoods = new Set((seedTrack.mood || []).map((m) => m.toLowerCase()));
+
+        const candidates = globalState.tracks
+          .filter((t) => t.id !== seedTrack.id)
+          .map((t) => {
+            let score = 0;
+            if (t.artist.toLowerCase() === seedTrack.artist.toLowerCase()) score += 25;
+            if (seedGenre && (t.genre || '').toLowerCase() === seedGenre) score += 30;
+            if (t.mood && t.mood.some((m) => seedMoods.has(m.toLowerCase()))) score += 20;
+            if (t.bpm) {
+              const diff = Math.abs(t.bpm - seedBpm);
+              if (diff <= 10) score += 20;
+              else if (diff <= 25) score += 10;
+            }
+            if (t.energy !== undefined) {
+              const diff = Math.abs(t.energy - seedEnergy);
+              if (diff <= 0.15) score += 15;
+              else if (diff <= 0.3) score += 8;
+            }
+            return { track: t, score };
+          })
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 24)
+          .map((item) => item.track);
+
+        const trackIds = [seedTrack.id, ...candidates.map((t) => t.id)];
+        const newPl = await playlistsActions.createPlaylist(
+          `Vibe: ${seedTrack.title}`,
+          `Acoustically matched to "${seedTrack.title}" by ${seedTrack.artist}`,
+          trackIds,
+          {
+            isSmart: true,
+            smartPrompt: prompt,
+            sourcePlaylistIds: [],
+          }
+        );
+        updateState({ isAiProcessing: false, aiStatusMessage: '' });
+        notify.success('Vibe Playlist Generated', `Curated ${trackIds.length} acoustically matched tracks`);
+        return newPl;
+      }
     } catch (err) {
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      throw err;
+    }
+  },
+
+  async generateArtistRadio(artistName: string) {
+    updateState({ isAiProcessing: true, aiStatusMessage: `Creating Artist Radio for ${artistName}...` });
+    try {
+      const normalizedArtist = artistName.trim().toLowerCase();
+      const artistTracks = globalState.tracks.filter(
+        (t) => (t.artist || '').toLowerCase() === normalizedArtist ||
+               (t.albumArtist || '').toLowerCase() === normalizedArtist
+      );
+
+      const genres = new Set<string>();
+      const moods = new Set<string>();
+      let avgBpm = 0;
+      let bpmCount = 0;
+      let avgEnergy = 0;
+      let energyCount = 0;
+
+      for (const t of artistTracks) {
+        if (t.genre) genres.add(t.genre.toLowerCase());
+        if (t.mood) t.mood.forEach((m) => moods.add(m.toLowerCase()));
+        if (t.bpm) { avgBpm += t.bpm; bpmCount++; }
+        if (t.energy !== undefined) { avgEnergy += t.energy; energyCount++; }
+      }
+      if (bpmCount > 0) avgBpm /= bpmCount;
+      if (energyCount > 0) avgEnergy /= energyCount;
+
+      const scoredOtherTracks = globalState.tracks
+        .filter((t) => (t.artist || '').toLowerCase() !== normalizedArtist)
+        .map((t) => {
+          let score = 0;
+          if (t.genre && genres.has(t.genre.toLowerCase())) score += 35;
+          if (t.mood && t.mood.some((m) => moods.has(m.toLowerCase()))) score += 20;
+          if (avgBpm > 0 && t.bpm) {
+            const diff = Math.abs(t.bpm - avgBpm);
+            if (diff <= 15) score += 20;
+            else if (diff <= 30) score += 10;
+          }
+          if (avgEnergy > 0 && t.energy !== undefined) {
+            const diff = Math.abs(t.energy - avgEnergy);
+            if (diff <= 0.2) score += 15;
+            else if (diff <= 0.35) score += 8;
+          }
+          return { track: t, score };
+        })
+        .filter((item) => item.score > 15)
+        .sort((a, b) => b.score - a.score)
+        .map((item) => item.track);
+
+      const radioTracks: Track[] = [];
+      const primaryPool = [...artistTracks].sort(() => Math.random() - 0.5);
+      const secondaryPool = scoredOtherTracks.slice(0, 30);
+
+      while (primaryPool.length > 0 || secondaryPool.length > 0) {
+        if (primaryPool.length > 0) radioTracks.push(primaryPool.shift()!);
+        if (secondaryPool.length > 0) radioTracks.push(secondaryPool.shift()!);
+      }
+
+      const radioTrackIds = radioTracks.map((t) => t.id).slice(0, 40);
+      const title = `${artistName} Radio`;
+      const description = `Dynamic radio mix featuring ${artistName} and acoustically matched tracks from your library.`;
+
+      const newPl = await playlistsActions.createPlaylist(
+        title,
+        description,
+        radioTrackIds,
+        {
+          isSmart: true,
+          smartPrompt: `Radio for ${artistName}`,
+          sourcePlaylistIds: [],
+        }
+      );
+
+      updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.success('Artist Radio Created', `Station ready with ${radioTrackIds.length} tracks`);
+      return newPl;
+    } catch (err: any) {
+      console.error('Artist radio creation error:', err);
+      updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Radio Creation Failed', err.message || 'Could not create artist radio');
       throw err;
     }
   },

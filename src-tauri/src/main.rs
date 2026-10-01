@@ -768,7 +768,18 @@ impl NativeAudioPlayerState {
                                                 let reader = BufReader::new(file);
                                                 match Decoder::new(reader) {
                                                     Ok(source) => {
-                                                        if let Ok(new_sink) = Sink::try_new(handle) {
+                                                        let mut maybe_sink = Sink::try_new(handle);
+                                                        if maybe_sink.is_err() {
+                                                            if let Ok((s, h)) = OutputStream::try_default() {
+                                                                _stream = Some(s);
+                                                                stream_handle = Some(h);
+                                                                if let Some(ref new_handle) = stream_handle {
+                                                                    maybe_sink = Sink::try_new(new_handle);
+                                                                }
+                                                            }
+                                                        }
+
+                                                        if let Ok(new_sink) = maybe_sink {
                                                             current_volume = volume.clamp(0.0, 1.0);
                                                             new_sink.set_volume(current_volume);
 

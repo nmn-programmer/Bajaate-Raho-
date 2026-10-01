@@ -1,5 +1,6 @@
 import { Track, TrackMetadata, RemoteDriveConfig, LocalFolderConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
+import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import { notify } from '@/lib/toast';
 import { desktopBridge } from '@/lib/native/desktopBridge';
 import {
@@ -18,6 +19,28 @@ export const libraryActions = {
   async cacheTrackOffline(trackId: string) {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
+
+    // Direct local disk tracks are already physical files and never require HTTP re-fetching
+    const isLocalDiskTrack =
+      track.source === 'local_dir' ||
+      Boolean(track.filePath) ||
+      track.url?.startsWith('device://') ||
+      track.url?.startsWith('asset://') ||
+      track.url?.startsWith('local://');
+
+    if (isLocalDiskTrack) {
+      const updatedTrack = { ...track, isOfflineCached: true };
+      await audioStorage.updateTrack(updatedTrack).catch(silentCatch);
+      const cachedIds = Array.from(new Set([...globalState.cachedOfflineTrackIds, trackId]));
+      updateState((prev) => ({
+        tracks: prev.tracks.map((t) => (t.id === trackId ? updatedTrack : t)),
+        cachedOfflineTrackIds: cachedIds,
+        isAiProcessing: false,
+        aiStatusMessage: '',
+      }));
+      notify.success('Offline Ready', `"${track.title}" is stored locally on disk`);
+      return;
+    }
 
     try {
       updateState({ isAiProcessing: true, aiStatusMessage: `Caching "${track.title}" to offline vault...` });
@@ -151,21 +174,46 @@ export const libraryActions = {
             const extractedMeta = extractId3Metadata(buffer);
             const objectUrl = URL.createObjectURL(file);
 
-            let trackDuration = 180;
-            try {
-              const tempAudio = new Audio(objectUrl);
-              await new Promise((r) => {
-                tempAudio.onloadedmetadata = r;
-                tempAudio.onerror = r;
-                setTimeout(r, 250);
-              });
-              if (tempAudio.duration && isFinite(tempAudio.duration)) {
-                trackDuration = Math.round(tempAudio.duration);
+            let trackDuration = extractedMeta.duration || 0;
+            if (!trackDuration || trackDuration <= 1) {
+              try {
+                const tempAudio = new Audio(objectUrl);
+                await new Promise<void>((r) => {
+                  let settled = false;
+                  const onDone = () => {
+                    if (!settled) {
+                      settled = true;
+                      tempAudio.removeEventListener('loadedmetadata', onDone);
+                      tempAudio.removeEventListener('durationchange', onDone);
+                      tempAudio.removeEventListener('canplay', onDone);
+                      tempAudio.removeEventListener('error', onDone);
+                      r();
+                    }
+                  };
+                  tempAudio.addEventListener('loadedmetadata', onDone, { once: true });
+                  tempAudio.addEventListener('durationchange', onDone, { once: true });
+                  tempAudio.addEventListener('canplay', onDone, { once: true });
+                  tempAudio.addEventListener('error', onDone, { once: true });
+                  setTimeout(onDone, 1500);
+                });
+                if (tempAudio.duration && isFinite(tempAudio.duration) && tempAudio.duration > 0.5) {
+                  trackDuration = Math.round(tempAudio.duration);
+                }
+              } catch {
+                // fallback
+              } finally {
+                try {
+                  URL.revokeObjectURL(objectUrl);
+                } catch {}
               }
-            } catch {
-              // fallback
-            } finally {
-              try { URL.revokeObjectURL(objectUrl); } catch {}
+            } else {
+              try {
+                URL.revokeObjectURL(objectUrl);
+              } catch {}
+            }
+
+            if (!trackDuration || trackDuration <= 0) {
+              trackDuration = 180;
             }
 
             const fileExt = (file.name.split('.').pop()?.toLowerCase() || 'mp3') as any;
@@ -256,6 +304,44 @@ export const libraryActions = {
       notify.success('Added to Favorites', `"${track.title}" added to your Favorites playlist`);
     } else {
       notify.info('Removed from Favorites', `"${track.title}" removed from your Favorites playlist`);
+    }
+  },
+
+  async batchToggleFavorites(trackIds: string[], forceFavorite?: boolean) {
+    if (!trackIds || trackIds.length === 0) return;
+    triggerHaptic(25);
+    const targetSet = new Set(trackIds);
+    const sampleTrack = globalState.tracks.find((t) => targetSet.has(t.id));
+    const nextFavoriteState = forceFavorite !== undefined
+      ? forceFavorite
+      : !(sampleTrack?.isFavorite ?? false);
+
+    const updatedTracks: Track[] = [];
+    const nextTracks = globalState.tracks.map((t) => {
+      if (targetSet.has(t.id)) {
+        const updated = { ...t, isFavorite: nextFavoriteState };
+        updatedTracks.push(updated);
+        return updated;
+      }
+      return t;
+    });
+
+    await audioStorage.saveTracks(updatedTracks).catch(silentCatch);
+    const syncedPlaylists = ensureSystemFavoritesPlaylist(globalState.playlists, nextTracks);
+    await audioStorage.savePlaylists(syncedPlaylists).catch(silentCatch);
+
+    updateState({
+      tracks: nextTracks,
+      currentTrack: globalState.currentTrack && targetSet.has(globalState.currentTrack.id)
+        ? { ...globalState.currentTrack, isFavorite: nextFavoriteState }
+        : globalState.currentTrack,
+      playlists: syncedPlaylists,
+    });
+
+    if (nextFavoriteState) {
+      notify.success('Added to Favorites', `Saved ${updatedTracks.length} tracks to Favorites`);
+    } else {
+      notify.info('Removed from Favorites', `Removed ${updatedTracks.length} tracks from Favorites`);
     }
   },
 
@@ -687,6 +773,14 @@ export const libraryActions = {
     const idsSet = new Set(trackIds);
 
     for (const id of trackIds) {
+      objectUrlRegistry.revokeTrackUrls(id);
+      const track = globalState.tracks.find((t) => t.id === id);
+      if (track?.url?.startsWith('blob:')) {
+        objectUrlRegistry.revoke(track.url);
+      }
+      if (track?.coverArt?.startsWith('blob:')) {
+        objectUrlRegistry.revoke(track.coverArt);
+      }
       await audioStorage.removeCachedTrackAudio(id).catch(silentCatch);
       await audioStorage.deleteTrack(id).catch(silentCatch);
     }

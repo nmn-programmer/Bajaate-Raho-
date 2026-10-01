@@ -50,11 +50,8 @@ export function Header() {
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
-                  Bajaate <span className="text-[#ffffff]">Raho!</span>
+                  Bajaate <span className="text-orange-400">Raho!</span>
                 </h1>
-                <span className="inline-block rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400">
-                  v5.1.0
-                </span>
               </div>
               <p className="hidden md:block text-[11px] text-slate-400 leading-tight">
                 Remote Storage & AI Metadata Management

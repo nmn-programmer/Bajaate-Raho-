@@ -40,48 +40,58 @@ const TAB_SPECIFIC_ANIMATIONS: Record<
     transition: { type: 'spring', stiffness: 380, damping: 28, mass: 0.5 },
   },
   library: {
-    initial: { opacity: 0, y: 16 },
-    animate: { opacity: 1, y: 0 },
-    transition: { type: 'spring', stiffness: 420, damping: 30, mass: 0.45 },
+    initial: { opacity: 0, y: 16, scale: 0.995 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    transition: { type: 'spring', stiffness: 440, damping: 30, mass: 0.45 },
+  },
+  artists: {
+    initial: { opacity: 0, scale: 0.96, rotate: 0.5, y: 8 },
+    animate: { opacity: 1, scale: 1, rotate: 0, y: 0 },
+    transition: { type: 'spring', stiffness: 370, damping: 27, mass: 0.5 },
   },
   playlists: {
-    initial: { opacity: 0, scale: 0.96, y: 10 },
-    animate: { opacity: 1, scale: 1, y: 0 },
+    initial: { opacity: 0, x: -14, rotate: -0.8, scale: 0.98 },
+    animate: { opacity: 1, x: 0, rotate: 0, scale: 1 },
     transition: { type: 'spring', stiffness: 360, damping: 26, mass: 0.5 },
   },
   ai_magic: {
-    initial: { opacity: 0, scale: 0.97, filter: 'blur(6px)' },
+    initial: { opacity: 0, scale: 0.97, filter: 'blur(8px)' },
     animate: { opacity: 1, scale: 1, filter: 'blur(0px)' },
-    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
+    transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] },
   },
   tagging: {
-    initial: { opacity: 0, x: 20 },
-    animate: { opacity: 1, x: 0 },
-    transition: { type: 'spring', stiffness: 400, damping: 28, mass: 0.5 },
-  },
-  offline: {
-    initial: { opacity: 0, scale: 0.98, y: 10 },
-    animate: { opacity: 1, scale: 1, y: 0 },
-    transition: { type: 'spring', stiffness: 380, damping: 28, mass: 0.5 },
+    initial: { opacity: 0, x: 20, scale: 0.99 },
+    animate: { opacity: 1, x: 0, scale: 1 },
+    transition: { type: 'spring', stiffness: 410, damping: 28, mass: 0.48 },
   },
   drives: {
-    initial: { opacity: 0, x: -16 },
-    animate: { opacity: 1, x: 0 },
-    transition: { type: 'spring', stiffness: 390, damping: 28, mass: 0.5 },
+    initial: { opacity: 0, y: -18, scale: 0.98 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    transition: { type: 'spring', stiffness: 390, damping: 27, mass: 0.5 },
   },
   equalizer: {
-    initial: { opacity: 0, scale: 0.97, y: 12 },
+    initial: { opacity: 0, scale: 0.97, y: 10 },
     animate: { opacity: 1, scale: 1, y: 0 },
     transition: { type: 'spring', stiffness: 370, damping: 27, mass: 0.5 },
   },
+  offline: {
+    initial: { opacity: 0, scale: 1.02, y: 8 },
+    animate: { opacity: 1, scale: 1, y: 0 },
+    transition: { type: 'spring', stiffness: 340, damping: 32, mass: 0.8 },
+  },
   settings: {
-    initial: { opacity: 0, y: 14 },
-    animate: { opacity: 1, y: 0 },
+    initial: { opacity: 0, y: 14, scale: 0.99 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
+  },
+  keys: {
+    initial: { opacity: 0, y: 14, scale: 0.99 },
+    animate: { opacity: 1, y: 0, scale: 1 },
     transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
   },
   customizer: {
-    initial: { opacity: 0, y: 14 },
-    animate: { opacity: 1, y: 0 },
+    initial: { opacity: 0, y: 14, scale: 0.99 },
+    animate: { opacity: 1, y: 0, scale: 1 },
     transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
   },
 };
@@ -141,7 +151,6 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
         transformOrigin,
         willChange: isAnimating ? 'transform, opacity' : 'auto',
         backfaceVisibility: 'hidden',
-        contain: 'layout paint',
       }}
     >
       {children}

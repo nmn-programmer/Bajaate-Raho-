@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Track, Playlist } from '@/types/audio';
 import { ListMusic } from 'lucide-react';
+import { ArtworkImage } from './ArtworkImage';
 
 interface PlaylistCoverProps {
   playlist: Playlist;
@@ -11,14 +12,16 @@ interface PlaylistCoverProps {
 }
 
 export function PlaylistCover({ playlist, tracks, className = "h-full w-full object-cover" }: PlaylistCoverProps) {
-  // If playlist has explicit custom coverArt that is not an unsplash fallback
-  if (playlist.coverArt && !playlist.coverArt.includes('unsplash')) {
+  const [hasExplicitError, setHasExplicitError] = useState(false);
+
+  // If playlist has explicit custom coverArt
+  if (playlist.coverArt && !hasExplicitError) {
     return (
-      <img
+      <ArtworkImage
         src={playlist.coverArt}
         alt={playlist.name}
         className={className}
-        referrerPolicy="no-referrer"
+        fallbackIcon={<ListMusic className="h-6 w-6 text-orange-400" />}
       />
     );
   }
@@ -29,7 +32,7 @@ export function PlaylistCover({ playlist, tracks, className = "h-full w-full obj
   if (playlist.trackIds) {
     for (const id of playlist.trackIds) {
       const tr = trackMap.get(id);
-      if (tr && tr.coverArt && !covers.includes(tr.coverArt) && !tr.coverArt.includes('unsplash')) {
+      if (tr && tr.coverArt && !covers.includes(tr.coverArt)) {
         covers.push(tr.coverArt);
         if (covers.length >= 4) break;
       }
@@ -41,7 +44,7 @@ export function PlaylistCover({ playlist, tracks, className = "h-full w-full obj
     return (
       <div className={`grid grid-cols-2 grid-rows-2 h-full w-full overflow-hidden ${className}`}>
         {covers.slice(0, 4).map((img, i) => (
-          <img key={i} src={img} alt="Track thumb" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+          <ArtworkImage key={i} src={img} alt="Track thumb" className="h-full w-full object-cover" />
         ))}
       </div>
     );
@@ -49,18 +52,18 @@ export function PlaylistCover({ playlist, tracks, className = "h-full w-full obj
 
   if (covers.length === 1) {
     return (
-      <img src={covers[0]} alt={playlist.name} className={className} referrerPolicy="no-referrer" />
+      <ArtworkImage src={covers[0]} alt={playlist.name} className={className} />
     );
   }
 
   if (covers.length === 2 || covers.length === 3) {
     return (
       <div className={`grid grid-cols-2 h-full w-full overflow-hidden ${className}`}>
-        <img src={covers[0]} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+        <ArtworkImage src={covers[0]} alt="" className="h-full w-full object-cover" />
         <div className="grid grid-rows-2 h-full w-full overflow-hidden">
-          <img src={covers[1]} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+          <ArtworkImage src={covers[1]} alt="" className="h-full w-full object-cover" />
           {covers[2] ? (
-            <img src={covers[2]} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+            <ArtworkImage src={covers[2]} alt="" className="h-full w-full object-cover" />
           ) : (
             <div className="bg-slate-800 flex items-center justify-center text-orange-400">
               <ListMusic className="h-4 w-4" />
@@ -73,8 +76,11 @@ export function PlaylistCover({ playlist, tracks, className = "h-full w-full obj
 
   // Fallback: gradient tile with icon
   return (
-    <div className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-orange-400/80 ${className}`}>
-      <ListMusic className="h-6 w-6" />
-    </div>
+    <ArtworkImage
+      src={null}
+      alt={playlist.name}
+      className={className}
+      fallbackIcon={<ListMusic className="h-6 w-6 text-orange-400/90" />}
+    />
   );
 }

@@ -44,6 +44,8 @@ export class WebAudioEngine {
 
   private preBufferAudio: HTMLAudioElement | null = null;
   private eqFilters: BiquadFilterNode[] = [];
+  private bassBoostFilter: BiquadFilterNode | null = null;
+  private currentBassBoostDb: number = 0;
   private compressorNode: DynamicsCompressorNode | null = null;
   private gainNode: GainNode | null = null;
   private normalizerGainNode: GainNode | null = null;
@@ -66,37 +68,105 @@ export class WebAudioEngine {
   private karaokeMerger: ChannelMergerNode | null = null;
   private karaokeInverter: GainNode | null = null;
 
+  private static mediaSourceMap = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
+  private deviceChangeListenerAttached = false;
+
   constructor() {
     // Lazy initialize on user gesture
   }
 
+  private getOrCreateMediaSource(audioEl: HTMLAudioElement): MediaElementAudioSourceNode | null {
+    if (!this.ctx) return null;
+    let source: MediaElementAudioSourceNode | null = WebAudioEngine.mediaSourceMap.get(audioEl) || null;
+    if (!source) {
+      try {
+        source = this.ctx.createMediaElementSource(audioEl);
+        WebAudioEngine.mediaSourceMap.set(audioEl, source);
+      } catch (err: any) {
+        console.warn('[AudioEngine] createMediaElementSource caught gracefully:', err);
+        source = WebAudioEngine.mediaSourceMap.get(audioEl) || null;
+      }
+    }
+    return source;
+  }
+
   public init(audioEl: HTMLAudioElement) {
-    if (this.ctx && this.primaryAudioElement === audioEl) return;
+    if (this.ctx && this.primaryAudioElement === audioEl && this.primarySourceNode) return;
     this.primaryAudioElement = audioEl;
 
     try {
-      const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtxClass();
+      if (!this.ctx) {
+        const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        this.ctx = new AudioCtxClass();
+
+        this.ctx.onstatechange = () => {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            // Context suspended
+          }
+        };
+      }
+
+      // Attach output device change recovery
+      if (!this.deviceChangeListenerAttached && typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+        this.deviceChangeListenerAttached = true;
+        let lastOutputCount = -1;
+        if (navigator.mediaDevices.enumerateDevices) {
+          navigator.mediaDevices.enumerateDevices().then((devices) => {
+            lastOutputCount = devices.filter((d) => d.kind === 'audiooutput').length;
+          }).catch(() => {});
+        }
+
+        navigator.mediaDevices.addEventListener('devicechange', async () => {
+          try {
+            if (navigator.mediaDevices.enumerateDevices) {
+              const devices = await navigator.mediaDevices.enumerateDevices();
+              const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
+              if (lastOutputCount > 0 && audioOutputs.length < lastOutputCount) {
+                // Audio device disconnected (e.g. bluetooth headphones unplugged)
+                window.dispatchEvent(new CustomEvent('bajaate-audio-device-disconnected'));
+              }
+              lastOutputCount = audioOutputs.length;
+            }
+          } catch {}
+
+          if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
+            this.resume();
+          }
+        });
+      }
 
       // Create Dual-Node Web Audio Pipeline (Channels A & B)
       this.dualBufferBus = this.ctx.createGain();
       this.dualBufferBus.gain.setValueAtTime(1.0, this.ctx.currentTime);
 
-      this.primarySourceNode = this.ctx.createMediaElementSource(audioEl);
-      this.primaryGainNode = this.ctx.createGain();
-      this.primaryGainNode.gain.setValueAtTime(1.0, this.ctx.currentTime);
-      this.primarySourceNode.connect(this.primaryGainNode);
-      this.primaryGainNode.connect(this.dualBufferBus);
+      // Memoized MediaElementAudioSourceNode singleton check
+      const source = this.getOrCreateMediaSource(audioEl);
+      if (source) {
+        this.primarySourceNode = source;
+        this.primaryGainNode = this.ctx.createGain();
+        this.primaryGainNode.gain.setValueAtTime(1.0, this.ctx.currentTime);
+        try {
+          this.primarySourceNode.disconnect();
+          this.primarySourceNode.connect(this.primaryGainNode);
+          this.primaryGainNode.connect(this.dualBufferBus);
+        } catch {}
+      }
 
       // Create Secondary Standby Audio Element for zero-gap micro-crossfades & next-track warmup
       if (typeof window !== 'undefined' && !this.secondaryAudioElement) {
         this.secondaryAudioElement = new Audio();
         this.secondaryAudioElement.preload = 'auto';
-        this.secondarySourceNode = this.ctx.createMediaElementSource(this.secondaryAudioElement);
-        this.secondaryGainNode = this.ctx.createGain();
-        this.secondaryGainNode.gain.setValueAtTime(0.0, this.ctx.currentTime);
-        this.secondarySourceNode.connect(this.secondaryGainNode);
-        this.secondaryGainNode.connect(this.dualBufferBus);
+        const secondarySource = this.getOrCreateMediaSource(this.secondaryAudioElement);
+        if (secondarySource) {
+          this.secondarySourceNode = secondarySource;
+          this.secondaryGainNode = this.ctx.createGain();
+          this.secondaryGainNode.gain.setValueAtTime(0.0, this.ctx.currentTime);
+          try {
+            this.secondarySourceNode.disconnect();
+            this.secondarySourceNode.connect(this.secondaryGainNode);
+            this.secondaryGainNode.connect(this.dualBufferBus);
+          } catch {}
+        }
       }
 
       this.gainNode = this.ctx.createGain();
@@ -139,6 +209,12 @@ export class WebAudioEngine {
         return filter;
       });
 
+      // Dedicated Analog-modeled Low-shelf Bass Punch Filter (80Hz)
+      this.bassBoostFilter = this.ctx.createBiquadFilter();
+      this.bassBoostFilter.type = 'lowshelf';
+      this.bassBoostFilter.frequency.setValueAtTime(80, this.ctx.currentTime);
+      this.bassBoostFilter.gain.setValueAtTime(this.currentBassBoostDb, this.ctx.currentTime);
+
       this.rebuildAudioGraph();
     } catch {
       // AudioContext already initialized or blocked until gesture
@@ -154,11 +230,27 @@ export class WebAudioEngine {
   }
 
   public resume() {
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
       this.ctx.resume().catch(() => {
         // Will be resumed on next user interaction gesture
       });
     }
+  }
+
+  public reset() {
+    this.clearPreBuffer();
+    if (this.gainNode && this.ctx) {
+      this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.gainNode.gain.setValueAtTime(this.currentMasterVolume, this.ctx.currentTime);
+    }
+    this.currentEqGains = new Array(EQ_FREQUENCIES.length).fill(0);
+    this.setEqGains(this.currentEqGains);
+    this.currentBassBoostDb = 0;
+    if (this.bassBoostFilter && this.ctx) {
+      this.bassBoostFilter.gain.setValueAtTime(0, this.ctx.currentTime);
+    }
+    this.isKaraokeEnabled = false;
+    this.rebuildAudioGraph();
   }
 
   public rebuildAudioGraph() {
@@ -171,6 +263,9 @@ export class WebAudioEngine {
       this.compressorNode.disconnect();
       this.analyserNode.disconnect();
       this.eqFilters.forEach((f) => f.disconnect());
+      if (this.bassBoostFilter) {
+        this.bassBoostFilter.disconnect();
+      }
 
       if (this.karaokeSplitter && this.karaokeMerger && this.karaokeInverter) {
         this.karaokeSplitter.disconnect();
@@ -191,6 +286,12 @@ export class WebAudioEngine {
         this.karaokeInverter.connect(this.karaokeMerger, 0, 1); // -R -> R
         this.karaokeSplitter.connect(this.karaokeMerger, 0, 1); // L -> R (L-R)
         currentNode = this.karaokeMerger;
+      }
+
+      // Analog-modeled Low-shelf Bass Punch Filter
+      if (this.currentBassBoostDb > 0 && this.bassBoostFilter) {
+        currentNode.connect(this.bassBoostFilter);
+        currentNode = this.bassBoostFilter;
       }
 
       // Dynamic Equalizer Biquad Filter Chain Optimization:
@@ -260,9 +361,10 @@ export class WebAudioEngine {
   }
 
   public setEqGains(gains: number[]) {
-    this.currentEqGains = [...gains];
+    const sanitizedGains = gains.map((g) => (typeof g === 'number' && isFinite(g) ? Math.max(-12, Math.min(12, g)) : 0));
+    this.currentEqGains = [...sanitizedGains];
     if (!this.ctx || this.eqFilters.length === 0) return;
-    gains.forEach((gain, i) => {
+    sanitizedGains.forEach((gain, i) => {
       if (this.eqFilters[i]) {
         this.eqFilters[i].gain.setTargetAtTime(gain, this.ctx!.currentTime, 0.05);
       }
@@ -286,6 +388,23 @@ export class WebAudioEngine {
   public setKaraokeEnabled(enabled: boolean) {
     this.isKaraokeEnabled = enabled;
     this.rebuildAudioGraph();
+  }
+
+  public setBassBoost(boostDb: number) {
+    const sanitized = Math.max(0, Math.min(12, boostDb));
+    const wasActive = this.currentBassBoostDb > 0;
+    const isNowActive = sanitized > 0;
+    this.currentBassBoostDb = sanitized;
+    if (this.ctx && this.bassBoostFilter) {
+      this.bassBoostFilter.gain.setTargetAtTime(sanitized, this.ctx.currentTime, 0.05);
+    }
+    if (wasActive !== isNowActive) {
+      this.rebuildAudioGraph();
+    }
+  }
+
+  public getBassBoost(): number {
+    return this.currentBassBoostDb;
   }
 
   /**
@@ -375,10 +494,11 @@ export class WebAudioEngine {
   }
 
   public setMasterVolume(vol: number) {
-    this.currentMasterVolume = Math.max(0, Math.min(1, vol));
+    const safeVol = typeof vol === 'number' && isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
+    this.currentMasterVolume = safeVol;
     if (this.gainNode && this.ctx) {
       this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.gainNode.gain.setValueAtTime(this.currentMasterVolume, this.ctx.currentTime);
+      this.gainNode.gain.setValueAtTime(safeVol, this.ctx.currentTime);
     }
   }
 
@@ -508,13 +628,33 @@ export class WebAudioEngine {
     }
   }
 
+  private cachedFreqArray: Uint8Array | null = null;
+  private cachedWaveArray: Uint8Array | null = null;
+
   public setSyntheticDemoMode(allowed: boolean) {
     this.allowSyntheticDemo = allowed;
   }
 
   public getVisualizerData(_overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
-    const dummy = new Uint8Array(0);
-    return { frequencyData: dummy, waveData: dummy };
+    if (!this.analyserNode || this.isBackgroundMode) {
+      const dummy = new Uint8Array(0);
+      return { frequencyData: dummy, waveData: dummy };
+    }
+    try {
+      const binCount = this.analyserNode.frequencyBinCount;
+      if (!this.cachedFreqArray || this.cachedFreqArray.length !== binCount) {
+        this.cachedFreqArray = new Uint8Array(binCount);
+        this.cachedWaveArray = new Uint8Array(this.analyserNode.fftSize);
+      }
+      this.analyserNode.getByteFrequencyData(this.cachedFreqArray);
+      if (this.cachedWaveArray) {
+        this.analyserNode.getByteTimeDomainData(this.cachedWaveArray);
+      }
+      return { frequencyData: this.cachedFreqArray, waveData: this.cachedWaveArray || new Uint8Array(0) };
+    } catch {
+      const dummy = new Uint8Array(0);
+      return { frequencyData: dummy, waveData: dummy };
+    }
   }
 
   /**

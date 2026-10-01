@@ -26,7 +26,10 @@ import {
 
 export const settingsActions = {
   setEqualizerPreset(presetId: string) {
-    const preset = DEFAULT_EQ_PRESETS.find((p) => p.id === presetId);
+    let preset = DEFAULT_EQ_PRESETS.find((p) => p.id === presetId);
+    if (!preset && globalState.audioSettings.customEqPresets) {
+      preset = globalState.audioSettings.customEqPresets.find((p) => p.id === presetId);
+    }
     if (!preset) return;
     audioEngine.setEqGains(preset.gains);
     const nextSettings: AudioEngineSettings = {
@@ -49,6 +52,62 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+  },
+
+  setBassBoost(boostDb: number) {
+    const val = Math.max(0, Math.min(12, boostDb));
+    audioEngine.setBassBoost(val);
+    const nextSettings: AudioEngineSettings = {
+      ...globalState.audioSettings,
+      bassBoostDb: val,
+    };
+    updateState({ audioSettings: nextSettings });
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+  },
+
+  saveCustomEqPreset(name: string, gains: number[]) {
+    const id = `custom_${Date.now()}`;
+    const newPreset = {
+      id,
+      name: name.trim() || 'My Custom EQ',
+      gains: [...gains],
+    };
+    const existing = globalState.audioSettings.customEqPresets || [];
+    const nextCustom = [...existing, newPreset];
+    const nextSettings: AudioEngineSettings = {
+      ...globalState.audioSettings,
+      equalizerPreset: id,
+      equalizerGains: [...gains],
+      customEqPresets: nextCustom,
+    };
+    updateState({ audioSettings: nextSettings });
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    notify.success('Custom EQ Preset Saved', newPreset.name);
+    return id;
+  },
+
+  deleteCustomEqPreset(presetId: string) {
+    const existing = globalState.audioSettings.customEqPresets || [];
+    const nextCustom = existing.filter((p) => p.id !== presetId);
+    let nextPreset = globalState.audioSettings.equalizerPreset;
+    let nextGains = globalState.audioSettings.equalizerGains;
+    if (nextPreset === presetId) {
+      nextPreset = 'flat';
+      const flat = DEFAULT_EQ_PRESETS.find((p) => p.id === 'flat');
+      if (flat) {
+        nextGains = [...flat.gains];
+        audioEngine.setEqGains(flat.gains);
+      }
+    }
+    const nextSettings: AudioEngineSettings = {
+      ...globalState.audioSettings,
+      equalizerPreset: nextPreset,
+      equalizerGains: nextGains,
+      customEqPresets: nextCustom,
+    };
+    updateState({ audioSettings: nextSettings });
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    notify.info('Preset Removed');
   },
 
   toggleEqualizer(enabled: boolean) {
@@ -97,6 +156,9 @@ export const settingsActions = {
     }
     if (partial.equalizerGains) {
       audioEngine.setEqGains(nextSettings.equalizerGains);
+    }
+    if (partial.bassBoostDb !== undefined) {
+      audioEngine.setBassBoost(nextSettings.bassBoostDb || 0);
     }
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);

@@ -391,7 +391,11 @@ export function UniversalContextMenu() {
             {activeSubmenu === 'playlist' && (
               <div
                 ref={submenuRef}
-                className="absolute left-full top-0 ml-1.5 w-52 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in duration-100"
+                className={`absolute top-0 w-52 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in duration-100 z-10 ${
+                  typeof window !== 'undefined' && menuState.x + 240 + 215 > window.innerWidth
+                    ? 'right-full mr-1.5'
+                    : 'left-full ml-1.5'
+                }`}
               >
                 <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 mb-1">
                   Choose Playlist

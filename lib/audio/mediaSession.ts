@@ -66,8 +66,10 @@ class MediaSessionManager {
     if (!this.isSupported) return;
 
     if (!track) {
-      navigator.mediaSession.metadata = null;
-      navigator.mediaSession.playbackState = 'none';
+      try {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.playbackState = 'none';
+      } catch {}
       this.currentTrackId = null;
       return;
     }
@@ -79,17 +81,34 @@ class MediaSessionManager {
       if (isNewTrack || !navigator.mediaSession.metadata) {
         this.currentTrackId = track.id;
         const artworkSizes = ['96x96', '128x128', '192x192', '256x256', '384x384', '512x512'];
-        const isDataUri = track.coverArt && track.coverArt.startsWith('data:');
-        const validCoverArt = isDataUri || !track.coverArt ? `https://picsum.photos/seed/${encodeURIComponent(track.title || 'music')}/512/512` : track.coverArt;
+        
+        // Resolve absolute artwork URL for OS MediaSession compatibility (Lockscreen / Notification center)
+        let resolvedCover = '';
+        if (track.coverArt) {
+          if (
+            track.coverArt.startsWith('http://') ||
+            track.coverArt.startsWith('https://') ||
+            track.coverArt.startsWith('data:image/') ||
+            track.coverArt.startsWith('blob:') ||
+            track.coverArt.startsWith('asset://')
+          ) {
+            resolvedCover = track.coverArt;
+          } else if (track.coverArt.startsWith('/') && typeof window !== 'undefined') {
+            resolvedCover = `${window.location.origin}${track.coverArt}`;
+          }
+        }
+        if (!resolvedCover && typeof window !== 'undefined') {
+          resolvedCover = `${window.location.origin}/app-icon.png`;
+        }
 
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: track.title,
-          artist: track.artist,
-          album: track.album || 'Bajaate Raho Collection',
+          title: track.title || 'Untitled',
+          artist: track.artist || 'Unknown Artist',
+          album: track.album || 'Bajaate Raho',
           artwork: artworkSizes.map((sizes) => ({
-            src: validCoverArt,
+            src: resolvedCover,
             sizes,
-            type: 'image/jpeg',
+            type: resolvedCover.startsWith('data:image/png') ? 'image/png' : 'image/jpeg',
           })),
         });
 
@@ -104,15 +123,17 @@ class MediaSessionManager {
   }
 
   /**
-   * Dispatches a native Linux/Wayland desktop notification (OSD) on track changes
-   * Displayed via Mako / Dunst / Swaync / Noctalia notification center
+   * Dispatches a native desktop notification (OSD) on track changes
    */
   public notifyTrackChange(track: Track) {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
 
     const dispatch = () => {
       try {
-        const cover = track.coverArt && !track.coverArt.startsWith('data:') ? track.coverArt : undefined;
+        const cover = track.coverArt && (track.coverArt.startsWith('http') || track.coverArt.startsWith('/'))
+          ? (track.coverArt.startsWith('/') ? `${window.location.origin}${track.coverArt}` : track.coverArt)
+          : undefined;
+
         const n = new Notification(track.title, {
           body: `${track.artist}${track.album ? ` • ${track.album}` : ''}`,
           icon: cover,
@@ -135,17 +156,25 @@ class MediaSessionManager {
   }
 
   public updatePosition(currentTime: number, duration: number, playbackRate: number = 1.0) {
-    if (!this.isSupported || !navigator.mediaSession.setPositionState) return;
+    if (!this.isSupported || typeof navigator.mediaSession.setPositionState !== 'function') return;
     try {
-      if (duration > 0 && !isNaN(currentTime) && !isNaN(duration)) {
+      if (
+        isFinite(duration) &&
+        isFinite(currentTime) &&
+        duration > 0.5 &&
+        currentTime >= 0
+      ) {
+        const safeDuration = Math.round(duration * 1000) / 1000;
+        const safePosition = Math.min(Math.max(0, Math.round(currentTime * 1000) / 1000), safeDuration);
+        const safeRate = isFinite(playbackRate) && playbackRate > 0 ? Math.max(0.25, Math.min(4.0, playbackRate)) : 1.0;
         navigator.mediaSession.setPositionState({
-          duration: Math.max(0, duration),
-          playbackRate: Math.max(0.5, Math.min(2.0, playbackRate)),
-          position: Math.max(0, Math.min(currentTime, duration)),
+          duration: safeDuration,
+          playbackRate: safeRate,
+          position: safePosition,
         });
       }
-    } catch (err) {
-      // Browsers throw if position > duration or invalid float
+    } catch {
+      // Browsers throw if position > duration or non-finite float
     }
   }
 }

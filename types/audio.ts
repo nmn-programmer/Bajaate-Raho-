@@ -207,6 +207,8 @@ export interface AudioEngineSettings {
   playbackSpeed: number; // 0.75, 1.0, 1.25, 1.5, 2.0
   sleepTimerDuration: number | null; // seconds or null
   sleepTimerEndAt: number | null; // timestamp in ms or null
+  bassBoostDb?: number; // 0 to 12 dB low-shelf punch
+  customEqPresets?: EqualizerPreset[]; // User-saved custom EQ curves
 }
 
 export interface KeyFailoverLog {

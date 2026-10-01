@@ -384,9 +384,9 @@ export const desktopBridge = {
         if (!dirHandle) return null;
         return await scanDirectoryHandle(dirHandle, onProgress);
       } catch (err: any) {
-        if (err.name === 'AbortError') return null; // User cancelled
-        console.error('showDirectoryPicker error:', err);
-        notify.error('Folder Access Error', err?.message || 'Could not access device folder');
+        if (err?.name === 'AbortError') return null; // User cancelled dialog
+        // Handle iframe security restrictions or missing permission gracefully
+        console.info('[FolderPicker] File System Access API unavailable in this context, triggering HTML5 fallback:', err?.name || err);
         return null;
       }
     }

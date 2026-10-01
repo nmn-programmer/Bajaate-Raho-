@@ -8,6 +8,9 @@ import { notify } from '@/lib/toast';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
 import { getSortedTracks } from '@/lib/store/libraryIndex';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
+import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
+import { Button } from '@/components/ui/Button';
+import { uiTokens } from '@/lib/ui/tokens';
 import {
   Play,
   Shuffle,
@@ -325,6 +328,17 @@ export function LibraryView() {
     notify.success(`Caching ${selected.length} tracks for offline playback`);
   };
 
+  const handleOpenFolderSelect = async () => {
+    try {
+      const res = await actions.importDeviceMusicFolder();
+      if (!res) {
+        folderInputRef.current?.click();
+      }
+    } catch {
+      folderInputRef.current?.click();
+    }
+  };
+
   return (
     <div
       onDragOver={handleDragOver}
@@ -384,9 +398,9 @@ export function LibraryView() {
           </button>
 
           <button
-            onClick={() => actions.importDeviceMusicFolder()}
+            onClick={handleOpenFolderSelect}
             title="Connect local folder directly from your hard drive with zero browser memory usage"
-            className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all active:scale-95 shadow-sm"
+            className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all active:scale-95 shadow-sm cursor-pointer"
           >
             <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Add Folder</span>
@@ -555,82 +569,26 @@ export function LibraryView() {
       </div>
 
       {/* Floating Batch Action Dock */}
-      {selectedTaggingTrackIds.length > 0 && (
-        <div className="fixed bottom-24 md:bottom-22 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/50 bg-slate-950/95 backdrop-blur-2xl px-4 py-2.5 shadow-2xl shadow-orange-500/20 max-w-4xl w-[94%] animate-in fade-in slide-in-from-bottom-4 duration-200">
-          <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-orange-500 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
-              {selectedTaggingTrackIds.length} Selected
-            </span>
-            <button
-              onClick={handleSelectAll}
-              className="text-xs text-slate-400 hover:text-white underline underline-offset-2"
-            >
-              {selectedTaggingTrackIds.length === sortedTracks.length ? 'Deselect All' : 'Select All'}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              onClick={handleBulkPlay}
-              className="flex items-center gap-1 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-sm active:scale-95"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Play ({selectedTaggingTrackIds.length})</span>
-            </button>
-
-            <button
-              onClick={handleBulkAddToQueue}
-              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all active:scale-95"
-            >
-              <ListMusic className="h-3.5 w-3.5 text-orange-400" />
-              <span>Queue ({selectedTaggingTrackIds.length})</span>
-            </button>
-
-            <button
-              onClick={() => actions.openAddToPlaylistModal(selectedTaggingTrackIds)}
-              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 transition-all active:scale-95"
-            >
-              <ListPlus className="h-3.5 w-3.5 text-rose-400" />
-              <span>Playlist</span>
-            </button>
-
-            <button
-              onClick={handleBulkCacheOffline}
-              className="flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all active:scale-95"
-            >
-              <Download className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Offline</span>
-            </button>
-
-            <button
-              onClick={() => {
-                actions.setActiveTab('tagging');
-              }}
-              className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-md shadow-orange-500/20 active:scale-95"
-            >
-              <Sparkles className="h-3.5 w-3.5 fill-current" />
-              <span>Batch AI Tag</span>
-            </button>
-
-            <button
-              onClick={() => setShowBatchDeleteConfirm(true)}
-              className="flex items-center gap-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-bold text-rose-300 transition-all"
-              title="Delete all selected tracks from library & playlists"
-            >
-              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
-              <span>Delete</span>
-            </button>
-
-            <button
-              onClick={() => actions.setSelectedTaggingTracks([])}
-              className="p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-900 border border-slate-800"
-              title="Cancel Selection"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      <BatchSelectionDock
+        selectedCount={selectedTaggingTrackIds.length}
+        totalCount={sortedTracks.length}
+        isAllSelected={sortedTracks.length > 0 && selectedTaggingTrackIds.length === sortedTracks.length}
+        onToggleSelectAll={handleSelectAll}
+        onAddToPlaylist={() => actions.openAddToPlaylistModal(selectedTaggingTrackIds)}
+        onEnqueue={handleBulkAddToQueue}
+        onSaveOffline={handleBulkCacheOffline}
+        onDelete={() => setShowBatchDeleteConfirm(true)}
+        onTag={() => actions.setActiveTab('tagging')}
+        onClearSelection={() => actions.setSelectedTaggingTracks([])}
+        customActions={[
+          {
+            label: `Play (${selectedTaggingTrackIds.length})`,
+            icon: <Play className="h-3.5 w-3.5 fill-current" />,
+            onClick: handleBulkPlay,
+            variant: 'primary',
+          },
+        ]}
+      />
 
       {/* Skeletons on Loading / Hydration */}
       {(!isStorageLoaded || (tracks.length === 0 && isAiProcessing)) && (
@@ -740,7 +698,7 @@ export function LibraryView() {
           {/* Virtualized Scroll Container */}
           <div
             ref={listParentRef}
-            className="max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-slate-800/40 relative"
+            className="max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-slate-800/40 relative overscroll-contain pb-28 sm:pb-20"
           >
             <div
               style={{

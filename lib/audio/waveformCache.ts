@@ -1,6 +1,15 @@
 import { Track } from '@/types/audio';
 
+const MAX_MEMORY_CACHE = 150;
 const memoryWaveformCache = new Map<string, number[]>();
+
+function setMemoryCache(key: string, value: number[]) {
+  if (memoryWaveformCache.size >= MAX_MEMORY_CACHE) {
+    const oldestKey = memoryWaveformCache.keys().next().value;
+    if (oldestKey) memoryWaveformCache.delete(oldestKey);
+  }
+  memoryWaveformCache.set(key, value);
+}
 
 /**
  * Deterministic pseudo-random number generator (LCG) based on a string seed.
@@ -94,7 +103,7 @@ export function getTrackWaveform(track: Track | null | undefined, barCount = 64)
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length === barCount) {
-          memoryWaveformCache.set(cacheKey, parsed);
+          setMemoryCache(cacheKey, parsed);
           return parsed;
         }
       }
@@ -104,7 +113,7 @@ export function getTrackWaveform(track: Track | null | undefined, barCount = 64)
   }
 
   const generated = synthesizeRealisticWaveform(track, barCount);
-  memoryWaveformCache.set(cacheKey, generated);
+  setMemoryCache(cacheKey, generated);
 
   if (typeof window !== 'undefined') {
     try {

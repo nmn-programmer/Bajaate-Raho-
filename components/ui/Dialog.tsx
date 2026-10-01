@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useId, useCallback } from 'react';
+import React, { useEffect, useRef, useId, useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
@@ -35,11 +36,16 @@ export function Dialog({
   closeButtonAriaLabel = 'Close dialog',
   initialFocusRef,
 }: DialogProps) {
+  const [mounted, setMounted] = useState(false);
   const dialogId = useId();
   const titleId = title ? `${dialogId}-title` : undefined;
   const descId = description ? `${dialogId}-desc` : undefined;
   const contentRef = useRef<HTMLDivElement>(null);
   const prevActiveElementRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Focus preservation and restoration
   useEffect(() => {
@@ -112,13 +118,13 @@ export function Dialog({
     [onClose]
   );
 
-  return (
+  const dialogContent = (
     <AnimatePresence>
       {isOpen && (
         <div
           role="presentation"
           className={cn(
-            'fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md',
+            'fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md pointer-events-auto',
             overlayClassName
           )}
           onClick={(e) => {
@@ -136,12 +142,12 @@ export function Dialog({
             aria-label={!titleId ? (ariaLabel || 'Dialog') : undefined}
             tabIndex={-1}
             onKeyDown={handleKeyDown}
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
-              'relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-slate-100 outline-none focus:outline-none',
+              'relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-6 text-slate-100 outline-none focus:outline-none',
               className
             )}
           >
@@ -150,7 +156,7 @@ export function Dialog({
                 type="button"
                 onClick={onClose}
                 aria-label={closeButtonAriaLabel}
-                className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 transition-colors"
+                className="absolute top-4 right-4 p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -158,7 +164,7 @@ export function Dialog({
 
             {title && (
               <div className="mb-4 pr-6">
-                <h2 id={titleId} className="text-lg font-bold text-white tracking-tight">
+                <h2 id={titleId} className="text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
                   {title}
                 </h2>
                 {description && (
@@ -175,4 +181,7 @@ export function Dialog({
       )}
     </AnimatePresence>
   );
+
+  if (!mounted) return null;
+  return createPortal(dialogContent, document.body);
 }

@@ -21,6 +21,7 @@ export function MiniPlayerScrubber({ duration }: MiniPlayerScrubberProps) {
   const mode = customization?.scrubberStyle || 'waveform';
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const isPointerDownRef = useRef(false);
+  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const displayTime = scrubTime !== null ? scrubTime : currentTime;
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
@@ -33,6 +34,10 @@ export function MiniPlayerScrubber({ duration }: MiniPlayerScrubberProps) {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (releaseTimerRef.current) {
+      clearTimeout(releaseTimerRef.current);
+      releaseTimerRef.current = null;
+    }
     isPointerDownRef.current = true;
     try {
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -52,11 +57,29 @@ export function MiniPlayerScrubber({ duration }: MiniPlayerScrubberProps) {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {}
       if (scrubTime !== null) {
-        actions.seekTo(scrubTime);
-        setScrubTime(null);
+        const target = scrubTime;
+        actions.seekTo(target);
+        releaseTimerRef.current = setTimeout(() => {
+          if (!isPointerDownRef.current) {
+            setScrubTime(null);
+          }
+        }, 400);
       }
     }
   };
+
+  // Zero rubber-banding: clear scrubTime as soon as real currentTime catches up to the seek
+  React.useEffect(() => {
+    if (!isPointerDownRef.current && scrubTime !== null) {
+      if (Math.abs(currentTime - scrubTime) < 0.6) {
+        setScrubTime(null);
+        if (releaseTimerRef.current) {
+          clearTimeout(releaseTimerRef.current);
+          releaseTimerRef.current = null;
+        }
+      }
+    }
+  }, [currentTime, scrubTime]);
 
   const calculateSeek = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -96,6 +119,7 @@ export function MiniPlayerScrubber({ duration }: MiniPlayerScrubberProps) {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') {
             actions.seekTo(Math.min(duration, currentTime + 5));
@@ -105,12 +129,16 @@ export function MiniPlayerScrubber({ duration }: MiniPlayerScrubberProps) {
         }}
         className="relative h-2 w-full cursor-pointer bg-slate-800/80 hover:h-2.5 transition-[height] duration-150 ease-out select-none touch-none focus:outline-none focus:ring-1 focus:ring-orange-500"
       >
-        <div
-          className="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 group-hover/scrubber:brightness-110 relative transform-gpu"
-          style={{ width: `${progressPercent}%`, willChange: 'width' }}
-        >
-          <span className="absolute right-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform active:scale-125" />
+        <div className="relative h-full w-full overflow-hidden">
+          <div
+            className="h-full w-full bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 group-hover/scrubber:brightness-110 transform-gpu origin-left"
+            style={{ transform: `scaleX(${progressPercent / 100})`, willChange: 'transform' }}
+          />
         </div>
+        <span
+          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform active:scale-125 pointer-events-none"
+          style={{ left: `${progressPercent}%` }}
+        />
       </div>
     </div>
   );
@@ -127,7 +155,7 @@ export function MiniPlayerTimeLabels({ duration }: { duration: number }) {
   };
 
   return (
-    <div className="hidden md:flex items-center gap-2 text-[10px] font-mono text-slate-400" aria-label="Playback time">
+    <div className="hidden md:flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-400" aria-label="Playback time">
       <span>{formatTime(currentTime)}</span>
       <span aria-hidden="true">/</span>
       <span>{formatTime(duration)}</span>

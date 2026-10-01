@@ -1,4 +1,5 @@
 import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
+import { notify } from '@/lib/toast';
 
 const DB_NAME = 'bajaate_raho_db_v1';
 const DB_VERSION = 4;
@@ -12,7 +13,7 @@ export class AudioStorageDB {
     }
 
     if (!this.dbPromise) {
-      this.dbPromise = new Promise((resolve, reject) => {
+      this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
 
         request.onupgradeneeded = (event) => {
@@ -69,7 +70,17 @@ export class AudioStorageDB {
         };
 
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        request.onerror = () => {
+          this.dbPromise = null;
+          reject(request.error);
+        };
+        request.onblocked = () => {
+          this.dbPromise = null;
+          console.warn('[IndexedDB] Connection blocked by another tab');
+        };
+      }).catch((err) => {
+        this.dbPromise = null;
+        throw err;
       });
     }
 
@@ -82,7 +93,16 @@ export class AudioStorageDB {
     const tx = db.transaction('tracks', 'readwrite');
     const store = tx.objectStore('tracks');
     for (const track of tracks) {
-      store.put(track);
+      if (!track || !track.id) continue;
+      const cleanTrack: Track = {
+        ...track,
+        title: track.title || 'Untitled',
+        artist: track.artist || 'Unknown Artist',
+        duration: (typeof track.duration === 'number' && isFinite(track.duration) && track.duration > 0)
+          ? Math.round(track.duration * 10) / 10
+          : 180,
+      };
+      store.put(cleanTrack);
     }
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
@@ -96,17 +116,39 @@ export class AudioStorageDB {
       const tx = db.transaction('tracks', 'readonly');
       const store = tx.objectStore('tracks');
       const request = store.getAll();
-      request.onsuccess = () => resolve(request.result || []);
+      request.onsuccess = () => {
+        const raw = (request.result as Track[]) || [];
+        const sanitized = raw
+          .filter((t): t is Track => Boolean(t && typeof t === 'object' && t.id))
+          .map((t) => ({
+            ...t,
+            title: t.title || 'Untitled',
+            artist: t.artist || 'Unknown Artist',
+            duration: (typeof t.duration === 'number' && isFinite(t.duration) && t.duration > 0)
+              ? Math.round(t.duration * 10) / 10
+              : 180,
+          }));
+        resolve(sanitized);
+      };
       request.onerror = () => reject(request.error);
     });
   }
 
   async updateTrack(track: Track): Promise<void> {
+    if (!track || !track.id) return;
+    const cleanTrack: Track = {
+      ...track,
+      title: track.title || 'Untitled',
+      artist: track.artist || 'Unknown Artist',
+      duration: (typeof track.duration === 'number' && isFinite(track.duration) && track.duration > 0)
+        ? Math.round(track.duration * 10) / 10
+        : 180,
+    };
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('tracks', 'readwrite');
       const store = tx.objectStore('tracks');
-      const request = store.put(track);
+      const request = store.put(cleanTrack);
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
     });
@@ -183,13 +225,36 @@ export class AudioStorageDB {
       await this.evictOldestCachedTracks(cachedKeys.length - this.MAX_CACHED_TRACKS + 1);
     }
 
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('audioBlobs', 'readwrite');
-      const store = tx.objectStore('audioBlobs');
-      const request = store.put({ trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null, verified });
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('audioBlobs', 'readwrite');
+        const store = tx.objectStore('audioBlobs');
+        const request = store.put({ trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null, verified });
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    } catch (err: any) {
+      if (err?.name === 'QuotaExceededError') {
+        console.warn('IndexedDB QuotaExceededError encountered. Evicting 5 oldest offline blobs and retrying...');
+        await this.evictOldestCachedTracks(5);
+        try {
+          const txRetry = db.transaction('audioBlobs', 'readwrite');
+          const storeRetry = txRetry.objectStore('audioBlobs');
+          storeRetry.put({ trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null, verified });
+          await new Promise<void>((resolve, reject) => {
+            txRetry.oncomplete = () => resolve();
+            txRetry.onerror = () => reject(txRetry.error);
+          });
+        } catch {
+          notify.error(
+            'Storage Limit Reached',
+            'Browser storage is full. Clear older cached songs in the Offline Vault to free up space.'
+          );
+        }
+      } else {
+        throw err;
+      }
+    }
   }
 
   async getCachedTrackAudio(trackId: string): Promise<Blob | null> {

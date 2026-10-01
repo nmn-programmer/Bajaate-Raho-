@@ -6,6 +6,7 @@ import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { Dialog } from '@/components/ui/Dialog';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
+import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors } from '@/lib/audio/colorExtractor';
 import { desktopBridge } from '@/lib/native/desktopBridge';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
@@ -445,6 +446,10 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         if (result.lyrics.syncedLyrics) {
           updates.lrcLyrics = result.lyrics.syncedLyrics;
           updates.parsedLyrics = parseLrcLyrics(result.lyrics.syncedLyrics);
+        } else if (result.lyrics.plainLyrics) {
+          const comp = computeAlgorithmicLrcTimestamps(result.lyrics.plainLyrics, track.duration || 180, 3.5);
+          updates.lrcLyrics = comp.lrcLyrics;
+          updates.parsedLyrics = parseLrcLyrics(comp.lrcLyrics);
         }
       }
 

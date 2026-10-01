@@ -202,6 +202,13 @@ html[data-theme="adaptive_atmosphere"] {
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
     transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1), color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
   }
+
+  .tabular-nums,
+  [data-tabular-nums="true"],
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -541,4 +548,11 @@ div[class*="dev-overlay"],
   animation-play-state: paused !important;
   transition-duration: 0ms !important;
 }
+
+/* Reduce GPU/CPU compositing when window is unfocused in tiling compositors like Niri */
+.app-window-unfocused .animate-spin-slow,
+.app-window-unfocused [class*="animate-pulse"] {
+  animation-play-state: paused !important;
+}
+
 

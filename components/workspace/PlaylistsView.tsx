@@ -40,7 +40,7 @@ import { motion, Reorder } from 'motion/react';
 
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
-import { VirtualizedTrackList } from '@/components/ui';
+import { VirtualizedTrackList, BatchSelectionDock, Button, Dialog } from '@/components/ui';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
 import { getTrackMap } from '@/lib/store/libraryIndex';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
@@ -198,7 +198,7 @@ export function PlaylistsView() {
   const handleReorderPlaylistTracks = async (newOrder: Track[]) => {
     if (!selectedPlaylist) return;
     const newTrackIds = newOrder.map((t) => t.id);
-    await (actions as any).reorderPlaylistTracks(selectedPlaylist.id, newTrackIds);
+    await actions.reorderPlaylistTracks(selectedPlaylist.id, newTrackIds);
   };
 
   // Multi-select track states and Range selection ref
@@ -820,66 +820,18 @@ export function PlaylistsView() {
             </div>
           </div>
 
-          {/* Multi-Select Toolbar if tracks selected */}
-          {selectedTrackIds.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/40 bg-slate-900/90 p-3 text-xs shadow-xl animate-slideDown">
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-orange-400">
-                  {selectedTrackIds.length} / {selectedPlaylistTracks.length} selected
-                </span>
-                <button
-                  onClick={selectAllTracks}
-                  className="text-[11px] font-bold text-slate-400 hover:text-white underline"
-                >
-                  {selectedTrackIds.length === selectedPlaylistTracks.length ? 'Deselect All' : 'Select All'}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={handleCreatePlaylistFromSelection}
-                  className="flex items-center gap-1.5 rounded-xl bg-purple-600/30 border border-purple-500/50 hover:bg-purple-600/50 px-3 py-1.5 font-bold text-purple-200 transition-all"
-                  title="Create new playlist from selected songs"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Create Playlist</span>
-                </button>
-
-                <button
-                  onClick={handleAddSelectedToQueue}
-                  className="flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 px-3 py-1.5 font-bold text-amber-300 transition-all"
-                  title="Add selected tracks to queue"
-                >
-                  <ListMusic className="h-3.5 w-3.5" />
-                  <span>Add to Queue</span>
-                </button>
-
-                <button
-                  onClick={() => actions.openAddToPlaylistModal(selectedTrackIds)}
-                  className="flex items-center gap-1.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 px-3 py-1.5 font-bold text-cyan-300 transition-all"
-                  title="Add selected tracks to another playlist"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>Add to Playlist</span>
-                </button>
-
-                <button
-                  onClick={handleRemoveSelected}
-                  className="flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-500/40 hover:bg-rose-500/30 px-3 py-1.5 font-bold text-rose-300 transition-all"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Remove Selected</span>
-                </button>
-
-                <button
-                  onClick={() => setSelectedTrackIds([])}
-                  className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-1.5 font-bold text-slate-300 hover:text-white"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
+          {/* Universal Floating Batch Action Dock */}
+          <BatchSelectionDock
+            selectedCount={selectedTrackIds.length}
+            totalCount={selectedPlaylistTracks.length}
+            isAllSelected={selectedTrackIds.length === selectedPlaylistTracks.length && selectedPlaylistTracks.length > 0}
+            onToggleSelectAll={selectAllTracks}
+            onCreatePlaylist={handleCreatePlaylistFromSelection}
+            onEnqueue={handleAddSelectedToQueue}
+            onAddToPlaylist={() => actions.openAddToPlaylistModal(selectedTrackIds)}
+            onDelete={handleRemoveSelected}
+            onClearSelection={() => setSelectedTrackIds([])}
+          />
 
           {/* Playlist Track Table Header with Select All */}
           {selectedPlaylistTracks.length > 0 && (
@@ -1242,408 +1194,336 @@ export function PlaylistsView() {
         </div>
       )}
 
-      {/* MODAL 1: Create Playlist */}
-      {showCreateModal && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowCreateModal(false)}
-        >
-          <div
-            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl animate-slideUp"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Plus className="h-4 w-4 text-orange-400" />
-                Create New Playlist
-              </h3>
+      {/* MODAL 1: Create Playlist Modal */}
+      <Dialog
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="Create New Playlist"
+        description="Organize your tracks into custom collections"
+      >
+        <div className="space-y-4 pt-1">
+          <div>
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Playlist Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Summer Roadtrip 2026"
+              value={newPlaylistName}
+              onChange={(e) => setNewPlaylistName(e.target.value)}
+              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Description
+            </label>
+            <textarea
+              rows={2}
+              placeholder="What vibe is this collection for?"
+              value={newPlaylistDesc}
+              onChange={(e) => setNewPlaylistDesc(e.target.value)}
+              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Cover Art Style
+            </label>
+            <div className="flex items-center gap-2 mb-2">
               <button
-                onClick={() => setShowCreateModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-full"
+                type="button"
+                onClick={() => setEditCoverMode('custom')}
+                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  editCoverMode === 'custom'
+                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                }`}
               >
-                <X className="h-4 w-4" />
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>Custom Image URL</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEditCoverMode('collated')}
+                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  editCoverMode === 'collated'
+                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                }`}
+              >
+                <Grid2X2 className="h-3.5 w-3.5" />
+                <span>4-Quadrant Art Grid</span>
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Playlist Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Summer Roadtrip 2026"
-                  value={newPlaylistName}
-                  onChange={(e) => setNewPlaylistName(e.target.value)}
-                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none"
-                />
-              </div>
+            {editCoverMode === 'custom' && (
+              <input
+                type="url"
+                placeholder="https://images.unsplash.com/..."
+                value={editCoverUrl}
+                onChange={(e) => setEditCoverUrl(e.target.value)}
+                className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none"
+              />
+            )}
+          </div>
 
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="What vibe is this collection for?"
-                  value={newPlaylistDesc}
-                  onChange={(e) => setNewPlaylistDesc(e.target.value)}
-                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Cover Art Style
-                </label>
-                <div className="flex items-center gap-2 mb-2">
-                  <button
-                    onClick={() => setEditCoverMode('custom')}
-                    className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                      editCoverMode === 'custom'
-                        ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <ImageIcon className="h-3.5 w-3.5" />
-                    <span>Custom Image URL</span>
-                  </button>
-
-                  <button
-                    onClick={() => setEditCoverMode('collated')}
-                    className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                      editCoverMode === 'collated'
-                        ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <Grid2X2 className="h-3.5 w-3.5" />
-                    <span>4-Quadrant Art Grid</span>
-                  </button>
-                </div>
-
-                {editCoverMode === 'custom' && (
-                  <input
-                    type="url"
-                    placeholder="https://images.unsplash.com/..."
-                    value={editCoverUrl}
-                    onChange={(e) => setEditCoverUrl(e.target.value)}
-                    className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none"
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="rounded-xl px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreate}
-                disabled={!newPlaylistName.trim()}
-                className="rounded-2xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 px-5 py-2.5 text-xs font-bold text-slate-950"
-              >
-                Create Playlist
-              </button>
-            </div>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowCreateModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleCreate}
+              disabled={!newPlaylistName.trim()}
+            >
+              Create Playlist
+            </Button>
           </div>
         </div>
-      )}
+      </Dialog>
 
-      {/* MODAL 2: Edit Playlist Details */}
-      {showEditModal && selectedPlaylist && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowEditModal(false)}
-        >
-          <div
-            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl animate-slideUp"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Edit3 className="h-4 w-4 text-orange-400" />
-                Edit Playlist Details
-              </h3>
+      {/* MODAL 2: Edit Playlist Details & Cover Art */}
+      <Dialog
+        isOpen={Boolean(showEditModal && selectedPlaylist)}
+        onClose={() => setShowEditModal(false)}
+        title="Edit Playlist Details"
+        description="Update playlist name, description, and high-resolution cover art"
+      >
+        <div className="space-y-4 pt-1">
+          <div>
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Name
+            </label>
+            <input
+              type="text"
+              value={newPlaylistName}
+              onChange={(e) => setNewPlaylistName(e.target.value)}
+              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Description
+            </label>
+            <textarea
+              rows={2}
+              value={newPlaylistDesc}
+              onChange={(e) => setNewPlaylistDesc(e.target.value)}
+              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none resize-none focus:border-orange-500"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Cover Art Mode
+            </label>
+            <div className="flex items-center gap-2 mb-2">
               <button
-                onClick={() => setShowEditModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-full"
+                type="button"
+                onClick={() => setEditCoverMode('custom')}
+                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  editCoverMode === 'custom'
+                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                }`}
               >
-                <X className="h-4 w-4" />
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>Custom Image</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEditCoverMode('collated')}
+                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  editCoverMode === 'collated'
+                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                }`}
+              >
+                <Grid2X2 className="h-3.5 w-3.5" />
+                <span>Collated Grid</span>
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Name
-                </label>
-                <input
-                  type="text"
-                  value={newPlaylistName}
-                  onChange={(e) => setNewPlaylistName(e.target.value)}
-                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
-                />
-              </div>
+            {editCoverMode === 'custom' && (
+              <input
+                type="url"
+                placeholder="Image URL (e.g. https://...)"
+                value={editCoverUrl}
+                onChange={(e) => setEditCoverUrl(e.target.value)}
+                className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
+              />
+            )}
+          </div>
 
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={newPlaylistDesc}
-                  onChange={(e) => setNewPlaylistDesc(e.target.value)}
-                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none resize-none focus:border-orange-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Cover Art Mode
-                </label>
-                <div className="flex items-center gap-2 mb-2">
-                  <button
-                    onClick={() => setEditCoverMode('custom')}
-                    className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                      editCoverMode === 'custom'
-                        ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <ImageIcon className="h-3.5 w-3.5" />
-                    <span>Custom Image</span>
-                  </button>
-
-                  <button
-                    onClick={() => setEditCoverMode('collated')}
-                    className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                      editCoverMode === 'collated'
-                        ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <Grid2X2 className="h-3.5 w-3.5" />
-                    <span>Collated Grid</span>
-                  </button>
-                </div>
-
-                {editCoverMode === 'custom' && (
-                  <input
-                    type="url"
-                    value={editCoverUrl}
-                    onChange={(e) => setEditCoverUrl(e.target.value)}
-                    className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-              <button
-                onClick={() => setShowEditModal(false)}
-                className="rounded-xl px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveEdit}
-                className="rounded-2xl bg-orange-500 hover:bg-orange-600 px-5 py-2.5 text-xs font-bold text-slate-950"
-              >
-                Save Changes
-              </button>
-            </div>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowEditModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleSaveEdit}
+              disabled={!newPlaylistName.trim()}
+            >
+              Save Changes
+            </Button>
           </div>
         </div>
-      )}
+      </Dialog>
 
       {/* MODAL 3: Export Modal */}
-      {showExportModal && selectedPlaylist && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowExportModal(false)}
-        >
-          <div
-            className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl animate-slideUp"
-            onClick={(e) => e.stopPropagation()}
+      <Dialog
+        isOpen={Boolean(showExportModal && selectedPlaylist)}
+        onClose={() => setShowExportModal(false)}
+        title={`Export Playlist "${selectedPlaylist?.name}"`}
+        description="Choose output format"
+        className="max-w-sm"
+      >
+        <div className="grid grid-cols-2 gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'm3u');
+              setShowExportModal(false);
+            }}
+            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Download className="h-4 w-4 text-orange-400" />
-                Export Playlist &quot;{selectedPlaylist.name}&quot;
-              </h3>
-              <button
-                onClick={() => setShowExportModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-full"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U Standard</p>
+            <p className="text-[10px] text-slate-500">Universal audio playlist</p>
+          </button>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => {
-                  actions.exportPlaylistFile(selectedPlaylist.id, 'm3u');
-                  setShowExportModal(false);
-                }}
-                className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group"
-              >
-                <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U Standard</p>
-                <p className="text-[10px] text-slate-500">Universal audio playlist</p>
-              </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'm3u8');
+              setShowExportModal(false);
+            }}
+            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+          >
+            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U8 UTF-8</p>
+            <p className="text-[10px] text-slate-500">Unicode metadata support</p>
+          </button>
 
-              <button
-                onClick={() => {
-                  actions.exportPlaylistFile(selectedPlaylist.id, 'm3u8');
-                  setShowExportModal(false);
-                }}
-                className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group"
-              >
-                <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U8 UTF-8</p>
-                <p className="text-[10px] text-slate-500">Unicode metadata support</p>
-              </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'pls');
+              setShowExportModal(false);
+            }}
+            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+          >
+            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.PLS Shoutcast</p>
+            <p className="text-[10px] text-slate-500">PLS format specification</p>
+          </button>
 
-              <button
-                onClick={() => {
-                  actions.exportPlaylistFile(selectedPlaylist.id, 'pls');
-                  setShowExportModal(false);
-                }}
-                className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group"
-              >
-                <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.PLS Shoutcast</p>
-                <p className="text-[10px] text-slate-500">PLS format specification</p>
-              </button>
-
-              <button
-                onClick={() => {
-                  actions.exportPlaylistFile(selectedPlaylist.id, 'json');
-                  setShowExportModal(false);
-                }}
-                className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group"
-              >
-                <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.JSON Crate</p>
-                <p className="text-[10px] text-slate-500">Structured AI rules</p>
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'json');
+              setShowExportModal(false);
+            }}
+            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+          >
+            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.JSON Crate</p>
+            <p className="text-[10px] text-slate-500">Structured AI rules</p>
+          </button>
         </div>
-      )}
+      </Dialog>
 
       {/* MODAL 4: Add Tracks Picker Modal */}
-      {showAddTrackModal && selectedPlaylist && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowAddTrackModal(false)}
-        >
-          <div
-            className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl animate-slideUp max-h-[85vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div>
-                <h3 className="text-sm font-bold text-white">Add Songs to &quot;{selectedPlaylist.name}&quot;</h3>
-                <p className="text-xs text-slate-400">Search and tap to toggle tracks</p>
-              </div>
-              <button
-                onClick={() => setShowAddTrackModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-full"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-              <input
-                type="text"
-                placeholder="Search by song name or artist..."
-                value={trackSearchQuery}
-                onChange={(e) => setTrackSearchQuery(e.target.value)}
-                className="w-full rounded-2xl bg-slate-950 border border-slate-800 pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
-              />
-            </div>
-
-            <div className="flex-1 overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-950/40">
-              <VirtualizedTrackList
-                tracks={addModalTracks}
-                maxHeight="50vh"
-                itemHeight={52}
-                emptyMessage="No songs matched search"
-                rightAction={(tr) => {
-                  const isAdded = selectedPlaylist.trackIds.includes(tr.id);
-                  return (
-                    <button
-                      onClick={() =>
-                        isAdded
-                          ? handleRemoveTrackFromPlaylist(tr.id)
-                          : handleAddTrackToPlaylist(tr.id)
-                      }
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                        isAdded
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                          : 'bg-orange-500 hover:bg-orange-600 text-slate-950'
-                      }`}
-                    >
-                      {isAdded ? 'Added ✓' : 'Add +'}
-                    </button>
-                  );
-                }}
-              />
-            </div>
+      <Dialog
+        isOpen={Boolean(showAddTrackModal && selectedPlaylist)}
+        onClose={() => setShowAddTrackModal(false)}
+        title={`Add Songs to "${selectedPlaylist?.name}"`}
+        description="Search and tap to toggle tracks"
+        className="max-w-xl max-h-[85vh] flex flex-col"
+      >
+        <div className="space-y-4 pt-1 flex-1 min-h-0 flex flex-col">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+            <input
+              type="text"
+              placeholder="Search by song name or artist..."
+              value={trackSearchQuery}
+              onChange={(e) => setTrackSearchQuery(e.target.value)}
+              className="w-full rounded-2xl bg-slate-950 border border-slate-800 pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
+            />
           </div>
-        </div>
-      )}
-      {/* MODAL 5: Batch Add To Other Playlist Modal */}
-      {showBatchAddToOtherModal && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowBatchAddToOtherModal(false)}
-        >
-          <div
-            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl animate-slideUp max-h-[85vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div>
-                <h3 className="text-sm font-bold text-white">Add {selectedTrackIds.length} Tracks to Playlist</h3>
-                <p className="text-xs text-slate-400">Select destination playlist</p>
-              </div>
-              <button
-                onClick={() => setShowBatchAddToOtherModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-full"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              {playlists
-                .filter((p) => p.id !== selectedPlaylistId && !p.isSmart)
-                .map((pl) => (
-                  <button
-                    key={pl.id}
-                    onClick={() => handleBatchAddToTargetPlaylist(pl.id)}
-                    className="w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-all text-left group"
+          <div className="flex-1 overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-950/40">
+            <VirtualizedTrackList
+              tracks={addModalTracks}
+              maxHeight="50vh"
+              itemHeight={52}
+              emptyMessage="No songs matched search"
+              rightAction={(tr) => {
+                const isAdded = selectedPlaylist ? selectedPlaylist.trackIds.includes(tr.id) : false;
+                return (
+                  <Button
+                    variant={isAdded ? 'success' : 'primary'}
+                    size="xs"
+                    onClick={() =>
+                      isAdded
+                        ? handleRemoveTrackFromPlaylist(tr.id)
+                        : handleAddTrackToPlaylist(tr.id)
+                    }
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
-                        <ListMusic className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-white group-hover:text-purple-300">{pl.name}</p>
-                        <p className="text-[10px] text-slate-500">{pl.trackIds.length} existing tracks</p>
-                      </div>
-                    </div>
-                    <Plus className="h-4 w-4 text-slate-500 group-hover:text-purple-400" />
-                  </button>
-                ))}
-            </div>
+                    {isAdded ? 'Added ✓' : 'Add +'}
+                  </Button>
+                );
+              }}
+            />
           </div>
         </div>
-      )}
+      </Dialog>
+
+      {/* MODAL 5: Batch Add To Other Playlist Modal */}
+      <Dialog
+        isOpen={showBatchAddToOtherModal}
+        onClose={() => setShowBatchAddToOtherModal(false)}
+        title={`Add ${selectedTrackIds.length} Tracks to Playlist`}
+        description="Select destination playlist"
+        className="max-w-md max-h-[85vh] flex flex-col"
+      >
+        <div className="flex-1 overflow-y-auto space-y-2 pr-1 pt-2">
+          {playlists
+            .filter((p) => p.id !== selectedPlaylistId && !p.isSmart)
+            .map((pl) => (
+              <button
+                type="button"
+                key={pl.id}
+                onClick={() => handleBatchAddToTargetPlaylist(pl.id)}
+                className="w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-all text-left group cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
+                    <ListMusic className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-white group-hover:text-purple-300">{pl.name}</p>
+                    <p className="text-[10px] text-slate-500">{pl.trackIds.length} existing tracks</p>
+                  </div>
+                </div>
+                <Plus className="h-4 w-4 text-slate-500 group-hover:text-purple-400" />
+              </button>
+            ))}
+        </div>
+      </Dialog>
 
       {/* MODAL: Strict Delete Playlist Confirmation */}
       {playlistToDelete && (

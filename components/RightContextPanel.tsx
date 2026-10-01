@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
@@ -54,6 +54,44 @@ export function RightContextPanel() {
   const track = currentTrack;
   const isOpen = isRightPanelOpen;
   const currentTab = rightPanelTab || 'now_playing';
+
+  const [isDragOverQueue, setIsDragOverQueue] = useState(false);
+
+  const handleQueueDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDragOverQueue) setIsDragOverQueue(true);
+  };
+
+  const handleQueueDragLeave = () => {
+    setIsDragOverQueue(false);
+  };
+
+  const handleQueueDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOverQueue(false);
+    try {
+      const trackId = e.dataTransfer.getData('text/plain');
+      let droppedTrack: Track | undefined;
+      const jsonStr = e.dataTransfer.getData('application/json');
+      if (jsonStr) {
+        try {
+          droppedTrack = JSON.parse(jsonStr);
+        } catch {
+          // ignore
+        }
+      }
+      if (!droppedTrack && trackId) {
+        droppedTrack = tracks.find((t) => t.id === trackId);
+      }
+      if (droppedTrack) {
+        actions.addToQueue([droppedTrack]);
+        notify.success('Track Enqueued', `Added "${droppedTrack.title}" to playback queue`);
+      }
+    } catch (err) {
+      console.error('Queue drop error:', err);
+    }
+  };
 
   const queueParentRef = useRef<HTMLDivElement>(null);
   const queueVirtualizer = useVirtualizer({
@@ -247,7 +285,17 @@ export function RightContextPanel() {
         </button>
       </div>
 
-      <div ref={queueParentRef} className="flex-1 overflow-y-auto pr-1 scrollbar-spotify relative">
+      <div
+        ref={queueParentRef}
+        onDragOver={handleQueueDragOver}
+        onDragLeave={handleQueueDragLeave}
+        onDrop={handleQueueDrop}
+        className={`flex-1 overflow-y-auto pr-1 scrollbar-spotify relative transition-colors ${
+          isDragOverQueue
+            ? 'bg-orange-500/10 border-2 border-dashed border-orange-500/50 rounded-2xl'
+            : ''
+        }`}
+      >
         {queue.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center p-6 space-y-3 my-auto py-12">
             <ListMusic className="h-8 w-8 text-slate-600" />

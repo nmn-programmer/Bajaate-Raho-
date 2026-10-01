@@ -15,6 +15,7 @@ import { audioEngine } from '@/lib/audio/audioEngine';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
 import { getSavedThemeColors } from '@/lib/audio/themeStorage';
+import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { PlayerState } from './types';
 
 export let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -207,6 +208,8 @@ export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
   playbackSpeed: 1.0,
   sleepTimerDuration: null,
   sleepTimerEndAt: null,
+  bassBoostDb: 0,
+  customEqPresets: [],
 };
 
 export function triggerHaptic(durationMs = 25) {
@@ -409,18 +412,81 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
   if (!globalAudioElement) {
     globalAudioElement = new Audio();
-    globalAudioElement.preload = 'metadata';
+    globalAudioElement.preload = 'auto';
     globalAudioElement.crossOrigin = 'anonymous';
+
+    const syncElementDuration = () => {
+      if (!globalAudioElement) return;
+      const elDur = globalAudioElement.duration;
+      if (elDur && isFinite(elDur) && elDur > 0.5) {
+        const roundedDur = Math.round(elDur * 10) / 10;
+        const curDur = globalState.duration;
+        if (Math.abs(roundedDur - curDur) > 0.5) {
+          updateState((prev) => {
+            const curTrack = prev.currentTrack;
+            const updatedTrack = curTrack ? { ...curTrack, duration: Math.round(elDur) } : null;
+            return {
+              duration: roundedDur,
+              ...(updatedTrack
+                ? {
+                    currentTrack: updatedTrack,
+                    tracks: prev.tracks.map((t) => (t.id === updatedTrack.id ? updatedTrack : t)),
+                    queue: prev.queue.map((t) => (t.id === updatedTrack.id ? updatedTrack : t)),
+                  }
+                : {}),
+            };
+          });
+        }
+      }
+    };
+
+    globalAudioElement.addEventListener('loadedmetadata', () => {
+      syncElementDuration();
+      if (globalAudioElement) {
+        mediaSessionManager.updatePosition(
+          globalAudioElement.currentTime,
+          globalAudioElement.duration || globalState.duration,
+          globalAudioElement.playbackRate || 1.0
+        );
+      }
+    });
+
+    globalAudioElement.addEventListener('durationchange', () => {
+      syncElementDuration();
+    });
+
+    globalAudioElement.addEventListener('canplay', () => {
+      syncElementDuration();
+      if (globalState.isBuffering) {
+        updateState({ isBuffering: false });
+      }
+    });
+
+    globalAudioElement.addEventListener('seeking', () => {
+      if (globalState.isPlaying) {
+        updateState({ isBuffering: true });
+      }
+    });
+
+    globalAudioElement.addEventListener('seeked', () => {
+      if (!globalAudioElement) return;
+      updateState({
+        currentTime: globalAudioElement.currentTime,
+        isBuffering: false,
+      });
+      currentTimeVersion++;
+      emitTimeChange();
+    });
 
     globalAudioElement.addEventListener('timeupdate', () => {
       if (!globalAudioElement || isRehydratingStorage) return;
       const curTime = globalAudioElement.currentTime;
-      const knownDuration = globalState.currentTrack?.duration || globalState.duration;
       const elDuration = globalAudioElement.duration;
-      const elDurationIsSane =
-        elDuration && isFinite(elDuration) && elDuration > 1 &&
-        (!knownDuration || elDuration >= knownDuration * 0.5);
-      const dur = elDurationIsSane ? elDuration : (knownDuration || 1);
+      // Ground truth duration: Use HTML5 audio decoded duration if valid (>0.5 and finite)
+      const elDurationIsValid = elDuration && isFinite(elDuration) && elDuration > 0.5;
+      const dur = elDurationIsValid
+        ? elDuration
+        : (globalState.currentTrack?.duration || globalState.duration || 1);
 
       // Aggressive background throttling: skip lyrics loop and throttle store ticks to 1s
       if (globalState.isBackgroundMode) {
@@ -431,24 +497,30 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         lastBgTimeEmit = now;
       }
 
-      // Update active lyrics index (only if not in background mode)
-      let lyricIdx = 0;
-      if (!globalState.isBackgroundMode && globalState.currentTrack?.parsedLyrics && globalState.currentTrack.parsedLyrics.length > 0) {
-        const offset = globalState.currentTrack.lyricsSyncOffsetMs || 0;
-        const curMs = (curTime * 1000) + offset;
-        const lyrics = globalState.currentTrack.parsedLyrics;
-        for (let i = 0; i < lyrics.length; i++) {
-          if (lyrics[i].timeMs <= curMs) {
-            lyricIdx = i;
-          } else {
-            break;
+      // Update active lyrics index with pre-vocal instrumental check
+      let lyricIdx = -1;
+      const currentTrack = globalState.currentTrack;
+      if (!globalState.isBackgroundMode && currentTrack) {
+        if (!currentTrack.parsedLyrics && currentTrack.lrcLyrics) {
+          currentTrack.parsedLyrics = parseLrcLyrics(currentTrack.lrcLyrics);
+        }
+        if (currentTrack.parsedLyrics && currentTrack.parsedLyrics.length > 0) {
+          const offset = currentTrack.lyricsSyncOffsetMs || 0;
+          const curMs = curTime * 1000 + offset;
+          const lyrics = currentTrack.parsedLyrics;
+          for (let i = 0; i < lyrics.length; i++) {
+            if (lyrics[i].timeMs <= curMs) {
+              lyricIdx = i;
+            } else {
+              break;
+            }
           }
         }
       }
 
       mediaSessionManager.updatePosition(curTime, dur, globalAudioElement.playbackRate || 1.0);
 
-      // Finding B1: Isolate high-frequency currentTime ticks from the main store's fan-out
+      // Isolate high-frequency currentTime ticks from the main store's fan-out
       globalState.currentTime = curTime;
       currentTimeVersion++;
       emitTimeChange();
@@ -466,10 +538,10 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
       // Automated next-track pre-buffering when track reaches 90% threshold
       if (dur > 10 && curTime / dur >= 0.90 && !hasPrebufferedUpcomingTrack) {
         hasPrebufferedUpcomingTrack = true;
-        const currentTrack = globalState.currentTrack;
+        const qTrack = globalState.currentTrack;
         const queue = globalState.queue;
-        if (currentTrack && queue.length > 1) {
-          const currIdx = queue.findIndex((t) => t.id === currentTrack.id);
+        if (qTrack && queue.length > 1) {
+          const currIdx = queue.findIndex((t) => t.id === qTrack.id);
           const nextIdx = currIdx + 1 < queue.length ? currIdx + 1 : 0;
           const nextTrack = queue[nextIdx];
           if (nextTrack && nextTrack.url && nextTrack.source !== 'youtube' && !nextTrack.youtubeId) {
@@ -513,6 +585,13 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     if (typeof window !== 'undefined') {
+      window.addEventListener('bajaate-audio-device-disconnected', () => {
+        if (globalState.isPlaying) {
+          playerStoreActions.togglePlayPause?.();
+          notify.info('Audio Output Changed', 'Playback paused cleanly because an audio device was disconnected.');
+        }
+      });
+
       window.addEventListener('beforeunload', () => {
         if (globalAudioElement && !isRehydratingStorage) {
           audioStorage.saveQueueState({
@@ -538,6 +617,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('ended', () => {
+      updateState({ isPlaying: false, isBuffering: false });
       playerStoreActions.nextTrack?.(true);
     });
 

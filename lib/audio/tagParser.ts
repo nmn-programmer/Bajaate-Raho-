@@ -36,89 +36,585 @@ export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
 }
 
 /**
- * Extract basic ID3v1 / ID3v2 header metadata from an ArrayBuffer
+ * Helper to convert Uint8Array image data into a persistent Base64 Data URL.
+ * Unlike temporary blob: URLs which expire upon tab reload, Data URLs stored in
+ * IndexedDB remain 100% accessible across sessions and offline.
  */
-export function extractId3Metadata(buffer: ArrayBuffer): Partial<Track> & { coverArt?: string } {
+export function uint8ArrayToDataUrl(bytes: Uint8Array, mimeType: string = 'image/jpeg'): string {
+  try {
+    let binary = '';
+    const len = bytes.byteLength;
+    const CHUNK_SIZE = 0x8000;
+    for (let i = 0; i < len; i += CHUNK_SIZE) {
+      const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, len));
+      binary += String.fromCharCode.apply(null, Array.from(chunk));
+    }
+    return `data:${mimeType};base64,${btoa(binary)}`;
+  } catch (e) {
+    console.warn('Failed to convert image bytes to Data URL:', e);
+    return '';
+  }
+}
+
+/**
+ * Universal Multi-Format Audio Tag and Metadata Extractor.
+ * Supports:
+ * - MP3: ID3v2.2, ID3v2.3, ID3v2.4 (TIT2, TPE1, TALB, TLEN duration, USLT lyrics, APIC cover) + ID3v1 fallback
+ * - M4A / AAC / MP4 / ALAC: moov.mvhd duration, ilst tags (\xa9nam, \xa9ART, \xa9alb, \xa9day, \xa9gen, \xa9lyr, covr image)
+ * - FLAC: STREAMINFO exact duration, VORBIS_COMMENT tags, PICTURE block cover art
+ * - OGG / Opus: Vorbis comments & picture metadata
+ * - WAV: RIFF fmt/data exact duration, INFO chunk tags, embedded id3 chunk
+ */
+export function extractAudioMetadata(buffer: ArrayBuffer): Partial<Track> & { coverArt?: string; duration?: number } {
   const bytes = new Uint8Array(buffer);
-  const metadata: Partial<Track> & { coverArt?: string } = {};
+  const metadata: Partial<Track> & { coverArt?: string; duration?: number } = {};
+
+  if (!bytes || bytes.length < 16) return metadata;
 
   try {
-    // Check ID3v2 tag: starts with "ID3"
-    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
-      const version = bytes[3];
-      let offset = 10;
-      const tagSize = ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f);
+    // 1. Check FLAC Header ('fLaC')
+    if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
+      parseFlacMetadata(bytes, metadata);
+      return metadata;
+    }
 
-      const maxOffset = Math.min(bytes.length, 10 + tagSize);
+    // 2. Check WAV / RIFF Header ('RIFF....WAVE')
+    if (
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45
+    ) {
+      parseWavMetadata(bytes, metadata);
+      return metadata;
+    }
 
-      while (offset < maxOffset - 10) {
-        let frameId = '';
-        if (version === 3 || version === 4) {
-          frameId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-        }
-
-        if (!frameId || frameId.charCodeAt(0) === 0) break;
-
-        const frameSize = (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
-        const frameHeaderSize = 10;
-        const frameDataOffset = offset + frameHeaderSize;
-
-        if (frameSize <= 0 || frameDataOffset + frameSize > bytes.length) break;
-
-        const frameData = bytes.subarray(frameDataOffset, frameDataOffset + frameSize);
-
-        // Decode Text Frames
-        if (frameId.startsWith('T') && frameId !== 'TCON' && frameSize > 1) {
-          const text = decodeId3Text(frameData);
-          if (frameId === 'TIT2') metadata.title = text;
-          else if (frameId === 'TPE1') metadata.artist = text;
-          else if (frameId === 'TALB') metadata.album = text;
-          else if (frameId === 'TYER' || frameId === 'TDRC') metadata.year = parseInt(text.slice(0, 4), 10) || undefined;
-          else if (frameId === 'TBPM') metadata.bpm = parseInt(text, 10) || undefined;
-        } else if (frameId === 'TCON') {
-          metadata.genre = decodeId3Text(frameData);
-        } else if (frameId === 'USLT') {
-          try {
-            const lrc = extractUsltLyrics(frameData);
-            if (lrc) {
-              metadata.lrcLyrics = lrc;
-              metadata.parsedLyrics = parseLrcLyrics(lrc);
-            }
-          } catch {
-            // Ignore USLT decode error
-          }
-        } else if (frameId === 'APIC') {
-          // Attached Picture
-          try {
-            const pic = extractApicPicture(frameData);
-            if (pic) metadata.coverArt = pic;
-          } catch {
-            // Ignore APIC decode error
-          }
-        }
-
-        offset += frameHeaderSize + frameSize;
+    // 3. Check MP4 / M4A / AAC (atoms starting with ftyp, moov, etc.)
+    if (isMp4Audio(bytes)) {
+      parseMp4Metadata(bytes, metadata);
+      if (metadata.title || metadata.artist || metadata.duration) {
+        return metadata;
       }
     }
+
+    // 4. Check Ogg Container ('OggS')
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
+      parseOggMetadata(bytes, metadata);
+      return metadata;
+    }
+
+    // 5. Check ID3v2 (MP3, AIFF, or prepended ID3)
+    let id3Offset = -1;
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+      id3Offset = 0;
+    } else {
+      // Scan first 1024 bytes for ID3 marker in case of leading stream garbage
+      const scanLimit = Math.min(bytes.length - 10, 1024);
+      for (let i = 0; i < scanLimit; i++) {
+        if (bytes[i] === 0x49 && bytes[i + 1] === 0x44 && bytes[i + 2] === 0x33) {
+          id3Offset = i;
+          break;
+        }
+      }
+    }
+
+    if (id3Offset >= 0) {
+      parseId3v2(bytes, id3Offset, metadata);
+    }
+
+    // 6. Check ID3v1 at the end of the file if title or artist is still missing
+    if (!metadata.title || !metadata.artist) {
+      parseId3v1(bytes, metadata);
+    }
   } catch (err) {
-    console.warn('Could not parse ID3 tags:', err);
+    console.warn('Audio metadata extraction error:', err);
   }
 
   return metadata;
 }
 
+// Backwards-compatible alias for existing callers
+export const extractId3Metadata = extractAudioMetadata;
+
+/**
+ * ID3v2.2, ID3v2.3, and ID3v2.4 Parser
+ */
+function parseId3v2(bytes: Uint8Array, id3Offset: number, metadata: Partial<Track> & { coverArt?: string; duration?: number }) {
+  const version = bytes[id3Offset + 3]; // 2, 3, or 4
+  const tagSize =
+    ((bytes[id3Offset + 6] & 0x7f) << 21) |
+    ((bytes[id3Offset + 7] & 0x7f) << 14) |
+    ((bytes[id3Offset + 8] & 0x7f) << 7) |
+    (bytes[id3Offset + 9] & 0x7f);
+
+  const headerSize = 10;
+  let offset = id3Offset + headerSize;
+  const maxOffset = Math.min(bytes.length, offset + tagSize);
+
+  if (version === 2) {
+    // ID3v2.2 (3-byte frame identifiers and 3-byte frame sizes)
+    while (offset < maxOffset - 6) {
+      const frameId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2]);
+      if (!frameId || frameId.charCodeAt(0) === 0) break;
+      const frameSize = (bytes[offset + 3] << 16) | (bytes[offset + 4] << 8) | bytes[offset + 5];
+      const frameDataOffset = offset + 6;
+      if (frameSize <= 0 || frameDataOffset + frameSize > bytes.length) break;
+
+      const frameData = bytes.subarray(frameDataOffset, frameDataOffset + frameSize);
+      if (frameId === 'TT2') metadata.title = decodeId3Text(frameData);
+      else if (frameId === 'TP1') metadata.artist = decodeId3Text(frameData);
+      else if (frameId === 'TAL') metadata.album = decodeId3Text(frameData);
+      else if (frameId === 'TYE') metadata.year = parseInt(decodeId3Text(frameData).slice(0, 4), 10) || undefined;
+      else if (frameId === 'TCO') metadata.genre = decodeId3Text(frameData);
+      else if (frameId === 'TLE') {
+        const durMs = parseInt(decodeId3Text(frameData), 10);
+        if (durMs > 1000) metadata.duration = Math.round(durMs / 1000);
+      } else if (frameId === 'ULT') {
+        const lrc = extractUsltLyrics(frameData);
+        if (lrc) {
+          metadata.lrcLyrics = lrc;
+          metadata.parsedLyrics = parseLrcLyrics(lrc);
+        }
+      } else if (frameId === 'PIC') {
+        const pic = extractApicPicture(frameData);
+        if (pic) metadata.coverArt = pic;
+      }
+      offset += 6 + frameSize;
+    }
+  } else {
+    // ID3v2.3 & ID3v2.4 (4-byte frame IDs and 4-byte frame sizes)
+    while (offset < maxOffset - 10) {
+      const frameId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+      if (!frameId || frameId.charCodeAt(0) === 0) break;
+
+      let frameSize = 0;
+      if (version === 4) {
+        // v2.4 syncsafe integer
+        frameSize =
+          ((bytes[offset + 4] & 0x7f) << 21) |
+          ((bytes[offset + 5] & 0x7f) << 14) |
+          ((bytes[offset + 6] & 0x7f) << 7) |
+          (bytes[offset + 7] & 0x7f);
+      } else {
+        // v2.3 standard 32-bit integer
+        frameSize = (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
+      }
+
+      const frameHeaderSize = 10;
+      const frameDataOffset = offset + frameHeaderSize;
+      if (frameSize <= 0 || frameDataOffset + frameSize > bytes.length) break;
+
+      const frameData = bytes.subarray(frameDataOffset, frameDataOffset + frameSize);
+
+      if (frameId === 'TIT2') metadata.title = decodeId3Text(frameData);
+      else if (frameId === 'TPE1' || frameId === 'TPE2') metadata.artist = metadata.artist || decodeId3Text(frameData);
+      else if (frameId === 'TALB') metadata.album = decodeId3Text(frameData);
+      else if (frameId === 'TYER' || frameId === 'TDRC') metadata.year = parseInt(decodeId3Text(frameData).slice(0, 4), 10) || undefined;
+      else if (frameId === 'TBPM') metadata.bpm = parseInt(decodeId3Text(frameData), 10) || undefined;
+      else if (frameId === 'TCON') metadata.genre = decodeId3Text(frameData);
+      else if (frameId === 'TLEN') {
+        const durMs = parseInt(decodeId3Text(frameData), 10);
+        if (durMs > 1000) metadata.duration = Math.round(durMs / 1000);
+      } else if (frameId === 'USLT') {
+        try {
+          const lrc = extractUsltLyrics(frameData);
+          if (lrc) {
+            metadata.lrcLyrics = lrc;
+            metadata.parsedLyrics = parseLrcLyrics(lrc);
+          }
+        } catch {}
+      } else if (frameId === 'APIC') {
+        try {
+          const pic = extractApicPicture(frameData);
+          if (pic) metadata.coverArt = pic;
+        } catch {}
+      }
+
+      offset += frameHeaderSize + frameSize;
+    }
+  }
+}
+
+/**
+ * ID3v1 Parser (128 bytes at end of audio file)
+ */
+function parseId3v1(bytes: Uint8Array, metadata: Partial<Track>) {
+  if (bytes.length < 128) return;
+  const offset = bytes.length - 128;
+  if (bytes[offset] === 0x54 && bytes[offset + 1] === 0x41 && bytes[offset + 2] === 0x47) {
+    // 'TAG' marker
+    const latin1Decoder = new TextDecoder('latin1');
+    const cleanStr = (sub: Uint8Array) => latin1Decoder.decode(sub).replace(/\0+$/, '').trim();
+
+    if (!metadata.title) {
+      const t = cleanStr(bytes.subarray(offset + 3, offset + 33));
+      if (t) metadata.title = t;
+    }
+    if (!metadata.artist) {
+      const a = cleanStr(bytes.subarray(offset + 33, offset + 63));
+      if (a) metadata.artist = a;
+    }
+    if (!metadata.album) {
+      const al = cleanStr(bytes.subarray(offset + 63, offset + 93));
+      if (al) metadata.album = al;
+    }
+    if (!metadata.year) {
+      const y = parseInt(cleanStr(bytes.subarray(offset + 93, offset + 97)), 10);
+      if (y > 1900 && y < 2100) metadata.year = y;
+    }
+  }
+}
+
+/**
+ * FLAC Metadata Block Parser (STREAMINFO, VORBIS_COMMENT, PICTURE)
+ */
+function parseFlacMetadata(bytes: Uint8Array, metadata: Partial<Track> & { coverArt?: string; duration?: number }) {
+  let offset = 4; // Skip 'fLaC' marker
+
+  while (offset < bytes.length - 4) {
+    const isLast = (bytes[offset] & 0x80) !== 0;
+    const blockType = bytes[offset] & 0x7f;
+    const blockSize = (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
+    const dataOffset = offset + 4;
+
+    if (dataOffset + blockSize > bytes.length) break;
+
+    // Block 0: STREAMINFO (contains exact sample rate & total samples count)
+    if (blockType === 0 && blockSize >= 34) {
+      const sampleRate = (bytes[dataOffset + 10] << 12) | (bytes[dataOffset + 11] << 4) | (bytes[dataOffset + 12] >> 4);
+      const totalSamples =
+        ((bytes[dataOffset + 13] & 0x0f) * 0x100000000) +
+        (bytes[dataOffset + 14] << 24) +
+        (bytes[dataOffset + 15] << 16) +
+        (bytes[dataOffset + 16] << 8) +
+        bytes[dataOffset + 17];
+
+      if (sampleRate > 0 && totalSamples > 0) {
+        metadata.duration = Math.round(totalSamples / sampleRate);
+      }
+    }
+
+    // Block 4: VORBIS_COMMENT (Title, Artist, Album, Year, Genre, Lyrics)
+    if (blockType === 4 && blockSize > 8) {
+      parseVorbisComments(bytes.subarray(dataOffset, dataOffset + blockSize), metadata);
+    }
+
+    // Block 6: PICTURE (Cover Art)
+    if (blockType === 6 && blockSize > 32) {
+      parseFlacPictureBlock(bytes.subarray(dataOffset, dataOffset + blockSize), metadata);
+    }
+
+    offset = dataOffset + blockSize;
+    if (isLast) break;
+  }
+}
+
+/**
+ * Parses Vorbis Comment block
+ */
+function parseVorbisComments(commentBytes: Uint8Array, metadata: Partial<Track> & { duration?: number }) {
+  try {
+    const view = new DataView(commentBytes.buffer, commentBytes.byteOffset, commentBytes.byteLength);
+    const vendorLength = view.getUint32(0, true); // Little endian
+    let pos = 4 + vendorLength;
+    if (pos + 4 > commentBytes.length) return;
+
+    const userCommentListLength = view.getUint32(pos, true);
+    pos += 4;
+
+    const utf8Decoder = new TextDecoder('utf-8');
+
+    for (let i = 0; i < userCommentListLength && pos + 4 <= commentBytes.length; i++) {
+      const length = view.getUint32(pos, true);
+      pos += 4;
+      if (pos + length > commentBytes.length) break;
+
+      const commentStr = utf8Decoder.decode(commentBytes.subarray(pos, pos + length));
+      pos += length;
+
+      const eqIdx = commentStr.indexOf('=');
+      if (eqIdx > 0) {
+        const key = commentStr.slice(0, eqIdx).toUpperCase();
+        const value = commentStr.slice(eqIdx + 1).trim();
+
+        if (key === 'TITLE' && !metadata.title) metadata.title = value;
+        else if (key === 'ARTIST' && !metadata.artist) metadata.artist = value;
+        else if (key === 'ALBUM' && !metadata.album) metadata.album = value;
+        else if (key === 'GENRE' && !metadata.genre) metadata.genre = value;
+        else if ((key === 'DATE' || key === 'YEAR') && !metadata.year) {
+          const y = parseInt(value.slice(0, 4), 10);
+          if (y > 1900) metadata.year = y;
+        } else if (key === 'BPM' && !metadata.bpm) metadata.bpm = parseInt(value, 10) || undefined;
+        else if ((key === 'LYRICS' || key === 'UNSYNCEDLYRICS') && !metadata.lrcLyrics) {
+          metadata.lrcLyrics = value;
+          metadata.parsedLyrics = parseLrcLyrics(value);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Vorbis comment decode error:', err);
+  }
+}
+
+/**
+ * Parses FLAC PICTURE metadata block
+ */
+function parseFlacPictureBlock(picBytes: Uint8Array, metadata: Partial<Track> & { coverArt?: string }) {
+  try {
+    const view = new DataView(picBytes.buffer, picBytes.byteOffset, picBytes.byteLength);
+    let pos = 4; // skip picture type (32-bit int)
+    const mimeLength = view.getUint32(pos, false); // Big endian
+    pos += 4;
+    if (pos + mimeLength > picBytes.length) return;
+
+    const mime = new TextDecoder('ascii').decode(picBytes.subarray(pos, pos + mimeLength)) || 'image/jpeg';
+    pos += mimeLength;
+
+    const descLength = view.getUint32(pos, false);
+    pos += 4 + descLength; // skip description
+    pos += 16; // skip width (4), height (4), color depth (4), colors indexed (4)
+
+    if (pos + 4 > picBytes.length) return;
+    const dataLength = view.getUint32(pos, false);
+    pos += 4;
+
+    if (pos + dataLength <= picBytes.length && dataLength > 100) {
+      const imageData = picBytes.subarray(pos, pos + dataLength);
+      // Generate persistent Data URL so thumbnails never expire
+      metadata.coverArt = uint8ArrayToDataUrl(imageData, mime);
+    }
+  } catch (err) {
+    console.warn('FLAC picture block error:', err);
+  }
+}
+
+/**
+ * WAV RIFF parser (fmt, data, and LIST INFO)
+ */
+function parseWavMetadata(bytes: Uint8Array, metadata: Partial<Track> & { duration?: number }) {
+  try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = 12; // Skip 'RIFF' + 4-byte size + 'WAVE'
+    let sampleRate = 44100;
+    let byteRate = 176400;
+    let dataSize = 0;
+
+    const asciiDecoder = new TextDecoder('ascii');
+
+    while (pos < bytes.length - 8) {
+      const chunkId = asciiDecoder.decode(bytes.subarray(pos, pos + 4));
+      const chunkSize = view.getUint32(pos + 4, true); // Little endian
+      const chunkDataOffset = pos + 8;
+
+      if (chunkId === 'fmt ' && chunkSize >= 16) {
+        sampleRate = view.getUint32(chunkDataOffset + 4, true);
+        byteRate = view.getUint32(chunkDataOffset + 8, true);
+      } else if (chunkId === 'data') {
+        dataSize = chunkSize;
+      } else if (chunkId === 'LIST' && chunkSize > 4) {
+        const listType = asciiDecoder.decode(bytes.subarray(chunkDataOffset, chunkDataOffset + 4));
+        if (listType === 'INFO') {
+          let infoPos = chunkDataOffset + 4;
+          const infoEnd = chunkDataOffset + chunkSize;
+          while (infoPos < infoEnd - 8) {
+            const subId = asciiDecoder.decode(bytes.subarray(infoPos, infoPos + 4));
+            const subSize = view.getUint32(infoPos + 4, true);
+            const strVal = new TextDecoder('utf-8')
+              .decode(bytes.subarray(infoPos + 8, infoPos + 8 + subSize))
+              .replace(/\0+$/, '')
+              .trim();
+
+            if (subId === 'INAM' && !metadata.title) metadata.title = strVal;
+            else if (subId === 'IART' && !metadata.artist) metadata.artist = strVal;
+            else if (subId === 'IPRD' && !metadata.album) metadata.album = strVal;
+            else if (subId === 'IGNR' && !metadata.genre) metadata.genre = strVal;
+            else if (subId === 'ICRD' && !metadata.year) {
+              const y = parseInt(strVal.slice(0, 4), 10);
+              if (y > 1900) metadata.year = y;
+            }
+
+            infoPos += 8 + subSize + (subSize % 2); // Word aligned
+          }
+        }
+      } else if (chunkId === 'id3 ') {
+        parseId3v2(bytes, chunkDataOffset, metadata);
+      }
+
+      pos += 8 + chunkSize + (chunkSize % 2);
+    }
+
+    if (byteRate > 0 && dataSize > 0) {
+      metadata.duration = Math.round(dataSize / byteRate);
+    }
+  } catch (err) {
+    console.warn('WAV parser error:', err);
+  }
+}
+
+/**
+ * Checks if byte stream is an MP4 / M4A / AAC container
+ */
+function isMp4Audio(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) return false;
+  const ftyp = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+  if (ftyp === 'ftyp') return true;
+  const moov = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+  return moov === 'moov';
+}
+
+/**
+ * MP4 / M4A / AAC Box Parser (mvhd duration, ilst metadata tags, covr artwork)
+ */
+function parseMp4Metadata(bytes: Uint8Array, metadata: Partial<Track> & { coverArt?: string; duration?: number }) {
+  try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+    // Recursive box scanner
+    const scanBoxes = (start: number, end: number) => {
+      let offset = start;
+      while (offset < end - 8) {
+        let boxSize = view.getUint32(offset, false);
+        const boxType = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+
+        if (boxSize === 1 && offset + 16 <= end) {
+          // 64-bit large box
+          boxSize = Number(view.getBigUint64(offset + 8, false));
+        } else if (boxSize === 0) {
+          boxSize = end - offset;
+        }
+
+        if (boxSize < 8 || offset + boxSize > end) break;
+
+        const contentStart = offset + 8;
+        const contentEnd = offset + boxSize;
+
+        // Container boxes to recurse into
+        if (boxType === 'moov' || boxType === 'udta' || boxType === 'trak' || boxType === 'mdia') {
+          scanBoxes(contentStart, contentEnd);
+        } else if (boxType === 'meta') {
+          // meta box has 4 bytes of flags before sub-boxes
+          scanBoxes(contentStart + 4, contentEnd);
+        } else if (boxType === 'ilst') {
+          parseMp4Ilst(bytes, contentStart, contentEnd, metadata);
+        } else if (boxType === 'mvhd') {
+          // Movie Header: duration & timescale
+          const version = bytes[contentStart];
+          if (version === 0 && contentStart + 20 <= contentEnd) {
+            const timescale = view.getUint32(contentStart + 12, false);
+            const duration = view.getUint32(contentStart + 16, false);
+            if (timescale > 0 && duration > 0) {
+              metadata.duration = Math.round(duration / timescale);
+            }
+          } else if (version === 1 && contentStart + 32 <= contentEnd) {
+            const timescale = view.getUint32(contentStart + 20, false);
+            const duration = Number(view.getBigUint64(contentStart + 24, false));
+            if (timescale > 0 && duration > 0) {
+              metadata.duration = Math.round(duration / timescale);
+            }
+          }
+        }
+
+        offset += boxSize;
+      }
+    };
+
+    scanBoxes(0, Math.min(bytes.length, 5 * 1024 * 1024)); // scan first 5MB
+  } catch (err) {
+    console.warn('MP4 metadata parser error:', err);
+  }
+}
+
+/**
+ * Parses MP4/M4A 'ilst' metadata atoms
+ */
+function parseMp4Ilst(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+  metadata: Partial<Track> & { coverArt?: string }
+) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = start;
+
+  while (offset < end - 8) {
+    const atomSize = view.getUint32(offset, false);
+    const atomType = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+
+    if (atomSize < 8 || offset + atomSize > end) break;
+
+    // Inside each metadata atom is a 'data' box (size 4, 'data' 4, type 4, locale 4, actual content)
+    let dataOffset = offset + 8;
+    while (dataOffset < offset + atomSize - 8) {
+      const subSize = view.getUint32(dataOffset, false);
+      const subType = String.fromCharCode(bytes[dataOffset + 4], bytes[dataOffset + 5], bytes[dataOffset + 6], bytes[dataOffset + 7]);
+      if (subType === 'data' && subSize >= 16) {
+        const flags = view.getUint32(dataOffset + 8, false) & 0xff; // 1 = UTF-8, 13 = JPEG, 14 = PNG
+        const valueBytes = bytes.subarray(dataOffset + 16, dataOffset + subSize);
+
+        if (atomType === '©nam' && !metadata.title) {
+          metadata.title = new TextDecoder('utf-8').decode(valueBytes).trim();
+        } else if ((atomType === '©ART' || atomType === 'aART') && !metadata.artist) {
+          metadata.artist = new TextDecoder('utf-8').decode(valueBytes).trim();
+        } else if (atomType === '©alb' && !metadata.album) {
+          metadata.album = new TextDecoder('utf-8').decode(valueBytes).trim();
+        } else if (atomType === '©day' && !metadata.year) {
+          const y = parseInt(new TextDecoder('utf-8').decode(valueBytes).slice(0, 4), 10);
+          if (y > 1900) metadata.year = y;
+        } else if ((atomType === '©gen' || atomType === 'gnre') && !metadata.genre) {
+          metadata.genre = new TextDecoder('utf-8').decode(valueBytes).trim();
+        } else if (atomType === '©lyr' && !metadata.lrcLyrics) {
+          const lrc = new TextDecoder('utf-8').decode(valueBytes).trim();
+          metadata.lrcLyrics = lrc;
+          metadata.parsedLyrics = parseLrcLyrics(lrc);
+        } else if (atomType === 'covr' && !metadata.coverArt && valueBytes.length > 100) {
+          const mime = flags === 14 ? 'image/png' : 'image/jpeg';
+          metadata.coverArt = uint8ArrayToDataUrl(valueBytes, mime);
+        }
+        break;
+      }
+      dataOffset += subSize > 0 ? subSize : 8;
+    }
+
+    offset += atomSize;
+  }
+}
+
+/**
+ * Basic OGG Container metadata parser
+ */
+function parseOggMetadata(bytes: Uint8Array, metadata: Partial<Track> & { duration?: number }) {
+  try {
+    // Scan pages for 'vorbis' or 'OpusTags' comment block
+    const limit = Math.min(bytes.length - 16, 65536);
+    const latin1 = new TextDecoder('latin1');
+    for (let i = 0; i < limit; i++) {
+      if (bytes[i] === 0x03 && latin1.decode(bytes.subarray(i + 1, i + 7)) === 'vorbis') {
+        parseVorbisComments(bytes.subarray(i + 7), metadata);
+        break;
+      } else if (latin1.decode(bytes.subarray(i, i + 8)) === 'OpusTags') {
+        parseVorbisComments(bytes.subarray(i + 8), metadata);
+        break;
+      }
+    }
+  } catch (err) {
+    console.warn('Ogg parser error:', err);
+  }
+}
+
 function decodeId3Text(bytes: Uint8Array): string {
+  if (!bytes || bytes.length === 0) return '';
   const encoding = bytes[0];
   const data = bytes.subarray(1);
-  if (encoding === 0) {
-    // ISO-8859-1
-    return new TextDecoder('latin1').decode(data).replace(/\0+$/, '');
-  } else if (encoding === 1 || encoding === 2) {
-    // UTF-16
-    return new TextDecoder('utf-16').decode(data).replace(/\0+$/, '');
-  } else {
-    // UTF-8
-    return new TextDecoder('utf-8').decode(data).replace(/\0+$/, '');
+  try {
+    if (encoding === 0) {
+      return new TextDecoder('latin1').decode(data).replace(/\0+$/, '').trim();
+    } else if (encoding === 1) {
+      return new TextDecoder('utf-16').decode(data).replace(/\0+$/, '').trim();
+    } else if (encoding === 2) {
+      return new TextDecoder('utf-16be').decode(data).replace(/\0+$/, '').trim();
+    } else {
+      return new TextDecoder('utf-8').decode(data).replace(/\0+$/, '').trim();
+    }
+  } catch {
+    return new TextDecoder('utf-8').decode(data).replace(/\0+$/, '').trim();
   }
 }
 
@@ -140,19 +636,16 @@ function extractUsltLyrics(bytes: Uint8Array): string | null {
   if (offset >= bytes.length) return null;
   const lyricBytes = bytes.subarray(offset);
   if (encoding === 0) {
-    return new TextDecoder('latin1').decode(lyricBytes).replace(/\0+$/, '');
+    return new TextDecoder('latin1').decode(lyricBytes).replace(/\0+$/, '').trim();
   } else if (encoding === 1 || encoding === 2) {
-    return new TextDecoder('utf-16').decode(lyricBytes).replace(/\0+$/, '');
+    return new TextDecoder('utf-16').decode(lyricBytes).replace(/\0+$/, '').trim();
   } else {
-    return new TextDecoder('utf-8').decode(lyricBytes).replace(/\0+$/, '');
+    return new TextDecoder('utf-8').decode(lyricBytes).replace(/\0+$/, '').trim();
   }
 }
 
 /**
  * LRU Object URL Cache for APIC / Cover Art Blobs
- * Converts raw ArrayBuffer/Uint8Array image data to lightweight object URLs (blob:...),
- * eliminating multi-megabyte Base64 heap duplication and GC thrashing.
- * Caps retained memory URLs at 200 entries and revokes oldest URLs via URL.revokeObjectURL().
  */
 class CoverArtBlobManager {
   private static instance: CoverArtBlobManager;
@@ -167,68 +660,12 @@ class CoverArtBlobManager {
   }
 
   createUrl(imageData: Uint8Array, mime: string): string {
-    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof Blob === 'undefined') {
-      // Fallback in headless / non-DOM environments
-      let binary = '';
-      const CHUNK_SIZE = 0x8000;
-      for (let i = 0; i < imageData.length; i += CHUNK_SIZE) {
-        const chunk = imageData.subarray(i, i + CHUNK_SIZE);
-        binary += String.fromCharCode.apply(null, Array.from(chunk));
-      }
-      return `data:${mime};base64,${btoa(binary)}`;
-    }
-
-    try {
-      // Use slice() or cast to BlobPart / ArrayBuffer to satisfy TS DOM Blob constructor definitions
-      const blob = new Blob([imageData.buffer as ArrayBuffer], { type: mime });
-      const url = URL.createObjectURL(blob);
-
-      // LRU Eviction: Revoke and discard oldest URL if capacity reached
-      if (this.urlMap.size >= this.maxEntries) {
-        const oldestKey = this.urlMap.keys().next().value;
-        if (oldestKey) {
-          const oldUrl = this.urlMap.get(oldestKey);
-          if (oldUrl && oldUrl.startsWith('blob:')) {
-            try {
-              URL.revokeObjectURL(oldUrl);
-            } catch {
-              // Ignore revocation errors
-            }
-          }
-          this.urlMap.delete(oldestKey);
-        }
-      }
-
-      this.urlMap.set(url, url);
-      return url;
-    } catch {
-      return '';
-    }
+    // Generate permanent Data URL for thumbnails to guarantee they never break across sessions
+    return uint8ArrayToDataUrl(imageData, mime);
   }
 
-  revoke(url: string) {
-    if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // Ignore
-      }
-      this.urlMap.delete(url);
-    }
-  }
-
+  revoke(_url: string) {}
   clear() {
-    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      for (const url of this.urlMap.values()) {
-        if (url.startsWith('blob:')) {
-          try {
-            URL.revokeObjectURL(url);
-          } catch {
-            // Ignore
-          }
-        }
-      }
-    }
     this.urlMap.clear();
   }
 }
@@ -241,12 +678,11 @@ function extractApicPicture(bytes: Uint8Array): string | null {
     let offset = 1;
     let mime = '';
 
-    // ID3v2.2 format might use 3-letter image format like "JPG" or "PNG"
     while (offset < bytes.length && bytes[offset] !== 0) {
       mime += String.fromCharCode(bytes[offset]);
       offset++;
     }
-    offset++; // skip mime/format null byte
+    offset++; // skip mime null byte
 
     if (!mime || mime.length > 30) {
       mime = 'image/jpeg';
@@ -258,21 +694,19 @@ function extractApicPicture(bytes: Uint8Array): string | null {
       mime = `image/${mime.toLowerCase()}`;
     }
 
-    offset++; // skip picture type byte (e.g. 0x03 for front cover)
+    offset++; // skip picture type byte
 
-    // Skip description null-terminated string
+    // Skip description null terminator
     if (encoding === 0 || encoding === 3) {
-      // ISO-8859-1 or UTF-8 (single byte null terminator)
       while (offset < bytes.length && bytes[offset] !== 0) {
         offset++;
       }
-      offset++; // skip null
+      offset++;
     } else if (encoding === 1 || encoding === 2) {
-      // UTF-16 (double byte null terminator)
       while (offset < bytes.length - 1 && !(bytes[offset] === 0 && bytes[offset + 1] === 0)) {
         offset += 2;
       }
-      offset += 2; // skip double null
+      offset += 2;
     }
 
     if (offset >= bytes.length) return null;
@@ -280,8 +714,7 @@ function extractApicPicture(bytes: Uint8Array): string | null {
     const imageData = bytes.subarray(offset);
     if (imageData.length < 32) return null;
 
-    // Convert raw image data to Blob and Object URL with LRU revocation
-    return coverArtManager.createUrl(imageData, mime);
+    return uint8ArrayToDataUrl(imageData, mime);
   } catch (err) {
     console.warn('APIC image extraction error:', err);
     return null;
@@ -292,40 +725,54 @@ const proceduralArtCache = new Map<string, string>();
 const MAX_PROCEDURAL_CACHE = 300;
 
 /**
- * Generate a procedural colorful gradient cover art SVG for tracks without artwork (memoized)
+ * Generate a procedural colorful vinyl/gradient cover art SVG for tracks without artwork (memoized)
  */
 export function generateProceduralCoverArt(title: string, artist: string): string {
-  const cacheKey = `${title}-${artist}`;
+  const safeTitle = (title || 'Track').trim();
+  const safeArtist = (artist || 'Artist').trim();
+  const cacheKey = `${safeTitle}-${safeArtist}`;
   const cached = proceduralArtCache.get(cacheKey);
   if (cached) return cached;
 
   let hash = 0;
-  const str = cacheKey;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  for (let i = 0; i < cacheKey.length; i++) {
+    hash = cacheKey.charCodeAt(i) + ((hash << 5) - hash);
   }
 
   const hue1 = Math.abs(hash % 360);
-  const hue2 = (hue1 + 120 + Math.abs((hash >> 3) % 90)) % 360;
-  const hue3 = (hue1 + 240) % 360;
+  const hue2 = (hue1 + 135) % 360;
+  const hue3 = (hue1 + 270) % 360;
+
+  // Extract initials
+  const initials = `${safeTitle.charAt(0)}${safeArtist.charAt(0)}`.toUpperCase();
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
     <defs>
-      <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="hsl(${hue1}, 85%, 55%)"/>
-        <stop offset="50%" stop-color="hsl(${hue2}, 80%, 45%)"/>
-        <stop offset="100%" stop-color="hsl(${hue3}, 90%, 35%)"/>
+      <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="hsl(${hue1}, 80%, 48%)"/>
+        <stop offset="50%" stop-color="hsl(${hue2}, 75%, 38%)"/>
+        <stop offset="100%" stop-color="hsl(${hue3}, 85%, 26%)"/>
       </linearGradient>
-      <filter id="b" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="30"/>
+      <radialGradient id="vinyl" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#0f172a" stop-opacity="0.95"/>
+        <stop offset="60%" stop-color="#1e293b" stop-opacity="0.8"/>
+        <stop offset="100%" stop-color="#020617" stop-opacity="0.98"/>
+      </radialGradient>
+      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="35" result="blur" />
+        <feComposite in="SourceGraphic" in2="blur" operator="over" />
       </filter>
     </defs>
-    <rect width="500" height="500" fill="url(#g)"/>
-    <circle cx="150" cy="150" r="140" fill="hsl(${hue2}, 90%, 65%)" opacity="0.4" filter="url(#b)"/>
-    <circle cx="350" cy="350" r="160" fill="hsl(${hue3}, 90%, 60%)" opacity="0.3" filter="url(#b)"/>
-    <rect x="40" y="40" width="420" height="420" rx="30" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="2"/>
-    <circle cx="250" cy="250" r="80" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="3"/>
-    <circle cx="250" cy="250" r="25" fill="rgba(255,255,255,0.85)"/>
+    <rect width="500" height="500" fill="url(#bg)"/>
+    <circle cx="120" cy="120" r="180" fill="hsl(${hue2}, 85%, 65%)" opacity="0.35" filter="url(#glow)"/>
+    <circle cx="380" cy="380" r="200" fill="hsl(${hue3}, 90%, 60%)" opacity="0.3" filter="url(#glow)"/>
+    <circle cx="250" cy="250" r="170" fill="url(#vinyl)" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+    <circle cx="250" cy="250" r="140" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+    <circle cx="250" cy="250" r="110" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1.5"/>
+    <circle cx="250" cy="250" r="80" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+    <circle cx="250" cy="250" r="50" fill="hsl(${hue1}, 80%, 55%)" stroke="rgba(255,255,255,0.3)" stroke-width="3"/>
+    <circle cx="250" cy="250" r="14" fill="#0f172a"/>
+    <text x="250" y="445" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="rgba(255,255,255,0.95)" text-anchor="middle" letter-spacing="3">${initials}</text>
   </svg>`;
 
   const result = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;

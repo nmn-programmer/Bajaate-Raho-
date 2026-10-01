@@ -75,111 +75,24 @@ function setRawCssProperties(root: HTMLElement, colors: DynamicThemeColors) {
   root.style.setProperty('--ambient-bg-gradient', colors.bgGradient);
 }
 
-let activeColorAnimId: number | null = null;
-let activeCurrentRgbState: { p: RGB; s: RGB; t: RGB } | null = null;
+let pendingColorRafId: number | null = null;
+let pendingThemeColors: DynamicThemeColors | null = null;
 
-export function applyThemeVariablesToDocument(colors: DynamicThemeColors, durationMsOverride?: number) {
+export function applyThemeVariablesToDocument(colors: DynamicThemeColors) {
   if (typeof document === 'undefined') return;
-  const root = document.documentElement;
+  pendingThemeColors = colors;
 
   // Persist colors for instant retrieval on next app restart/reload
   saveThemeColors(colors);
 
-  // Determine user-configured transition duration
-  let durationMs = 1500;
-  if (typeof durationMsOverride === 'number') {
-    durationMs = durationMsOverride;
-  } else if (typeof window !== 'undefined') {
-    try {
-      const savedCustom = localStorage.getItem('bajaate_customization_settings');
-      if (savedCustom) {
-        const parsed = JSON.parse(savedCustom);
-        const speed = parsed?.ambientTransitionSpeed;
-        if (speed === 'instant') durationMs = 0;
-        else if (speed === 'fast') durationMs = 600;
-        else if (speed === 'gentle') durationMs = 1500;
-        else if (speed === 'slow') durationMs = 2500;
-        else if (speed === 'dreamy') durationMs = 4000;
-      }
-    } catch {}
-  }
+  if (pendingColorRafId !== null) return;
 
-  const targetP = parseHexToRgb(colors.primary);
-  const targetS = parseHexToRgb(colors.secondary);
-  const targetT = parseHexToRgb(colors.tertiary || colors.secondary);
-
-  // If first run or instant mode, apply immediately
-  if (!activeCurrentRgbState || durationMs <= 50) {
-    if (activeColorAnimId) cancelAnimationFrame(activeColorAnimId);
-    activeCurrentRgbState = { p: targetP, s: targetS, t: targetT };
-    setRawCssProperties(root, colors);
-    return;
-  }
-
-  const startP = { ...activeCurrentRgbState.p };
-  const startS = { ...activeCurrentRgbState.s };
-  const startT = { ...activeCurrentRgbState.t };
-  const startTime = performance.now();
-
-  if (activeColorAnimId) {
-    cancelAnimationFrame(activeColorAnimId);
-  }
-
-  const tick = (now: number) => {
-    const elapsed = now - startTime;
-    const progress = Math.min(1, elapsed / durationMs);
-    // Smooth cosine ease-in-out
-    const eased = 0.5 - 0.5 * Math.cos(progress * Math.PI);
-
-    const curP = {
-      r: lerpVal(startP.r, targetP.r, eased),
-      g: lerpVal(startP.g, targetP.g, eased),
-      b: lerpVal(startP.b, targetP.b, eased),
-    };
-    const curS = {
-      r: lerpVal(startS.r, targetS.r, eased),
-      g: lerpVal(startS.g, targetS.g, eased),
-      b: lerpVal(startS.b, targetS.b, eased),
-    };
-    const curT = {
-      r: lerpVal(startT.r, targetT.r, eased),
-      g: lerpVal(startT.g, targetT.g, eased),
-      b: lerpVal(startT.b, targetT.b, eased),
-    };
-
-    activeCurrentRgbState = { p: curP, s: curS, t: curT };
-
-    const hexP = rgbToHex(curP.r, curP.g, curP.b);
-    const hexS = rgbToHex(curS.r, curS.g, curS.b);
-    const hexT = rgbToHex(curT.r, curT.g, curT.b);
-
-    root.style.setProperty('--track-accent-color', hexP);
-    root.style.setProperty('--track-accent-secondary', hexS);
-    root.style.setProperty('--track-accent-tertiary', hexT);
-    root.style.setProperty('--track-accent-glow', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.45)`);
-    root.style.setProperty('--track-accent-glow-intense', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.85)`);
-    root.style.setProperty('--track-accent-rgb', `${curP.r}, ${curP.g}, ${curP.b}`);
-    root.style.setProperty('--track-secondary-rgb', `${curS.r}, ${curS.g}, ${curS.b}`);
-    root.style.setProperty('--track-tertiary-rgb', `${curT.r}, ${curT.g}, ${curT.b}`);
-    root.style.setProperty('--track-accent-surface', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.14)`);
-    root.style.setProperty('--track-accent-surface-active', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.28)`);
-    root.style.setProperty('--track-accent-border', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.32)`);
-    root.style.setProperty('--track-accent-border-active', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.70)`);
-    root.style.setProperty('--ambient-glow', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.45)`);
-    root.style.setProperty('--ambient-border', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.32)`);
-    root.style.setProperty('--ambient-surface', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.14)`);
-    root.style.setProperty('--ambient-scrollbar-thumb', `rgba(${curP.r}, ${curP.g}, ${curP.b}, 0.45)`);
-    root.style.setProperty('--ambient-scrollbar-hover', hexP);
-
-    if (progress < 1) {
-      activeColorAnimId = requestAnimationFrame(tick);
-    } else {
-      setRawCssProperties(root, colors);
-      activeColorAnimId = null;
+  pendingColorRafId = requestAnimationFrame(() => {
+    pendingColorRafId = null;
+    if (pendingThemeColors) {
+      setRawCssProperties(document.documentElement, pendingThemeColors);
     }
-  };
-
-  activeColorAnimId = requestAnimationFrame(tick);
+  });
 }
 
 // Deterministic aesthetic vibrant palette generator when image has strict CORS or is unavailable
@@ -292,7 +205,7 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
           return;
         }
 
-        const size = 64;
+        const size = 32;
         canvas.width = size;
         canvas.height = size;
         ctx.drawImage(img, 0, 0, size, size);
