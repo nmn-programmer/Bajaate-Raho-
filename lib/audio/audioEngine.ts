@@ -628,8 +628,8 @@ export class WebAudioEngine {
     }
   }
 
-  private cachedFreqArray: Uint8Array | null = null;
-  private cachedWaveArray: Uint8Array | null = null;
+  private cachedFreqArray: Uint8Array<ArrayBuffer> | null = null;
+  private cachedWaveArray: Uint8Array<ArrayBuffer> | null = null;
 
   public setSyntheticDemoMode(allowed: boolean) {
     this.allowSyntheticDemo = allowed;
@@ -646,9 +646,9 @@ export class WebAudioEngine {
         this.cachedFreqArray = new Uint8Array(binCount);
         this.cachedWaveArray = new Uint8Array(this.analyserNode.fftSize);
       }
-      this.analyserNode.getByteFrequencyData(this.cachedFreqArray);
+      this.analyserNode.getByteFrequencyData(this.cachedFreqArray as unknown as Uint8Array<ArrayBuffer>);
       if (this.cachedWaveArray) {
-        this.analyserNode.getByteTimeDomainData(this.cachedWaveArray);
+        this.analyserNode.getByteTimeDomainData(this.cachedWaveArray as unknown as Uint8Array<ArrayBuffer>);
       }
       return { frequencyData: this.cachedFreqArray, waveData: this.cachedWaveArray || new Uint8Array(0) };
     } catch {
