@@ -34,7 +34,7 @@ export function AudioVisualizer({
   const peaksRef = useRef<number[]>([]);
 
   const reduceMotion = Boolean(customization?.reduceMotion);
-  const lowPowerMode = Boolean(customization?.lowPowerMode);
+  const lowPowerMode = Boolean(customization?.lowPowerMode || customization?.powerSaverMode || customization?.batterySaverPreset);
 
   useEffect(() => {
     const canvas = canvasRef.current;

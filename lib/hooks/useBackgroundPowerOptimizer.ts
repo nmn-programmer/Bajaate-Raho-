@@ -27,7 +27,7 @@ export function useBackgroundPowerOptimizer() {
     customization: s.customization,
   }));
 
-  const lowPowerMode = Boolean(customization?.lowPowerMode);
+  const lowPowerMode = Boolean(customization?.lowPowerMode || customization?.powerSaverMode || customization?.batterySaverPreset);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;

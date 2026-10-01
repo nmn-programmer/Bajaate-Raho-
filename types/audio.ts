@@ -156,6 +156,7 @@ export interface CustomizationSettings {
   crossfadeDuration: number; // 0 - 12 seconds
   visualizerBars: number; // 32, 64, 128
   reduceMotion: boolean; // master motion & animation reducer
+  lowPowerMode?: boolean; // battery & low power mode toggle
   enableBackdropBlur?: boolean; // glassmorphism GPU blur effects (default true)
   enableAmbientGlow?: boolean; // dynamic-color glow/gradient mesh (default true)
   enableVisualizer?: boolean; // live audio analyser render loop (default true)
