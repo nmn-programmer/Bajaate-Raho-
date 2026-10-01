@@ -9,6 +9,9 @@ export interface TrackMetadata {
   title: string;
   artist: string;
   album: string;
+  albumArtist?: string;
+  composer?: string;
+  discNumber?: number;
   year?: number;
   genre?: string;
   trackNumber?: number;
