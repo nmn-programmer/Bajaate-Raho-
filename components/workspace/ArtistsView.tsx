@@ -39,8 +39,6 @@ import {
   UploadCloud,
 } from 'lucide-react';
 
-const ALPHABET_NAV = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-
 function formatDurationSafe(durationSec: number | undefined | null): string {
   if (typeof durationSec !== 'number' || isNaN(durationSec) || durationSec <= 0 || !isFinite(durationSec)) {
     return '0:00';
@@ -99,12 +97,15 @@ export function ArtistsView() {
 
   // Synchronized state with playerStore's artistViewState
   const [searchFilter, setSearchFilter] = useState(artistViewState.searchQuery || '');
-  const [activeLetter, setActiveLetter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(artistViewState.viewMode || 'grid');
   const [sortBy, setSortBy] = useState<'trackCount' | 'name' | 'playCount' | 'recent'>(
     artistViewState.sortBy || 'trackCount'
   );
   const [selectedGenre, setSelectedGenre] = useState<string>(artistViewState.filterGenre || 'ALL');
+
+  // Progressive Windowing/Lazy Load State to eliminate lag with large catalog size
+  const CARDS_PER_PAGE = 48;
+  const [visibleCount, setVisibleCount] = useState(CARDS_PER_PAGE);
 
   // Tracklist state within Artist Discography View
   const [trackSearch, setTrackSearch] = useState('');
@@ -118,6 +119,11 @@ export function ArtistsView() {
     },
     [actions]
   );
+
+  // Reset visibleCount when filters/sorting change to keep navigation instant
+  useEffect(() => {
+    setVisibleCount(CARDS_PER_PAGE);
+  }, [searchFilter, sortBy, selectedGenre]);
 
   const handleSearchChange = (val: string) => {
     setSearchFilter(val);
@@ -202,17 +208,6 @@ export function ArtistsView() {
       );
     }
 
-    // Alphabetical filter
-    if (activeLetter) {
-      if (activeLetter === '#') {
-        list = list.filter((a) => !/^[a-zA-Z]/.test(a.artist.trim()));
-      } else {
-        list = list.filter((a) =>
-          a.artist.trim().toUpperCase().startsWith(activeLetter)
-        );
-      }
-    }
-
     // Safe Sorting without call stack overflow
     switch (sortBy) {
       case 'name':
@@ -248,7 +243,24 @@ export function ArtistsView() {
     }
 
     return list;
-  }, [allArtists, searchFilter, selectedGenre, activeLetter, sortBy]);
+  }, [allArtists, searchFilter, selectedGenre, sortBy]);
+
+  // Progressive scroll-loading handler placed safely after filteredArtists declaration
+  useEffect(() => {
+    const scrollEl = document.getElementById('center-workspace-scroll');
+    if (!scrollEl) return;
+
+    const handleScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = scrollEl;
+      // When user scrolled within 450px of bottom, append next chunk of artists smoothly
+      if (scrollHeight - scrollTop - clientHeight < 450) {
+        setVisibleCount((prev) => Math.min(prev + 24, filteredArtists.length));
+      }
+    };
+
+    scrollEl.addEventListener('scroll', handleScroll, { passive: true });
+    return () => scrollEl.removeEventListener('scroll', handleScroll);
+  }, [filteredArtists.length]);
 
   // Current selected artist (if viewing an artist profile)
   const currentArtist = useMemo(() => {
@@ -637,38 +649,6 @@ export function ArtistsView() {
               })}
             </div>
           )}
-
-          {/* Alphabetical A-Z Jump Navigation Bar */}
-          <div className="flex items-center justify-between overflow-x-auto rounded-2xl border border-slate-800/80 bg-slate-900/40 p-1.5 text-[11px] font-mono scrollbar-spotify">
-            <button
-              type="button"
-              onClick={() => setActiveLetter(null)}
-              className={`px-2 py-0.5 rounded-lg transition-colors ${
-                activeLetter === null
-                  ? 'bg-orange-500 text-slate-950 font-bold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              ALL
-            </button>
-            {ALPHABET_NAV.map((letter) => {
-              const isSelected = activeLetter === letter;
-              return (
-                <button
-                  key={letter}
-                  type="button"
-                  onClick={() => setActiveLetter(isSelected ? null : letter)}
-                  className={`px-1.5 py-0.5 rounded-lg transition-colors ${
-                    isSelected
-                      ? 'bg-orange-500 text-slate-950 font-bold'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {letter}
-                </button>
-              );
-            })}
-          </div>
         </section>
 
         {/* 3. Artists Catalog Grid / List */}
@@ -718,7 +698,6 @@ export function ArtistsView() {
               onClick={() => {
                 handleSearchChange('');
                 handleGenreChange('ALL');
-                setActiveLetter(null);
               }}
               className="mt-2 rounded-xl bg-orange-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-orange-400 transition-colors shadow-md shadow-orange-500/20"
             >
@@ -728,7 +707,7 @@ export function ArtistsView() {
         ) : viewMode === 'grid' ? (
           /* Grid View Mode */
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-            {filteredArtists.map((artist, idx) => {
+            {filteredArtists.slice(0, visibleCount).map((artist, idx) => {
               const isThisArtistPlaying =
                 isPlaying && currentTrack?.artist.trim().toLowerCase() === artist.artist.trim().toLowerCase();
 
@@ -827,7 +806,7 @@ export function ArtistsView() {
         ) : (
           /* List View Mode */
           <div className="space-y-1.5 rounded-3xl border border-slate-800/80 bg-slate-900/60 p-2 sm:p-3">
-            {filteredArtists.map((artist, index) => {
+            {filteredArtists.slice(0, visibleCount).map((artist, index) => {
               const isThisArtistPlaying =
                 isPlaying && currentTrack?.artist.trim().toLowerCase() === artist.artist.trim().toLowerCase();
 
@@ -909,6 +888,22 @@ export function ArtistsView() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Dynamic Status bar & Backup manual trigger for large library layouts */}
+        {visibleCount < filteredArtists.length && (
+          <div className="flex flex-col items-center justify-center pt-8 pb-4 space-y-3">
+            <p className="text-xs text-slate-400">
+              Showing <span className="font-bold font-mono text-white">{visibleCount}</span> of <span className="font-bold font-mono text-white">{filteredArtists.length}</span> artists
+            </p>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => Math.min(prev + 48, filteredArtists.length))}
+              className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 hover:border-orange-500/40 transition-all active:scale-95 shadow-sm"
+            >
+              <span>Load More Artists</span>
+            </button>
           </div>
         )}
       </div>

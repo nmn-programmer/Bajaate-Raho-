@@ -12,7 +12,7 @@
  *   when using Tag Editor or Smart Identification.
  */
 
-import { Track, TrackMetadata, LocalFolderConfig } from '@/types/audio';
+import { Track, TrackMetadata, LocalFolderConfig, Playlist } from '@/types/audio';
 import { extractId3Metadata, writeId3v2TagsToAudio, generateProceduralCoverArt, parseLrcLyrics } from '@/lib/audio/tagParser';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
@@ -145,13 +145,34 @@ export async function removePersistedDirectoryHandle(folderId: string): Promise<
 export async function scanDirectoryHandle(
   dirHandle: FileSystemDirectoryHandle,
   onProgress?: (count: number, currentName: string) => void
-): Promise<{ tracks: Track[]; folder: LocalFolderConfig }> {
+): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists: Playlist[] }> {
   const tracks: Track[] = [];
   const folderId = `folder-${dirHandle.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}-${Date.now()}`;
   fileRegistry.setDirHandle(folderId, dirHandle);
   await persistDirectoryHandle(folderId, dirHandle.name, dirHandle);
 
   const audioExtensions = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'wma', 'aiff', 'alac', 'm4b']);
+  const playlistExtensions = new Set(['m3u', 'm3u8']);
+  const scannedM3uList: { name: string; relativePath: string; text: string }[] = [];
+
+  function resolveM3uLinePath(m3uPath: string, line: string): string {
+    const m3uParts = m3uPath.split('/');
+    m3uParts.pop(); // remove filename
+    
+    const lineParts = line.replace(/\\/g, '/').split('/');
+    
+    for (const part of lineParts) {
+      if (part === '.') {
+        continue;
+      } else if (part === '..') {
+        m3uParts.pop();
+      } else {
+        m3uParts.push(part);
+      }
+    }
+    
+    return m3uParts.join('/');
+  }
 
   async function processDirectory(currentDir: FileSystemDirectoryHandle, relativePath: string = '') {
     for await (const entry of (currentDir as any).values()) {
@@ -160,6 +181,7 @@ export async function scanDirectoryHandle(
         await processDirectory(entry, subPath.replace(/\\/g, '/'));
       } else if (entry.kind === 'file') {
         const ext = entry.name.split('.').pop()?.toLowerCase() || '';
+        const normalizedRelative = (relativePath ? `${relativePath}/${entry.name}` : entry.name).replace(/\\/g, '/');
         if (audioExtensions.has(ext)) {
           try {
             const file = await (entry as FileSystemFileHandle).getFile();
@@ -186,7 +208,6 @@ export async function scanDirectoryHandle(
             const trackId = `device-${entry.name.replace(/[^a-zA-Z0-9_-]/g, '_')}-${file.size}-${file.lastModified}`;
             fileRegistry.setFileHandle(trackId, entry);
 
-            const normalizedRelative = (relativePath ? `${relativePath}/${entry.name}` : entry.name).replace(/\\/g, '/');
             const pathParts = normalizedRelative.split('/');
             const folderAlbum = pathParts.length > 1 ? pathParts[pathParts.length - 2] : dirHandle.name;
 
@@ -227,12 +248,54 @@ export async function scanDirectoryHandle(
           } catch (fileErr) {
             console.warn('Error reading device file header:', entry.name, fileErr);
           }
+        } else if (playlistExtensions.has(ext)) {
+          try {
+            const file = await (entry as FileSystemFileHandle).getFile();
+            const text = await file.text();
+            scannedM3uList.push({
+              name: entry.name.replace(/\.[^/.]+$/, ''),
+              relativePath: normalizedRelative,
+              text,
+            });
+          } catch (e) {
+            console.warn('Failed to parse local m3u file:', entry.name, e);
+          }
         }
       }
     }
   }
 
   await processDirectory(dirHandle);
+
+  const playlists: Playlist[] = [];
+  for (const m3u of scannedM3uList) {
+    const lines = m3u.text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'));
+    const trackIds: string[] = [];
+
+    for (const line of lines) {
+      const resolvedPath = resolveM3uLinePath(m3u.relativePath, line).toLowerCase();
+      const matchedTrack = tracks.find((t) => (t.remotePath || '').replace(/\\/g, '/').toLowerCase() === resolvedPath);
+      if (matchedTrack) {
+        trackIds.push(matchedTrack.id);
+      }
+    }
+
+    if (trackIds.length > 0) {
+      const playlistId = `playlist-${m3u.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}-${Date.now()}`;
+      playlists.push({
+        id: playlistId,
+        name: m3u.name,
+        description: `Imported playlist from local folder "${dirHandle.name}"`,
+        coverArt: tracks.find((t) => trackIds.includes(t.id))?.coverArt || generateProceduralCoverArt(m3u.name, 'Playlist'),
+        trackIds,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
 
   const folder: LocalFolderConfig = {
     id: folderId,
@@ -243,7 +306,7 @@ export async function scanDirectoryHandle(
     autoRescan: true,
   };
 
-  return { tracks, folder };
+  return { tracks, folder, playlists };
 }
 
 /**
@@ -299,7 +362,7 @@ export const desktopBridge = {
    */
   async pickAndScanMusicFolder(
     onProgress?: (count: number, currentName: string) => void
-  ): Promise<{ tracks: Track[]; folder: LocalFolderConfig } | null> {
+  ): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists?: Playlist[] } | null> {
     // 1. Tauri Native Desktop mode
     if (isTauri()) {
       try {
@@ -386,7 +449,7 @@ export const desktopBridge = {
           autoRescan: true,
         };
 
-        return { tracks, folder };
+        return { tracks, folder, playlists: [] };
       } catch (err: any) {
         console.error('Tauri folder pick failed:', err);
         notify.error('Folder Scan Failed', err?.message || 'Failed to scan directory');

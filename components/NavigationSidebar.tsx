@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
+import { getArtistsAggregate } from '@/lib/store/libraryIndex';
 import { AiTaskSidebarWidget } from '@/components/ai/AiTaskSidebarWidget';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
 import { motion } from 'motion/react';
@@ -54,7 +55,7 @@ export function NavigationSidebar() {
     actions,
   ] = usePlayerStore((s) => ({
     trackCount: s.tracks.length,
-    artistsCount: new Set(s.tracks.map((t) => (t.artist || '').trim()).filter(Boolean)).size,
+    artistsCount: getArtistsAggregate(s.tracks).length,
     dirtyTagsCount: s.tracks.filter((t) => t.tagsDirty).length,
     playlistsCount: s.playlists.length,
     remoteDrivesCount: s.remoteDrives.length,

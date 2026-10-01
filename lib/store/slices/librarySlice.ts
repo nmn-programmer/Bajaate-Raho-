@@ -834,7 +834,7 @@ export const libraryActions = {
         return null;
       }
 
-      const { tracks: newTracks, folder: newFolder } = result;
+      const { tracks: newTracks, folder: newFolder, playlists: newPlaylists = [] } = result;
 
       // Deduplicate with existing tracks by ID / filePath
       const existingIds = new Set(globalState.tracks.map((t) => t.id));
@@ -844,13 +844,23 @@ export const libraryActions = {
       const combinedTracks = [...globalState.tracks, ...filteredNewTracks];
       const nextFolders = [...(globalState.localFolders || []).filter((f) => f.id !== newFolder.id), newFolder];
 
+      // Cleanly merge imported playlists
+      const combinedPlaylists = [...globalState.playlists];
+      for (const pl of newPlaylists) {
+        if (!combinedPlaylists.some(p => p.name.toLowerCase() === pl.name.toLowerCase())) {
+          combinedPlaylists.push(pl);
+        }
+      }
+
       // Save metadata to IndexedDB (Audio files are streamed directly from disk, NOT duplicated in DB!)
       await audioStorage.saveTracks(combinedTracks);
       await audioStorage.saveLocalFolders(nextFolders);
+      await audioStorage.savePlaylists(combinedPlaylists);
 
       updateState({
         tracks: combinedTracks,
         queue: [...globalState.queue, ...filteredNewTracks],
+        playlists: combinedPlaylists,
         localFolders: nextFolders,
         isAiProcessing: false,
         aiStatusMessage: '',

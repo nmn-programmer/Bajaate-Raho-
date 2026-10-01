@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
+import { getArtistsAggregate } from '@/lib/store/libraryIndex';
 import { Dialog } from '@/components/ui/Dialog';
 import {
   Search,
@@ -226,27 +227,16 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
     }
 
     // Match artists across catalog
-    const artistMatchMap = new Map<string, { artist: string; coverArt: string; tracks: Track[]; albums: Set<string> }>();
-    for (const t of tracks) {
-      const a = (t.artist || '').trim();
-      if (a && a.toLowerCase().includes(q)) {
-        let entry = artistMatchMap.get(a);
-        if (!entry) {
-          entry = { artist: a, coverArt: t.coverArt, tracks: [], albums: new Set() };
-          artistMatchMap.set(a, entry);
-        }
-        entry.tracks.push(t);
-        if (t.album) entry.albums.add(t.album.trim());
-      }
-    }
-    const matchedArtists: ArtistItem[] = Array.from(artistMatchMap.values())
+    const allArtistAggregates = getArtistsAggregate(tracks);
+    const matchedArtists: ArtistItem[] = allArtistAggregates
+      .filter((a) => a.artist.toLowerCase().includes(q))
       .slice(0, 3)
       .map((entry) => ({
         type: 'artist',
         artist: entry.artist,
         coverArt: entry.coverArt,
         trackCount: entry.tracks.length,
-        albumCount: Math.max(1, entry.albums.size),
+        albumCount: entry.albumCount,
       }));
 
     // Match tracks

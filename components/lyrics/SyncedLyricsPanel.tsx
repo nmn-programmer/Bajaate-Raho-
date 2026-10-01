@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
+import { searchLrclibWithArtistVerification, computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { subscribeCurrentTime, getCurrentTime } from '@/lib/store/core';
 import { notify } from '@/lib/toast';
 import {
@@ -106,6 +107,47 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     }
     return [];
   }, [parsedLyrics, lrcLyrics]);
+
+  // Auto-fetch synced lyrics from LRCLIB if current track lacks lyrics
+  useEffect(() => {
+    if (!currentTrack || !currentTrack.id) return;
+    const hasLyrics = Boolean(
+      (currentTrack.parsedLyrics && currentTrack.parsedLyrics.length > 0) ||
+      (currentTrack.lrcLyrics && currentTrack.lrcLyrics.trim().length > 0)
+    );
+
+    if (!hasLyrics && currentTrack.title) {
+      let isCancelled = false;
+      searchLrclibWithArtistVerification(currentTrack.artist || '', currentTrack.title, currentTrack.duration)
+        .then(({ lrclibData }) => {
+          if (isCancelled || !lrclibData) return;
+          if (lrclibData.syncedLyrics) {
+            const parsed = parseLrcLyrics(lrclibData.syncedLyrics);
+            if (parsed.length > 0) {
+              actions.updateTrack(currentTrack.id, {
+                lrcLyrics: lrclibData.syncedLyrics,
+                parsedLyrics: parsed,
+              });
+            }
+          } else if (lrclibData.plainLyrics) {
+            const paced = computeAlgorithmicLrcTimestamps(lrclibData.plainLyrics, currentTrack.duration || 180);
+            const lrcText = paced.lrcLyrics;
+            const parsed = parseLrcLyrics(lrcText);
+            if (parsed.length > 0) {
+              actions.updateTrack(currentTrack.id, {
+                lrcLyrics: lrcText,
+                parsedLyrics: parsed,
+              });
+            }
+          }
+        })
+        .catch(() => {});
+
+      return () => {
+        isCancelled = true;
+      };
+    }
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.parsedLyrics, currentTrack?.lrcLyrics, actions]);
 
   const currentOffsetMs = currentTrack?.lyricsSyncOffsetMs || 0;
   const currentOffsetSec = (currentOffsetMs / 1000).toFixed(1);

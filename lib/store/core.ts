@@ -37,6 +37,8 @@ export function incrementConsecutiveErrorCount(): number {
   return consecutiveErrorCount;
 }
 
+export const attemptedRepairsSet = new Set<string>();
+
 export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason?: string) {
   consecutiveErrorCount++;
 
@@ -82,6 +84,22 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
       clearTimeout(autoSkipTimeoutId);
       autoSkipTimeoutId = null;
     }
+
+    if (attemptedRepairsSet.has(failedTrack.id)) {
+      // Already tried once! Do not infinite loop. Skip to next track immediately.
+      notify.error(`Skipping "${failedTrack.title}"`, 'Playback failed after repair attempt.');
+      if (consecutiveErrorCount < 3) {
+        if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
+        autoSkipTimeoutId = setTimeout(() => {
+          playerStoreActions.nextTrack?.(true);
+        }, 1200);
+      } else {
+        tripBreaker('Repaired stream remains unplayable.');
+      }
+      return;
+    }
+
+    attemptedRepairsSet.add(failedTrack.id);
 
     import('@/lib/audio/mediaInspector').then(async ({ autoFixTrackAudio }) => {
       notify.info('Auto-Repairing Stream', `Transcoding "${failedTrack.title}" to universal 320kbps MP3...`);
@@ -584,7 +602,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
       // Update active lyrics index with pre-vocal instrumental check
       let lyricIdx = -1;
       const currentTrack = globalState.currentTrack;
-      if (!globalState.isBackgroundMode && currentTrack) {
+      if (currentTrack) {
         if (!currentTrack.parsedLyrics && currentTrack.lrcLyrics) {
           currentTrack.parsedLyrics = parseLrcLyrics(currentTrack.lrcLyrics);
         }

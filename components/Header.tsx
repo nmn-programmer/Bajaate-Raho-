@@ -50,12 +50,9 @@ export function Header() {
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
-                  Bajaate <span className="text-orange-400">Raho!</span>
+                  Bajaate <span style={{ color: '#ffffff' }}>Raho!</span>
                 </h1>
               </div>
-              <p className="hidden md:block text-[11px] text-slate-400 leading-tight">
-                Remote Storage & AI Metadata Management
-              </p>
             </div>
           </div>
         </div>

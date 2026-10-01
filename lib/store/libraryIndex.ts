@@ -1,6 +1,71 @@
 import { Track } from '@/types/audio';
 import { generateProceduralCoverArt } from '@/lib/audio/tagParser';
 
+/**
+ * Intelligent Artist Identification Model
+ * Parses raw artist strings containing multiple artists (e.g. "Parmish Verma & Pardhaan",
+ * "Arijit Singh, Shreya Ghoshal & Pritam", "Taylor Swift feat. Post Malone", "A / B", "A x B")
+ * into distinct individual artist entities so the song is assigned to each individual artist.
+ */
+export function parseArtistNames(rawArtist: string): string[] {
+  if (!rawArtist || !rawArtist.trim()) {
+    return ['Unknown Artist'];
+  }
+
+  const trimmed = rawArtist.trim();
+
+  // Famous band exceptions that should stay unified
+  const BAND_EXCEPTIONS = [
+    'earth, wind & fire',
+    'simon & garfunkel',
+    'hall & oates',
+    'brooks & dunn',
+    'kool & the gang',
+    'crosby, stills, nash & young',
+    'kc & the sunshine band',
+    'florence + the machine',
+    'emerson, lake & palmer',
+    'sly & the family stone',
+    'blood, sweat & tears',
+    'seals & crofts',
+    'iron & wine',
+  ];
+
+  if (BAND_EXCEPTIONS.includes(trimmed.toLowerCase())) {
+    return [trimmed];
+  }
+
+  // Replace multi-artist delimiters (&, and, feat, ft, featuring, with, w/, x, vs, comma, slash, semicolon)
+  let normalized = trimmed
+    .replace(/\s+[\(\[](?:feat\.?|ft\.?|featuring|with|w\/)\s+([^\)\]]+)[\)\]]/gi, ' | $1')
+    .replace(/\s+(?:feat\.?|ft\.?|featuring|with|w\/)\s+/gi, ' | ')
+    .replace(/\s+(?:x|vs\.?)\s+/gi, ' | ')
+    .replace(/\s*;\s*/g, ' | ')
+    .replace(/\s*\/\s*/g, ' | ')
+    .replace(/\s+and\s+/gi, ' | ')
+    .replace(/\s+&\s+/g, ' | ')
+    .replace(/,\s+/g, ' | ');
+
+  const parts = normalized
+    .split('|')
+    .map((p) => p.trim().replace(/^[\(\[\{]+|[\)\]\}]+$/g, '').trim())
+    .filter((p) => p.length > 0 && !['feat', 'ft', 'featuring', 'various artists', 'unknown'].includes(p.toLowerCase()));
+
+  // Deduplicate case-insensitively
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const part of parts) {
+    const key = part.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(part);
+    }
+  }
+
+  return result.length > 0 ? result : [trimmed];
+}
+
 export interface AlbumAggregate {
   album: string;
   artist: string;
@@ -125,42 +190,46 @@ export function getArtistsAggregate(tracks: Track[]): ArtistAggregate[] {
   for (let i = 0; i < tracks.length; i++) {
     const t = tracks[i];
     const rawArtist = t.artist ? t.artist.trim() : 'Unknown Artist';
-    
-    // Group primary artists cleanly
-    let entry = map.get(rawArtist);
+    const parsedArtists = parseArtistNames(rawArtist);
 
-    if (!entry) {
-      entry = {
-        artist: rawArtist,
-        coverArt: t.coverArt || generateProceduralCoverArt(rawArtist, 'Artist'),
-        tracks: [],
-        albumSet: new Set<string>(),
-        genreCountMap: new Map<string, number>(),
-        totalDurationSec: 0,
-        totalPlays: 0,
-        topTrack: t,
-      };
-      map.set(rawArtist, entry);
-    }
+    for (const artistName of parsedArtists) {
+      let entry = map.get(artistName);
 
-    entry.tracks.push(t);
-    if (t.album && t.album.trim()) {
-      entry.albumSet.add(t.album.trim());
-    }
-    const g = (t.genre || 'Other').trim();
-    entry.genreCountMap.set(g, (entry.genreCountMap.get(g) || 0) + 1);
+      if (!entry) {
+        entry = {
+          artist: artistName,
+          coverArt: t.coverArt || generateProceduralCoverArt(artistName, 'Artist'),
+          tracks: [],
+          albumSet: new Set<string>(),
+          genreCountMap: new Map<string, number>(),
+          totalDurationSec: 0,
+          totalPlays: 0,
+          topTrack: t,
+        };
+        map.set(artistName, entry);
+      }
 
-    const dur = t.duration || 0;
-    entry.totalDurationSec += dur;
-    const plays = t.playCount || 0;
-    entry.totalPlays += plays;
+      if (!entry.tracks.some((tr) => tr.id === t.id)) {
+        entry.tracks.push(t);
+        if (t.album && t.album.trim()) {
+          entry.albumSet.add(t.album.trim());
+        }
+        const g = (t.genre || 'Other').trim();
+        entry.genreCountMap.set(g, (entry.genreCountMap.get(g) || 0) + 1);
 
-    if (!entry.topTrack || plays > (entry.topTrack.playCount || 0)) {
-      entry.topTrack = t;
-    }
-    // Prefer higher quality or non-default coverArt if available
-    if (t.coverArt && (!entry.coverArt || entry.coverArt.includes('default') || entry.coverArt.includes('placeholder'))) {
-      entry.coverArt = t.coverArt;
+        const dur = t.duration || 0;
+        entry.totalDurationSec += dur;
+        const plays = t.playCount || 0;
+        entry.totalPlays += plays;
+
+        if (!entry.topTrack || plays > (entry.topTrack.playCount || 0)) {
+          entry.topTrack = t;
+        }
+      }
+
+      if (t.coverArt && (!entry.coverArt || entry.coverArt.includes('default') || entry.coverArt.includes('placeholder'))) {
+        entry.coverArt = t.coverArt;
+      }
     }
   }
 
