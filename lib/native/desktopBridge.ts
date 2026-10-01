@@ -273,6 +273,14 @@ export const desktopBridge = {
   isDesktopCapable,
 
   /**
+   * Prompt user to select a folder from their device (returns folder path/name or null)
+   */
+  async pickFolder(): Promise<string | null> {
+    const res = await this.pickAndScanMusicFolder();
+    return res?.folder?.path || res?.folder?.name || null;
+  },
+
+  /**
    * Prompt user to select a music folder from their device.
    * Works in both Tauri and Chromium/Edge browsers.
    */

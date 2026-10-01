@@ -862,6 +862,10 @@ export const libraryActions = {
     }
   },
 
+  async scanAndAddLocalFolder(folderPath?: string) {
+    return libraryActions.importDeviceMusicFolder();
+  },
+
   async rescanDeviceMusicFolder(folderId: string) {
     const folder = (globalState.localFolders || []).find((f) => f.id === folderId);
     if (!folder) return;
