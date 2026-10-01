@@ -1,4 +1,4 @@
-export type StorageProtocol = 'webdav' | 's3' | 'sftp' | 'smb' | 'local_dir' | 'demo' | 'youtube';
+export type StorageProtocol = 'webdav' | 's3' | 'sftp' | 'smb' | 'local_dir' | 'local' | 'demo' | 'youtube';
 
 export interface SyncedLyricLine {
   timeMs: number;
@@ -36,6 +36,7 @@ export interface Track extends TrackMetadata {
   sourceDriveId?: string;
   remotePath?: string;
   sourceUrl?: string;
+  audioUrl?: string;
   youtubeId?: string;
   youtubeChannel?: string;
   lrcLyrics?: string;
