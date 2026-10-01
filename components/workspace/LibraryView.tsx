@@ -10,6 +10,8 @@ import { getSortedTracks } from '@/lib/store/libraryIndex';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
 import { Button } from '@/components/ui/Button';
+import { SongListSkeleton, SongGridSkeleton } from '@/components/ui/GranularSkeleton';
+import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
 import {
   Play,
@@ -97,6 +99,15 @@ export function LibraryView() {
   const [showBatchPlaylistModal, setShowBatchPlaylistModal] = useState(false);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
+  // Prevent frame-drops during tab sliding/mounting animation transitions
+  const [isTransitionPending, setIsTransitionPending] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsTransitionPending(false);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, []);
+
   const frequentPlaylist = actions.getFrequentlyAddedPlaylist();
 
   const handleBatchDeleteConfirmed = async () => {
@@ -166,8 +177,9 @@ export function LibraryView() {
     });
   }, [tracks, deferredSearch, activeShelf, cachedOfflineTrackIds, sortBy, isUnfiltered]);
 
-  // List Virtualizer Hook (renders only 10-15 visible nodes in viewport with overscan 5)
+  // List Virtualizer Hook (renders only 10-15 visible nodes in viewport with overscan 10)
   const listParentRef = useRef<HTMLDivElement>(null);
+  const gridParentRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
 
@@ -176,6 +188,23 @@ export function LibraryView() {
     getScrollElement: () => listParentRef.current,
     estimateSize: () => 64,
     overscan: 10,
+  });
+
+  // Responsive Grid Virtualizer Hook (renders only visible rows of cards for 120 FPS performance)
+  const gridCols = useResponsiveColumns({ default: 2, sm: 3, md: 4, xl: 5 });
+  const gridTrackRows = useMemo(() => {
+    const rows: Track[][] = [];
+    for (let i = 0; i < sortedTracks.length; i += gridCols) {
+      rows.push(sortedTracks.slice(i, i + gridCols));
+    }
+    return rows;
+  }, [sortedTracks, gridCols]);
+
+  const gridVirtualizer = useVirtualizer({
+    count: gridTrackRows.length,
+    getScrollElement: () => gridParentRef.current,
+    estimateSize: () => 290,
+    overscan: 3,
   });
 
   // Preserve & restore virtualized scroll position across tab switching
@@ -590,19 +619,14 @@ export function LibraryView() {
         ]}
       />
 
-      {/* Skeletons on Loading / Hydration */}
-      {(!isStorageLoaded || (tracks.length === 0 && isAiProcessing)) && (
-        <div className="space-y-2 rounded-2xl border border-slate-800/80 bg-slate-900/30 p-4 animate-pulse">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-800/40">
-              <div className="h-10 w-10 rounded-lg bg-slate-700/60" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3.5 w-1/3 rounded bg-slate-700/60" />
-                <div className="h-2.5 w-1/4 rounded bg-slate-700/40" />
-              </div>
-              <div className="h-6 w-16 rounded bg-slate-700/40" />
-            </div>
-          ))}
+      {/* Skeletons on Loading / Hydration or Transition Pending */}
+      {(isTransitionPending || !isStorageLoaded || (tracks.length === 0 && isAiProcessing)) && (
+        <div className="space-y-4">
+          {viewMode === 'list' ? (
+            <SongListSkeleton count={10} />
+          ) : (
+            <SongGridSkeleton count={10} />
+          )}
         </div>
       )}
 
@@ -673,7 +697,7 @@ export function LibraryView() {
       )}
 
       {/* Main Track List or Grid */}
-      {sortedTracks.length > 0 && viewMode === 'list' && (
+      {!isTransitionPending && isStorageLoaded && sortedTracks.length > 0 && viewMode === 'list' && (
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 overflow-hidden flex flex-col">
           {/* Header Row */}
           <div className="flex items-center border-b border-slate-800 bg-slate-950/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
@@ -853,88 +877,120 @@ export function LibraryView() {
         </div>
       )}
 
-      {/* Grid Mode */}
-      {sortedTracks.length > 0 && viewMode === 'grid' && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
-          {sortedTracks.map((track) => {
-            const isCurrent = currentTrack?.id === track.id;
-            return (
-              <div
-                key={track.id}
-                data-context-type="track"
-                data-track-id={track.id}
-                draggable={true}
-                onDragStart={(e) => {
-                  const idsToDrag = selectedTaggingTrackIds.includes(track.id)
-                    ? selectedTaggingTrackIds
-                    : [track.id];
-                  e.dataTransfer.setData('application/json', JSON.stringify({ trackIds: idsToDrag }));
-                  e.dataTransfer.effectAllowed = 'copy';
-                }}
-                onContextMenu={(e) => {
-                  let batch: Track[] | undefined = undefined;
-                  if (selectedTaggingTrackIds.includes(track.id) && selectedTaggingTrackIds.length > 1) {
-                    batch = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
-                  }
-                  openContextMenuGlobal(e, {
-                    type: 'track',
-                    track,
-                    selectedTracks: batch,
-                  });
-                }}
-                onClick={(e) => {
-                  const isRange = e.shiftKey;
-                  const isToggle = e.ctrlKey || e.metaKey;
-                  if (isRange || isToggle) {
-                    e.preventDefault();
-                    handleToggleSelect(track.id, undefined, isRange, isToggle);
-                  } else {
-                    actions.playTrack(track, sortedTracks);
-                  }
-                }}
-                className={`group cursor-pointer rounded-2xl border p-3 transition-all content-visibility-grid ${
-                  isCurrent
-                    ? 'border-orange-500/50 bg-gradient-to-b from-orange-500/15 to-slate-900 shadow-lg shadow-orange-500/10'
-                    : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
-                }`}
-              >
-                <div className="relative aspect-square overflow-hidden rounded-xl mb-2.5 shadow-md">
-                  <img
-                    src={track.coverArt}
-                    alt={track.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                  />
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveMenuTrack(track);
-                      setShowPlaylistSubmenu(false);
-                    }}
-                    className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/80 text-white hover:bg-black"
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
-                      <Play className="h-5 w-5 fill-current ml-0.5" />
-                    </div>
-                  </div>
-                </div>
+      {/* Virtualized Grid Mode */}
+      {!isTransitionPending && isStorageLoaded && sortedTracks.length > 0 && viewMode === 'grid' && (
+        <div
+          ref={gridParentRef}
+          className="max-h-[calc(100vh-280px)] overflow-y-auto relative overscroll-contain pb-28 sm:pb-20"
+        >
+          <div
+            style={{
+              height: `${gridVirtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {gridVirtualizer.getVirtualItems().map((virtualRow) => {
+              const rowTracks = gridTrackRows[virtualRow.index];
+              if (!rowTracks) return null;
 
-                <h4 className="truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400 transition-colors">
-                  {track.title}
-                </h4>
-                <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
+              return (
+                <div
+                  key={virtualRow.index}
+                  ref={gridVirtualizer.measureElement}
+                  data-index={virtualRow.index}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                  className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4 pb-3.5 sm:pb-4"
+                >
+                  {rowTracks.map((track) => {
+                    const isCurrent = currentTrack?.id === track.id;
+                    return (
+                      <div
+                        key={track.id}
+                        data-context-type="track"
+                        data-track-id={track.id}
+                        draggable={true}
+                        onDragStart={(e) => {
+                          const idsToDrag = selectedTaggingTrackIds.includes(track.id)
+                            ? selectedTaggingTrackIds
+                            : [track.id];
+                          e.dataTransfer.setData('application/json', JSON.stringify({ trackIds: idsToDrag }));
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onContextMenu={(e) => {
+                          let batch: Track[] | undefined = undefined;
+                          if (selectedTaggingTrackIds.includes(track.id) && selectedTaggingTrackIds.length > 1) {
+                            batch = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+                          }
+                          openContextMenuGlobal(e, {
+                            type: 'track',
+                            track,
+                            selectedTracks: batch,
+                          });
+                        }}
+                        onClick={(e) => {
+                          const isRange = e.shiftKey;
+                          const isToggle = e.ctrlKey || e.metaKey;
+                          if (isRange || isToggle) {
+                            e.preventDefault();
+                            handleToggleSelect(track.id, undefined, isRange, isToggle);
+                          } else {
+                            actions.playTrack(track, sortedTracks);
+                          }
+                        }}
+                        className={`group cursor-pointer rounded-2xl border p-3 transition-all content-visibility-grid ${
+                          isCurrent
+                            ? 'border-orange-500/50 bg-gradient-to-b from-orange-500/15 to-slate-900 shadow-lg shadow-orange-500/10'
+                            : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
+                        }`}
+                      >
+                        <div className="relative aspect-square overflow-hidden rounded-xl mb-2.5 shadow-md">
+                          <img
+                            src={track.coverArt}
+                            alt={track.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuTrack(track);
+                              setShowPlaylistSubmenu(false);
+                            }}
+                            className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/80 text-white hover:bg-black"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </button>
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
+                              <Play className="h-5 w-5 fill-current ml-0.5" />
+                            </div>
+                          </div>
+                        </div>
 
-                <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                  <span>{track.bpm ? `${track.bpm} BPM` : track.album}</span>
-                  <span>{formatDuration(track.duration)}</span>
+                        <h4 className="truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400 transition-colors">
+                          {track.title}
+                        </h4>
+                        <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
+
+                        <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                          <span>{track.bpm ? `${track.bpm} BPM` : track.album}</span>
+                          <span>{formatDuration(track.duration)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
 

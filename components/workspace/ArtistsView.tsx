@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { getArtistsAggregate, ArtistAggregate } from '@/lib/store/libraryIndex';
@@ -10,6 +11,8 @@ import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { desktopBridge } from '@/lib/native/desktopBridge';
 import { notify } from '@/lib/toast';
 import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
+import { ArtistGridSkeleton, ArtistListSkeleton, SongListSkeleton } from '@/components/ui/GranularSkeleton';
+import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
 import {
   User,
@@ -81,6 +84,8 @@ export function ArtistsView() {
       customization,
       selectedArtistName,
       artistViewState,
+      isAiProcessing,
+      isStorageLoaded,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -91,9 +96,20 @@ export function ArtistsView() {
     customization: s.customization,
     selectedArtistName: s.selectedArtistName,
     artistViewState: s.artistViewState,
+    isAiProcessing: s.isAiProcessing,
+    isStorageLoaded: s.isStorageLoaded,
   }));
 
   const reduceMotion = Boolean(customization?.reduceMotion);
+
+  // Prevent frame-drops during tab sliding/mounting animation transitions
+  const [isTransitionPending, setIsTransitionPending] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsTransitionPending(false);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Synchronized state with playerStore's artistViewState
   const [searchFilter, setSearchFilter] = useState(artistViewState.searchQuery || '');
@@ -102,10 +118,6 @@ export function ArtistsView() {
     artistViewState.sortBy || 'trackCount'
   );
   const [selectedGenre, setSelectedGenre] = useState<string>(artistViewState.filterGenre || 'ALL');
-
-  // Progressive Windowing/Lazy Load State to eliminate lag with large catalog size
-  const CARDS_PER_PAGE = 48;
-  const [visibleCount, setVisibleCount] = useState(CARDS_PER_PAGE);
 
   // Tracklist state within Artist Discography View
   const [trackSearch, setTrackSearch] = useState('');
@@ -119,11 +131,6 @@ export function ArtistsView() {
     },
     [actions]
   );
-
-  // Reset visibleCount when filters/sorting change to keep navigation instant
-  useEffect(() => {
-    setVisibleCount(CARDS_PER_PAGE);
-  }, [searchFilter, sortBy, selectedGenre]);
 
   const handleSearchChange = (val: string) => {
     setSearchFilter(val);
@@ -245,22 +252,34 @@ export function ArtistsView() {
     return list;
   }, [allArtists, searchFilter, selectedGenre, sortBy]);
 
-  // Progressive scroll-loading handler placed safely after filteredArtists declaration
-  useEffect(() => {
-    const scrollEl = document.getElementById('center-workspace-scroll');
-    if (!scrollEl) return;
+  // Virtual Scrolling Refs
+  const artistGridParentRef = useRef<HTMLDivElement>(null);
+  const artistListParentRef = useRef<HTMLDivElement>(null);
+  const discographyTrackParentRef = useRef<HTMLDivElement>(null);
 
-    const handleScroll = () => {
-      const { scrollTop, scrollHeight, clientHeight } = scrollEl;
-      // When user scrolled within 450px of bottom, append next chunk of artists smoothly
-      if (scrollHeight - scrollTop - clientHeight < 450) {
-        setVisibleCount((prev) => Math.min(prev + 24, filteredArtists.length));
-      }
-    };
+  // Responsive Grid Virtualizer Hook for Directory (renders only visible rows of cards for 120 FPS performance)
+  const artistGridCols = useResponsiveColumns({ default: 2, sm: 3, md: 4, lg: 5, xl: 6 });
+  const artistGridRows = useMemo(() => {
+    const rows: ArtistAggregate[][] = [];
+    for (let i = 0; i < filteredArtists.length; i += artistGridCols) {
+      rows.push(filteredArtists.slice(i, i + artistGridCols));
+    }
+    return rows;
+  }, [filteredArtists, artistGridCols]);
 
-    scrollEl.addEventListener('scroll', handleScroll, { passive: true });
-    return () => scrollEl.removeEventListener('scroll', handleScroll);
-  }, [filteredArtists.length]);
+  const artistGridVirtualizer = useVirtualizer({
+    count: artistGridRows.length,
+    getScrollElement: () => artistGridParentRef.current,
+    estimateSize: () => 240,
+    overscan: 3,
+  });
+
+  const artistListVirtualizer = useVirtualizer({
+    count: filteredArtists.length,
+    getScrollElement: () => artistListParentRef.current,
+    estimateSize: () => 64,
+    overscan: 8,
+  });
 
   // Current selected artist (if viewing an artist profile)
   const currentArtist = useMemo(() => {
@@ -324,6 +343,13 @@ export function ArtistsView() {
         (t.genre && t.genre.toLowerCase().includes(q))
     );
   }, [currentArtist, trackSearch]);
+
+  const discographyVirtualizer = useVirtualizer({
+    count: filteredArtistTracks.length,
+    getScrollElement: () => discographyTrackParentRef.current,
+    estimateSize: () => 52,
+    overscan: 8,
+  });
 
   // Check if all artist tracks are favorites
   const areAllFavorites = useMemo(() => {
@@ -652,7 +678,13 @@ export function ArtistsView() {
         </section>
 
         {/* 3. Artists Catalog Grid / List */}
-        {tracks.length === 0 ? (
+        {isTransitionPending || (tracks.length === 0 && isAiProcessing) ? (
+          viewMode === 'grid' ? (
+            <ArtistGridSkeleton count={12} />
+          ) : (
+            <ArtistListSkeleton count={8} />
+          )
+        ) : tracks.length === 0 ? (
           /* Empty Library Onboarding State */
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 py-16 px-6 text-center space-y-4">
             <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-orange-500/10 border border-orange-500/20 text-orange-400 shadow-xl">
@@ -704,49 +736,213 @@ export function ArtistsView() {
               Reset All Filters
             </button>
           </div>
-        ) : viewMode === 'grid' ? (
-          /* Grid View Mode */
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
-            {filteredArtists.slice(0, visibleCount).map((artist, idx) => {
-              const isThisArtistPlaying =
-                isPlaying && currentTrack?.artist.trim().toLowerCase() === artist.artist.trim().toLowerCase();
+        ) : !isTransitionPending && isStorageLoaded && viewMode === 'grid' ? (
+          /* Virtualized Grid View Mode */
+          <div
+            ref={artistGridParentRef}
+            className="max-h-[calc(100vh-290px)] overflow-y-auto relative overscroll-contain pb-24"
+          >
+            <div
+              style={{
+                height: `${artistGridVirtualizer.getTotalSize()}px`,
+                width: '100%',
+                position: 'relative',
+              }}
+            >
+              {artistGridVirtualizer.getVirtualItems().map((virtualRow) => {
+                const rowArtists = artistGridRows[virtualRow.index];
+                if (!rowArtists) return null;
 
-              const fallbackArt = artist.coverArt || generateProceduralCoverArt(artist.artist, 'Artist');
+                return (
+                  <div
+                    key={virtualRow.index}
+                    ref={artistGridVirtualizer.measureElement}
+                    data-index={virtualRow.index}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                    className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 pb-3.5 sm:pb-4"
+                  >
+                    {rowArtists.map((artist) => {
+                      const isThisArtistPlaying =
+                        isPlaying && currentTrack?.artist.trim().toLowerCase() === artist.artist.trim().toLowerCase();
 
-              return (
-                <motion.div
-                  key={artist.artist}
-                  initial={{ opacity: 0, scale: 0.94, y: 12 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  whileHover={reduceMotion ? {} : { y: -5, scale: 1.02 }}
-                  transition={{
-                    opacity: { duration: 0.2, delay: Math.min(idx, 12) * 0.02 },
-                    y: { type: 'spring', stiffness: 380, damping: 26, delay: Math.min(idx, 12) * 0.02 },
-                    scale: { type: 'spring', stiffness: 380, damping: 26 },
-                  }}
-                  onClick={() => actions.openArtist(artist.artist)}
-                  className="group relative flex flex-col items-center text-center rounded-3xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3.5 sm:p-4 transition-colors cursor-pointer hover:border-orange-500/40 hover:shadow-xl shadow-slate-950/40 min-w-0"
-                >
-                  {/* Circular Avatar with Vinyl Groove Ring */}
-                  <div className="relative mb-3 h-24 w-24 sm:h-32 sm:w-32 shrink-0">
-                    {/* Vinyl Outer Ring Styling */}
-                    <div className="absolute inset-0 rounded-full border-2 border-slate-800/80 group-hover:border-orange-500/50 transition-colors" />
-                    <div className="absolute inset-1 rounded-full border border-slate-800/40" />
+                      const fallbackArt = artist.coverArt || generateProceduralCoverArt(artist.artist, 'Artist');
 
-                    <div className="relative h-full w-full overflow-hidden rounded-full bg-slate-950 shadow-md">
-                      <img
-                        src={fallbackArt}
-                        alt={artist.artist}
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          target.onerror = null;
-                          target.src = generateProceduralCoverArt(artist.artist, 'Artist');
-                        }}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-108"
-                        loading="lazy"
-                      />
+                      return (
+                        <div
+                          key={artist.artist}
+                          onClick={() => actions.openArtist(artist.artist)}
+                          className="group relative flex flex-col items-center text-center rounded-3xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3.5 sm:p-4 transition-all duration-200 cursor-pointer hover:border-orange-500/40 hover:shadow-xl shadow-slate-950/40 min-w-0"
+                        >
+                          {/* Circular Avatar with Vinyl Groove Ring */}
+                          <div className="relative mb-3 h-24 w-24 sm:h-32 sm:w-32 shrink-0">
+                            {/* Vinyl Outer Ring Styling */}
+                            <div className="absolute inset-0 rounded-full border-2 border-slate-800/80 group-hover:border-orange-500/50 transition-colors" />
+                            <div className="absolute inset-1 rounded-full border border-slate-800/40" />
 
-                      {/* Play Button Overlay on Hover / Active */}
+                            <div className="relative h-full w-full overflow-hidden rounded-full bg-slate-950 shadow-md">
+                              <img
+                                src={fallbackArt}
+                                alt={artist.artist}
+                                onError={(e) => {
+                                  const target = e.currentTarget;
+                                  target.onerror = null;
+                                  target.src = generateProceduralCoverArt(artist.artist, 'Artist');
+                                }}
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-108"
+                                loading="lazy"
+                              />
+
+                              {/* Play Button Overlay on Hover / Active */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isThisArtistPlaying) {
+                                    actions.togglePlayPause();
+                                  } else {
+                                    handlePlayArtist(artist);
+                                  }
+                                }}
+                                className={`absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity ${
+                                  isThisArtistPlaying ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                                }`}
+                                title={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play songs by ${artist.artist}`}
+                                aria-label={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play songs by ${artist.artist}`}
+                              >
+                                <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-lg hover:bg-orange-400 active:scale-95 transition-transform">
+                                  {isThisArtistPlaying ? (
+                                    <Pause className="h-5 w-5 fill-current" />
+                                  ) : (
+                                    <Play className="h-5 w-5 fill-current ml-0.5" />
+                                  )}
+                                </div>
+                              </button>
+                            </div>
+
+                            {/* Playing pulse indicator */}
+                            {isThisArtistPlaying && (
+                              <span className="absolute bottom-1 right-1 flex h-3.5 w-3.5 items-center justify-center">
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75" />
+                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange-500" />
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Artist Details */}
+                          <h3 className="w-full truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400 transition-colors">
+                            {artist.artist}
+                          </h3>
+
+                          {/* Clean unboxed metadata with dot separators */}
+                          <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] sm:text-xs text-slate-400">
+                            <span className="tabular-nums">{artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{artist.albumCount} {artist.albumCount === 1 ? 'album' : 'albums'}</span>
+                          </div>
+
+                          {artist.dominantGenre && artist.dominantGenre !== 'Other' && (
+                            <span className="mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate max-w-full">
+                              {artist.dominantGenre}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : !isTransitionPending && isStorageLoaded ? (
+          /* Virtualized List View Mode */
+          <div
+            ref={artistListParentRef}
+            className="max-h-[calc(100vh-290px)] overflow-y-auto space-y-1.5 rounded-3xl border border-slate-800/80 bg-slate-900/60 p-2 sm:p-3 relative overscroll-contain pb-24"
+          >
+            <div
+              style={{
+                height: `${artistListVirtualizer.getTotalSize()}px`,
+                width: '100%',
+                position: 'relative',
+              }}
+            >
+              {artistListVirtualizer.getVirtualItems().map((virtualRow) => {
+                const artist = filteredArtists[virtualRow.index];
+                if (!artist) return null;
+                const index = virtualRow.index;
+                const isThisArtistPlaying =
+                  isPlaying && currentTrack?.artist.trim().toLowerCase() === artist.artist.trim().toLowerCase();
+
+                const fallbackArt = artist.coverArt || generateProceduralCoverArt(artist.artist, 'Artist');
+
+                return (
+                  <div
+                    key={artist.artist}
+                    ref={artistListVirtualizer.measureElement}
+                    data-index={virtualRow.index}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                    onClick={() => actions.openArtist(artist.artist)}
+                    className="group flex items-center justify-between gap-3 rounded-2xl p-2.5 sm:px-4 hover:bg-slate-800/60 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="w-5 text-center text-xs font-mono tabular-nums text-slate-500">
+                        {index + 1}
+                      </span>
+
+                      {/* Circular Avatar */}
+                      <div className="relative h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-full bg-slate-950 border border-slate-800">
+                        <img
+                          src={fallbackArt}
+                          alt={artist.artist}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            target.onerror = null;
+                            target.src = generateProceduralCoverArt(artist.artist, 'Artist');
+                          }}
+                          className="h-full w-full object-cover"
+                        />
+                        {isThisArtistPlaying && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                            <span className="h-2.5 w-2.5 rounded-full bg-orange-400 animate-ping" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                          {artist.artist}
+                        </p>
+                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                          <span className="tabular-nums">{artist.tracks.length} tracks</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{artist.albumCount} releases</span>
+                          {artist.dominantGenre && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-slate-500 truncate max-w-[120px]">{artist.dominantGenre}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                      <span className="text-xs font-mono text-slate-400 hidden sm:inline tabular-nums">
+                        {artist.totalPlays} plays
+                      </span>
+
                       <button
                         type="button"
                         onClick={(e) => {
@@ -757,155 +953,22 @@ export function ArtistsView() {
                             handlePlayArtist(artist);
                           }
                         }}
-                        className={`absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity ${
-                          isThisArtistPlaying ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        }`}
-                        title={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play songs by ${artist.artist}`}
-                        aria-label={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play songs by ${artist.artist}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 group-hover:bg-orange-500 text-slate-300 group-hover:text-slate-950 transition-colors shadow-sm"
+                        title={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play ${artist.artist}`}
                       >
-                        <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-lg hover:bg-orange-400 active:scale-95 transition-transform">
-                          {isThisArtistPlaying ? (
-                            <Pause className="h-5 w-5 fill-current" />
-                          ) : (
-                            <Play className="h-5 w-5 fill-current ml-0.5" />
-                          )}
-                        </div>
+                        {isThisArtistPlaying ? (
+                          <Pause className="h-3.5 w-3.5 fill-current" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                        )}
                       </button>
                     </div>
-
-                    {/* Playing pulse indicator */}
-                    {isThisArtistPlaying && (
-                      <span className="absolute bottom-1 right-1 flex h-3.5 w-3.5 items-center justify-center">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75" />
-                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange-500" />
-                      </span>
-                    )}
                   </div>
-
-                  {/* Artist Details */}
-                  <h3 className="w-full truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400 transition-colors">
-                    {artist.artist}
-                  </h3>
-
-                  {/* Clean unboxed metadata with dot separators */}
-                  <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] sm:text-xs text-slate-400">
-                    <span className="tabular-nums">{artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{artist.albumCount} {artist.albumCount === 1 ? 'album' : 'albums'}</span>
-                  </div>
-
-                  {artist.dominantGenre && artist.dominantGenre !== 'Other' && (
-                    <span className="mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate max-w-full">
-                      {artist.dominantGenre}
-                    </span>
-                  )}
-                </motion.div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          /* List View Mode */
-          <div className="space-y-1.5 rounded-3xl border border-slate-800/80 bg-slate-900/60 p-2 sm:p-3">
-            {filteredArtists.slice(0, visibleCount).map((artist, index) => {
-              const isThisArtistPlaying =
-                isPlaying && currentTrack?.artist.trim().toLowerCase() === artist.artist.trim().toLowerCase();
-
-              const fallbackArt = artist.coverArt || generateProceduralCoverArt(artist.artist, 'Artist');
-
-              return (
-                <div
-                  key={artist.artist}
-                  onClick={() => actions.openArtist(artist.artist)}
-                  className="group flex items-center justify-between gap-3 rounded-2xl p-2.5 sm:px-4 hover:bg-slate-800/60 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span className="w-5 text-center text-xs font-mono tabular-nums text-slate-500">
-                      {index + 1}
-                    </span>
-
-                    {/* Circular Avatar */}
-                    <div className="relative h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-full bg-slate-950 border border-slate-800">
-                      <img
-                        src={fallbackArt}
-                        alt={artist.artist}
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          target.onerror = null;
-                          target.src = generateProceduralCoverArt(artist.artist, 'Artist');
-                        }}
-                        className="h-full w-full object-cover"
-                      />
-                      {isThisArtistPlaying && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                          <span className="h-2.5 w-2.5 rounded-full bg-orange-400 animate-ping" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-white truncate group-hover:text-orange-400 transition-colors">
-                        {artist.artist}
-                      </p>
-                      <div className="flex items-center gap-2 text-xs text-slate-400">
-                        <span className="tabular-nums">{artist.tracks.length} tracks</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{artist.albumCount} releases</span>
-                        {artist.dominantGenre && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-slate-500 truncate max-w-[120px]">{artist.dominantGenre}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                    <span className="text-xs font-mono text-slate-400 hidden sm:inline tabular-nums">
-                      {artist.totalPlays} plays
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isThisArtistPlaying) {
-                          actions.togglePlayPause();
-                        } else {
-                          handlePlayArtist(artist);
-                        }
-                      }}
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 group-hover:bg-orange-500 text-slate-300 group-hover:text-slate-950 transition-colors shadow-sm"
-                      title={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play ${artist.artist}`}
-                    >
-                      {isThisArtistPlaying ? (
-                        <Pause className="h-3.5 w-3.5 fill-current" />
-                      ) : (
-                        <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Dynamic Status bar & Backup manual trigger for large library layouts */}
-        {visibleCount < filteredArtists.length && (
-          <div className="flex flex-col items-center justify-center pt-8 pb-4 space-y-3">
-            <p className="text-xs text-slate-400">
-              Showing <span className="font-bold font-mono text-white">{visibleCount}</span> of <span className="font-bold font-mono text-white">{filteredArtists.length}</span> artists
-            </p>
-            <button
-              type="button"
-              onClick={() => setVisibleCount((prev) => Math.min(prev + 48, filteredArtists.length))}
-              className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 hover:border-orange-500/40 transition-all active:scale-95 shadow-sm"
-            >
-              <span>Load More Artists</span>
-            </button>
-          </div>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -1322,122 +1385,145 @@ export function ArtistsView() {
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-800/50">
-              {filteredArtistTracks.map((track, idx) => {
-                const isCurrent = currentTrack?.id === track.id;
-                const isTrackPlaying = isCurrent && isPlaying;
-                const isSelected = selectedTrackIds.includes(track.id);
+            <div
+              ref={discographyTrackParentRef}
+              className="max-h-[calc(100vh-360px)] overflow-y-auto divide-y divide-slate-800/50 relative overscroll-contain"
+            >
+              <div
+                style={{
+                  height: `${discographyVirtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {discographyVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const track = filteredArtistTracks[virtualRow.index];
+                  if (!track) return null;
+                  const idx = virtualRow.index;
+                  const isCurrent = currentTrack?.id === track.id;
+                  const isTrackPlaying = isCurrent && isPlaying;
+                  const isSelected = selectedTrackIds.includes(track.id);
 
-                return (
-                  <div
-                    key={track.id}
-                    onClick={() => {
-                      if (isCurrent) {
-                        actions.togglePlayPause();
-                      } else {
-                        actions.playTrack(track, filteredArtistTracks);
-                      }
-                    }}
-                    className={`group flex items-center justify-between px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer select-none ${
-                      isCurrent
-                        ? 'bg-orange-500/10 text-orange-400'
-                        : isSelected
-                        ? 'bg-orange-500/5'
-                        : 'hover:bg-slate-800/60 text-slate-200'
-                    }`}
-                  >
-                    {/* Left: Drag Handle, Checkbox, Index & Title */}
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                      {/* Dedicated Drag Handle (Prevents touch scrolling lockups on mobile/Wayland) */}
-                      <div
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, track)}
-                        onDragEnd={handleDragEnd}
-                        className="cursor-grab active:cursor-grabbing text-slate-600 group-hover:text-slate-400 shrink-0 p-0.5"
-                        title="Drag track to queue"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <GripVertical className="h-3.5 w-3.5" />
-                      </div>
+                  return (
+                    <div
+                      key={track.id}
+                      ref={discographyVirtualizer.measureElement}
+                      data-index={virtualRow.index}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                      onClick={() => {
+                        if (isCurrent) {
+                          actions.togglePlayPause();
+                        } else {
+                          actions.playTrack(track, filteredArtistTracks);
+                        }
+                      }}
+                      className={`group flex items-center justify-between px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer select-none ${
+                        isCurrent
+                          ? 'bg-orange-500/10 text-orange-400'
+                          : isSelected
+                          ? 'bg-orange-500/5'
+                          : 'hover:bg-slate-800/60 text-slate-200'
+                      }`}
+                    >
+                      {/* Left: Drag Handle, Checkbox, Index & Title */}
+                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                        {/* Dedicated Drag Handle (Prevents touch scrolling lockups on mobile/Wayland) */}
+                        <div
+                          draggable
+                          onDragStart={(e) => handleDragStart(e, track)}
+                          onDragEnd={handleDragEnd}
+                          className="cursor-grab active:cursor-grabbing text-slate-600 group-hover:text-slate-400 shrink-0 p-0.5"
+                          title="Drag track to queue"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <GripVertical className="h-3.5 w-3.5" />
+                        </div>
 
-                      {/* Select Checkbox */}
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={(e) => {
-                          e.stopPropagation();
-                          handleToggleSelectTrack(track.id);
-                        }}
-                        className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
-                      />
+                        {/* Select Checkbox */}
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            handleToggleSelectTrack(track.id);
+                          }}
+                          className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
+                        />
 
-                      {/* Number or Play/Pause Trigger */}
-                      <div className="relative flex h-6 w-6 items-center justify-center shrink-0">
-                        {isTrackPlaying ? (
-                          <Pause className="h-3.5 w-3.5 fill-current text-orange-400" />
-                        ) : (
-                          <>
-                            <span className={`text-xs font-mono tabular-nums group-hover:hidden ${isCurrent ? 'text-orange-400 font-bold' : 'text-slate-500'}`}>
-                              {idx + 1}
-                            </span>
-                            <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-orange-400 ml-0.5" />
-                          </>
-                        )}
-                      </div>
-
-                      {/* Title & Badge */}
-                      <div className="min-w-0 pr-2 sm:pr-4 flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-orange-400 font-bold' : 'group-hover:text-white'}`}>
-                            {track.title}
-                          </p>
-                          {track.format && (
-                            <span className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.2 text-[9px] font-mono text-slate-400 uppercase">
-                              {track.format}
-                            </span>
+                        {/* Number or Play/Pause Trigger */}
+                        <div className="relative flex h-6 w-6 items-center justify-center shrink-0">
+                          {isTrackPlaying ? (
+                            <Pause className="h-3.5 w-3.5 fill-current text-orange-400" />
+                          ) : (
+                            <>
+                              <span className={`text-xs font-mono tabular-nums group-hover:hidden ${isCurrent ? 'text-orange-400 font-bold' : 'text-slate-500'}`}>
+                                {idx + 1}
+                              </span>
+                              <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-orange-400 ml-0.5" />
+                            </>
                           )}
                         </div>
+
+                        {/* Title & Badge */}
+                        <div className="min-w-0 pr-2 sm:pr-4 flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-orange-400 font-bold' : 'group-hover:text-white'}`}>
+                              {track.title}
+                            </p>
+                            {track.format && (
+                              <span className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.2 text-[9px] font-mono text-slate-400 uppercase">
+                                {track.format}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: Album, Plays, Duration & Options */}
+                      <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs text-slate-400">
+                        <span className="hidden md:inline truncate max-w-[140px] text-slate-400">
+                          {track.album || 'Single'}
+                        </span>
+
+                        <span className="hidden sm:inline font-mono tabular-nums text-slate-500">
+                          {track.playCount || 0}
+                        </span>
+
+                        <span className="font-mono tabular-nums text-slate-400">
+                          {formatDurationSafe(track.duration)}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            actions.toggleFavorite(track.id);
+                          }}
+                          className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                          title="Favorite"
+                        >
+                          <Heart className={`h-3.5 w-3.5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => openContextMenuGlobal(e, { type: 'track', track })}
+                          className="p-1 text-slate-500 hover:text-white transition-colors"
+                          title="More options"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
                       </div>
                     </div>
-
-                    {/* Right: Album, Plays, Duration & Options */}
-                    <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs text-slate-400">
-                      <span className="hidden md:inline truncate max-w-[140px] text-slate-400">
-                        {track.album || 'Single'}
-                      </span>
-
-                      <span className="hidden sm:inline font-mono tabular-nums text-slate-500">
-                        {track.playCount || 0}
-                      </span>
-
-                      <span className="font-mono tabular-nums text-slate-400">
-                        {formatDurationSafe(track.duration)}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          actions.toggleFavorite(track.id);
-                        }}
-                        className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
-                        title="Favorite"
-                      >
-                        <Heart className={`h-3.5 w-3.5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => openContextMenuGlobal(e, { type: 'track', track })}
-                        className="p-1 text-slate-500 hover:text-white transition-colors"
-                        title="More options"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

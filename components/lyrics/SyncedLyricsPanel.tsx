@@ -108,33 +108,40 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     return [];
   }, [parsedLyrics, lrcLyrics]);
 
+  const trackId = currentTrack?.id;
+  const trackArtist = currentTrack?.artist;
+  const trackTitle = currentTrack?.title;
+  const trackDuration = currentTrack?.duration;
+  const trackParsedLyrics = currentTrack?.parsedLyrics;
+  const trackLrcLyrics = currentTrack?.lrcLyrics;
+
   // Auto-fetch synced lyrics from LRCLIB if current track lacks lyrics
   useEffect(() => {
-    if (!currentTrack || !currentTrack.id) return;
+    if (!trackId) return;
     const hasLyrics = Boolean(
-      (currentTrack.parsedLyrics && currentTrack.parsedLyrics.length > 0) ||
-      (currentTrack.lrcLyrics && currentTrack.lrcLyrics.trim().length > 0)
+      (trackParsedLyrics && trackParsedLyrics.length > 0) ||
+      (trackLrcLyrics && trackLrcLyrics.trim().length > 0)
     );
 
-    if (!hasLyrics && currentTrack.title) {
+    if (!hasLyrics && trackTitle) {
       let isCancelled = false;
-      searchLrclibWithArtistVerification(currentTrack.artist || '', currentTrack.title, currentTrack.duration)
+      searchLrclibWithArtistVerification(trackArtist || '', trackTitle, trackDuration)
         .then(({ lrclibData }) => {
           if (isCancelled || !lrclibData) return;
           if (lrclibData.syncedLyrics) {
             const parsed = parseLrcLyrics(lrclibData.syncedLyrics);
             if (parsed.length > 0) {
-              actions.updateTrack(currentTrack.id, {
+              actions.updateTrack(trackId, {
                 lrcLyrics: lrclibData.syncedLyrics,
                 parsedLyrics: parsed,
               });
             }
           } else if (lrclibData.plainLyrics) {
-            const paced = computeAlgorithmicLrcTimestamps(lrclibData.plainLyrics, currentTrack.duration || 180);
+            const paced = computeAlgorithmicLrcTimestamps(lrclibData.plainLyrics, trackDuration || 180);
             const lrcText = paced.lrcLyrics;
             const parsed = parseLrcLyrics(lrcText);
             if (parsed.length > 0) {
-              actions.updateTrack(currentTrack.id, {
+              actions.updateTrack(trackId, {
                 lrcLyrics: lrcText,
                 parsedLyrics: parsed,
               });
@@ -147,7 +154,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
         isCancelled = true;
       };
     }
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.parsedLyrics, currentTrack?.lrcLyrics, actions]);
+  }, [trackId, trackArtist, trackTitle, trackDuration, trackParsedLyrics, trackLrcLyrics, actions]);
 
   const currentOffsetMs = currentTrack?.lyricsSyncOffsetMs || 0;
   const currentOffsetSec = (currentOffsetMs / 1000).toFixed(1);

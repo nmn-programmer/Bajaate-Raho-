@@ -356,7 +356,7 @@ export function MediaHealthModal() {
             ) : (
               filteredDiagnostics.map((diag) => {
                 const isFixing = fixingTrackId === diag.trackId;
-                const trackObj = tracksRef.current.find((t) => t.id === diag.trackId);
+                const trackObj = tracks.find((t) => t.id === diag.trackId);
 
                 return (
                   <div

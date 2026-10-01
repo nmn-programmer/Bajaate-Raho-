@@ -8,4 +8,5 @@ export * from './AnimatedNavIcon';
 export * from './ArtworkImage';
 export * from './BatchSelectionDock';
 export * from './VirtualizedTrackList';
+export * from './GranularSkeleton';
 export * from '@/lib/ui/tokens';

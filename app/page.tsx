@@ -362,7 +362,7 @@ export default function HomePage() {
           tabIndex={-1}
           className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify focus:outline-none"
         >
-          <div className="mx-auto max-w-7xl 2xl:max-w-[1600px] w-full">
+          <div className="w-full">
             <KineticRefreshTrigger />
             <WorkspaceViewTransition viewKey={activeTab}>
               {renderActiveView()}
