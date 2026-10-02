@@ -38,6 +38,7 @@ import {
   resolveSyncedLyricsStage4,
   queryItunesPublic,
   querySpotifyPublic,
+  queryYouTubeMusic,
 } from './connectors';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { Track } from '@/types/audio';
@@ -417,15 +418,17 @@ export class SmartIdentificationManager {
       }
       try {
         const clean = query.trim();
-        // Run parallel public searches
-        const [itunesRes, spotifyRes] = await Promise.all([
+        // Run parallel public searches across YouTube Music, Spotify, and Apple Music
+        const [ytmRes, itunesRes, spotifyRes] = await Promise.allSettled([
+          queryYouTubeMusic(clean),
           queryItunesPublic(clean),
           querySpotifyPublic(clean),
         ]);
 
         const list: ResolvedMetadata[] = [];
-        if (spotifyRes) list.push(spotifyRes);
-        if (itunesRes) list.push(itunesRes);
+        if (ytmRes.status === 'fulfilled' && ytmRes.value) list.push(ytmRes.value);
+        if (spotifyRes.status === 'fulfilled' && spotifyRes.value) list.push(spotifyRes.value);
+        if (itunesRes.status === 'fulfilled' && itunesRes.value) list.push(itunesRes.value);
 
         callback(list);
       } catch {

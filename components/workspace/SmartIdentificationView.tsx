@@ -1,42 +1,43 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
-import { SmartIdentificationResult, IdentificationStage, StageStatus, ResolvedMetadata } from '@/lib/smart-id/types';
+import {
+  SmartIdentificationResult,
+  IdentificationStage,
+  StageStatus,
+  ResolvedMetadata,
+  SmartArtwork,
+} from '@/lib/smart-id/types';
 import { audioStorage } from '@/lib/storage/indexedDb';
-import { writeId3v2TagsToAudio } from '@/lib/audio/tagParser';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+import { SmartIdArtworkPicker } from './SmartIdArtworkPicker';
 import {
   Sparkles,
   Search,
   CheckCircle2,
-  AlertCircle,
-  Clock,
   Music2,
   FileText,
-  Layers,
   Save,
-  FolderOpen,
   RefreshCw,
   CheckSquare,
   Square,
-  ShieldCheck,
   Disc,
   Play,
-  Volume2,
-  Radio,
-  ExternalLink,
-  ChevronRight,
   Database,
   Tag,
-  ArrowRight,
   Zap,
-  Info,
   Trash2,
   Sliders,
+  Check,
+  ChevronDown,
+  ArrowRight,
+  Radio,
+  Clock,
+  Layers,
 } from 'lucide-react';
 
 export function SmartIdentificationView() {
@@ -57,6 +58,28 @@ export function SmartIdentificationView() {
   const [activeStage, setActiveStage] = useState<IdentificationStage>(1);
   const [batchProgress, setBatchProgress] = useState<{ completed: number; total: number } | null>(null);
   const [cacheCount, setCacheCount] = useState<number>(0);
+
+  // Field selection state for selective apply
+  const [selectedFields, setSelectedFields] = useState<{
+    title: boolean;
+    artist: boolean;
+    album: boolean;
+    year: boolean;
+    genre: boolean;
+    artwork: boolean;
+    lyrics: boolean;
+  }>({
+    title: true,
+    artist: true,
+    album: true,
+    year: true,
+    genre: true,
+    artwork: true,
+    lyrics: true,
+  });
+
+  // Selected Cover Art in carousel
+  const [chosenArtwork, setChosenArtwork] = useState<SmartArtwork | null>(null);
 
   // Manual Sandbox Search
   const [manualQuery, setManualQuery] = useState('');
@@ -91,13 +114,12 @@ export function SmartIdentificationView() {
     return list;
   }, [tracks, filterDirtyOnly, searchFilter]);
 
-  // When active track changes, attempt to load cached result or clear
+  // When active track changes, load cached result or clear
   const activeTrackId = activeTrack?.id;
   useEffect(() => {
     if (!activeTrackId || !activeTrack) return;
     let isCancelled = false;
 
-    // Fast memory/storage cache lookup only - zero background network requests
     smartIdManager
       .getCachedResult({
         trackId: activeTrack.id,
@@ -111,6 +133,10 @@ export function SmartIdentificationView() {
       .then((res) => {
         if (!isCancelled && res) {
           setActiveResult(res);
+          setChosenArtwork(res.metadata.artwork);
+        } else if (!isCancelled) {
+          setActiveResult(null);
+          setChosenArtwork(null);
         }
       })
       .catch(() => {});
@@ -141,17 +167,18 @@ export function SmartIdentificationView() {
         },
         {
           skipCache,
-          onStageChange: (stage, status) => {
+          onStageChange: (stage) => {
             setActiveStage(stage);
           },
         }
       );
 
       setActiveResult(res);
+      setChosenArtwork(res.metadata.artwork);
       audioStorage.getSmartIdCacheCount().then(setCacheCount).catch(() => {});
       notify.success(
         res.fromCache ? 'Loaded from Local Cache' : 'Smart Identification Complete',
-        `${res.metadata.artist} — ${res.metadata.title} (${res.compositeConfidence}% confidence)`
+        `${res.metadata.artist} — ${res.metadata.title} (${res.compositeConfidence}% match)`
       );
     } catch (err: any) {
       console.error('Identification failed:', err);
@@ -187,25 +214,26 @@ export function SmartIdentificationView() {
         concurrency: 3,
         onProgress: (completed, total, current) => {
           setBatchProgress({ completed, total });
-          // Automatically apply to store track
           const original = tracks.find((t) => t.id === current.trackId);
           if (original) {
             const updated = smartIdManager.applyResultToTrack(original, current);
             actions.updateTrack(original.id, updated);
 
-            // If desktop Tauri app and local file path exists, bake tags and cover art to disk
             if (isTauri() && original.filePath) {
-              desktopBridge.saveTagsToAudioFile(original.filePath, {
-                title: updated.title,
-                artist: updated.artist,
-                album: updated.album,
-                year: updated.year,
-                genre: updated.genre,
-                coverArtUrl: updated.coverArt,
-                lyrics: updated.lrcLyrics,
-              }).then((success) => {
-                if (success) actions.markTrackTagsSaved(original.id);
-              }).catch(() => {});
+              desktopBridge
+                .saveTagsToAudioFile(original.filePath, {
+                  title: updated.title,
+                  artist: updated.artist,
+                  album: updated.album,
+                  year: updated.year,
+                  genre: updated.genre,
+                  coverArtUrl: updated.coverArt,
+                  lyrics: updated.lrcLyrics,
+                })
+                .then((success) => {
+                  if (success) actions.markTrackTagsSaved(original.id);
+                })
+                .catch(() => {});
             }
           }
         },
@@ -214,7 +242,7 @@ export function SmartIdentificationView() {
       audioStorage.getSmartIdCacheCount().then(setCacheCount).catch(() => {});
       notify.success(
         'Batch Identification Complete',
-        `Successfully processed ${results.length} tracks with client-side resolution.`
+        `Successfully processed ${results.length} tracks with YouTube Music + Spotify + Apple Music resolution.`
       );
     } catch (err: any) {
       notify.error('Batch Error', err?.message || 'Some tracks could not be resolved.');
@@ -224,10 +252,32 @@ export function SmartIdentificationView() {
     }
   };
 
+  // Build the updated track object taking into account user's field selection and chosen artwork
+  const getCustomizedTrack = (): Track | null => {
+    if (!activeTrack || !activeResult) return null;
+    const base = smartIdManager.applyResultToTrack(activeTrack, activeResult);
+    const meta = activeResult.metadata;
+
+    return {
+      ...activeTrack,
+      title: selectedFields.title ? meta.title : activeTrack.title,
+      artist: selectedFields.artist ? meta.artist : activeTrack.artist,
+      album: selectedFields.album ? meta.album : activeTrack.album,
+      year: selectedFields.year ? meta.year || activeTrack.year : activeTrack.year,
+      genre: selectedFields.genre ? meta.genre || activeTrack.genre : activeTrack.genre,
+      coverArt: selectedFields.artwork
+        ? chosenArtwork?.url || meta.artwork?.url || activeTrack.coverArt
+        : activeTrack.coverArt,
+      lrcLyrics: selectedFields.lyrics ? activeResult.lyrics?.syncedLyrics || activeTrack.lrcLyrics : activeTrack.lrcLyrics,
+      parsedLyrics: selectedFields.lyrics ? activeResult.lyrics?.parsedLines || activeTrack.parsedLyrics : activeTrack.parsedLyrics,
+      tagsDirty: true,
+    };
+  };
+
   // Apply resolved identification result to active track in store
   const handleApplyResult = () => {
-    if (!activeTrack || !activeResult) return;
-    const updated = smartIdManager.applyResultToTrack(activeTrack, activeResult);
+    const updated = getCustomizedTrack();
+    if (!updated || !activeTrack) return;
     actions.updateTrack(activeTrack.id, updated);
     notify.success('Metadata Applied to Track', `${updated.artist} — ${updated.title}`);
   };
@@ -237,51 +287,45 @@ export function SmartIdentificationView() {
     if (!activeTrack) return;
 
     try {
-      let currentUpdated = activeTrack;
-      // If we have an identification result, apply it
-      if (activeResult) {
-        currentUpdated = smartIdManager.applyResultToTrack(activeTrack, activeResult);
-        actions.updateTrack(activeTrack.id, currentUpdated);
-      }
+      const updated = getCustomizedTrack() || activeTrack;
+      actions.updateTrack(activeTrack.id, updated);
 
-      // If desktop Tauri app and local file path exists
-      if (isTauri() && currentUpdated.filePath) {
-        notify.info('Writing ID3 to Disk...', currentUpdated.title);
-        // Tauri file writing handled via desktop bridge
-        const success = await desktopBridge.saveTagsToAudioFile(currentUpdated.filePath, {
-          title: currentUpdated.title,
-          artist: currentUpdated.artist,
-          album: currentUpdated.album,
-          year: currentUpdated.year,
-          genre: currentUpdated.genre,
-          coverArtUrl: currentUpdated.coverArt,
-          lyrics: currentUpdated.lrcLyrics,
+      if (isTauri() && updated.filePath) {
+        notify.info('Writing Tags to Disk...', updated.title);
+        const success = await desktopBridge.saveTagsToAudioFile(updated.filePath, {
+          title: updated.title,
+          artist: updated.artist,
+          album: updated.album,
+          year: updated.year,
+          genre: updated.genre,
+          coverArtUrl: updated.coverArt,
+          lyrics: updated.lrcLyrics,
         });
 
         if (success) {
-          actions.markTrackTagsSaved(currentUpdated.id);
-          notify.success('Embedded to Disk File', 'ID3v2 tags, high-res artwork, and synced lyrics baked into audio file & folder.');
+          actions.markTrackTagsSaved(updated.id);
+          notify.success('Embedded to Disk File', 'ID3v2/FLAC tags, studio artwork, and synced lyrics written directly.');
         } else {
           notify.success('Saved to Library', 'Tags preserved locally in persistent database.');
         }
-      } else if (currentUpdated.source === 'local_dir' || currentUpdated.filePath) {
-        await desktopBridge.writeTagsToDisk(currentUpdated, {
-          title: currentUpdated.title,
-          artist: currentUpdated.artist,
-          album: currentUpdated.album,
-          year: currentUpdated.year,
-          genre: currentUpdated.genre,
-          bpm: currentUpdated.bpm,
-          musicalKey: currentUpdated.musicalKey,
-          comment: currentUpdated.comment,
-          lrcLyrics: currentUpdated.lrcLyrics,
-          coverArt: currentUpdated.coverArt,
+      } else if (updated.source === 'local_dir' || updated.filePath) {
+        await desktopBridge.writeTagsToDisk(updated, {
+          title: updated.title,
+          artist: updated.artist,
+          album: updated.album,
+          year: updated.year,
+          genre: updated.genre,
+          bpm: updated.bpm,
+          musicalKey: updated.musicalKey,
+          comment: updated.comment,
+          lrcLyrics: updated.lrcLyrics,
+          coverArt: updated.coverArt,
         });
-        actions.markTrackTagsSaved(currentUpdated.id);
+        actions.markTrackTagsSaved(updated.id);
         notify.success('Saved to Disk File', 'Tags and synced lyrics saved.');
       } else {
-        actions.markTrackTagsSaved(currentUpdated.id);
-        notify.success('Saved to Library', 'Tags, high-res artwork, and synced lyrics saved.');
+        actions.markTrackTagsSaved(updated.id);
+        notify.success('Saved to Library', 'Tags, artwork, and synced lyrics saved.');
       }
     } catch (err: any) {
       notify.error('Save Failed', err?.message || 'Could not write ID3 tags.');
@@ -295,7 +339,7 @@ export function SmartIdentificationView() {
       await audioStorage.clearFingerprintCache();
       setCacheCount(0);
       setActiveResult(null);
-      notify.success('Cache Cleared', 'Smart Identification and fingerprint caches have been reset.');
+      notify.success('Cache Cleared', 'Smart Identification cache reset.');
     } catch (err: any) {
       notify.error('Cache Clear Error', err?.message || 'Could not reset local cache.');
     }
@@ -316,7 +360,7 @@ export function SmartIdentificationView() {
   };
 
   // Apply a manual search selection to the active track
-  const handleSelectManualCandidate = React.useCallback((meta: ResolvedMetadata) => {
+  const handleSelectManualCandidate = (meta: ResolvedMetadata) => {
     if (!activeTrack) return;
     const now = Date.now();
     const fakeResult: SmartIdentificationResult = {
@@ -342,12 +386,20 @@ export function SmartIdentificationView() {
       timestamp: now,
       fromCache: false,
       executionDurationMs: 120,
-      provenanceSummary: `Manual override via ${meta.sourceProvider.toUpperCase()}`,
+      provenanceSummary: `Manual search via ${meta.sourceProvider.toUpperCase()}`,
     };
     setActiveResult(fakeResult);
+    setChosenArtwork(meta.artwork);
     setManualResults([]);
     notify.success('Candidate Selected', `${meta.artist} — ${meta.title}`);
-  }, [activeTrack, manualQuery]);
+  };
+
+  const formatSec = (sec?: number) => {
+    if (!sec || sec <= 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  };
 
   return (
     <div id="smart-identification-view" className="space-y-6 pb-12">
@@ -360,10 +412,10 @@ export function SmartIdentificationView() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Smart Identification
+                Smart Identification Studio
               </h1>
               <p className="text-xs text-slate-400">
-                Zero-cost, client-side metadata resolution, 1400px artwork, ±5s audio matching, and synced LRC lyrics.
+                YouTube Music Innertube · Spotify Web Catalog · Apple Music 1400px Masters · LRCLIB Synced LRC
               </p>
             </div>
           </div>
@@ -390,7 +442,7 @@ export function SmartIdentificationView() {
           <button
             onClick={handleBatchIdentify}
             disabled={isIdentifying || checkedTrackIds.size === 0}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-orange-500/10 active:scale-95 transition-all disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-orange-500/10 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
           >
             <Zap className="h-4 w-4 fill-current" />
             <span>Batch Identify ({checkedTrackIds.size})</span>
@@ -400,11 +452,11 @@ export function SmartIdentificationView() {
 
       {/* Batch Progress Bar if Active */}
       {batchProgress && (
-        <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-4 animate-in fade-in space-y-2">
+        <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-4 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-orange-300">
             <span className="flex items-center gap-2">
               <RefreshCw className="h-3.5 w-3.5 animate-spin text-orange-400" />
-              Resolving Audio Metadata & Synced Lyrics...
+              Resolving via YouTube Music, Spotify & Apple Music...
             </span>
             <span>
               {batchProgress.completed} of {batchProgress.total} completed
@@ -423,7 +475,6 @@ export function SmartIdentificationView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column (5 Cols): Track Queue & Search Filter */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Controls Bar: Search & Filter */}
           <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 space-y-3">
             <div className="relative">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
@@ -431,35 +482,33 @@ export function SmartIdentificationView() {
                 type="text"
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
-                placeholder="Search tracks in queue..."
+                placeholder="Filter library tracks..."
                 className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
               />
             </div>
 
             <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    if (checkedTrackIds.size === displayedTracks.length) {
-                      setCheckedTrackIds(new Set());
-                    } else {
-                      setCheckedTrackIds(new Set(displayedTracks.map((t) => t.id)));
-                    }
-                  }}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white"
-                >
-                  {checkedTrackIds.size > 0 && checkedTrackIds.size === displayedTracks.length ? (
-                    <CheckSquare className="h-4 w-4 text-orange-400" />
-                  ) : (
-                    <Square className="h-4 w-4 text-slate-500" />
-                  )}
-                  <span>Select All ({displayedTracks.length})</span>
-                </button>
-              </div>
+              <button
+                onClick={() => {
+                  if (checkedTrackIds.size === displayedTracks.length) {
+                    setCheckedTrackIds(new Set());
+                  } else {
+                    setCheckedTrackIds(new Set(displayedTracks.map((t) => t.id)));
+                  }
+                }}
+                className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+              >
+                {checkedTrackIds.size > 0 && checkedTrackIds.size === displayedTracks.length ? (
+                  <CheckSquare className="h-4 w-4 text-orange-400" />
+                ) : (
+                  <Square className="h-4 w-4 text-slate-500" />
+                )}
+                <span>Select All ({displayedTracks.length})</span>
+              </button>
 
               <button
                 onClick={() => setFilterDirtyOnly(!filterDirtyOnly)}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                   filterDirtyOnly
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     : 'text-slate-400 hover:text-slate-200'
@@ -485,13 +534,12 @@ export function SmartIdentificationView() {
                   <div
                     key={track.id}
                     onClick={() => setSelectedTrackId(track.id)}
-                    className={`group flex items-center justify-between gap-3 p-2.5 rounded-xl border transition-all cursor-pointer ${
+                    className={`group flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-orange-500/50 bg-orange-500/10 shadow-sm'
-                        : 'border-slate-800/60 bg-slate-900/30 hover:border-slate-700 hover:bg-slate-900/70'
+                        ? 'bg-orange-500/10 border-orange-500/50 shadow-sm'
+                        : 'bg-slate-900/40 border-slate-800/80 hover:bg-slate-800/60 hover:border-slate-700'
                     }`}
                   >
-                    {/* Checkbox */}
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
@@ -500,7 +548,7 @@ export function SmartIdentificationView() {
                         else next.add(track.id);
                         setCheckedTrackIds(next);
                       }}
-                      className="shrink-0 p-1 text-slate-500 hover:text-orange-400"
+                      className="shrink-0 p-1 text-slate-500 hover:text-orange-400 cursor-pointer"
                     >
                       {isChecked ? (
                         <CheckSquare className="h-4 w-4 text-orange-400" />
@@ -509,7 +557,6 @@ export function SmartIdentificationView() {
                       )}
                     </div>
 
-                    {/* Cover Art Thumbnail */}
                     <img
                       src={track.coverArt}
                       alt={track.title}
@@ -517,7 +564,6 @@ export function SmartIdentificationView() {
                       className="h-10 w-10 rounded-lg object-cover border border-slate-800 shrink-0 bg-slate-950"
                     />
 
-                    {/* Title & Artist */}
                     <div className="min-w-0 flex-1">
                       <p className={`text-xs font-bold truncate ${isSelected ? 'text-orange-300' : 'text-white'}`}>
                         {track.title}
@@ -525,7 +571,6 @@ export function SmartIdentificationView() {
                       <p className="text-[11px] text-slate-400 truncate">{track.artist}</p>
                     </div>
 
-                    {/* Status Badges */}
                     <div className="flex items-center gap-1.5 shrink-0">
                       {track.lrcLyrics && (
                         <span title="Synced LRC Lyrics Available" className="text-[10px] text-emerald-400">
@@ -549,15 +594,15 @@ export function SmartIdentificationView() {
           </div>
         </div>
 
-        {/* Right Column (7 Cols): 5-Stage Live Pipeline & Inspector */}
+        {/* Right Column (7 Cols): Master Studio Inspector & Diff Matrix */}
         <div className="lg:col-span-7 space-y-5">
           {activeTrack ? (
             <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-5">
               {/* Active Track Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <img
-                    src={activeResult?.metadata.artwork?.url || activeTrack.coverArt}
+                    src={chosenArtwork?.url || activeResult?.metadata.artwork?.url || activeTrack.coverArt}
                     alt={activeTrack.title}
                     className="h-14 w-14 rounded-xl object-cover border border-slate-800 shadow-md shrink-0 bg-slate-950"
                   />
@@ -573,35 +618,32 @@ export function SmartIdentificationView() {
                       )}
                     </div>
                     <p className="text-xs text-slate-400 truncate">
-                      {activeResult?.metadata.artist || activeTrack.artist} •{' '}
+                      {activeResult?.metadata.artist || activeTrack.artist} ·{' '}
                       {activeResult?.metadata.album || activeTrack.album}
                     </p>
                   </div>
                 </div>
 
-                {/* Main 1-Click Identify Button */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => handleIdentifyActiveTrack(true)}
-                    disabled={isIdentifying}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50"
-                  >
-                    <Sparkles className={`h-4 w-4 ${isIdentifying ? 'animate-spin' : ''}`} />
-                    <span>{isIdentifying ? 'Identifying...' : 'Run Smart Identification'}</span>
-                  </button>
-                </div>
+                <button
+                  onClick={() => handleIdentifyActiveTrack(true)}
+                  disabled={isIdentifying}
+                  className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  <Sparkles className={`h-4 w-4 ${isIdentifying ? 'animate-spin' : ''}`} />
+                  <span>{isIdentifying ? 'Identifying...' : 'Identify Track'}</span>
+                </button>
               </div>
 
-              {/* 5-Stage Live Pipeline Stepper */}
+              {/* Sequential Pipeline Stepper */}
               <div className="space-y-2 rounded-xl bg-slate-950/80 border border-slate-800/80 p-3.5">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-2">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-400 mb-1">
                   <span className="flex items-center gap-1.5">
                     <Sliders className="h-3.5 w-3.5 text-orange-400" />
-                    5-Stage Sequential Pipeline Status
+                    Multi-Provider Pipeline
                   </span>
                   {activeResult?.fromCache && (
                     <span className="text-[10px] text-emerald-400 font-mono font-normal">
-                      Cached • Instant Recall (0ms)
+                      Cached • Instant Recall
                     </span>
                   )}
                 </div>
@@ -609,10 +651,10 @@ export function SmartIdentificationView() {
                 <div className="grid grid-cols-5 gap-1.5">
                   {[
                     { stage: 1 as IdentificationStage, label: '1. Normalization' },
-                    { stage: 2 as IdentificationStage, label: '2. Metadata & Art' },
-                    { stage: 3 as IdentificationStage, label: '3. Audio Match' },
+                    { stage: 2 as IdentificationStage, label: '2. YTM / Spotify / Apple' },
+                    { stage: 3 as IdentificationStage, label: '3. Audio Verification' },
                     { stage: 4 as IdentificationStage, label: '4. Synced LRC' },
-                    { stage: 5 as IdentificationStage, label: '5. Local Cache' },
+                    { stage: 5 as IdentificationStage, label: '5. Disk / Cache' },
                   ].map((s) => {
                     const status: StageStatus =
                       activeResult?.stageStatuses[s.stage] ||
@@ -651,67 +693,122 @@ export function SmartIdentificationView() {
                 </div>
               </div>
 
-              {/* Stage Details Inspection Panels */}
+              {/* Resolved Results & Comparison Matrix */}
               {activeResult ? (
                 <div className="space-y-4">
-                  {/* Stage 1 & 2: Resolved Canonical Metadata */}
+                  {/* Multi-Source Cover Art Carousel */}
+                  {activeResult.metadata.alternativeArtworks && activeResult.metadata.alternativeArtworks.length > 0 && (
+                    <div className="rounded-xl bg-slate-950 border border-slate-800 p-4">
+                      <SmartIdArtworkPicker
+                        artworks={activeResult.metadata.alternativeArtworks}
+                        selectedUrl={chosenArtwork?.url || activeResult.metadata.artwork?.url || null}
+                        onSelect={(art) => setChosenArtwork(art)}
+                      />
+                    </div>
+                  )}
+
+                  {/* Before vs After Comparison Matrix with Selective Checkboxes */}
                   <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-300 border-b border-slate-800 pb-2">
                       <span className="flex items-center gap-1.5">
                         <Tag className="h-3.5 w-3.5 text-orange-400" />
-                        Stage 2: Canonical Metadata ({activeResult.metadata.sourceProvider.toUpperCase()})
+                        Before vs. After Metadata Comparison
                       </span>
-                      {activeResult.metadata.artwork?.isHighRes && (
-                        <span className="rounded bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-300 font-mono">
-                          1400x1400 High-Res
-                        </span>
-                      )}
+                      <span className="text-[11px] text-slate-500 font-normal">
+                        Toggle checkboxes to selectively overwrite tags
+                      </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                      <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                        <span className="block text-[10px] text-slate-500 font-bold uppercase">Canonical Title</span>
-                        <span className="font-bold text-white truncate block">{activeResult.metadata.title}</span>
+                    <div className="space-y-2 text-xs">
+                      {/* Title Diff */}
+                      <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
+                        <input
+                          type="checkbox"
+                          checked={selectedFields.title}
+                          onChange={(e) => setSelectedFields({ ...selectedFields, title: e.target.checked })}
+                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                        />
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Title</div>
+                        <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="truncate text-slate-400 line-through decoration-rose-500/60">
+                            {activeTrack.title}
+                          </div>
+                          <div className="truncate font-bold text-emerald-400">
+                            {activeResult.metadata.title}
+                          </div>
+                        </div>
                       </div>
-                      <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                        <span className="block text-[10px] text-slate-500 font-bold uppercase">Artist</span>
-                        <span className="font-bold text-white truncate block">{activeResult.metadata.artist}</span>
+
+                      {/* Artist Diff */}
+                      <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
+                        <input
+                          type="checkbox"
+                          checked={selectedFields.artist}
+                          onChange={(e) => setSelectedFields({ ...selectedFields, artist: e.target.checked })}
+                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                        />
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Artist</div>
+                        <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="truncate text-slate-400 line-through decoration-rose-500/60">
+                            {activeTrack.artist}
+                          </div>
+                          <div className="truncate font-bold text-emerald-400">
+                            {activeResult.metadata.artist}
+                          </div>
+                        </div>
                       </div>
-                      <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                        <span className="block text-[10px] text-slate-500 font-bold uppercase">Album</span>
-                        <span className="font-bold text-white truncate block">{activeResult.metadata.album}</span>
+
+                      {/* Album Diff */}
+                      <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
+                        <input
+                          type="checkbox"
+                          checked={selectedFields.album}
+                          onChange={(e) => setSelectedFields({ ...selectedFields, album: e.target.checked })}
+                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                        />
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Album</div>
+                        <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="truncate text-slate-400 line-through decoration-rose-500/60">
+                            {activeTrack.album || '—'}
+                          </div>
+                          <div className="truncate font-bold text-emerald-400">
+                            {activeResult.metadata.album}
+                          </div>
+                        </div>
                       </div>
-                      <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                        <span className="block text-[10px] text-slate-500 font-bold uppercase">Year / Genre</span>
-                        <span className="font-bold text-white truncate block">
-                          {activeResult.metadata.year || '—'} {activeResult.metadata.genre ? `• ${activeResult.metadata.genre}` : ''}
-                        </span>
+
+                      {/* Year & Genre Diff */}
+                      <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
+                        <input
+                          type="checkbox"
+                          checked={selectedFields.year}
+                          onChange={(e) => setSelectedFields({ ...selectedFields, year: e.target.checked })}
+                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                        />
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Year / Genre</div>
+                        <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="truncate text-slate-400">
+                            {activeTrack.year || '—'} {activeTrack.genre ? `· ${activeTrack.genre}` : ''}
+                          </div>
+                          <div className="truncate font-bold text-emerald-400">
+                            {activeResult.metadata.year || activeTrack.year || '—'}{' '}
+                            {activeResult.metadata.genre ? `· ${activeResult.metadata.genre}` : ''}
+                          </div>
+                        </div>
                       </div>
                     </div>
-
-                    {/* Cleaned String Regex Breakdown (Stage 1 info) */}
-                    {activeResult.normalized.noiseRemoved.length > 0 && (
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                        <span className="text-slate-500">Regex stripped:</span>
-                        {activeResult.normalized.noiseRemoved.map((n, i) => (
-                          <span key={i} className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-slate-300">
-                            {n}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
 
-                  {/* Stage 3: Matched Audio Source with Duration Verification */}
+                  {/* Stage 3: Matched Audio Source Verification */}
                   {activeResult.audioSource && (
                     <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-2.5">
                       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                         <span className="flex items-center gap-1.5">
                           <Radio className="h-3.5 w-3.5 text-rose-400" />
-                          Stage 3: Matched Audio Source ({activeResult.audioSource.sourceEndpoint})
+                          Audio Stream Verification (YouTube Music)
                         </span>
-                        <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-300">
-                          {activeResult.audioSource.confidenceScore}% Score
+                        <span className="text-[11px] font-mono text-emerald-400 font-semibold">
+                          {activeResult.audioSource.isExactDurationMatch ? '✓ Exact Duration Match' : 'Tolerance Matched'}
                         </span>
                       </div>
 
@@ -719,15 +816,12 @@ export function SmartIdentificationView() {
                         <div className="min-w-0">
                           <p className="font-bold text-white truncate">{activeResult.audioSource.title}</p>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {activeResult.audioSource.channelTitle}{' '}
-                            {activeResult.audioSource.isTopicChannel && (
-                              <span className="text-amber-400 font-bold ml-1">★ Topic Channel Verified</span>
-                            )}
+                            {activeResult.audioSource.channelTitle} · Verified Video ID: {activeResult.audioSource.videoId}
                           </p>
                         </div>
                         <div className="text-right shrink-0 text-[11px] font-mono">
                           <span className={activeResult.audioSource.isExactDurationMatch ? 'text-emerald-400' : 'text-amber-400'}>
-                            ±{activeResult.audioSource.durationDiffSec}s diff
+                            {formatSec(activeTrack.duration)} vs {formatSec(activeResult.audioSource.durationSec)} (±{activeResult.audioSource.durationDiffSec}s delta)
                           </span>
                         </div>
                       </div>
@@ -740,15 +834,15 @@ export function SmartIdentificationView() {
                       <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                         <span className="flex items-center gap-1.5">
                           <FileText className="h-3.5 w-3.5 text-emerald-400" />
-                          Stage 4: Synced LRC Lyrics ({activeResult.lyrics.sourceProvider.toUpperCase()})
+                          Synced Lyrics (LRCLIB)
                         </span>
                         <span className="text-[10px] text-emerald-400 font-mono">
                           {activeResult.lyrics.parsedLines.length} Timestamped Lines
                         </span>
                       </div>
 
-                      <div className="max-h-24 overflow-y-auto font-mono text-[11px] text-slate-300 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60 space-y-1">
-                        {activeResult.lyrics.parsedLines.slice(0, 8).map((line, idx) => {
+                      <div className="max-h-24 overflow-y-auto font-mono text-[11px] text-slate-300 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60 space-y-1 scrollbar-spotify">
+                        {activeResult.lyrics.parsedLines.slice(0, 10).map((line, idx) => {
                           const m = Math.floor(line.timeMs / 60000);
                           const s = ((line.timeMs % 60000) / 1000).toFixed(2).padStart(5, '0');
                           return (
@@ -762,42 +856,40 @@ export function SmartIdentificationView() {
                     </div>
                   )}
 
-                  {/* Action Buttons: Apply, Embed, Save */}
+                  {/* Action Buttons: Apply & Embed */}
                   <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                     <button
                       onClick={handleApplyResult}
-                      className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-white transition-colors"
+                      className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-white transition-colors cursor-pointer"
                     >
                       <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                      <span>Apply to Track</span>
+                      <span>Apply to Library</span>
                     </button>
 
                     <button
                       onClick={handleSaveAndEmbedId3}
-                      className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md shadow-orange-500/20 active:scale-95 transition-all"
+                      className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
                     >
                       <Save className="h-4 w-4" />
-                      <span>Embed & Save ID3 to Disk</span>
+                      <span>Embed & Save to Disk</span>
                     </button>
                   </div>
                 </div>
               ) : (
-                /* Idle Prompt when no active resolution */
                 <div className="p-8 text-center rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-3">
-                  <Disc className="h-8 w-8 text-orange-400 mx-auto opacity-80 animate-spin-slow" />
-                  <p className="text-xs text-slate-400">
-                    Click <strong>Run Smart Identification</strong> to execute the 5-stage Spotube resolution pipeline
-                    on this track.
+                  <Disc className="h-8 w-8 text-orange-400 mx-auto opacity-80" />
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    Click <strong>Identify Track</strong> to execute the YouTube Music + Spotify + Apple Music resolution pipeline.
                   </p>
                 </div>
               )}
 
-              {/* Manual Search Sandbox (Optional Overrides) */}
+              {/* Direct Search Sandbox */}
               <div className="border-t border-slate-800 pt-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-400">
                   <span className="flex items-center gap-1.5">
                     <Search className="h-3.5 w-3.5 text-slate-400" />
-                    Direct Search Sandbox (300ms Debounce)
+                    Direct Search Sandbox (YouTube Music, Spotify, Apple)
                   </span>
                   {isSearchingManual && <span className="text-[10px] text-orange-400 animate-pulse">Searching...</span>}
                 </div>
@@ -805,7 +897,7 @@ export function SmartIdentificationView() {
                   type="text"
                   value={manualQuery}
                   onChange={(e) => handleManualSearchChange(e.target.value)}
-                  placeholder="Type song title or artist to manually search public APIs..."
+                  placeholder="Type song title or artist to manually query..."
                   className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
                 />
 
@@ -828,7 +920,7 @@ export function SmartIdentificationView() {
                           <div className="min-w-0 text-xs">
                             <p className="font-bold text-white truncate">{cand.title}</p>
                             <p className="text-[11px] text-slate-400 truncate">
-                              {cand.artist} • {cand.album} ({cand.sourceProvider.toUpperCase()})
+                              {cand.artist} · {cand.album} ({cand.sourceProvider.toUpperCase()})
                             </p>
                           </div>
                         </div>
@@ -841,7 +933,7 @@ export function SmartIdentificationView() {
             </div>
           ) : (
             <div className="p-12 text-center text-xs text-slate-500 rounded-2xl border border-dashed border-slate-800">
-              Select a track from the list on the left to inspect and run Smart Identification.
+              Select a track from the library to inspect and run Smart Identification.
             </div>
           )}
         </div>

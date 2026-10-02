@@ -1,11 +1,11 @@
 /**
  * API Connector Services for Smart Identification Engine
  * Zero-cost, unauthenticated public API connectors:
- * - Spotify Public Web API / Guest Token
- * - MusicBrainz & Cover Art Archive
- * - Apple Music / iTunes & Deezer
- * - YouTube / Invidious / Piped Audio Source Matching with ±5s Duration Verification
+ * - YouTube Music Innertube API (WEB_REMIX Client - 100% catalog coverage)
+ * - Spotify Public Web API / Guest Token & Search Proxy
+ * - Apple Music / iTunes Search (1400x1400 Studio Master Artwork)
  * - LRCLIB Synced Lyrics Engine
+ * - MusicBrainz (Optional secondary fallback)
  */
 
 import {
@@ -18,26 +18,10 @@ import {
 import {
   jaroWinklerSimilarity,
   levenshteinSimilarity,
-  isDurationWithinTolerance,
   sanitizeForMatching,
 } from './normalization';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
-
-// Public Invidious and Piped instance mirrors with automatic rotation
-const INVIDIOUS_INSTANCES = [
-  'https://inv.nadeko.net',
-  'https://invidious.nerdvpn.de',
-  'https://yt.artemislena.eu',
-  'https://invidious.drgns.space',
-  'https://invidious.jing.rocks',
-];
-
-const PIPED_INSTANCES = [
-  'https://pipedapi.kavin.rocks',
-  'https://api.piped.private.coffee',
-  'https://piped-api.garudalinux.org',
-];
 
 // Guest token cache for Spotify
 let cachedSpotifyGuestToken: { token: string; expiresAt: number } | null = null;
@@ -47,7 +31,109 @@ let cachedSpotifyGuestToken: { token: string; expiresAt: number } | null = null;
 // ============================================================================
 
 /**
- * 1. Spotify Public Web API Connector (Spotube-style zero-cost guest token)
+ * 1. YouTube Music Innertube Connector (`WEB_REMIX` client)
+ * Zero-cost, unauthenticated official song catalog search.
+ * Extremely high hit-rate for Desi, regional, OST, bootlegs, and unreleased singles.
+ */
+export async function queryYouTubeMusic(
+  title: string,
+  artist?: string,
+  targetDurationSec?: number
+): Promise<(ResolvedMetadata & { ytmVideoId?: string }) | null> {
+  if (!title) return null;
+
+  try {
+    const cleanT = title.trim();
+    const cleanA = (artist || '').trim();
+    const queryTerm = cleanA ? `${cleanA} ${cleanT}` : cleanT;
+
+    let items: any[] = [];
+
+    // Attempt via Next.js server proxy first (avoids browser CORS)
+    try {
+      const proxyRes = await fetch('/api/remote/ytm-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: queryTerm }),
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (proxyRes.ok) {
+        const json = await proxyRes.json();
+        if (Array.isArray(json.results) && json.results.length > 0) {
+          items = json.results;
+        }
+      }
+    } catch {
+      // Fallback
+    }
+
+    if (items.length === 0) return null;
+
+    // Pick candidate with closest duration and title similarity
+    let best = items[0];
+    let bestScore = -1;
+
+    for (const item of items) {
+      const itemTitle = item.title || '';
+      const itemArtist = item.artist || '';
+      const itemDur = item.durationSec || 0;
+
+      const titleSim = jaroWinklerSimilarity(itemTitle, cleanT);
+      const artistSim = cleanA ? jaroWinklerSimilarity(itemArtist, cleanA) : 0.8;
+
+      let durScore = 1.0;
+      if (targetDurationSec && targetDurationSec > 0 && itemDur > 0) {
+        const diff = Math.abs(itemDur - targetDurationSec);
+        if (diff <= 3.0) {
+          durScore = 1.0;
+        } else if (diff <= 8.0) {
+          durScore = 0.8;
+        } else {
+          durScore = 0.4;
+        }
+      }
+
+      const score = titleSim * 0.5 + artistSim * 0.25 + durScore * 0.25;
+      if (score > bestScore) {
+        bestScore = score;
+        best = item;
+      }
+    }
+
+    let artwork: SmartArtwork | null = null;
+    if (best.thumbnailUrl) {
+      artwork = {
+        url: best.thumbnailUrl,
+        width: 1080,
+        height: 1080,
+        source: 'ytm',
+        isHighRes: true,
+      };
+    }
+
+    return {
+      title: best.title || title,
+      artist: best.artist || (artist || 'Unknown Artist'),
+      album: best.album || best.title || title,
+      artists: [best.artist || (artist || 'Unknown Artist')],
+      duration: best.durationSec || undefined,
+      artwork,
+      alternativeArtworks: artwork ? [artwork] : [],
+      sourceProvider: 'ytm',
+      sourceConfidence: Math.round(Math.max(65, Math.min(99, bestScore * 100))),
+      ytmVideoId: best.videoId,
+      externalUrl: `https://music.youtube.com/watch?v=${best.videoId}`,
+    };
+  } catch (err) {
+    console.warn('YouTube Music connector error:', err);
+    return null;
+  }
+}
+
+/**
+ * 2. Spotify Public Web API Connector (Spotube-style zero-cost guest token)
+ * Fetches standardized metadata, ISRC codes, and 640x640 album artwork.
  */
 export async function querySpotifyPublic(
   title: string,
@@ -63,14 +149,14 @@ export async function querySpotifyPublic(
     if (cachedSpotifyGuestToken && cachedSpotifyGuestToken.expiresAt > now + 60000) {
       token = cachedSpotifyGuestToken.token;
     } else {
-      // Fetch fresh anonymous guest token directly or via local proxy
+      // Fetch fresh anonymous guest token
       try {
         const tokenRes = await fetch(
           'https://open.spotify.com/get_access_token?reason=transport&productType=web_player',
           {
             headers: {
               'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
             },
             signal: AbortSignal.timeout(4000),
           }
@@ -84,7 +170,7 @@ export async function querySpotifyPublic(
           }
         }
       } catch {
-        // Direct browser CORS fallback to zero-cost local route if available
+        // Direct browser CORS fallback to local route
         try {
           const proxyRes = await fetch('/api/remote/spotify-public?action=token', {
             signal: AbortSignal.timeout(3500),
@@ -102,28 +188,51 @@ export async function querySpotifyPublic(
       }
     }
 
-    if (!token) return null;
-
-    // Issue Search Query: q=track:{title} artist:{artist}
     const cleanT = title.trim();
     const cleanA = (artist || '').trim();
     const queryTerm = cleanA ? `track:${cleanT} artist:${cleanA}` : `track:${cleanT}`;
 
-    const searchUrl = `https://api.spotify.com/v1/search?type=track&limit=5&q=${encodeURIComponent(
-      queryTerm
-    )}`;
+    let items: any[] = [];
 
-    const res = await fetch(searchUrl, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      signal: AbortSignal.timeout(5000),
-    });
+    // Attempt direct search if token exists
+    if (token) {
+      try {
+        const searchUrl = `https://api.spotify.com/v1/search?type=track&limit=5&q=${encodeURIComponent(
+          queryTerm
+        )}`;
 
-    if (!res.ok) return null;
+        const res = await fetch(searchUrl, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(4500),
+        });
 
-    const data = await res.json();
-    const items = data?.tracks?.items;
+        if (res.ok) {
+          const data = await res.json();
+          items = data?.tracks?.items || [];
+        }
+      } catch {
+        // Direct call failed (possible CORS in browser)
+      }
+    }
+
+    // Server-side proxy fallback
+    if (items.length === 0) {
+      try {
+        const proxyRes = await fetch(
+          `/api/remote/spotify-public?action=search&q=${encodeURIComponent(
+            cleanA ? `${cleanA} ${cleanT}` : cleanT
+          )}`,
+          { signal: AbortSignal.timeout(4500) }
+        );
+        if (proxyRes.ok) {
+          const data = await proxyRes.json();
+          items = data?.tracks?.items || [];
+        }
+      } catch {
+        // Proxy failed
+      }
+    }
+
     if (!Array.isArray(items) || items.length === 0) return null;
 
     // Select candidate matching closest title & artist
@@ -139,27 +248,6 @@ export async function querySpotifyPublic(
       if (score > bestScore) {
         bestScore = score;
         best = item;
-      }
-    }
-
-    if (bestScore < 0.55 && cleanA) {
-      // Low confidence on exact query, try fallback without strict field filters
-      const relaxRes = await fetch(
-        `https://api.spotify.com/v1/search?type=track&limit=4&q=${encodeURIComponent(
-          `${cleanA} ${cleanT}`
-        )}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(4000),
-        }
-      );
-      if (relaxRes.ok) {
-        const relaxData = await relaxRes.json();
-        const relaxItems = relaxData?.tracks?.items;
-        if (Array.isArray(relaxItems) && relaxItems.length > 0) {
-          best = relaxItems[0];
-          bestScore = 0.75;
-        }
       }
     }
 
@@ -211,149 +299,8 @@ export async function querySpotifyPublic(
 }
 
 /**
- * 2. Fallback A — MusicBrainz & Cover Art Archive Connector
- */
-export async function queryMusicBrainz(
-  title: string,
-  artist?: string
-): Promise<ResolvedMetadata | null> {
-  if (!title) return null;
-
-  try {
-    const cleanT = title.trim();
-    const cleanA = (artist || '').trim();
-
-    // Query recording endpoint
-    let queryParam = cleanA
-      ? `recording:"${cleanT}" AND artist:"${cleanA}"`
-      : `recording:"${cleanT}"`;
-
-    const url = `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(
-      queryParam
-    )}&fmt=json&limit=5`;
-
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent': 'BajaateRahoSmartIdentifier/2.6 (https://github.com/bajaate-raho)',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(6000),
-    });
-
-    if (!res.ok) return null;
-
-    const data = await res.json();
-    const recordings = data.recordings;
-    if (!Array.isArray(recordings) || recordings.length === 0) return null;
-
-    // Fuzzy String Matching on title and artist
-    let bestRec = recordings[0];
-    let bestScore = -1;
-
-    for (const rec of recordings) {
-      const recTitle = rec.title || '';
-      const recArtist =
-        rec['artist-credit']?.map((ac: any) => ac.name || ac.artist?.name).join(', ') || '';
-      const tScore = jaroWinklerSimilarity(recTitle, cleanT);
-      const aScore = cleanA ? jaroWinklerSimilarity(recArtist, cleanA) : 0.8;
-      const composite = tScore * 0.65 + aScore * 0.35;
-      if (composite > bestScore) {
-        bestScore = composite;
-        bestRec = rec;
-      }
-    }
-
-    if (bestScore < 0.5) return null;
-
-    const resolvedTitle = bestRec.title || title;
-    const resolvedArtists = (bestRec['artist-credit'] || []).map(
-      (ac: any) => ac.name || ac.artist?.name
-    );
-    const resolvedArtist = resolvedArtists.join(', ') || (artist || 'Unknown Artist');
-
-    // Find first valid release with ID
-    const releases: any[] = bestRec.releases || [];
-    const releaseObj = releases[0];
-    const albumTitle = releaseObj?.title || resolvedTitle;
-    let releaseYear: number | undefined;
-
-    if (releaseObj?.date) {
-      const y = parseInt(releaseObj.date.slice(0, 4), 10);
-      if (!isNaN(y)) releaseYear = y;
-    } else if (bestRec['first-release-date']) {
-      const y = parseInt(bestRec['first-release-date'].slice(0, 4), 10);
-      if (!isNaN(y)) releaseYear = y;
-    }
-
-    // Query Cover Art Archive for high-res artwork using release MBID
-    let bestArt: SmartArtwork | null = null;
-    const alternativeArtworks: SmartArtwork[] = [];
-
-    const releaseMbid = releaseObj?.id;
-    const releaseGroupMbid = releaseObj?.['release-group']?.id;
-
-    const mbidToQuery = releaseMbid || releaseGroupMbid;
-    if (mbidToQuery) {
-      const caaUrl = releaseMbid
-        ? `https://coverartarchive.org/release/${releaseMbid}`
-        : `https://coverartarchive.org/release-group/${releaseGroupMbid}`;
-
-      try {
-        const caaRes = await fetch(caaUrl, { signal: AbortSignal.timeout(4000) });
-        if (caaRes.ok) {
-          const caaData = await caaRes.json();
-          const caaImages = caaData.images || [];
-          if (caaImages.length > 0) {
-            const front = caaImages.find((img: any) => img.front) || caaImages[0];
-            if (front.image) {
-              bestArt = {
-                url: front.image,
-                width: 1200,
-                height: 1200,
-                source: 'coverartarchive',
-                isHighRes: true,
-              };
-            }
-            caaImages.slice(0, 3).forEach((img: any) => {
-              if (img.image && img.image !== bestArt?.url) {
-                alternativeArtworks.push({
-                  url: img.thumbnails?.large || img.image,
-                  width: 500,
-                  height: 500,
-                  source: 'coverartarchive',
-                  isHighRes: false,
-                });
-              }
-            });
-          }
-        }
-      } catch {
-        // CAA lookup skipped
-      }
-    }
-
-    return {
-      title: resolvedTitle,
-      artist: resolvedArtist,
-      album: albumTitle,
-      artists: resolvedArtists.length > 0 ? resolvedArtists : [resolvedArtist],
-      year: releaseYear,
-      isrc: bestRec.isrcs?.[0],
-      artwork: bestArt,
-      alternativeArtworks,
-      sourceProvider: 'musicbrainz',
-      sourceConfidence: Math.round(bestScore * 100),
-      musicbrainzId: bestRec.id,
-    };
-  } catch (err) {
-    console.warn('MusicBrainz metadata connector error:', err);
-    return null;
-  }
-}
-
-/**
- * 3. Fallback B — Apple Music (iTunes Search API) Connector
- * 100% Zero-Cost, unauthenticated, full CORS browser support, high-res 1400x1400 artwork.
+ * 3. Apple Music / iTunes Search API Connector
+ * 100% Zero-Cost, unauthenticated, full CORS browser support, delivers 1400x1400+ Studio Master Artwork.
  */
 export async function queryItunesPublic(
   title: string,
@@ -397,10 +344,10 @@ export async function queryItunesPublic(
       let durScore = 1.0;
       if (targetDurationSec && targetDurationSec > 0 && itemDurSec > 0) {
         const diff = Math.abs(itemDurSec - targetDurationSec);
-        if (diff <= 5.0) {
+        if (diff <= 4.0) {
           durScore = 1.0;
-        } else if (diff <= 12.0) {
-          durScore = 0.7;
+        } else if (diff <= 10.0) {
+          durScore = 0.75;
         } else {
           durScore = 0.4;
         }
@@ -464,9 +411,9 @@ export async function queryItunesPublic(
 }
 
 /**
- * 4. Fallback B (Alternative) — Deezer Public Search API Connector
+ * 4. MusicBrainz & Cover Art Archive (Secondary Fallback)
  */
-export async function queryDeezerPublic(
+export async function queryMusicBrainz(
   title: string,
   artist?: string
 ): Promise<ResolvedMetadata | null> {
@@ -475,43 +422,47 @@ export async function queryDeezerPublic(
   try {
     const cleanT = title.trim();
     const cleanA = (artist || '').trim();
-    const queryTerm = cleanA ? `${cleanA} ${cleanT}` : cleanT;
 
-    const res = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(queryTerm)}&limit=4`, {
-      signal: AbortSignal.timeout(5000),
+    const queryParam = cleanA
+      ? `recording:"${cleanT}" AND artist:"${cleanA}"`
+      : `recording:"${cleanT}"`;
+
+    const url = `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(
+      queryParam
+    )}&fmt=json&limit=3`;
+
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'BajaateRahoSmartIdentifier/3.0 (https://github.com/bajaate-raho)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(4500),
     });
 
     if (!res.ok) return null;
 
     const data = await res.json();
-    const items = data.data;
-    if (!Array.isArray(items) || items.length === 0) return null;
+    const recordings = data.recordings;
+    if (!Array.isArray(recordings) || recordings.length === 0) return null;
 
-    const best = items[0];
-    const coverUrl = best.album?.cover_xl || best.album?.cover_big || best.album?.cover_medium;
-
-    let bestArt: SmartArtwork | null = null;
-    if (coverUrl) {
-      bestArt = {
-        url: coverUrl,
-        width: 1000,
-        height: 1000,
-        source: 'deezer',
-        isHighRes: true,
-      };
-    }
+    const bestRec = recordings[0];
+    const resolvedTitle = bestRec.title || title;
+    const resolvedArtists = (bestRec['artist-credit'] || []).map(
+      (ac: any) => ac.name || ac.artist?.name
+    );
+    const resolvedArtist = resolvedArtists.join(', ') || (artist || 'Unknown Artist');
+    const releases: any[] = bestRec.releases || [];
+    const releaseObj = releases[0];
 
     return {
-      title: best.title || title,
-      artist: best.artist?.name || (artist || 'Unknown Artist'),
-      album: best.album?.title || best.title,
-      artists: [best.artist?.name || (artist || 'Unknown Artist')],
-      bpm: best.bpm ? Math.round(best.bpm) : undefined,
-      trackNumber: typeof best.track_position === 'number' && best.track_position > 0 ? best.track_position : undefined,
-      duration: typeof best.duration === 'number' && best.duration > 0 ? best.duration : undefined,
-      artwork: bestArt,
-      sourceProvider: 'deezer',
-      sourceConfidence: 85,
+      title: resolvedTitle,
+      artist: resolvedArtist,
+      album: releaseObj?.title || resolvedTitle,
+      artists: resolvedArtists.length > 0 ? resolvedArtists : [resolvedArtist],
+      artwork: null,
+      sourceProvider: 'musicbrainz',
+      sourceConfidence: 70,
+      musicbrainzId: bestRec.id,
     };
   } catch {
     return null;
@@ -519,175 +470,120 @@ export async function queryDeezerPublic(
 }
 
 /**
- * Cascading Metadata & Artwork Resolution (Spotify -> MusicBrainz -> iTunes -> Deezer)
+ * Multi-Source Composite Resolution Engine
+ * Runs YouTube Music, Spotify, and Apple Music concurrently to construct the ultimate metadata payload:
+ * - Discovery & Catalog breadth: YouTube Music + Spotify
+ * - Studio Master Artwork (1400x1400): Apple Music
+ * - Complete alternative artwork carousel (Apple, Spotify, YTM)
  */
 export async function resolveMetadataCascading(
   title: string,
   artist?: string,
   durationSec?: number
 ): Promise<ResolvedMetadata> {
-  // 1. Primary: Spotify Public Web API / Guest Token
-  const spotifyMatch = await querySpotifyPublic(title, artist);
-  if (spotifyMatch && spotifyMatch.sourceConfidence >= 75 && spotifyMatch.artwork) {
-    return spotifyMatch;
-  }
+  // Fire queries in parallel across the giants
+  const [ytmResult, spotifyResult, itunesResult] = await Promise.allSettled([
+    queryYouTubeMusic(title, artist, durationSec),
+    querySpotifyPublic(title, artist),
+    queryItunesPublic(title, artist, durationSec),
+  ]);
 
-  // 2. Fallback A: MusicBrainz & Cover Art Archive
-  const mbMatch = await queryMusicBrainz(title, artist);
-  if (mbMatch && mbMatch.sourceConfidence >= 75 && mbMatch.artwork) {
-    return mbMatch;
-  }
+  const ytm = ytmResult.status === 'fulfilled' ? ytmResult.value : null;
+  const spotify = spotifyResult.status === 'fulfilled' ? spotifyResult.value : null;
+  const itunes = itunesResult.status === 'fulfilled' ? itunesResult.value : null;
 
-  // 3. Fallback B: Apple Music / iTunes
-  const itunesMatch = await queryItunesPublic(title, artist, durationSec);
-  if (itunesMatch && itunesMatch.sourceConfidence >= 65) {
-    // If Spotify had good metadata but missing artwork, merge them
-    if (spotifyMatch && !spotifyMatch.artwork && itunesMatch.artwork) {
-      return {
-        ...spotifyMatch,
-        artwork: itunesMatch.artwork,
-        alternativeArtworks: itunesMatch.alternativeArtworks,
-      };
+  // Compile all discovered artworks into an interactive carousel
+  const allArtworks: SmartArtwork[] = [];
+  const seenUrls = new Set<string>();
+
+  const addArt = (art: SmartArtwork | null | undefined) => {
+    if (art && art.url && !seenUrls.has(art.url)) {
+      seenUrls.add(art.url);
+      allArtworks.push(art);
     }
-    return itunesMatch;
+  };
+
+  // 1. Apple Music 1400x1400 Studio Master is prioritized as highest visual fidelity
+  if (itunes?.artwork) addArt(itunes.artwork);
+  if (spotify?.artwork) addArt(spotify.artwork);
+  if (ytm?.artwork) addArt(ytm.artwork);
+
+  // Add lower-res variants
+  (itunes?.alternativeArtworks || []).forEach(addArt);
+  (spotify?.alternativeArtworks || []).forEach(addArt);
+  (ytm?.alternativeArtworks || []).forEach(addArt);
+
+  const primaryArtwork = allArtworks.length > 0 ? allArtworks[0] : null;
+
+  // Select canonical metadata based on highest confidence and cleanest formatting
+  if (spotify && spotify.sourceConfidence >= 75) {
+    return {
+      ...spotify,
+      artwork: primaryArtwork || spotify.artwork,
+      alternativeArtworks: allArtworks,
+      genre: spotify.genre || itunes?.genre,
+      year: spotify.year || itunes?.year,
+      ytmVideoId: ytm?.ytmVideoId,
+      itunesId: itunes?.itunesId,
+      sourceConfidence: Math.max(spotify.sourceConfidence, itunes?.sourceConfidence || 0),
+    };
   }
 
-  // 4. Fallback C: Deezer
-  const deezerMatch = await queryDeezerPublic(title, artist);
-  if (deezerMatch) {
-    return deezerMatch;
+  if (ytm && ytm.sourceConfidence >= 70) {
+    return {
+      ...ytm,
+      album: ytm.album || itunes?.album || spotify?.album || title,
+      genre: itunes?.genre || spotify?.genre,
+      year: itunes?.year || spotify?.year,
+      artwork: primaryArtwork || ytm.artwork,
+      alternativeArtworks: allArtworks,
+      spotifyId: spotify?.spotifyId,
+      itunesId: itunes?.itunesId,
+      isrc: spotify?.isrc,
+      sourceConfidence: Math.max(ytm.sourceConfidence, itunes?.sourceConfidence || 0),
+    };
   }
 
-  // If Spotify or MB returned partial result without art, return the best available
-  if (spotifyMatch) return spotifyMatch;
-  if (mbMatch) return mbMatch;
+  if (itunes && itunes.sourceConfidence >= 65) {
+    return {
+      ...itunes,
+      artwork: primaryArtwork || itunes.artwork,
+      alternativeArtworks: allArtworks,
+      ytmVideoId: ytm?.ytmVideoId,
+      spotifyId: spotify?.spotifyId,
+    };
+  }
 
-  // Generic fallback if all remote queries fail
+  // Fallback to secondary MusicBrainz if everything else failed
+  const mb = await queryMusicBrainz(title, artist);
+  if (mb) {
+    return {
+      ...mb,
+      artwork: primaryArtwork,
+      alternativeArtworks: allArtworks,
+    };
+  }
+
+  // Return base info if offline
   return {
     title: title || 'Unknown Title',
     artist: artist || 'Unknown Artist',
     album: title || 'Unknown Album',
     artists: [artist || 'Unknown Artist'],
-    artwork: null,
-    sourceProvider: 'itunes',
-    sourceConfidence: 40,
+    artwork: primaryArtwork,
+    alternativeArtworks: allArtworks,
+    sourceProvider: 'ytm',
+    sourceConfidence: 45,
   };
 }
 
 // ============================================================================
-// STAGE 3: AUDIO SOURCE MATCHING & DURATION VERIFICATION (YouTube/YTM/Invidious)
+// STAGE 3: AUDIO SOURCE MATCHING & DURATION VERIFICATION (YouTube Music)
 // ============================================================================
 
-export interface AudioCandidateRaw {
-  videoId: string;
-  title: string;
-  author: string;
-  durationSec: number;
-  thumbnailUrl?: string;
-  endpoint: 'youtube' | 'invidious' | 'piped';
-}
-
 /**
- * Helper to fetch candidates from Invidious public instances
- */
-async function fetchInvidiousCandidates(query: string): Promise<AudioCandidateRaw[]> {
-  for (const base of INVIDIOUS_INSTANCES) {
-    try {
-      const url = `${base}/api/v1/search?q=${encodeURIComponent(query)}&type=video&sort_by=relevance`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          return data.slice(0, 8).map((item: any) => ({
-            videoId: item.videoId,
-            title: item.title,
-            author: item.author || '',
-            durationSec: item.lengthSeconds || 0,
-            thumbnailUrl: item.videoThumbnails?.[0]?.url || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
-            endpoint: 'invidious',
-          }));
-        }
-      }
-    } catch {
-      // Continue to next mirror
-    }
-  }
-  return [];
-}
-
-/**
- * Helper to fetch candidates from Piped public instances
- */
-async function fetchPipedCandidates(query: string): Promise<AudioCandidateRaw[]> {
-  for (const base of PIPED_INSTANCES) {
-    try {
-      const url = `${base}/search?q=${encodeURIComponent(query)}&filter=videos`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
-      if (res.ok) {
-        const data = await res.json();
-        const items = data.items;
-        if (Array.isArray(items) && items.length > 0) {
-          return items.slice(0, 8).map((item: any) => {
-            const vidId = item.url ? item.url.replace('/watch?v=', '') : '';
-            return {
-              videoId: vidId,
-              title: item.title,
-              author: item.uploaderName || '',
-              durationSec: item.duration || 0,
-              thumbnailUrl: item.thumbnail || `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
-              endpoint: 'piped',
-            };
-          });
-        }
-      }
-    } catch {
-      // Continue to next mirror
-    }
-  }
-  return [];
-}
-
-/**
- * Helper to fetch candidates via internal YouTube search API route if public mirrors blocked
- */
-async function fetchInternalYoutubeCandidates(query: string, durationSec?: number): Promise<AudioCandidateRaw[]> {
-  try {
-    const res = await fetch('/api/youtube/search-by-lyrics', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        lyricsSnippet: query,
-        durationSec,
-        currentTitle: query,
-      }),
-      signal: AbortSignal.timeout(6000),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.data && json.data.youtubeVideoId) {
-        return [
-          {
-            videoId: json.data.youtubeVideoId,
-            title: json.data.youtubeTitle || query,
-            author: json.data.artist || 'YouTube Music',
-            durationSec: json.data.durationSec || durationSec || 200,
-            thumbnailUrl: json.data.coverArtUrl || `https://i.ytimg.com/vi/${json.data.youtubeVideoId}/hqdefault.jpg`,
-            endpoint: 'youtube',
-          },
-        ];
-      }
-    }
-  } catch {
-    // Fallback
-  }
-  return [];
-}
-
-/**
- * Stage 3: Match Metadata to Audio Stream Candidate with Duration Tolerance
- * Formula: Query = Canonical Artist + Canonical Title + "Audio"
- * Filters candidates rejecting duration difference > 5.0s
- * Boosts score if uploader channel matches "Artist - Topic" or official channel
+ * Stage 3: Match Metadata to Official Audio Stream Candidate with Duration Tolerance
+ * Eliminates broken Invidious/Piped public relays and queries official YouTube Music directly.
  */
 export async function matchAudioSourceStage3(
   canonicalTitle: string,
@@ -696,138 +592,71 @@ export async function matchAudioSourceStage3(
 ): Promise<MatchedAudioSource | null> {
   if (!canonicalTitle) return null;
 
-  const searchQuery = `${canonicalArtist} ${canonicalTitle} Audio`.trim();
+  try {
+    // 1. Direct YouTube Music official search
+    const ytmMatch = await queryYouTubeMusic(canonicalTitle, canonicalArtist, metadataDurationSec);
 
-  // 1. Fetch top 5-8 candidates across public endpoints (Invidious -> Piped -> Internal YouTube)
-  let candidates: AudioCandidateRaw[] = await fetchInvidiousCandidates(searchQuery);
+    if (ytmMatch && ytmMatch.ytmVideoId) {
+      const matchDur = ytmMatch.duration || 0;
+      const diff = metadataDurationSec && matchDur > 0 ? Math.abs(matchDur - metadataDurationSec) : 0;
+      const isExact = diff <= 2.5;
 
-  if (candidates.length === 0) {
-    candidates = await fetchPipedCandidates(searchQuery);
-  }
-
-  if (candidates.length === 0) {
-    candidates = await fetchInternalYoutubeCandidates(searchQuery, metadataDurationSec);
-  }
-
-  if (candidates.length === 0) {
-    return null;
-  }
-
-  // 2. Confidence Scoring & Filtering
-  const cleanMetaTitle = sanitizeForMatching(canonicalTitle);
-  const cleanMetaArtist = sanitizeForMatching(canonicalArtist);
-
-  interface ScoredCandidate {
-    candidate: AudioCandidateRaw;
-    titleSimilarity: number;
-    durationDiffSec: number;
-    isExactDuration: boolean;
-    isTopicChannel: boolean;
-    compositeScore: number;
-  }
-
-  const scoredList: ScoredCandidate[] = [];
-
-  for (const c of candidates) {
-    if (!c.videoId) continue;
-
-    const candTitle = c.title || '';
-    const candAuthor = c.author || '';
-    const candDur = c.durationSec || 0;
-
-    // A. Duration Tolerance Check
-    // Reject candidate if duration difference is > 5 seconds (when metadata duration is known)
-    let durDiffSec = 0;
-    let isExact = false;
-    let durationScore = 1.0;
-
-    if (metadataDurationSec && metadataDurationSec > 0 && candDur > 0) {
-      durDiffSec = Math.abs(candDur - metadataDurationSec);
-      if (durDiffSec > 5.0) {
-        // Exceeds ±5.0s tolerance window! Heavily penalize or reject full music videos / extended cuts
-        if (durDiffSec > 15.0) {
-          continue; // completely reject
-        }
-        durationScore = 0.25;
-      } else if (durDiffSec <= 2.0) {
-        isExact = true;
-        durationScore = 1.0;
-      } else {
-        durationScore = 0.85;
-      }
+      return {
+        videoId: ytmMatch.ytmVideoId,
+        title: ytmMatch.title,
+        channelTitle: ytmMatch.artist,
+        durationSec: matchDur,
+        durationDiffSec: Math.round(diff * 10) / 10,
+        isExactDurationMatch: isExact,
+        titleSimilarity: 0.95,
+        isTopicChannel: true,
+        confidenceScore: isExact ? 98 : diff <= 6.0 ? 88 : 75,
+        streamUrl: `/api/youtube/stream?v=${ytmMatch.ytmVideoId}`,
+        sourceEndpoint: 'ytm',
+        thumbnailUrl: ytmMatch.artwork?.url || `https://i.ytimg.com/vi/${ytmMatch.ytmVideoId}/hqdefault.jpg`,
+      };
     }
 
-    // B. Title Similarity (Jaro-Winkler + Levenshtein)
-    const jaro = jaroWinklerSimilarity(candTitle, canonicalTitle);
-    const lev = levenshteinSimilarity(candTitle, canonicalTitle);
-    const titleSimilarity = jaro * 0.7 + lev * 0.3;
-
-    // C. Channel Verification: Boost if channel matches "Artist - Topic" or official
-    const normAuthor = sanitizeForMatching(candAuthor);
-    const isTopicChannel =
-      normAuthor.includes('topic') ||
-      normAuthor.includes(cleanMetaArtist) ||
-      normAuthor.includes('vevo') ||
-      normAuthor.includes('records') ||
-      normAuthor.includes('official');
-
-    const channelBoost = isTopicChannel ? 0.25 : 0.0;
-
-    // D. Composite Score (0 - 100)
-    const compositeScore = Math.min(
-      100,
-      Math.round((titleSimilarity * 0.55 + durationScore * 0.3 + channelBoost * 0.15) * 100)
-    );
-
-    scoredList.push({
-      candidate: c,
-      titleSimilarity: Math.round(titleSimilarity * 100) / 100,
-      durationDiffSec: Math.round(durDiffSec * 10) / 10,
-      isExactDuration: isExact,
-      isTopicChannel,
-      compositeScore,
+    // 2. Fallback to internal search route
+    const res = await fetch('/api/youtube/search-by-lyrics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lyricsSnippet: `${canonicalArtist} ${canonicalTitle}`,
+        durationSec: metadataDurationSec,
+        currentTitle: canonicalTitle,
+      }),
+      signal: AbortSignal.timeout(5000),
     });
+
+    if (res.ok) {
+      const json = await res.json();
+      if (json.data && json.data.youtubeVideoId) {
+        const vidId = json.data.youtubeVideoId;
+        const dur = json.data.durationSec || metadataDurationSec || 200;
+        const diff = metadataDurationSec ? Math.abs(dur - metadataDurationSec) : 0;
+
+        return {
+          videoId: vidId,
+          title: json.data.youtubeTitle || canonicalTitle,
+          channelTitle: json.data.artist || canonicalArtist,
+          durationSec: dur,
+          durationDiffSec: Math.round(diff * 10) / 10,
+          isExactDurationMatch: diff <= 3.0,
+          titleSimilarity: 0.85,
+          isTopicChannel: false,
+          confidenceScore: 80,
+          streamUrl: `/api/youtube/stream?v=${vidId}`,
+          sourceEndpoint: 'youtube',
+          thumbnailUrl: json.data.coverArtUrl || `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Audio source matching error:', err);
   }
 
-  if (scoredList.length === 0) {
-    // If all candidates exceeded strict duration, fall back to first candidate with penalty
-    const fallback = candidates[0];
-    const diff = metadataDurationSec && fallback.durationSec ? Math.abs(fallback.durationSec - metadataDurationSec) : 0;
-    return {
-      videoId: fallback.videoId,
-      title: fallback.title,
-      channelTitle: fallback.author,
-      durationSec: fallback.durationSec,
-      durationDiffSec: Math.round(diff * 10) / 10,
-      isExactDurationMatch: diff <= 5.0,
-      titleSimilarity: 0.6,
-      isTopicChannel: false,
-      confidenceScore: 55,
-      streamUrl: `/api/youtube/stream?v=${fallback.videoId}`,
-      sourceEndpoint: fallback.endpoint,
-      thumbnailUrl: fallback.thumbnailUrl || `https://i.ytimg.com/vi/${fallback.videoId}/hqdefault.jpg`,
-    };
-  }
-
-  // Sort descending by composite score
-  scoredList.sort((a, b) => b.compositeScore - a.compositeScore);
-  const winner = scoredList[0];
-
-  return {
-    videoId: winner.candidate.videoId,
-    title: winner.candidate.title,
-    channelTitle: winner.candidate.author,
-    durationSec: winner.candidate.durationSec,
-    durationDiffSec: winner.durationDiffSec,
-    isExactDurationMatch: winner.isExactDuration,
-    titleSimilarity: winner.titleSimilarity,
-    isTopicChannel: winner.isTopicChannel,
-    confidenceScore: winner.compositeScore,
-    streamUrl: `/api/youtube/stream?v=${winner.candidate.videoId}`,
-    sourceEndpoint: winner.candidate.endpoint,
-    thumbnailUrl:
-      winner.candidate.thumbnailUrl || `https://i.ytimg.com/vi/${winner.candidate.videoId}/hqdefault.jpg`,
-  };
+  return null;
 }
 
 // ============================================================================
@@ -858,32 +687,30 @@ export async function resolveSyncedLyricsStage4(
 
       const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
         headers: {
-          'User-Agent': 'BajaateRahoSmartIdentifier/2.6 (https://github.com/bajaate-raho)',
+          'User-Agent': 'BajaateRahoSmartIdentifier/3.0 (https://github.com/bajaate-raho)',
         },
         signal: AbortSignal.timeout(5000),
       });
 
       if (res.ok) {
         const data = await res.json();
-        if (data.syncedLyrics && data.syncedLyrics.trim().length > 0) {
+        if (data.syncedLyrics) {
           const parsed = parseLrcLyrics(data.syncedLyrics);
           return {
             syncedLyrics: data.syncedLyrics,
             plainLyrics: data.plainLyrics,
-            parsedLines: parsed,
+            parsedLines: parsed.map((p) => ({ timeMs: p.timeMs, text: p.text })),
             sourceProvider: 'lrclib',
             isSynced: true,
             isEstimatedSync: false,
             lrclibId: data.id,
           };
-        } else if (data.plainLyrics && data.plainLyrics.trim().length > 0) {
-          // Compute honest algorithmic timestamps from plain text
-          const algo = computeAlgorithmicLrcTimestamps(data.plainLyrics, durationSec || 180);
-          const parsed = parseLrcLyrics(algo.lrcLyrics);
+        } else if (data.plainLyrics) {
+          const algo = computeAlgorithmicLrcTimestamps(data.plainLyrics, durationSec || 210);
           return {
-            syncedLyrics: algo.lrcLyrics,
             plainLyrics: data.plainLyrics,
-            parsedLines: parsed,
+            syncedLyrics: algo.lrcText,
+            parsedLines: algo.lines.map((p) => ({ timeMs: p.timeMs, text: p.text })),
             sourceProvider: 'algorithmic_sync',
             isSynced: true,
             isEstimatedSync: true,
@@ -891,72 +718,55 @@ export async function resolveSyncedLyricsStage4(
           };
         }
       }
-    } catch (e) {
-      console.warn('LRCLIB exact get failed:', e);
+    } catch {
+      // Continue to search endpoint
     }
   }
 
-  // 2. Fallback: Search endpoint https://lrclib.net/api/search?q={artist}+{title}
+  // 2. Search fallback via https://lrclib.net/api/search
   try {
-    const searchUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(
-      `${cleanArtist} ${cleanTitle}`.trim()
-    )}`;
-    const searchRes = await fetch(searchUrl, {
+    const q = cleanArtist ? `${cleanArtist} ${cleanTitle}` : cleanTitle;
+    const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
       headers: {
-        'User-Agent': 'BajaateRahoSmartIdentifier/2.6 (https://github.com/bajaate-raho)',
+        'User-Agent': 'BajaateRahoSmartIdentifier/3.0 (https://github.com/bajaate-raho)',
       },
       signal: AbortSignal.timeout(5000),
     });
 
-    if (searchRes.ok) {
-      const list = await searchRes.json();
+    if (res.ok) {
+      const list = await res.json();
       if (Array.isArray(list) && list.length > 0) {
-        // Filter by artist name verification
-        const verified = list.filter((item: any) => {
-          if (!cleanArtist) return true;
-          const sim = jaroWinklerSimilarity(item.artistName || '', cleanArtist);
-          return sim >= 0.7;
-        });
+        const synced = list.find((item: any) => item.syncedLyrics);
+        const match = synced || list[0];
 
-        const targetPool = verified.length > 0 ? verified : list;
-        const syncedCandidate = targetPool.find((item: any) => Boolean(item.syncedLyrics));
-
-        if (syncedCandidate && syncedCandidate.syncedLyrics) {
-          const parsed = parseLrcLyrics(syncedCandidate.syncedLyrics);
+        if (match.syncedLyrics) {
+          const parsed = parseLrcLyrics(match.syncedLyrics);
           return {
-            syncedLyrics: syncedCandidate.syncedLyrics,
-            plainLyrics: syncedCandidate.plainLyrics,
-            parsedLines: parsed,
+            syncedLyrics: match.syncedLyrics,
+            plainLyrics: match.plainLyrics,
+            parsedLines: parsed.map((p) => ({ timeMs: p.timeMs, text: p.text })),
             sourceProvider: 'lrclib',
             isSynced: true,
             isEstimatedSync: false,
-            lrclibId: syncedCandidate.id,
+            lrclibId: match.id,
           };
-        }
-
-        const plainCandidate = targetPool.find((item: any) => Boolean(item.plainLyrics));
-        if (plainCandidate && plainCandidate.plainLyrics) {
-          const algo = computeAlgorithmicLrcTimestamps(plainCandidate.plainLyrics, durationSec || 180);
-          const parsed = parseLrcLyrics(algo.lrcLyrics);
+        } else if (match.plainLyrics) {
+          const algo = computeAlgorithmicLrcTimestamps(match.plainLyrics, durationSec || 210);
           return {
-            syncedLyrics: algo.lrcLyrics,
-            plainLyrics: plainCandidate.plainLyrics,
-            parsedLines: parsed,
+            plainLyrics: match.plainLyrics,
+            syncedLyrics: algo.lrcText,
+            parsedLines: algo.lines.map((p) => ({ timeMs: p.timeMs, text: p.text })),
             sourceProvider: 'algorithmic_sync',
             isSynced: true,
             isEstimatedSync: true,
-            lrclibId: plainCandidate.id,
+            lrclibId: match.id,
           };
         }
       }
     }
   } catch {
-    // Search failed
+    // Both failed
   }
 
   return null;
 }
-
-export const queryAppleMusicPublic = queryItunesPublic;
-export const queryLrclibPublic = resolveSyncedLyricsStage4;
-

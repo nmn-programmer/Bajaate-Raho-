@@ -21,7 +21,7 @@ export interface SmartArtwork {
   url: string;
   width: number;
   height: number;
-  source: 'spotify' | 'musicbrainz' | 'itunes' | 'deezer' | 'coverartarchive';
+  source: 'spotify' | 'ytm' | 'itunes' | 'musicbrainz' | 'deezer' | 'coverartarchive';
   aspectRatio?: string;
   isHighRes: boolean;
 }
@@ -40,10 +40,11 @@ export interface ResolvedMetadata {
   duration?: number;
   artwork: SmartArtwork | null;
   alternativeArtworks?: SmartArtwork[];
-  sourceProvider: 'spotify' | 'musicbrainz' | 'itunes' | 'deezer';
+  sourceProvider: 'spotify' | 'ytm' | 'itunes' | 'musicbrainz' | 'deezer';
   sourceConfidence: number; // 0 - 100
   externalUrl?: string;
   spotifyId?: string;
+  ytmVideoId?: string;
   musicbrainzId?: string;
   itunesId?: number;
 }
@@ -59,7 +60,7 @@ export interface MatchedAudioSource {
   isTopicChannel: boolean;
   confidenceScore: number; // 0 - 100
   streamUrl?: string;
-  sourceEndpoint: 'youtube' | 'invidious' | 'piped';
+  sourceEndpoint: 'ytm' | 'youtube' | 'invidious' | 'piped';
   thumbnailUrl: string;
 }
 

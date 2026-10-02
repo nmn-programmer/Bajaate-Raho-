@@ -36,6 +36,59 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  if (action === 'search') {
+    const q = searchParams.get('q');
+    const token = searchParams.get('token');
+    if (!q) {
+      return NextResponse.json({ error: 'Query parameter "q" is required' }, { status: 400 });
+    }
+
+    try {
+      let activeToken = token;
+      if (!activeToken) {
+        // Fetch fresh guest token
+        const tokenRes = await fetch(
+          'https://open.spotify.com/get_access_token?reason=transport&productType=web_player',
+          {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            },
+          }
+        );
+        if (tokenRes.ok) {
+          const tokenData = await tokenRes.json();
+          activeToken = tokenData.accessToken;
+        }
+      }
+
+      if (!activeToken) {
+        return NextResponse.json({ error: 'Could not obtain Spotify guest token' }, { status: 502 });
+      }
+
+      const searchRes = await fetch(
+        `https://api.spotify.com/v1/search?type=track&limit=5&q=${encodeURIComponent(q)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${activeToken}`,
+          },
+        }
+      );
+
+      if (!searchRes.ok) {
+        return NextResponse.json(
+          { error: `Spotify Search API error: ${searchRes.status}` },
+          { status: searchRes.status }
+        );
+      }
+
+      const searchData = await searchRes.json();
+      return NextResponse.json(searchData);
+    } catch (err: any) {
+      return NextResponse.json({ error: err?.message || 'Spotify search proxy failed' }, { status: 500 });
+    }
+  }
+
   return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
 }
 
