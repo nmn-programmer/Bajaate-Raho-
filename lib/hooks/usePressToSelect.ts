@@ -105,7 +105,7 @@ export function usePressToSelect({
     clearTimer();
   }, [clearTimer]);
 
-  const handleContextMenu = useCallback(() => {
+  const handleContextMenu = useCallback((_e?: React.MouseEvent) => {
     clearTimer();
   }, [clearTimer]);
 
