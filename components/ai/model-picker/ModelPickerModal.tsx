@@ -148,17 +148,17 @@ export function ModelPickerModal({
     <Dialog
       isOpen={isOpen}
       onClose={handleAttemptClose}
-      className="h-[100dvh] max-h-[100dvh] w-full rounded-none sm:h-auto sm:max-h-[85vh] sm:max-w-2xl sm:rounded-3xl p-0 overflow-hidden flex flex-col bg-background/95 backdrop-blur-2xl border border-border shadow-2xl"
+      className="h-[100dvh] max-h-[100dvh] w-full rounded-none sm:h-auto sm:max-h-[85vh] sm:max-w-2xl sm:rounded-3xl p-0 overflow-hidden flex flex-col bg-slate-950/95 backdrop-blur-2xl border border-slate-800 shadow-2xl ring-1 ring-white/10"
     >
       {/* Sticky Modal Header */}
-      <div className="flex-shrink-0 px-5 py-4 border-b border-border/80 bg-card/80 backdrop-blur-md flex items-center justify-between z-10">
+      <div className="flex-shrink-0 px-5 py-4 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex items-center justify-between z-10">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-primary/20 text-primary flex items-center justify-center border border-primary/30">
+          <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center border border-orange-500/30 shadow-sm shadow-orange-500/20">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-foreground">Choose Gemini AI Model</h2>
-            <p className="text-[11px] text-muted-foreground">
+            <h2 className="text-base font-bold text-slate-100">Choose Gemini AI Model</h2>
+            <p className="text-[11px] text-slate-400">
               Select or customize the generative model powering all client-side audio AI.
             </p>
           </div>
@@ -168,7 +168,7 @@ export function ModelPickerModal({
           type="button"
           aria-label="Close model picker dialog"
           onClick={handleAttemptClose}
-          className="w-11 h-11 rounded-xl border border-border/60 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-all active:scale-95"
+          className="w-11 h-11 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-100 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -216,19 +216,19 @@ export function ModelPickerModal({
         </section>
 
         {/* Section 3: Quality (Thinking) Preference */}
-        <section className="rounded-2xl border border-border/80 bg-card/60 p-4 space-y-3">
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-              <Brain className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+              <Brain className="w-4 h-4 text-orange-400" />
               Thinking Budget & Reasoning Depth
             </h3>
             {info?.thinking === false && (
-              <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+              <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                 Not used by this model
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-slate-400">
             Controls how deeply Gemini reasons before returning answers. More thinking increases accuracy on complex vibe queries.
           </p>
 
@@ -249,14 +249,14 @@ export function ModelPickerModal({
                 role="radio"
                 aria-checked={draftThinking === opt.id}
                 onClick={() => setDraftThinking(opt.id as ThinkingPreference)}
-                className={`p-2.5 rounded-xl border text-left transition-all ${
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   draftThinking === opt.id
-                    ? 'bg-primary/20 border-primary text-foreground shadow-sm ring-1 ring-primary/40'
-                    : 'bg-background hover:bg-muted border-border text-muted-foreground'
+                    ? 'bg-orange-500/20 border-orange-500 text-orange-200 shadow-sm ring-1 ring-orange-500/40'
+                    : 'bg-slate-950 hover:bg-slate-900 border-slate-800 text-slate-400'
                 }`}
               >
-                <span className="block font-bold text-xs text-foreground capitalize">{opt.label}</span>
-                <span className="text-2xs text-muted-foreground">{opt.desc}</span>
+                <span className="block font-bold text-xs text-slate-100 capitalize">{opt.label}</span>
+                <span className="text-2xs text-slate-400">{opt.desc}</span>
               </button>
             ))}
           </div>
@@ -278,35 +278,35 @@ export function ModelPickerModal({
         </section>
 
         {/* Section 5: Technical Details & Token Limits */}
-        <section className="rounded-2xl border border-border/80 bg-card/40 p-4">
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4">
           <button
             type="button"
             onClick={() => setShowDetails(!showDetails)}
-            className="flex items-center justify-between w-full text-xs font-semibold text-muted-foreground hover:text-foreground"
+            className="flex items-center justify-between w-full text-xs font-semibold text-slate-400 hover:text-slate-200 cursor-pointer"
           >
             <span className="flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 text-primary" />
+              <Info className="w-3.5 h-3.5 text-orange-400" />
               Model Telemetry & Architecture Specifications
             </span>
             {showDetails ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
 
           {showDetails && (
-            <div className="mt-3 pt-3 border-t border-border/50 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono text-muted-foreground animate-in fade-in-50 duration-200">
+            <div className="mt-3 pt-3 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono text-slate-400 animate-in fade-in-50 duration-200">
               <div>
-                <span className="block text-2xs font-bold uppercase text-foreground">Family</span>
+                <span className="block text-2xs font-bold uppercase text-slate-200">Family</span>
                 <span className="capitalize">{parsedDraft.tier}</span>
               </div>
               <div>
-                <span className="block text-2xs font-bold uppercase text-foreground">Version</span>
+                <span className="block text-2xs font-bold uppercase text-slate-200">Version</span>
                 <span>{parsedDraft.version || 'Latest alias'}</span>
               </div>
               <div>
-                <span className="block text-2xs font-bold uppercase text-foreground">Input Limit</span>
+                <span className="block text-2xs font-bold uppercase text-slate-200">Input Limit</span>
                 <span>{info?.inputTokenLimit ? `${(info.inputTokenLimit / 1000).toFixed(0)}k tokens` : '1M tokens'}</span>
               </div>
               <div>
-                <span className="block text-2xs font-bold uppercase text-foreground">Output Limit</span>
+                <span className="block text-2xs font-bold uppercase text-slate-200">Output Limit</span>
                 <span>{info?.outputTokenLimit ? `${(info.outputTokenLimit / 1000).toFixed(0)}k tokens` : '64k tokens'}</span>
               </div>
             </div>
@@ -315,17 +315,17 @@ export function ModelPickerModal({
       </div>
 
       {/* Sticky Modal Footer */}
-      <div className="flex-shrink-0 px-5 py-3.5 border-t border-border/80 bg-card/90 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-        <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+      <div className="flex-shrink-0 px-5 py-3.5 border-t border-slate-800 bg-slate-900/90 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+        <div className="text-xs text-slate-400 flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Active selection: <strong className="font-mono text-foreground">{draftDefaultModel}</strong></span>
+          <span>Active selection: <strong className="font-mono text-slate-100">{draftDefaultModel}</strong></span>
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handleAttemptClose}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-all"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition-all cursor-pointer"
           >
             Cancel
           </button>
@@ -334,7 +334,7 @@ export function ModelPickerModal({
             type="button"
             onClick={handleSave}
             disabled={!parsedDraft.valid}
-            className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 hover:brightness-110 text-white text-xs font-bold shadow-md shadow-primary/25 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 active:scale-95"
+            className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:brightness-110 text-slate-950 font-extrabold text-xs shadow-lg shadow-orange-500/20 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer"
           >
             <Check className="w-4 h-4" />
             Save Model

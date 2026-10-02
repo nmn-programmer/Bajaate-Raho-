@@ -157,30 +157,30 @@ export function ModelCatalogList({
         role="radio"
         aria-checked={isSelected}
         onClick={() => onSelectModel(model.id)}
-        className={`w-full text-left p-3 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 min-h-[56px] ${
+        className={`w-full text-left p-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 min-h-[56px] cursor-pointer ${
           isSelected
-            ? 'bg-primary/10 border-primary/60 shadow-md shadow-primary/10 ring-1 ring-primary/40'
-            : 'bg-card/60 hover:bg-card border-border/70 hover:border-border'
+            ? 'bg-orange-500/15 border-orange-500/60 shadow-lg shadow-orange-500/10 ring-1 ring-orange-500/30'
+            : 'bg-slate-900/60 hover:bg-slate-900 border-slate-800/80 hover:border-slate-700'
         }`}
       >
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 mb-1">
-            <span className="font-bold text-sm text-foreground">{model.displayName || model.id}</span>
+            <span className="font-bold text-sm text-slate-100">{model.displayName || model.id}</span>
 
             {isSavedDefault && (
-              <span className="px-1.5 py-0.5 rounded text-2xs font-bold bg-muted text-muted-foreground uppercase tracking-wider">
+              <span className="px-1.5 py-0.5 rounded text-2xs font-extrabold bg-orange-500/20 text-orange-400 border border-orange-500/30 uppercase tracking-wider">
                 Current
               </span>
             )}
 
             {isHighestVersionInTier && (
-              <span className="px-1.5 py-0.5 rounded text-2xs font-bold bg-primary/20 text-primary border border-primary/30 uppercase tracking-wider flex items-center gap-0.5">
-                <Sparkles className="w-2.5 h-2.5" /> Newest
+              <span className="px-1.5 py-0.5 rounded text-2xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase tracking-wider flex items-center gap-0.5">
+                <Sparkles className="w-2.5 h-2.5 text-amber-400" /> Newest
               </span>
             )}
 
             {parsed.isPreview && (
-              <span className="px-1.5 py-0.5 rounded text-2xs font-bold bg-purple-500/20 text-purple-400 border border-purple-500/30 uppercase tracking-wider">
+              <span className="px-1.5 py-0.5 rounded text-2xs font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 uppercase tracking-wider">
                 Preview
               </span>
             )}
@@ -188,22 +188,22 @@ export function ModelCatalogList({
             <span
               className={`px-1.5 py-0.5 rounded text-2xs font-semibold ${
                 tierHint === 'free'
-                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                   : tierHint === 'paid'
-                  ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                  : 'bg-slate-500/15 text-slate-400 border border-slate-500/30'
+                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  : 'bg-slate-800 text-slate-300 border border-slate-700'
               }`}
             >
               {tierHint === 'free' ? 'Likely free' : tierHint === 'paid' ? 'Paid plan' : 'Unknown tier'}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono truncate">
+          <div className="flex items-center gap-2 text-xs font-mono text-slate-400 truncate">
             <span className="truncate">{model.id}</span>
             {tokenText && (
               <>
-                <span className="text-border">•</span>
-                <span className="text-[11px] text-muted-foreground/80 flex-shrink-0">{tokenText}</span>
+                <span className="text-slate-700">•</span>
+                <span className="text-[11px] text-slate-400/90 flex-shrink-0">{tokenText}</span>
               </>
             )}
           </div>
@@ -212,10 +212,10 @@ export function ModelCatalogList({
         <div className="flex-shrink-0 ml-2">
           <div
             className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
-              isSelected ? 'border-primary bg-primary text-white' : 'border-border bg-background'
+              isSelected ? 'border-orange-500 bg-orange-500 text-slate-950 shadow-sm' : 'border-slate-700 bg-slate-950'
             }`}
           >
-            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 fill-white text-primary" />}
+            {isSelected && <CheckCircle2 className="w-4 h-4 fill-orange-500 text-slate-950" />}
           </div>
         </div>
       </button>

@@ -44,16 +44,16 @@ export function NewerModelBanner() {
   };
 
   return (
-    <div className="rounded-2xl border border-primary/40 bg-gradient-to-r from-primary/15 via-indigo-950/20 to-purple-950/20 p-4 backdrop-blur-md shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in-50 duration-300">
+    <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-slate-900/90 via-purple-950/30 to-slate-900/90 p-4 backdrop-blur-md shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in-50 duration-300 ring-1 ring-white/5">
       <div className="flex items-start sm:items-center gap-3">
-        <div className="w-8 h-8 rounded-xl bg-primary/20 text-primary flex items-center justify-center flex-shrink-0 border border-primary/30">
+        <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center flex-shrink-0 border border-orange-500/30 shadow-sm shadow-orange-500/20">
           <Sparkles className="w-4 h-4" />
         </div>
         <div>
-          <span className="font-bold text-sm text-foreground flex items-center gap-2">
-            New Model Available: <span className="font-mono text-primary font-extrabold">{candidate}</span>
+          <span className="font-bold text-sm text-slate-100 flex items-center gap-2">
+            New Model Available: <span className="font-mono text-orange-300 font-extrabold">{candidate}</span>
           </span>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             A newer release in your active model family is available in Google&apos;s catalog.
           </p>
         </div>
@@ -63,7 +63,7 @@ export function NewerModelBanner() {
         <button
           type="button"
           onClick={handleSwitch}
-          className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 active:scale-95"
+          className="px-3.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-slate-950 text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
         >
           <span>Switch to {candidate}</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -72,7 +72,7 @@ export function NewerModelBanner() {
         <button
           type="button"
           onClick={handleDismiss}
-          className="px-2.5 py-1.5 rounded-xl border border-border bg-card/60 hover:bg-card text-xs font-medium text-muted-foreground hover:text-foreground transition-all"
+          className="px-2.5 py-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 transition-all cursor-pointer"
         >
           Not now
         </button>
@@ -81,7 +81,7 @@ export function NewerModelBanner() {
           type="button"
           onClick={handleNeverRemind}
           title="Never remind me about new model versions"
-          className="p-1.5 rounded-xl border border-transparent hover:border-border text-muted-foreground hover:text-foreground transition-all"
+          className="p-1.5 rounded-xl border border-transparent hover:border-slate-800 text-slate-400 hover:text-slate-100 transition-all cursor-pointer"
         >
           <BellOff className="w-3.5 h-3.5" />
         </button>

@@ -33,18 +33,18 @@ export function FeatureOverrides({
   const overrideCount = Object.keys(overrides).filter((k) => Boolean(overrides[k as GeminiFeatureId])).length;
 
   return (
-    <div className="rounded-2xl border border-border/80 bg-card/60 p-4 space-y-3">
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-between w-full text-left"
+        className="flex items-center justify-between w-full text-left cursor-pointer"
       >
         <div>
-          <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-            <Sliders className="w-4 h-4 text-primary" />
+          <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+            <Sliders className="w-4 h-4 text-orange-400" />
             Per-Feature Model Overrides
           </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             {overrideCount === 0
               ? 'All AI features use the global default model.'
               : `${overrideCount} feature(s) use a specialized model override.`}
@@ -53,16 +53,16 @@ export function FeatureOverrides({
 
         <div className="flex items-center gap-2">
           {overrideCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-primary/20 text-primary border border-primary/30">
+            <span className="px-2.5 py-0.5 rounded-full text-2xs font-extrabold bg-orange-500/20 text-orange-400 border border-orange-500/30">
               {overrideCount} custom
             </span>
           )}
-          {isOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+          {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
         </div>
       </button>
 
       {isOpen && (
-        <div className="space-y-3 pt-3 border-t border-border/50 animate-in slide-in-from-top-1 duration-200">
+        <div className="space-y-3 pt-3 border-t border-slate-800 animate-in slide-in-from-top-1 duration-200">
           {FEATURE_DEFINITIONS.map((f) => {
             const hasOverride = Boolean(overrides[f.id]);
             const currentVal = overrides[f.id] || defaultModel;
@@ -70,15 +70,15 @@ export function FeatureOverrides({
             return (
               <div
                 key={f.id}
-                className="p-3 rounded-xl border border-border/60 bg-background/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                className="p-3 rounded-xl border border-slate-800 bg-slate-950/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
               >
                 <div className="min-w-0">
-                  <span className="font-bold text-foreground block">{f.label}</span>
-                  <span className="text-[11px] text-muted-foreground truncate">{f.description}</span>
+                  <span className="font-bold text-slate-100 block">{f.label}</span>
+                  <span className="text-[11px] text-slate-400 truncate">{f.description}</span>
                 </div>
 
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-muted-foreground select-none">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-400 hover:text-slate-200 select-none">
                     <input
                       type="checkbox"
                       checked={!hasOverride}
@@ -89,7 +89,7 @@ export function FeatureOverrides({
                           onChangeOverride(f.id, defaultModel);
                         }
                       }}
-                      className="w-3.5 h-3.5 rounded accent-primary cursor-pointer"
+                      className="w-3.5 h-3.5 rounded accent-orange-500 cursor-pointer"
                     />
                     Use default
                   </label>
@@ -108,7 +108,7 @@ export function FeatureOverrides({
                             onChangeOverride(f.id, val);
                           }
                         }}
-                        className="rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-mono text-primary font-bold focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs font-mono text-orange-300 font-bold focus:outline-none focus:ring-1 focus:ring-orange-500"
                       >
                         {availableModels.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -125,7 +125,7 @@ export function FeatureOverrides({
                             value={customInput}
                             onChange={(e) => setCustomInput(e.target.value)}
                             placeholder="model-id"
-                            className="w-28 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-28 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
                           />
                           <button
                             type="button"
@@ -135,7 +135,7 @@ export function FeatureOverrides({
                                 setCustomFeature(null);
                               }
                             }}
-                            className="p-1 rounded-lg bg-primary text-white hover:brightness-110"
+                            className="p-1 rounded-lg bg-orange-500 text-slate-950 hover:brightness-110 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>
@@ -145,7 +145,7 @@ export function FeatureOverrides({
                   )}
 
                   {!hasOverride && (
-                    <span className="font-mono text-[11px] text-muted-foreground/80 px-2 py-0.5 rounded bg-muted">
+                    <span className="font-mono text-[11px] text-slate-400 px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
                       {defaultModel}
                     </span>
                   )}

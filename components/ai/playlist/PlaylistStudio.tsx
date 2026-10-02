@@ -13,6 +13,7 @@ import { buildCatalog, CompactCatalog } from '@/lib/ai/playlist/catalog';
 import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 import { PlaylistEngineError, mapToPlaylistError } from '@/lib/ai/playlist/errors';
 import { AiKeyRequiredCard } from '@/components/ai/AiKeyRequiredCard';
+import { ModelPickerModal } from '@/components/ai/model-picker';
 import {
   DndContext,
   closestCenter,
@@ -222,6 +223,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
   // Form State
   const [prompt, setPrompt] = useState('');
   const [isFineTuneOpen, setIsFineTuneOpen] = useState(false);
+  const [isModelPickerOpen, setIsModelPickerOpen] = useState(false);
   const [scope, setScope] = useState<'all' | 'favorites' | string>('all');
   const [targetCount, setTargetCount] = useState<'auto' | 15 | 30 | 50 | 100>('auto');
   const [strictness, setStrictness] = useState<'loose' | 'balanced' | 'strict'>('balanced');
@@ -470,9 +472,16 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
               <span className="px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider rounded-full bg-gradient-to-r from-primary/30 via-indigo-500/20 to-purple-500/30 text-primary border border-primary/40 flex items-center gap-1.5 shadow-sm shadow-primary/20">
                 <Wand2 className="w-3.5 h-3.5" /> Precision AI Curation Studio
               </span>
-              <span className="text-xs text-muted-foreground font-mono bg-card/80 px-2.5 py-0.5 rounded-lg border border-border/60">
-                {aiModelConfig?.defaultModel || 'gemini-3.8-flash'}
-              </span>
+              <button
+                type="button"
+                onClick={() => setIsModelPickerOpen(true)}
+                className="px-3 py-1 text-xs font-mono font-bold rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/35 hover:border-orange-500/60 flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shadow-orange-500/10 active:scale-95 group"
+                title="Click to select or change Gemini AI Model"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-orange-400 group-hover:rotate-12 transition-transform" />
+                <span>{aiModelConfig?.defaultModel || 'gemini-3.8-flash'}</span>
+                <Sliders className="w-3 h-3 text-orange-400/80 ml-0.5" />
+              </button>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
               Vibe & Flow Curation
@@ -597,11 +606,11 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
             <div className="mt-4 pt-4 border-t border-border/40 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 text-xs animate-in slide-in-from-top-2 duration-200">
               {/* Scope */}
               <div>
-                <label className="font-semibold text-muted-foreground block mb-1.5">Scope</label>
+                <label className="font-semibold text-slate-400 block mb-1.5">Scope</label>
                 <select
                   value={scope}
                   onChange={(e) => setScope(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="all">Entire Library ({tracks.length})</option>
                   <option value="favorites">Favorites Only</option>
@@ -615,11 +624,11 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
               {/* Length */}
               <div>
-                <label className="font-semibold text-muted-foreground block mb-1.5">Target Length</label>
+                <label className="font-semibold text-slate-400 block mb-1.5">Target Length</label>
                 <select
                   value={targetCount}
                   onChange={(e) => setTargetCount(e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as any))}
-                  className="w-full rounded-xl border border-border bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="auto">Auto (Natural Size)</option>
                   <option value="15">15 Tracks</option>
@@ -631,11 +640,11 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
               {/* Strictness */}
               <div>
-                <label className="font-semibold text-muted-foreground block mb-1.5">Strictness</label>
+                <label className="font-semibold text-slate-400 block mb-1.5">Strictness</label>
                 <select
                   value={strictness}
                   onChange={(e) => setStrictness(e.target.value as any)}
-                  className="w-full rounded-xl border border-border bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="loose">Loose (Score ≥ 5)</option>
                   <option value="balanced">Balanced (Score ≥ 6)</option>
@@ -645,11 +654,11 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
               {/* Order */}
               <div>
-                <label className="font-semibold text-muted-foreground block mb-1.5">Track Sequence</label>
+                <label className="font-semibold text-slate-400 block mb-1.5">Track Sequence</label>
                 <select
                   value={order}
                   onChange={(e) => setOrder(e.target.value as any)}
-                  className="w-full rounded-xl border border-border bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="flow">Flow (Listening Arc)</option>
                   <option value="ranked">Ranked (Best Fit First)</option>
@@ -658,11 +667,11 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
               {/* Quality / Thinking */}
               <div>
-                <label className="font-semibold text-muted-foreground block mb-1.5">Thinking Depth</label>
+                <label className="font-semibold text-slate-400 block mb-1.5">Thinking Depth</label>
                 <select
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as any)}
-                  className="w-full rounded-xl border border-border bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="fast">Fast (Low Thinking)</option>
                   <option value="balanced">Balanced (Medium)</option>
@@ -897,6 +906,12 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
           </div>
         </div>
       )}
+
+      {/* Interactive AI Model Picker Modal */}
+      <ModelPickerModal
+        isOpen={isModelPickerOpen}
+        onClose={() => setIsModelPickerOpen(false)}
+      />
     </div>
   );
 }
