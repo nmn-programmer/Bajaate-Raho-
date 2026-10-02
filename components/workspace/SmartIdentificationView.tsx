@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
@@ -360,7 +360,7 @@ export function SmartIdentificationView() {
   };
 
   // Apply a manual search selection to the active track
-  const handleSelectManualCandidate = (meta: ResolvedMetadata) => {
+  const handleSelectManualCandidate = useCallback((meta: ResolvedMetadata) => {
     if (!activeTrack) return;
     const now = Date.now();
     const fakeResult: SmartIdentificationResult = {
@@ -392,7 +392,7 @@ export function SmartIdentificationView() {
     setChosenArtwork(meta.artwork);
     setManualResults([]);
     notify.success('Candidate Selected', `${meta.artist} — ${meta.title}`);
-  };
+  }, [activeTrack, manualQuery]);
 
   const formatSec = (sec?: number) => {
     if (!sec || sec <= 0) return '0:00';
@@ -435,7 +435,7 @@ export function SmartIdentificationView() {
               className="flex items-center gap-1 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-md px-1.5 py-0.5 ml-1 transition-colors cursor-pointer active:scale-95"
             >
               <Trash2 className="h-3 w-3" />
-              <span className="text-[10px] font-semibold">Clear</span>
+              <span className="text-2xs font-semibold">Clear</span>
             </button>
           </div>
 
@@ -573,16 +573,16 @@ export function SmartIdentificationView() {
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       {track.lrcLyrics && (
-                        <span title="Synced LRC Lyrics Available" className="text-[10px] text-emerald-400">
+                        <span title="Synced LRC Lyrics Available" className="text-2xs text-emerald-400">
                           <FileText className="h-3 w-3" />
                         </span>
                       )}
                       {track.tagsDirty ? (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
                           DIRTY
                         </span>
                       ) : (
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-mono text-slate-400">
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-400">
                           SYNCED
                         </span>
                       )}
@@ -612,7 +612,7 @@ export function SmartIdentificationView() {
                         {activeResult?.metadata.title || activeTrack.title}
                       </h2>
                       {activeResult?.compositeConfidence && (
-                        <span className="shrink-0 rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-300">
+                        <span className="shrink-0 rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-2xs font-mono font-bold text-emerald-300">
                           {activeResult.compositeConfidence}% Match
                         </span>
                       )}
@@ -642,7 +642,7 @@ export function SmartIdentificationView() {
                     Multi-Provider Pipeline
                   </span>
                   {activeResult?.fromCache && (
-                    <span className="text-[10px] text-emerald-400 font-mono font-normal">
+                    <span className="text-2xs text-emerald-400 font-mono font-normal">
                       Cached • Instant Recall
                     </span>
                   )}
@@ -677,8 +677,8 @@ export function SmartIdentificationView() {
                             : 'bg-slate-900/40 border-slate-800/60 text-slate-500'
                         }`}
                       >
-                        <span className="text-[10px] font-bold truncate w-full">{s.label}</span>
-                        <span className="text-[9px] uppercase font-mono mt-0.5">
+                        <span className="text-2xs font-bold truncate w-full">{s.label}</span>
+                        <span className="text-2xs uppercase font-mono mt-0.5">
                           {status === 'completed'
                             ? '✓ Done'
                             : status === 'running'
@@ -728,7 +728,7 @@ export function SmartIdentificationView() {
                           onChange={(e) => setSelectedFields({ ...selectedFields, title: e.target.checked })}
                           className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
                         />
-                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Title</div>
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Title</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div className="truncate text-slate-400 line-through decoration-rose-500/60">
                             {activeTrack.title}
@@ -747,7 +747,7 @@ export function SmartIdentificationView() {
                           onChange={(e) => setSelectedFields({ ...selectedFields, artist: e.target.checked })}
                           className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
                         />
-                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Artist</div>
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Artist</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div className="truncate text-slate-400 line-through decoration-rose-500/60">
                             {activeTrack.artist}
@@ -766,7 +766,7 @@ export function SmartIdentificationView() {
                           onChange={(e) => setSelectedFields({ ...selectedFields, album: e.target.checked })}
                           className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
                         />
-                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Album</div>
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Album</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div className="truncate text-slate-400 line-through decoration-rose-500/60">
                             {activeTrack.album || '—'}
@@ -785,7 +785,7 @@ export function SmartIdentificationView() {
                           onChange={(e) => setSelectedFields({ ...selectedFields, year: e.target.checked })}
                           className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
                         />
-                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-[10px]">Year / Genre</div>
+                        <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Year / Genre</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div className="truncate text-slate-400">
                             {activeTrack.year || '—'} {activeTrack.genre ? `· ${activeTrack.genre}` : ''}
@@ -836,17 +836,17 @@ export function SmartIdentificationView() {
                           <FileText className="h-3.5 w-3.5 text-emerald-400" />
                           Synced Lyrics (LRCLIB)
                         </span>
-                        <span className="text-[10px] text-emerald-400 font-mono">
+                        <span className="text-2xs text-emerald-400 font-mono">
                           {activeResult.lyrics.parsedLines.length} Timestamped Lines
                         </span>
                       </div>
 
                       <div className="max-h-24 overflow-y-auto font-mono text-[11px] text-slate-300 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60 space-y-1 scrollbar-spotify">
-                        {activeResult.lyrics.parsedLines.slice(0, 10).map((line, idx) => {
+                        {activeResult.lyrics.parsedLines.slice(0, 10).map((line) => {
                           const m = Math.floor(line.timeMs / 60000);
                           const s = ((line.timeMs % 60000) / 1000).toFixed(2).padStart(5, '0');
                           return (
-                            <div key={idx} className="flex gap-2">
+                            <div key={`${line.timeMs}-${line.text}`} className="flex gap-2">
                               <span className="text-slate-500 shrink-0">[{`${m}:${s}`}]</span>
                               <span className="truncate">{line.text}</span>
                             </div>
@@ -891,7 +891,7 @@ export function SmartIdentificationView() {
                     <Search className="h-3.5 w-3.5 text-slate-400" />
                     Direct Search Sandbox (YouTube Music, Spotify, Apple)
                   </span>
-                  {isSearchingManual && <span className="text-[10px] text-orange-400 animate-pulse">Searching...</span>}
+                  {isSearchingManual && <span className="text-2xs text-orange-400 animate-pulse">Searching...</span>}
                 </div>
                 <input
                   type="text"
@@ -903,9 +903,9 @@ export function SmartIdentificationView() {
 
                 {manualResults.length > 0 && (
                   <div className="space-y-1.5 pt-1">
-                    {manualResults.map((cand, idx) => (
+                    {manualResults.map((cand) => (
                       <div
-                        key={idx}
+                        key={`${cand.source}-${cand.id || cand.title}`}
                         onClick={() => handleSelectManualCandidate(cand)}
                         className="flex items-center justify-between p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 cursor-pointer transition-colors"
                       >
@@ -924,7 +924,7 @@ export function SmartIdentificationView() {
                             </p>
                           </div>
                         </div>
-                        <span className="text-[10px] text-orange-400 font-bold shrink-0">Select ›</span>
+                        <span className="text-2xs text-orange-400 font-bold shrink-0">Select ›</span>
                       </div>
                     ))}
                   </div>

@@ -523,7 +523,7 @@ export function LibraryView() {
           }`}
         >
           <span>All Tracks</span>
-          <span className="text-[10px] opacity-75 font-mono">({tracks.length})</span>
+          <span className="text-2xs opacity-75 font-mono">({tracks.length})</span>
         </button>
 
         <button
@@ -536,7 +536,7 @@ export function LibraryView() {
         >
           <Heart className="h-3.5 w-3.5 fill-current text-rose-400" />
           <span>Favorites</span>
-          <span className="text-[10px] opacity-75 font-mono">
+          <span className="text-2xs opacity-75 font-mono">
             ({tracks.filter((t) => t.isFavorite).length})
           </span>
         </button>
@@ -551,7 +551,7 @@ export function LibraryView() {
         >
           <Flame className="h-3.5 w-3.5 text-amber-400" />
           <span>High Energy</span>
-          <span className="text-[10px] opacity-75 font-mono">
+          <span className="text-2xs opacity-75 font-mono">
             ({tracks.filter((t) => (t.energy || 0) >= 0.7).length})
           </span>
         </button>
@@ -578,7 +578,7 @@ export function LibraryView() {
         >
           <Download className="h-3.5 w-3.5 text-emerald-400" />
           <span>Offline Vault</span>
-          <span className="text-[10px] opacity-75 font-mono">({cachedOfflineTrackIds.length})</span>
+          <span className="text-2xs opacity-75 font-mono">({cachedOfflineTrackIds.length})</span>
         </button>
 
         <button
@@ -591,7 +591,7 @@ export function LibraryView() {
         >
           <Tag className="h-3.5 w-3.5 text-purple-400" />
           <span>Needs Tagging</span>
-          <span className="text-[10px] opacity-75 font-mono">
+          <span className="text-2xs opacity-75 font-mono">
             ({tracks.filter((t) => t.tagsDirty).length})
           </span>
         </button>
@@ -847,7 +847,7 @@ export function LibraryView() {
                             </span>
                           )}
                           {track.tagsDirty && (
-                            <span className="rounded bg-amber-500/20 px-1 text-[8px] font-bold text-amber-400">
+                            <span className="rounded bg-amber-500/20 px-1 text-2xs font-bold text-amber-400">
                               UNSAVED
                             </span>
                           )}
@@ -857,12 +857,13 @@ export function LibraryView() {
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="w-12 text-right pr-2 flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
+                    <div className="w-12 text-right pr-2 flex items-center justify-end" role="group" aria-label="Track options" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => {
                           setActiveMenuTrack(track);
                           setShowPlaylistSubmenu(false);
                         }}
+                        aria-label={`More options for ${track.title}`}
                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
                         title="More Options"
                       >
@@ -980,7 +981,7 @@ export function LibraryView() {
                         </h4>
                         <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
 
-                        <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                        <div className="mt-2 flex items-center justify-between text-2xs text-slate-500 font-mono">
                           <span>{track.bpm ? `${track.bpm} BPM` : track.album}</span>
                           <span>{formatDuration(track.duration)}</span>
                         </div>
@@ -1076,7 +1077,7 @@ export function LibraryView() {
                       <Zap className="h-4 w-4 text-amber-400 shrink-0 group-hover:scale-110 transition-transform" />
                       <span className="truncate">Quick Add: {frequentPlaylist.name}</span>
                     </div>
-                    <span className="text-[10px] bg-amber-500/20 text-amber-200 px-1.5 py-0.5 rounded font-mono shrink-0">
+                    <span className="text-2xs bg-amber-500/20 text-amber-200 px-1.5 py-0.5 rounded font-mono shrink-0">
                       {frequentPlaylist.trackIds.includes(activeMenuTrack.id) ? 'Added' : 'Frequent'}
                     </span>
                   </button>
@@ -1214,7 +1215,7 @@ export function LibraryView() {
                         <Zap className="h-3 w-3 text-amber-400" />
                         Frequently Added (Last 5m)
                       </span>
-                      <span className="text-[9px] bg-amber-500/20 text-amber-200 px-1 py-0.2 rounded font-mono">
+                      <span className="text-2xs bg-amber-500/20 text-amber-200 px-1 py-0.2 rounded font-mono">
                         Suggested
                       </span>
                     </div>
@@ -1255,7 +1256,7 @@ export function LibraryView() {
                         <Plus className="h-3.5 w-3.5" />
                         Create New Playlist
                       </span>
-                      <span className="text-[10px] text-slate-500 font-normal">New ›</span>
+                      <span className="text-2xs text-slate-500 font-normal">New ›</span>
                     </button>
                   ) : (
                     <div className="flex items-center gap-1.5">
@@ -1359,7 +1360,7 @@ export function LibraryView() {
                   className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs hover:bg-slate-800 text-slate-200 font-semibold transition-colors"
                 >
                   <span>{pl.name}</span>
-                  <span className="text-[10px] text-slate-500 font-mono">({pl.trackIds.length})</span>
+                  <span className="text-2xs text-slate-500 font-mono">({pl.trackIds.length})</span>
                 </button>
               ))}
             </div>
@@ -1392,31 +1393,31 @@ export function LibraryView() {
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Title</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Title</span>
                 <span className="text-white font-semibold truncate block">{showTrackInfoModal.title}</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Artist</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Artist</span>
                 <span className="text-white font-semibold truncate block">{showTrackInfoModal.artist}</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Album</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Album</span>
                 <span className="text-white font-semibold truncate block">{showTrackInfoModal.album}</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Tempo & BPM</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Tempo & BPM</span>
                 <span className="text-orange-400 font-mono font-bold">{showTrackInfoModal.bpm || 128} BPM</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Energy Level</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Energy Level</span>
                 <span className="text-pink-400 font-mono font-bold">{showTrackInfoModal.energy || 85}%</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Musical Key</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Musical Key</span>
                 <span className="text-rose-400 font-semibold">{showTrackInfoModal.musicalKey || 'G Minor'}</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80 col-span-2">
-                <span className="text-slate-500 font-bold block text-[10px] uppercase">Audio Storage Source</span>
+                <span className="text-slate-500 font-bold block text-2xs uppercase">Audio Storage Source</span>
                 <span className="font-mono text-slate-300 text-[11px] truncate block">{showTrackInfoModal.url}</span>
               </div>
             </div>

@@ -343,7 +343,7 @@ export function UniversalContextMenu() {
             <p className="font-bold text-white truncate text-[11px]">
               {batch ? `${batch.length} Tracks Selected` : track.title}
             </p>
-            <p className="text-[10px] text-slate-400 truncate">
+            <p className="text-2xs text-slate-400 truncate">
               {batch ? 'Batch Context Actions' : track.artist}
             </p>
           </div>
@@ -414,7 +414,7 @@ export function UniversalContextMenu() {
                     : 'left-full ml-1.5'
                 }`}
               >
-                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 mb-1">
+                <div className="px-2 py-1 text-2xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 mb-1">
                   Choose Playlist
                 </div>
                 <div className="max-h-48 overflow-y-auto space-y-0.5 scrollbar-thin">
@@ -541,7 +541,7 @@ export function UniversalContextMenu() {
       >
         <div className="px-2.5 py-2 border-b border-slate-800/80 mb-1">
           <p className="font-bold text-white truncate text-[11px]">{playlist.name}</p>
-          <p className="text-[10px] text-slate-400">{plTracks.length} tracks</p>
+          <p className="text-2xs text-slate-400">{plTracks.length} tracks</p>
         </div>
 
         <div className="space-y-0.5">
@@ -622,7 +622,7 @@ export function UniversalContextMenu() {
       >
         <div className="px-2.5 py-2 border-b border-slate-800/80 mb-1">
           <p className="font-bold text-white truncate text-[11px]">{data.albumName}</p>
-          <p className="text-[10px] text-slate-400">{albumTracks.length} tracks</p>
+          <p className="text-2xs text-slate-400">{albumTracks.length} tracks</p>
         </div>
 
         <div className="space-y-0.5">

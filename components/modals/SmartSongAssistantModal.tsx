@@ -523,7 +523,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
               <div>
                 <h2 className="text-base font-black tracking-tight text-white flex items-center gap-2">
                   <span>Smart Song Identification & Tag Studio</span>
-                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400 border border-emerald-500/30">
+                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-2xs font-bold text-emerald-400 border border-emerald-500/30">
                     100% Zero-Cost • Free Public Catalogs
                   </span>
                 </h2>
@@ -536,6 +536,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
             <button
               onClick={handleClose}
+              aria-label="Close Smart Song Assistant modal"
               className="rounded-full p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
             >
               <X className="h-5 w-5" />
@@ -565,7 +566,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                     }`}
                   />
                   <span
-                    className={`text-[10px] font-bold truncate max-w-full ${
+                    className={`text-2xs font-bold truncate max-w-full ${
                       isCurrent
                         ? 'text-orange-400 font-extrabold'
                         : isPassed
@@ -601,7 +602,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                       <h4 className="text-sm font-black text-white tracking-wide">
                         1-Click Auto Identification
                       </h4>
-                      <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[9px] font-mono font-bold text-emerald-300">
+                      <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-2xs font-mono font-bold text-emerald-300">
                         ZERO API KEYS
                       </span>
                     </div>
@@ -699,7 +700,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                                 {candidate.album ? ` • ${candidate.album}` : ''}
                                 {candidate.year ? ` (${candidate.year})` : ''}
                               </p>
-                              <span className="text-[10px] text-slate-500 font-mono">
+                              <span className="text-2xs text-slate-500 font-mono">
                                 {candidate.provenance}
                               </span>
                             </div>
@@ -805,7 +806,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
                 <div className="grid grid-cols-2 gap-4 text-xs">
                   <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
-                    <span className="font-bold text-slate-400 uppercase text-[10px]">Original Track Tags</span>
+                    <span className="font-bold text-slate-400 uppercase text-2xs">Original Track Tags</span>
                     <p><span className="text-slate-500">Title:</span> <span className="text-slate-200 font-semibold">{track.title}</span></p>
                     <p><span className="text-slate-500">Artist:</span> <span className="text-slate-200 font-semibold">{track.artist}</span></p>
                     <p><span className="text-slate-500">Album:</span> <span className="text-slate-200">{track.album || '—'}</span></p>
@@ -814,7 +815,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                   </div>
 
                   <div className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-3 space-y-2">
-                    <span className="font-bold text-orange-400 uppercase text-[10px]">New Canonical Tags</span>
+                    <span className="font-bold text-orange-400 uppercase text-2xs">New Canonical Tags</span>
                     <p><span className="text-slate-500">Title:</span> <span className="text-orange-300 font-bold">{result.metadata.title}</span></p>
                     <p><span className="text-slate-500">Artist:</span> <span className="text-orange-300 font-bold">{result.metadata.artist}</span></p>
                     <p><span className="text-slate-500">Album:</span> <span className="text-orange-300">{result.metadata.album || '—'}</span></p>
@@ -871,8 +872,8 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
                   <div className="h-24 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-xs font-mono text-slate-300 scrollbar-spotify">
                     {parsedLyrics.length > 0 ? (
-                      parsedLyrics.slice(0, 6).map((line, idx) => (
-                        <div key={idx} className="truncate py-0.5">
+                      parsedLyrics.slice(0, 6).map((line) => (
+                        <div key={`${line.timeMs}-${line.text}`} className="truncate py-0.5">
                           <span className="text-orange-500/80 mr-2">[{Math.floor(line.timeMs / 60000)}:{Math.floor((line.timeMs % 60000) / 1000).toString().padStart(2, '0')}]</span>
                           <span>{line.text}</span>
                         </div>
@@ -939,7 +940,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
                           {field.label}
                         </span>
                         <input

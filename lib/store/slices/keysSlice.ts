@@ -1,7 +1,8 @@
 import { ApiKeyConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
-import { globalState, updateState, safeFetchJson } from '../core';
+import { globalState, updateState } from '../core';
+import { checkKey } from '@/lib/ai/gemini/keyCheck';
 
 export const keysActions = {
   async setApiKeyConfig(config: ApiKeyConfig) {
@@ -17,7 +18,7 @@ export const keysActions = {
       exportedAt: new Date().toISOString(),
     };
     await keysActions.setApiKeyConfig(nextConfig);
-    notify.info('Primary API Key Removed', 'Reverted to internal server Gemini engine');
+    notify.info('Primary API Key Removed', 'Add another primary key or configure fallback keys.');
   },
 
   async setAsDefaultApiKey(keyId: string) {
@@ -46,6 +47,7 @@ export const keysActions = {
     }
 
     const nextConfig: ApiKeyConfig = {
+      ...currentConfig,
       primaryKey: newPrimary,
       primaryKeyStatus: newPrimaryStatus as any,
       fallbackKeys: newFallbackKeys,
@@ -154,22 +156,33 @@ export const keysActions = {
 
   async testKey(keyStr: string, keyId?: string) {
     try {
-      const data = await safeFetchJson('/api/ai/test-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: keyStr }),
-      });
+      const result = await checkKey(keyStr);
+      const isWorking = result.status === 'working';
+      const statusValue = isWorking ? 'active' : result.status === 'rate_limited' ? 'rate_limited' : 'invalid';
 
       if (keyId) {
         const nextFallback = globalState.apiKeyConfig.fallbackKeys.map((k) =>
-          k.id === keyId ? { ...k, status: (data.status || (data.success ? 'working' : 'invalid')) as any, lastTestedAt: new Date().toISOString(), errorDetails: data.error } : k
+          k.id === keyId
+            ? {
+                ...k,
+                status: statusValue as any,
+                lastTestedAt: new Date().toISOString(),
+                errorDetails: result.error,
+              }
+            : k
         );
         await keysActions.setApiKeyConfig({ ...globalState.apiKeyConfig, fallbackKeys: nextFallback });
       }
 
-      return data;
+      return {
+        success: isWorking,
+        status: result.status,
+        latencyMs: result.latencyMs,
+        modelCount: result.modelCount,
+        error: result.error,
+      };
     } catch (err: any) {
-      return { success: false, status: 'error', error: err.message };
+      return { success: false, status: 'error', error: err?.message || 'Key check failed' };
     }
   },
 

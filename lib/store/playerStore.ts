@@ -21,6 +21,7 @@ import { keysActions } from './slices/keysSlice';
 import { libraryActions } from './slices/librarySlice';
 import { playlistsActions } from './slices/playlistsSlice';
 import { aiActions } from './slices/aiSlice';
+import { aiModelSlice } from './slices/aiModelSlice';
 
 export type { PlayerState } from './types';
 export { SYSTEM_FAVORITES_PLAYLIST_ID } from './core';
@@ -35,6 +36,7 @@ export const playerStoreActions = {
   ...libraryActions,
   ...playlistsActions,
   ...aiActions,
+  ...aiModelSlice,
 };
 
 registerActions(playerStoreActions);

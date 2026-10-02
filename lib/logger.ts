@@ -1,47 +1,51 @@
-/**
- * Standardized Centralized Logger
- * Suppresses debug / verbose logs in production mode while preserving error telemetry.
- */
+import { redactKey } from './ai/gemini/client';
 
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+const isDev = process.env.NODE_ENV !== 'production';
 
-const isProduction = process.env.NODE_ENV === 'production';
-
-class Logger {
-  private isEnabled(level: LogLevel): boolean {
-    if (level === 'error' || level === 'warn') return true;
-    if (isProduction) {
-      if (typeof window !== 'undefined' && (window as any).__ENABLE_DEBUG_LOGS__) {
-        return true;
-      }
-      return false;
-    }
-    return true;
+function sanitizeArg(arg: unknown): unknown {
+  if (typeof arg === 'string') {
+    return arg.replace(/AIzaSy[A-Za-z0-9_-]{33}/g, (match) => redactKey(match));
   }
-
-  debug(message: string, ...args: any[]): void {
-    if (this.isEnabled('debug')) {
-      console.debug(`[BajaateRaho:DEBUG] ${message}`, ...args);
+  if (arg instanceof Error) {
+    arg.message = arg.message.replace(/AIzaSy[A-Za-z0-9_-]{33}/g, (match) => redactKey(match));
+    if (arg.stack) {
+      arg.stack = arg.stack.replace(/AIzaSy[A-Za-z0-9_-]{33}/g, (match) => redactKey(match));
+    }
+    return arg;
+  }
+  if (arg && typeof arg === 'object') {
+    try {
+      const json = JSON.stringify(arg);
+      const redacted = json.replace(/AIzaSy[A-Za-z0-9_-]{33}/g, (match) => redactKey(match));
+      return JSON.parse(redacted);
+    } catch {
+      return arg;
     }
   }
-
-  info(message: string, ...args: any[]): void {
-    if (this.isEnabled('info')) {
-      console.info(`[BajaateRaho:INFO] ${message}`, ...args);
-    }
-  }
-
-  warn(message: string, ...args: any[]): void {
-    if (this.isEnabled('warn')) {
-      console.warn(`[BajaateRaho:WARN] ${message}`, ...args);
-    }
-  }
-
-  error(message: string, ...args: any[]): void {
-    if (this.isEnabled('error')) {
-      console.error(`[BajaateRaho:ERROR] ${message}`, ...args);
-    }
-  }
+  return arg;
 }
 
-export const logger = new Logger();
+function sanitizeArgs(args: unknown[]): unknown[] {
+  return args.map(sanitizeArg);
+}
+
+export const logger = {
+  debug(scope: string, ...args: unknown[]) {
+    if (isDev) {
+      console.debug(`[${scope}]`, ...sanitizeArgs(args));
+    }
+  },
+  warn(scope: string, ...args: unknown[]) {
+    if (isDev) {
+      console.warn(`[${scope}]`, ...sanitizeArgs(args));
+    }
+  },
+  error(scope: string, ...args: unknown[]) {
+    console.error(`[${scope}]`, ...sanitizeArgs(args));
+  },
+  info(scope: string, ...args: unknown[]) {
+    if (isDev) {
+      console.info(`[${scope}]`, ...sanitizeArgs(args));
+    }
+  },
+};

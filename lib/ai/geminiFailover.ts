@@ -135,22 +135,9 @@ export async function executeWithFailover<T>(
     candidateKeys.push(userKeys[0]);
   }
 
-  // 3. Always attach environment key as fallback engine if configured
-  const envKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-  if (envKey && !seenKeyStrings.has(envKey.trim())) {
-    candidateKeys.push({
-      key: envKey.trim(),
-      label: 'Default Gemini Engine',
-      isServerFallback: true,
-    });
-    if (userKeys.length === 0) {
-      distributionStrategy = 'server_fallback';
-    }
-  }
-
   if (candidateKeys.length === 0) {
     throw new Error(
-      'No Gemini API keys available. Please add an API key in Settings > API Key Manager or configure your environment.'
+      'No Gemini API keys available. Please add an API key in Settings > API Key Manager.'
     );
   }
 

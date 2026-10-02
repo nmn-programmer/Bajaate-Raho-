@@ -106,7 +106,7 @@ export function AiTaskSidebarWidget() {
 
           <button
             onClick={() => setIsModalOpen(true)}
-            className="text-[10px] font-semibold text-slate-400 hover:text-orange-400 flex items-center gap-0.5 transition-colors"
+            className="text-2xs font-semibold text-slate-400 hover:text-orange-400 flex items-center gap-0.5 transition-colors"
           >
             <span>Logs</span>
             <ChevronRight className="h-3 w-3" />
@@ -120,7 +120,7 @@ export function AiTaskSidebarWidget() {
               <span className="truncate max-w-[140px] font-medium text-orange-300">
                 {aiStatusMessage || 'Processing audio...'}
               </span>
-              <span className="font-mono text-[10px] font-bold text-orange-400">{progressPercent}%</span>
+              <span className="font-mono text-2xs font-bold text-orange-400">{progressPercent}%</span>
             </div>
 
             {/* Glowing animated progress bar */}
@@ -138,12 +138,12 @@ export function AiTaskSidebarWidget() {
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>API Key Exhausted</span>
             </div>
-            <p className="text-[10px] text-slate-300 leading-tight">
+            <p className="text-2xs text-slate-300 leading-tight">
               Gemini quota exceeded or rate limit hit. Add a personal API key to resume AI features.
             </p>
             <button
               onClick={() => actions.setActiveTab('keys')}
-              className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg bg-rose-500 hover:bg-rose-600 px-2 py-1 text-[10px] font-bold text-white transition-colors"
+              className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg bg-rose-500 hover:bg-rose-600 px-2 py-1 text-2xs font-bold text-white transition-colors"
             >
               <Key className="h-3 w-3" />
               <span>Update Gemini Key</span>
@@ -157,11 +157,11 @@ export function AiTaskSidebarWidget() {
                 <CheckCircle2 className="h-3 w-3 shrink-0" />
                 <span className="truncate">{lastCompletedTask.name}</span>
               </span>
-              <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[9px] font-bold text-emerald-400">
+              <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-2xs font-bold text-emerald-400">
                 {lastCompletedTask.confidence}%
               </span>
             </div>
-            <div className="flex items-center justify-between text-[9px] text-slate-500">
+            <div className="flex items-center justify-between text-2xs text-slate-500">
               <span>Confidence report</span>
               <span>{lastCompletedTask.durationSec}s</span>
             </div>
@@ -170,7 +170,7 @@ export function AiTaskSidebarWidget() {
           /* Idle State */
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Model State</span>
-            <span className="flex items-center gap-1 text-purple-400 font-bold text-[10px]">
+            <span className="flex items-center gap-1 text-purple-400 font-bold text-2xs">
               <span className="h-1.5 w-1.5 rounded-full bg-purple-400 animate-pulse" />
               Ready & Idle
             </span>
@@ -238,12 +238,12 @@ export function AiTaskSidebarWidget() {
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       <div>
                         <p className="font-bold text-emerald-300">{lastCompletedTask.name}</p>
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-2xs text-slate-400">
                           {lastCompletedTask.timestamp.toLocaleTimeString()} • Acoustic Fingerprint Match
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-md bg-emerald-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-300">
+                    <span className="rounded-md bg-emerald-500/30 px-2 py-0.5 text-2xs font-mono font-bold text-emerald-300">
                       {lastCompletedTask.confidence}% Confidence
                     </span>
                   </div>
@@ -258,10 +258,10 @@ export function AiTaskSidebarWidget() {
                       <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
                       <div>
                         <p className="font-bold text-rose-300">{log.keyLabel}</p>
-                        <p className="text-[10px] text-slate-400">{log.reason}</p>
+                        <p className="text-2xs text-slate-400">{log.reason}</p>
                       </div>
                     </div>
-                    <span className="rounded-md bg-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                    <span className="rounded-md bg-rose-500/30 px-2 py-0.5 text-2xs font-bold text-rose-300">
                       FAILOVER
                     </span>
                   </div>

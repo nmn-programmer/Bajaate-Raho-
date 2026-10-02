@@ -8,6 +8,17 @@
     "dialog:default",
     "fs:default",
     "fs:allow-read",
-    "fs:allow-write"
+    "fs:allow-write",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://generativelanguage.googleapis.com/*" },
+        { "url": "https://itunes.apple.com/*" },
+        { "url": "https://api.deezer.com/*" },
+        { "url": "https://musicbrainz.org/*" },
+        { "url": "https://coverartarchive.org/*" },
+        { "url": "https://lrclib.net/*" }
+      ]
+    }
   ]
 }

@@ -211,7 +211,7 @@ export function OfflineVaultView() {
                   }}
                   className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
                 />
-                <span className="hidden sm:flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
+                <span className="hidden sm:flex items-center gap-1 text-2xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
                   <CheckCircle2 className="h-3 w-3" /> VAULT
                 </span>
                 <button

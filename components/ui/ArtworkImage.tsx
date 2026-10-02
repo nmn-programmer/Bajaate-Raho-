@@ -80,7 +80,7 @@ export function ArtworkImage({
         {fallbackIcon || (
           <div className="flex flex-col items-center justify-center p-1 text-white/90">
             <Music className="w-1/2 h-1/2 opacity-80 drop-shadow-sm mb-0.5" aria-hidden="true" />
-            <span className="text-[10px] font-black tracking-widest opacity-90 drop-shadow-md">
+            <span className="text-2xs font-black tracking-widest opacity-90 drop-shadow-md">
               {procedural.initials}
             </span>
           </div>

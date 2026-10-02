@@ -180,24 +180,24 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
                 <span className="text-xs font-mono font-bold text-cyan-400">
                   {storageEstimate.usageMB} MB / {storageEstimate.quotaMB > 0 ? `${storageEstimate.quotaMB} MB` : 'Unlimited'}
                 </span>
-                <p className="text-[10px] text-slate-500">Storage Quota Used</p>
+                <p className="text-2xs text-slate-500">Storage Quota Used</p>
               </div>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Indexed Tracks</span>
+              <span className="text-2xs text-slate-400 uppercase font-bold">Indexed Tracks</span>
               <p className="text-lg font-black text-white mt-1">{tracks.length}</p>
               <span className="text-[11px] text-slate-500">Stored in IndexedDB</span>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Connected Drives</span>
+              <span className="text-2xs text-slate-400 uppercase font-bold">Connected Drives</span>
               <p className="text-lg font-black text-white mt-1">{remoteDrives.length}</p>
               <span className="text-[11px] text-slate-500">Remote & Local Mounts</span>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Acoustic Fingerprints</span>
+              <span className="text-2xs text-slate-400 uppercase font-bold">Acoustic Fingerprints</span>
               <p className="text-lg font-black text-white mt-1">Tier 1 Cache</p>
               <span className="text-[11px] text-slate-500">Zero Network Overhead</span>
             </div>
@@ -234,7 +234,7 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-white">Danger Zone: Factory Reset & Site Data Wipe</h3>
-                    <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300 border border-rose-500/40">
+                    <span className="rounded bg-rose-500/20 px-2 py-0.5 text-2xs font-bold text-rose-300 border border-rose-500/40">
                       CLEAN INSTALL
                     </span>
                   </div>
@@ -322,13 +322,13 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
                               <Music2 className="h-4 w-4 shrink-0 text-slate-400" />
                               <div className="min-w-0">
                                 <p className="font-bold truncate">{t.title}</p>
-                                <p className="text-[10px] text-slate-400 truncate">{t.artist} • {t.album || 'Unknown Album'}</p>
+                                <p className="text-2xs text-slate-400 truncate">{t.artist} • {t.album || 'Unknown Album'}</p>
                               </div>
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0 ml-2">
                               {isRecommended && (
-                                <span className="rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold">
+                                <span className="rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 text-2xs font-bold">
                                   Recommended Keep
                                 </span>
                               )}
@@ -405,14 +405,14 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
                   {group.category}
                 </h4>
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/70 divide-y divide-slate-800/50 overflow-hidden">
-                  {group.items.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-3 text-xs">
+                  {group.items.map((item) => (
+                    <div key={`${group.category}-${item.desc}`} className="flex items-center justify-between p-3 text-xs">
                       <span className="text-slate-300 font-medium">{item.desc}</span>
                       <div className="flex items-center gap-1 shrink-0 ml-2">
-                        {item.keys.map((k, ki) => (
+                        {item.keys.map((k) => (
                           <kbd
-                            key={ki}
-                            className="rounded bg-slate-800 border border-slate-700 px-2 py-1 font-mono text-[10px] font-bold text-orange-200"
+                            key={`${item.desc}-${k}`}
+                            className="rounded bg-slate-800 border border-slate-700 px-2 py-1 font-mono text-2xs font-bold text-orange-200"
                           >
                             {k}
                           </kbd>

@@ -6,6 +6,7 @@ import { notify } from '@/lib/toast';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 import { AiTaskSidebarWidget } from '@/components/ai/AiTaskSidebarWidget';
 import { SmartPlaylistRule } from '@/types/audio';
+import { runSemanticSearchTask } from '@/lib/ai/tasks/semanticSearch';
 import {
   Sparkles,
   Search,
@@ -131,47 +132,19 @@ export function AiMagicView() {
     setVibeExplanation('');
 
     try {
-      const res = await fetch('/api/ai/semantic-search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'semantic_search',
-          query: q,
-          tracks: tracks.map((t) => ({
-            id: t.id,
-            title: t.title,
-            artist: t.artist,
-            genre: t.genre,
-            bpm: t.bpm,
-            energy: t.energy,
-            mood: t.mood,
-          })),
-          keyConfig: apiKeyConfig,
-        }),
-      });
+      const searchResult = await runSemanticSearchTask(q, tracks, false);
 
-      const text = await res.text();
-      let json: any = {};
-      try {
-        json = JSON.parse(text);
-      } catch {
-        throw new Error('Server returned non-JSON response');
-      }
-
-      if (json.success && Array.isArray(json.results)) {
-        const filtered = json.results.filter((r: any) => {
-          const score = typeof r.score === 'number' ? r.score : (r.similarityScore ? r.similarityScore * 100 : 0);
-          return score >= 55;
-        });
+      if (searchResult.success && Array.isArray(searchResult.matchedTracks)) {
+        const filtered = searchResult.matchedTracks.filter((r) => r.score >= 55);
         setVibeResults(filtered);
-        setVibeExplanation(json.explanation || 'Matches found based on audio vibe & energy analysis.');
+        setVibeExplanation(searchResult.vibeDescription || 'Matches found based on audio vibe & energy analysis.');
         if (filtered.length > 0) {
           notify.success('AI semantic match complete', `Found ${filtered.length} track${filtered.length > 1 ? 's' : ''}`);
         } else {
           notify.info('No strong matches', 'No tracks met the 55% relevance threshold. Try refining your query.');
         }
       } else {
-        notify.info('No matching vibes found', json.error || 'Try refining your query');
+        notify.info('No matching vibes found', 'Try refining your query');
       }
     } catch (err: any) {
       notify.error('Semantic search failed', err?.message);
@@ -510,13 +483,13 @@ export function AiMagicView() {
                             {track.title}
                           </p>
                           <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
-                          <p className="text-[10px] text-orange-300/80 italic line-clamp-1 mt-0.5">
+                          <p className="text-2xs text-orange-300/80 italic line-clamp-1 mt-0.5">
                             {res.matchReason || res.reason || 'Vibe match'}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold text-orange-400">
+                        <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-2xs font-bold text-orange-400">
                           {Math.round(typeof res.score === 'number' ? res.score : (res.similarityScore || 0.9) * 100)}%
                         </span>
                         <button

@@ -316,11 +316,11 @@ function FullScreenPlayerModal() {
                 <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">
                   Background Mode Active
                 </span>
-                <span className="text-[10px] rounded px-1.5 py-0.5 bg-white/10 text-white/70 font-mono">
+                <span className="text-2xs rounded px-1.5 py-0.5 bg-white/10 text-white/70 font-mono">
                   OLED Pure Black
                 </span>
               </div>
-              <p className="text-[10px] text-white/40">
+              <p className="text-2xs text-white/40">
                 Visualizers suspended • Throttled to 1Hz • Zero GPU shaders
               </p>
             </div>
@@ -472,7 +472,7 @@ function FullScreenPlayerModal() {
         {/* Small Screen Center Track Info Marquee */}
         <div className="flex md:hidden flex-col items-center justify-center text-center max-w-[180px] sm:max-w-[260px] truncate px-2">
           <span className="text-xs font-bold text-white truncate w-full">{track?.title || 'No Track Loaded'}</span>
-          <span className="text-[10px] text-slate-400 truncate w-full">{track?.artist || 'Unknown Artist'}</span>
+          <span className="text-2xs text-slate-400 truncate w-full">{track?.artist || 'Unknown Artist'}</span>
         </div>
 
         {/* Desktop View Mode Selector Pills with Physics Sliding Pill */}
@@ -557,7 +557,7 @@ function FullScreenPlayerModal() {
           >
             <ListMusic className="h-4 w-4" />
             <span>Queue</span>
-            <span className="rounded-full bg-slate-800 px-1.5 py-0.2 text-[10px] font-mono text-orange-400">
+            <span className="rounded-full bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-orange-400">
               {queue.length}
             </span>
           </button>
@@ -587,7 +587,7 @@ function FullScreenPlayerModal() {
                   className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-slate-700/80 bg-slate-900 p-3 text-xs shadow-2xl space-y-2 text-slate-200"
                 >
                   <div className="px-2 py-1 border-b border-slate-800/80 flex items-center justify-between">
-                    <span className="font-bold uppercase tracking-wider text-[10px] text-slate-400">
+                    <span className="font-bold uppercase tracking-wider text-2xs text-slate-400">
                       Studio Utilities
                     </span>
                     <button
@@ -610,7 +610,7 @@ function FullScreenPlayerModal() {
                       <Info className="h-3.5 w-3.5" />
                       <span>Audio Specs ({audioFormatInfo.label})</span>
                     </div>
-                    <span className="text-[10px] font-mono">Inspect</span>
+                    <span className="text-2xs font-mono">Inspect</span>
                   </button>
 
                   {/* Run in Background Action */}
@@ -625,14 +625,14 @@ function FullScreenPlayerModal() {
                       <Moon className="h-3.5 w-3.5 text-emerald-400" />
                       <span>Run in Background</span>
                     </div>
-                    <span className="text-[10px] uppercase font-mono text-emerald-400 font-bold">
+                    <span className="text-2xs uppercase font-mono text-emerald-400 font-bold">
                       OLED Saver
                     </span>
                   </button>
 
                   {/* Sleep Timer Options */}
                   <div className="space-y-1">
-                    <span className="text-[10px] font-semibold text-slate-400 flex items-center gap-1">
+                    <span className="text-2xs font-semibold text-slate-400 flex items-center gap-1">
                       <Clock className="h-3 w-3 text-orange-400" /> Sleep Timer
                     </span>
                     <div className="grid grid-cols-4 gap-1">
@@ -645,7 +645,7 @@ function FullScreenPlayerModal() {
                               sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
                             });
                           }}
-                          className={`rounded-lg py-1 text-[10px] font-bold transition-all ${
+                          className={`rounded-lg py-1 text-2xs font-bold transition-all ${
                             audioSettings.sleepTimerDuration === mins
                               ? 'bg-orange-500 text-slate-950 font-extrabold'
                               : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
@@ -659,7 +659,7 @@ function FullScreenPlayerModal() {
 
                   {/* Playback Pitch Speed Options */}
                   <div className="space-y-1 pt-1 border-t border-slate-800/80">
-                    <span className="text-[10px] font-semibold text-slate-400 flex items-center gap-1">
+                    <span className="text-2xs font-semibold text-slate-400 flex items-center gap-1">
                       <Gauge className="h-3 w-3 text-purple-400" /> Pitch Speed
                     </span>
                     <div className="grid grid-cols-5 gap-1">
@@ -667,7 +667,7 @@ function FullScreenPlayerModal() {
                         <button
                           key={spd}
                           onClick={() => actions.setPlaybackSpeed(spd)}
-                          className={`rounded-lg py-1 text-[10px] font-bold transition-all ${
+                          className={`rounded-lg py-1 text-2xs font-bold transition-all ${
                             audioSettings.playbackSpeed === spd
                               ? 'bg-purple-500 text-white font-extrabold'
                               : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
@@ -691,7 +691,7 @@ function FullScreenPlayerModal() {
                       <Sparkles className="h-3.5 w-3.5 text-orange-400" />
                       <span>Smart Identifier...</span>
                     </div>
-                    <span className="text-[10px] uppercase font-mono text-orange-400 font-bold">
+                    <span className="text-2xs uppercase font-mono text-orange-400 font-bold">
                       Diff & Preview
                     </span>
                   </button>
@@ -708,7 +708,7 @@ function FullScreenPlayerModal() {
                       <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
                       <span>Add to Playlist...</span>
                     </div>
-                    <span className="text-[10px] uppercase font-mono text-slate-400">
+                    <span className="text-2xs uppercase font-mono text-slate-400">
                       Unified
                     </span>
                   </button>
@@ -725,7 +725,7 @@ function FullScreenPlayerModal() {
                       <Sliders className="h-3.5 w-3.5 text-orange-400" />
                       <span>10-Band Equalizer</span>
                     </div>
-                    <span className="text-[10px] uppercase font-mono text-orange-400 font-bold">
+                    <span className="text-2xs uppercase font-mono text-orange-400 font-bold">
                       {audioSettings.equalizerPreset}
                     </span>
                   </button>
@@ -746,7 +746,7 @@ function FullScreenPlayerModal() {
                     {isDownloading ? (
                       <RefreshCw className="h-3.5 w-3.5 text-cyan-400 animate-spin" />
                     ) : (
-                      <span className="text-[10px] uppercase font-mono text-slate-400">MP3</span>
+                      <span className="text-2xs uppercase font-mono text-slate-400">MP3</span>
                     )}
                   </button>
 
@@ -762,7 +762,7 @@ function FullScreenPlayerModal() {
                       <Info className="h-3.5 w-3.5 text-emerald-400" />
                       <span>Audio Spec Inspector</span>
                     </div>
-                    <span className="text-[10px] text-slate-400">{track.format || 'MP3'}</span>
+                    <span className="text-2xs text-slate-400">{track.format || 'MP3'}</span>
                   </button>
                 </motion.div>
               )}
@@ -796,7 +796,7 @@ function FullScreenPlayerModal() {
 
             {/* Stage View Selector Tabs */}
             <div className="space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">View Mode</span>
+              <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">View Mode</span>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => { setStageMode('art'); setShowMobileMenu(false); }}
@@ -830,7 +830,7 @@ function FullScreenPlayerModal() {
                 <span className="flex items-center gap-2">
                   <ListMusic className="h-4 w-4 text-orange-400" /> Queue
                 </span>
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-orange-400">
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-2xs font-mono text-orange-400">
                   {queue.length}
                 </span>
               </button>
@@ -853,7 +853,7 @@ function FullScreenPlayerModal() {
                 <span className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-orange-400" /> ✨ Smart Song Assistant
                 </span>
-                <span className="text-[10px] font-mono text-orange-400">DIFF & PREVIEW</span>
+                <span className="text-2xs font-mono text-orange-400">DIFF & PREVIEW</span>
               </button>
 
               {/* Mobile Run in Background Action */}
@@ -867,13 +867,13 @@ function FullScreenPlayerModal() {
                 <span className="flex items-center gap-2">
                   <Moon className="h-4 w-4 text-emerald-400" /> Run in Background (OLED Minimal)
                 </span>
-                <span className="text-[10px] font-mono text-emerald-400 font-bold">BATTERY SAVER</span>
+                <span className="text-2xs font-mono text-emerald-400 font-bold">BATTERY SAVER</span>
               </button>
             </div>
 
             {/* Sleep Timer Options */}
             <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <span className="text-2xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <Clock className="h-3 w-3 text-orange-400" /> Sleep Timer
               </span>
               <div className="grid grid-cols-4 gap-1.5">
@@ -900,7 +900,7 @@ function FullScreenPlayerModal() {
 
             {/* Pitch Speed Selector */}
             <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <span className="text-2xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <Gauge className="h-3 w-3 text-purple-400" /> Pitch & Speed
               </span>
               <div className="grid grid-cols-5 gap-1.5">
@@ -1044,7 +1044,7 @@ function FullScreenPlayerModal() {
                 {/* Top Corner Format Badge */}
                 {physics.artworkMotionMode !== 'vinyl_spin' && (
                   <div className="absolute top-3 right-3 z-20">
-                    <span className="rounded-full bg-slate-950/95 px-2.5 py-1 text-[10px] font-mono font-extrabold text-orange-400 border border-slate-700/80 shadow-md">
+                    <span className="rounded-full bg-slate-950/95 px-2.5 py-1 text-2xs font-mono font-extrabold text-orange-400 border border-slate-700/80 shadow-md">
                       {track.format?.toUpperCase() || 'MP3'}
                     </span>
                   </div>
@@ -1129,7 +1129,7 @@ function FullScreenPlayerModal() {
                     <div className="flex items-center gap-3 overflow-hidden">
                       <CornerDownRight className="h-4 w-4 text-orange-400 shrink-0" />
                       <div className="truncate">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        <span className="text-2xs font-bold uppercase tracking-wider text-slate-400 block">
                           Up Next
                         </span>
                         <p className="text-xs font-bold text-slate-200 truncate">
@@ -1284,7 +1284,7 @@ function FullScreenPlayerModal() {
                   }}
                   className="w-24 accent-orange-500 cursor-pointer"
                 />
-                <span className="text-[10px] font-mono font-bold text-slate-300 w-8">
+                <span className="text-2xs font-mono font-bold text-slate-300 w-8">
                   {Math.round((isMuted ? 0 : volume) * 100)}%
                 </span>
               </div>
@@ -1500,7 +1500,7 @@ function FullScreenPlayerModal() {
                         <p className={`text-xs font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-slate-200'}`}>
                           {qTrack.title}
                         </p>
-                        <p className="text-[10px] text-slate-400 truncate">{qTrack.artist}</p>
+                        <p className="text-2xs text-slate-400 truncate">{qTrack.artist}</p>
                       </div>
                     </div>
 

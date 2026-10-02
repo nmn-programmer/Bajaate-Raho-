@@ -3,19 +3,15 @@
 import React, { useState } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
 import { getArtistsAggregate } from '@/lib/store/libraryIndex';
-import { AiTaskSidebarWidget } from '@/components/ai/AiTaskSidebarWidget';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
+import { APP_TABS, TabDefinition } from '@/lib/nav/tabs';
 import { motion } from 'motion/react';
 import {
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
-  Plus,
 } from 'lucide-react';
 
-interface NavItem {
-  id: PlayerState['activeTab'];
-  label: string;
+interface NavItemWithBadge extends TabDefinition {
   badge?: string | number;
 }
 
@@ -67,24 +63,31 @@ export function NavigationSidebar() {
 
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
 
-  const discoverItems: NavItem[] = [
-    { id: 'home', label: 'Home & For You' },
-    { id: 'library', label: 'Audio Library', badge: trackCount },
-    { id: 'artists', label: 'Artists', badge: artistsCount },
-    { id: 'playlists', label: 'Playlists', badge: playlistsCount },
-    { id: 'ai_magic', label: 'AI Magic & Vibes' },
-    { id: 'tagging', label: 'Smart Identification', badge: dirtyTagsCount || undefined },
-  ];
+  const getBadgeForTab = (id: PlayerState['activeTab']) => {
+    switch (id) {
+      case 'library': return trackCount;
+      case 'artists': return artistsCount;
+      case 'playlists': return playlistsCount;
+      case 'tagging': return dirtyTagsCount || undefined;
+      case 'drives': return remoteDrivesCount || undefined;
+      case 'offline': return offlineCount || undefined;
+      default: return undefined;
+    }
+  };
 
-  const systemItems: NavItem[] = [
-    { id: 'offline', label: 'Downloaded Songs', badge: offlineCount || undefined },
-    { id: 'media_inspector', label: 'Media Health' },
-    { id: 'settings', label: 'Settings & DSP' },
-  ];
+  const discoverItems: NavItemWithBadge[] = APP_TABS.filter((t) => t.category === 'discover').map((t) => ({
+    ...t,
+    badge: getBadgeForTab(t.id),
+  }));
+
+  const systemItems: NavItemWithBadge[] = APP_TABS.filter((t) => t.category === 'system').map((t) => ({
+    ...t,
+    badge: getBadgeForTab(t.id),
+  }));
 
   const isCollapsed = isLeftSidebarCollapsed;
 
-  const renderNavButton = (item: NavItem) => {
+  const renderNavButton = (item: NavItemWithBadge) => {
     const isActive = activeTab === item.id;
     const isHovered = hoveredTab === item.id;
 
@@ -106,8 +109,8 @@ export function NavigationSidebar() {
         }}
         onMouseLeave={() => setHoveredTab(null)}
         aria-current={isActive ? 'page' : undefined}
-        aria-label={`${item.label}${item.badge !== undefined ? ` (${item.badge})` : ''}`}
-        title={isCollapsed ? item.label : undefined}
+        aria-label={`${item.label}${item.shortcut ? ` (Shortcut: ${item.shortcut})` : ''}${item.badge !== undefined ? ` [${item.badge}]` : ''}`}
+        title={isCollapsed ? `${item.label}${item.shortcut ? ` (Key: ${item.shortcut})` : ''}` : undefined}
         className={`group relative flex w-full items-center rounded-xl text-xs font-semibold transition-colors duration-150 ${
           isCollapsed
             ? 'justify-center p-3'
@@ -141,7 +144,7 @@ export function NavigationSidebar() {
           <div className="absolute inset-0 rounded-xl bg-transparent group-hover:bg-slate-900/80 transition-colors duration-150 pointer-events-none z-0" />
         )}
 
-        <div className={`relative z-10 flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+        <div className={`relative z-10 flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
           <AnimatedNavIcon
             tabId={item.id}
             isActive={isActive}
@@ -154,16 +157,25 @@ export function NavigationSidebar() {
           {!isCollapsed && <span className="truncate">{item.label}</span>}
         </div>
 
-        {!isCollapsed && item.badge !== undefined && (
-          <span
-            className={`relative z-10 rounded-full px-2 py-0.5 text-[10px] font-mono tabular-nums font-bold shrink-0 transition-colors ${
-              isActive
-                ? 'bg-orange-500 text-slate-950 shadow-sm'
-                : 'bg-slate-800/90 text-slate-400 group-hover:bg-slate-700 group-hover:text-slate-200'
-            }`}
-          >
-            {item.badge}
-          </span>
+        {!isCollapsed && (
+          <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+            {item.badge !== undefined && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-2xs font-mono tabular-nums font-bold transition-colors ${
+                  isActive
+                    ? 'bg-orange-500 text-slate-950 shadow-sm'
+                    : 'bg-slate-800/90 text-slate-400 group-hover:bg-slate-700 group-hover:text-slate-200'
+                }`}
+              >
+                {item.badge}
+              </span>
+            )}
+            {item.shortcut !== undefined && (
+              <kbd className="hidden lg:inline-flex items-center justify-center h-4 min-w-4 px-1 rounded bg-slate-800/60 border border-slate-700/50 text-2xs font-mono text-slate-500 group-hover:text-slate-300 transition-colors">
+                {item.shortcut}
+              </kbd>
+            )}
+          </div>
         )}
       </button>
     );
@@ -216,7 +228,7 @@ export function NavigationSidebar() {
         <div className="shrink-0 border-t border-slate-800/80 pt-3 pb-3 mb-2 space-y-1 mt-auto">
           {!isCollapsed && (
             <div className="px-1.5 pb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <span className="text-2xs font-bold uppercase tracking-wider text-slate-500">
                 Library & System
               </span>
             </div>

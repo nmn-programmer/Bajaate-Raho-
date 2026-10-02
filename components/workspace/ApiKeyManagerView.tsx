@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui';
+import { ModelSummaryCard } from '@/components/ai/model-picker';
 import {
   KeyRound,
   ShieldCheck,
@@ -188,25 +189,25 @@ export function ApiKeyManagerView() {
     switch (status) {
       case 'working':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-2xs font-bold text-emerald-400">
             <CheckCircle2 className="h-3 w-3" /> WORKING
           </span>
         );
       case 'rate_limited':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+          <span className="flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-2xs font-bold text-amber-400">
             <AlertCircle className="h-3 w-3" /> 429 RATE LIMITED
           </span>
         );
       case 'invalid':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-400">
+          <span className="flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-2xs font-bold text-rose-400">
             <AlertCircle className="h-3 w-3" /> INVALID KEY
           </span>
         );
       default:
         return (
-          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-400">
             UNTESTED
           </span>
         );
@@ -272,7 +273,7 @@ export function ApiKeyManagerView() {
               <span className="text-xs font-bold text-emerald-300">
                 Uniform Workload Distribution Active ({totalConfiguredKeys} Keys in Pool)
               </span>
-              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[9px] font-bold text-emerald-400 uppercase tracking-wide">
+              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-2xs font-bold text-emerald-400 uppercase tracking-wide">
                 Round-Robin Balanced
               </span>
             </div>
@@ -296,6 +297,9 @@ export function ApiKeyManagerView() {
           </div>
         </div>
       )}
+
+      {/* AI Model Architecture & Picker */}
+      <ModelSummaryCard />
 
       {/* Primary Key Card */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
@@ -501,9 +505,9 @@ export function ApiKeyManagerView() {
                 className="flex items-center justify-between rounded-lg bg-slate-950/80 p-2 border border-slate-800/60"
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-slate-500">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                  <span className="text-2xs text-slate-500">{new Date(log.timestamp).toLocaleTimeString()}</span>
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                    className={`rounded px-1.5 py-0.5 text-2xs font-bold ${
                       log.statusCode === 200
                         ? 'bg-emerald-500/20 text-emerald-400'
                         : 'bg-rose-500/20 text-rose-400'
@@ -515,7 +519,7 @@ export function ApiKeyManagerView() {
                     {log.keyLabel || 'Key'} → {log.destination || 'Gemini API'}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-2xs text-slate-400">
                   {log.latencyMs ? `${log.latencyMs}ms • ` : ''}{log.modelUsed || 'gemini-3.8-flash'}
                 </div>
               </div>
@@ -613,7 +617,7 @@ export function ApiKeyManagerView() {
                   <div className="absolute inset-0 flex items-center">
                     <span className="w-full border-t border-slate-800" />
                   </div>
-                  <div className="relative flex justify-center text-[10px] uppercase">
+                  <div className="relative flex justify-center text-2xs uppercase">
                     <span className="bg-slate-900 px-2 text-slate-500 font-bold">Or paste raw text</span>
                   </div>
                 </div>

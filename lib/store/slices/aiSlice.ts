@@ -6,7 +6,9 @@ import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
-import { globalState, updateState, safeFetchJson } from '../core';
+import { globalState, updateState } from '../core';
+import { runEnrichTask } from '@/lib/ai/tasks/enrich';
+import { runLyricsTask } from '@/lib/ai/tasks/lyrics';
 
 export const aiActions = {
   // --- Smart Zero-Cost Identification Operations with Lyric Resolution ---
@@ -72,21 +74,16 @@ export const aiActions = {
       // Fallback to Gemini AI structured lyric generation if still absent
       if (!lrcText && targetTitle && targetArtist) {
         try {
-          const aiLyricsJson = await safeFetchJson('/api/ai/lyrics', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              title: targetTitle,
-              artist: targetArtist,
-              album: identifiedTrack.album || track.album,
-              duration: targetDuration,
-              vocalOnsetSec: 3.5,
-              detectedBpm: identifiedTrack.bpm || track.bpm || 120,
-              keyConfig: globalState.apiKeyConfig,
-            }),
+          const aiLyricsResult = await runLyricsTask({
+            title: targetTitle,
+            artist: targetArtist,
+            album: identifiedTrack.album || track.album,
+            duration: targetDuration,
+            vocalOnsetSec: 3.5,
+            detectedBpm: identifiedTrack.bpm || track.bpm || 120,
           });
-          if (aiLyricsJson?.success && aiLyricsJson?.data?.lrcLyrics) {
-            lrcText = aiLyricsJson.data.lrcLyrics;
+          if (aiLyricsResult?.success && aiLyricsResult?.data?.lrcLyrics) {
+            lrcText = aiLyricsResult.data.lrcLyrics;
           }
         } catch (aiLyricsErr) {
           console.warn('Gemini AI lyrics generation fallback:', aiLyricsErr);
@@ -142,25 +139,22 @@ export const aiActions = {
     updateState({ isAiProcessing: true, aiStatusMessage: `Enriching ${tracksToEnrich.length} tracks with Google-Grounded AI metadata...` });
 
     try {
-      const json = await safeFetchJson('/api/ai/enrich', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tracks: tracksToEnrich.map((t) => ({
-            id: t.id,
-            title: t.title,
-            artist: t.artist,
-            album: t.album,
-            genre: t.genre,
-          })),
-          keyConfig: globalState.apiKeyConfig,
-        }),
-      });
+      const enrichResult = await runEnrichTask(
+        tracksToEnrich.map((t) => ({
+          id: t.id,
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          genre: t.genre,
+          bpm: t.bpm,
+          energy: t.energy,
+        }))
+      );
 
-      if (!json.success) throw new Error(json.error || 'Enrichment failed');
+      if (!enrichResult.success) throw new Error('Enrichment failed');
 
       const enrichedMap = new Map<string, any>();
-      for (const item of json.enrichedTracks) {
+      for (const item of enrichResult.enrichedTracks) {
         enrichedMap.set(item.id, item);
       }
 
@@ -169,16 +163,16 @@ export const aiActions = {
           const enrich = enrichedMap.get(t.id);
           return {
             ...t,
-            title: enrich.title || t.title,
-            artist: enrich.artist || t.artist,
-            album: enrich.album || t.album,
-            year: enrich.year || t.year,
-            genre: enrich.genre || t.genre,
-            bpm: enrich.bpm || t.bpm,
-            energy: enrich.energy || t.energy,
-            mood: enrich.mood || t.mood,
-            musicalKey: enrich.musicalKey || t.musicalKey,
-            lrcLyrics: enrich.lrcLyrics || t.lrcLyrics,
+            title: enrich.title ?? t.title,
+            artist: enrich.artist ?? t.artist,
+            album: enrich.album ?? t.album,
+            year: enrich.year ?? t.year,
+            genre: enrich.genre ?? t.genre,
+            bpm: enrich.bpm ?? t.bpm,
+            energy: enrich.energy ?? t.energy,
+            mood: enrich.mood ?? t.mood,
+            musicalKey: enrich.musicalKey ?? t.musicalKey,
+            lrcLyrics: enrich.lrcLyrics ?? t.lrcLyrics,
             parsedLyrics: enrich.lrcLyrics ? parseLrcLyrics(enrich.lrcLyrics) : t.parsedLyrics,
             tagsDirty: true,
           };
@@ -188,11 +182,6 @@ export const aiActions = {
 
       await audioStorage.saveTracks(nextTracks);
 
-      if (json.failoverLogs) {
-        for (const log of json.failoverLogs) {
-          await audioStorage.addFailoverLog(log);
-        }
-      }
       const newLogs = await audioStorage.getFailoverLogs();
 
       updateState((prev) => ({
@@ -204,7 +193,7 @@ export const aiActions = {
       }));
 
       const updatedCount = enrichedMap.size;
-      const misaligned = json.droppedMisalignedCount || 0;
+      const misaligned = enrichResult.droppedMisalignedCount || 0;
       if (misaligned > 0) {
         notify.success('Batch Enrichment Completed', `Updated ${updatedCount} tracks. (${misaligned} misaligned items preserved safely)`);
       } else {
@@ -213,6 +202,7 @@ export const aiActions = {
     } catch (err: any) {
       console.error('Batch enrich error:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Enrichment Error', err?.message || 'Failed to enrich tracks.');
       throw err;
     }
   },
@@ -234,23 +224,20 @@ export const aiActions = {
         console.warn('Onset analysis for lyrics fallback:', e);
       }
 
-      const json = await safeFetchJson('/api/ai/lyrics', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: track.title,
-          artist: track.artist,
-          album: track.album,
-          duration: track.duration,
-          vocalOnsetSec,
-          detectedBpm,
-          keyConfig: globalState.apiKeyConfig,
-        }),
+      const lyricsResult = await runLyricsTask({
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration,
+        vocalOnsetSec,
+        detectedBpm,
       });
 
-      if (!json.success) throw new Error(json.error || 'Lyrics sync failed');
+      if (!lyricsResult.success || !lyricsResult.data?.lrcLyrics) {
+        throw new Error('Could not retrieve lyrics for this track.');
+      }
 
-      const lrc = json.data.lrcLyrics;
+      const lrc = lyricsResult.data.lrcLyrics;
       const parsed = parseLrcLyrics(lrc);
 
       const updatedTrack: Track = {
@@ -261,21 +248,17 @@ export const aiActions = {
 
       await audioStorage.updateTrack(updatedTrack);
 
-      if (json.failoverLogs) {
-        for (const log of json.failoverLogs) {
-          await audioStorage.addFailoverLog(log);
-        }
-      }
-
       updateState((prev) => ({
         tracks: prev.tracks.map((t) => (t.id === trackId ? updatedTrack : t)),
         currentTrack: prev.currentTrack?.id === trackId ? updatedTrack : prev.currentTrack,
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
+      notify.success('Synced Lyrics Loaded', `${track.artist} — ${track.title}`);
     } catch (err: any) {
       console.error('Fetch lyrics error:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Lyrics Fetch Error', err?.message || 'Failed to fetch synchronized lyrics.');
       throw err;
     }
   },

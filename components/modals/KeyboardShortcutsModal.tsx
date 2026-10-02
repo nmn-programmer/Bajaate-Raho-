@@ -26,7 +26,15 @@ const SHORTCUTS: ShortcutItem[] = [
   { keys: ['N'], description: 'Minimize player', category: 'Playback' },
   { keys: ['L'], description: 'Toggle synchronized lyrics sheet', category: 'Playback' },
   { keys: ['Cmd / Ctrl', 'K'], description: 'Focus quick search bar', category: 'Navigation' },
-  { keys: ['1 - 9'], description: 'Jump directly between workspace tabs', category: 'Navigation' },
+  { keys: ['1'], description: 'Navigate to Home & For You', category: 'Navigation' },
+  { keys: ['2'], description: 'Navigate to Audio Library', category: 'Navigation' },
+  { keys: ['3'], description: 'Navigate to Artists Catalog', category: 'Navigation' },
+  { keys: ['4'], description: 'Navigate to Playlists', category: 'Navigation' },
+  { keys: ['5'], description: 'Navigate to AI Magic & Vibes', category: 'Navigation' },
+  { keys: ['6'], description: 'Navigate to Smart Identification', category: 'Navigation' },
+  { keys: ['7'], description: 'Navigate to Remote Drives', category: 'Navigation' },
+  { keys: ['8'], description: 'Navigate to Downloaded Songs', category: 'Navigation' },
+  { keys: ['9'], description: 'Navigate to Settings & DSP', category: 'Navigation' },
   { keys: ['?'], description: 'Open keyboard shortcuts cheat-sheet', category: 'Navigation' },
   { keys: ['Esc'], description: 'Close active modal / minimize player', category: 'Navigation' },
   { keys: ['Cmd / Ctrl', 'I'], description: 'AI Track Fingerprint & Lyrics enrichment', category: 'AI & Organization' },
@@ -63,17 +71,17 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
               {category}
             </h3>
             <div className="rounded-2xl border border-slate-800/80 bg-slate-950/60 divide-y divide-slate-800/50 overflow-hidden">
-              {SHORTCUTS.filter((s) => s.category === category).map((shortcut, i) => (
+              {SHORTCUTS.filter((s) => s.category === category).map((shortcut) => (
                 <div
-                  key={i}
+                  key={`${category}-${shortcut.description}`}
                   className="flex items-center justify-between px-3.5 py-2.5 text-xs hover:bg-slate-900/40 transition-colors"
                 >
                   <span className="text-slate-300 font-medium">{shortcut.description}</span>
                   <div className="flex items-center gap-1 shrink-0 ml-4">
-                    {shortcut.keys.map((k, ki) => (
+                    {shortcut.keys.map((k) => (
                       <kbd
-                        key={ki}
-                        className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-[10px] font-bold text-orange-200 shadow-sm min-w-[24px] text-center"
+                        key={`${shortcut.description}-${k}`}
+                        className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-2xs font-bold text-orange-200 shadow-sm min-w-[24px] text-center"
                       >
                         {k}
                       </kbd>

@@ -170,7 +170,7 @@ export function SongListSkeleton({ count = 8 }: { count?: number }) {
   return (
     <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 overflow-hidden divide-y divide-slate-800/30">
       {Array.from({ length: count }).map((_, i) => (
-        <SongRowSkeleton key={i} />
+        <SongRowSkeleton key={`skel-song-row-${i}`} />
       ))}
     </div>
   );
@@ -180,7 +180,7 @@ export function SongGridSkeleton({ count = 10 }: { count?: number }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
       {Array.from({ length: count }).map((_, i) => (
-        <SongCardSkeleton key={i} />
+        <SongCardSkeleton key={`skel-song-card-${i}`} />
       ))}
     </div>
   );
@@ -190,7 +190,7 @@ export function ArtistGridSkeleton({ count = 12 }: { count?: number }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
       {Array.from({ length: count }).map((_, i) => (
-        <ArtistCardSkeleton key={i} />
+        <ArtistCardSkeleton key={`skel-artist-card-${i}`} />
       ))}
     </div>
   );
@@ -200,7 +200,7 @@ export function ArtistListSkeleton({ count = 8 }: { count?: number }) {
   return (
     <div className="space-y-1.5 rounded-3xl border border-slate-800/80 bg-slate-900/60 p-2 sm:p-3">
       {Array.from({ length: count }).map((_, i) => (
-        <ArtistRowSkeleton key={i} />
+        <ArtistRowSkeleton key={`skel-artist-row-${i}`} />
       ))}
     </div>
   );

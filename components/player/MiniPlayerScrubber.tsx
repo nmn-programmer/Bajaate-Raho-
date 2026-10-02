@@ -155,7 +155,7 @@ export function MiniPlayerTimeLabels({ duration }: { duration: number }) {
   };
 
   return (
-    <div className="hidden md:flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-400" aria-label="Playback time">
+    <div className="hidden md:flex items-center gap-2 text-2xs font-mono tabular-nums text-slate-400" aria-label="Playback time">
       <span>{formatTime(currentTime)}</span>
       <span aria-hidden="true">/</span>
       <span>{formatTime(duration)}</span>

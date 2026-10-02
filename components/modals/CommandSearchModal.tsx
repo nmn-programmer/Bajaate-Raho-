@@ -350,7 +350,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
               <X className="h-4 w-4" />
             </button>
           )}
-          <kbd className="hidden sm:inline-block rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-slate-400">
+          <kbd className="hidden sm:inline-block rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-2xs font-mono text-slate-400">
             ESC to close
           </kbd>
         </div>
@@ -386,7 +386,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                           <p className={`truncate text-xs sm:text-sm font-bold ${isSelected ? 'text-orange-400' : 'text-white'}`}>
                             {item.artist}
                           </p>
-                          <span className="rounded bg-orange-500/20 px-1.5 py-0.2 text-[9px] font-bold text-orange-400">
+                          <span className="rounded bg-orange-500/20 px-1.5 py-0.2 text-2xs font-bold text-orange-400">
                             ARTIST
                           </span>
                         </div>
@@ -395,7 +395,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         </p>
                       </div>
                     </div>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                    <span className="rounded bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-400">
                       VIEW
                     </span>
                   </div>
@@ -426,7 +426,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                             {track.title}
                           </p>
                           {isPlayingThis && (
-                            <span className="rounded bg-emerald-500/20 px-1.5 py-0.2 text-[9px] font-bold text-emerald-400">
+                            <span className="rounded bg-emerald-500/20 px-1.5 py-0.2 text-2xs font-bold text-emerald-400">
                               PLAYING
                             </span>
                           )}
@@ -438,7 +438,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 ml-2">
-                      <span className="text-[10px] text-slate-500 font-mono">
+                      <span className="text-2xs text-slate-500 font-mono">
                         {Math.floor(track.duration / 60)}:{(Math.floor(track.duration % 60)).toString().padStart(2, '0')}
                       </span>
                       <button
@@ -505,7 +505,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         <p className="text-[11px] text-slate-400">{item.description}</p>
                       </div>
                     </div>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                    <span className="rounded bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-400">
                       VIEW
                     </span>
                   </div>
@@ -534,7 +534,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         <p className="text-[11px] text-slate-400">{item.description}</p>
                       </div>
                     </div>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-2xs font-bold text-emerald-400">
                       APPLY
                     </span>
                   </div>
@@ -563,7 +563,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         <p className="text-[11px] text-slate-400">{item.description}</p>
                       </div>
                     </div>
-                    <span className="rounded bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-400">
+                    <span className="rounded bg-purple-500/20 px-2 py-0.5 text-2xs font-bold text-purple-400">
                       RUN AI
                     </span>
                   </div>

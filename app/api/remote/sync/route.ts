@@ -2,10 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { RemoteDriveConfig, Track } from '@/types/audio';
 import { S3Client, ListObjectsV2Command, HeadBucketCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { createClient } from 'webdav';
+import {
+  assertSafeRemoteUrl,
+  rateLimit,
+  getClientIp,
+} from '@/lib/server/security';
 
 const AUDIO_EXT = /\.(mp3|flac|wav|m4a|ogg|aac|opus)$/i;
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  if (!rateLimit(`remote-sync:${ip}`, 60, 60_000)) {
+    return NextResponse.json({ success: false, error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
   const startTime = Date.now();
   try {
     const body = await req.json();
@@ -23,6 +33,26 @@ export async function POST(req: NextRequest) {
 
     if (!driveConfig) {
       return NextResponse.json({ success: false, error: 'Drive config is required' }, { status: 400 });
+    }
+
+    // SSRF validation for remote endpoints (WebDAV / Custom S3)
+    if (driveConfig.endpoint) {
+      const allowLan = process.env.ALLOW_LAN_DRIVES === 'true';
+      try {
+        await assertSafeRemoteUrl(driveConfig.endpoint, {
+          allowHttp: allowLan,
+          allowPrivateLan: allowLan,
+          allowedPorts: [80, 443, 8080, 8443, 9000, 9001],
+        });
+      } catch (validationErr: any) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Security error: Endpoint forbidden (${validationErr.message})`,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     // 1. TEST CONNECTION

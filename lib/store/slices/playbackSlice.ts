@@ -24,6 +24,7 @@ import {
   playerStoreActions,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_CUSTOMIZATION,
+  DEFAULT_AI_MODEL_CONFIG,
   activeBlobUrlRef,
   setActiveBlobUrlRef,
   sleepTimerTimeoutId,
@@ -32,6 +33,7 @@ import {
   setConsecutiveErrorCount,
   handlePlaybackCircuitBreaker,
 } from '../core';
+import { parseModelId } from '@/lib/ai/gemini/modelId';
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
 let currentPlaySessionId = 0;
@@ -140,6 +142,7 @@ export const playbackActions = {
       const {
         isInitialized,
         apiKeyConfig: savedKeys,
+        aiModelConfig: savedAiModelConfig,
         remoteDrives: savedDrives,
         tracks: initialSavedTracks,
         playlists: savedPlaylists,
@@ -157,6 +160,19 @@ export const playbackActions = {
 
       // Load API keys
       if (savedKeys) updateState({ apiKeyConfig: savedKeys });
+
+      // Load AI Model Config (validate default model format and merge over defaults)
+      if (savedAiModelConfig) {
+        const parsed = parseModelId(savedAiModelConfig.defaultModel);
+        const validDefault = parsed.valid && parsed.normalized ? parsed.normalized : DEFAULT_AI_MODEL_CONFIG.defaultModel;
+        updateState({
+          aiModelConfig: {
+            ...DEFAULT_AI_MODEL_CONFIG,
+            ...savedAiModelConfig,
+            defaultModel: validDefault,
+          },
+        });
+      }
 
       // Load Remote Drives
       if (savedDrives && savedDrives.length > 0) {

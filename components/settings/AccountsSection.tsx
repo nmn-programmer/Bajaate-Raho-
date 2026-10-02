@@ -5,6 +5,8 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui';
+import { checkKey } from '@/lib/ai/gemini/keyCheck';
+import { ModelSummaryCard } from '@/components/ai/model-picker';
 import {
   KeyRound,
   ShieldCheck,
@@ -62,16 +64,9 @@ export function AccountsSection() {
 
     setTestingKeyIndex(index);
     try {
-      // Use our backend test route to avoid direct client CORS / permission header issues
-      const res = await fetch('/api/ai/test-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: key.trim() }),
-      });
+      const data = await checkKey(key.trim());
 
-      const data = await res.json();
-
-      if (data.success) {
+      if (data.status === 'working') {
         if (index === 'primary') {
           actions.updateApiKeyStatus('primary', 'active');
         } else {
@@ -155,28 +150,28 @@ export function AccountsSection() {
     switch (status) {
       case 'active':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-2xs font-bold text-emerald-400">
             <CheckCircle2 className="h-3 w-3" />
             Active
           </span>
         );
       case 'rate_limited':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+          <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-2xs font-bold text-amber-400">
             <Clock className="h-3 w-3" />
             Rate-Limited
           </span>
         );
       case 'invalid':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-400">
+          <span className="flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-2xs font-bold text-rose-400">
             <AlertCircle className="h-3 w-3" />
             Invalid
           </span>
         );
       default:
         return (
-          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-400">
             Untested
           </span>
         );
@@ -205,7 +200,7 @@ export function AccountsSection() {
                   <HardDrive className="h-4 w-4 text-orange-400" />
                   <h4 className="text-xs font-bold text-white">{d.name}</h4>
                 </div>
-                <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                <span className="text-2xs uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                   {d.type}
                 </span>
               </div>
@@ -235,6 +230,9 @@ export function AccountsSection() {
           ))}
         </div>
       </div>
+
+      {/* AI Model Architecture & Picker */}
+      <ModelSummaryCard />
 
       {/* Gemini Multi-Key Resilience Pool */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-5">
@@ -287,7 +285,7 @@ export function AccountsSection() {
             <Upload className="h-4 w-4" />
           </div>
           <h4 className="text-xs font-bold text-white">Import API Keys from JSON File</h4>
-          <p className="text-[10px] text-slate-400 mt-0.5">
+          <p className="text-2xs text-slate-400 mt-0.5">
             Click or drag & drop a keys backup file from your device
           </p>
         </div>
@@ -352,7 +350,7 @@ export function AccountsSection() {
                   className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-800 text-[10px] font-bold text-slate-300">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-800 text-2xs font-bold text-slate-300">
                       #{index + 1}
                     </span>
                     <div className="min-w-0">
@@ -360,7 +358,7 @@ export function AccountsSection() {
                         <span className="text-xs font-bold text-white truncate">{item.label}</span>
                         {getStatusBadge(item.status)}
                       </div>
-                      <p className="font-mono text-[10px] text-slate-500 truncate">
+                      <p className="font-mono text-2xs text-slate-500 truncate">
                         {item.key.slice(0, 8)}••••••••{item.key.slice(-4)}
                       </p>
                     </div>

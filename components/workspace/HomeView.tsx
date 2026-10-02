@@ -542,7 +542,7 @@ export function HomeView() {
             <div>
               <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight flex items-center gap-2">
                 Pinned Playlists
-                <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.2 text-[10px] font-mono font-bold text-orange-400">
+                <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.2 text-2xs font-mono font-bold text-orange-400">
                   {pinnedPlaylists.length} Pinned
                 </span>
               </h2>
@@ -570,7 +570,7 @@ export function HomeView() {
                       exit={{ opacity: 0, scale: 0.95, y: 6 }}
                       className="absolute right-0 top-full mt-2 w-56 rounded-2xl border border-slate-800 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-xl z-30 space-y-1"
                     >
-                      <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80">
+                      <p className="px-2 py-1 text-2xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80">
                         Select Playlist to Pin
                       </p>
                       <div className="max-h-48 overflow-y-auto space-y-1 scrollbar-spotify">
@@ -685,7 +685,7 @@ export function HomeView() {
                       <div className="flex items-center gap-2 mt-2">
                         <button
                           onClick={() => handlePlayPlaylist(pl)}
-                          className="flex items-center gap-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 px-2 py-0.5 text-[10px] font-bold text-orange-300 transition-colors"
+                          className="flex items-center gap-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 px-2 py-0.5 text-2xs font-bold text-orange-300 transition-colors"
                         >
                           <Play className="h-2.5 w-2.5 fill-current" />
                           <span>Play</span>
@@ -693,7 +693,7 @@ export function HomeView() {
 
                         <button
                           onClick={() => handlePlayPlaylist(pl, true)}
-                          className="flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-300 transition-colors"
+                          className="flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-2xs font-semibold text-slate-300 transition-colors"
                           title="Shuffle Playlist"
                         >
                           <Shuffle className="h-2.5 w-2.5" />
@@ -747,7 +747,7 @@ export function HomeView() {
                 </span>
 
                 {spotlightTrack.isFavorite && (
-                  <span className="flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-500/30 px-2.5 py-0.5 text-[10px] font-bold text-rose-300">
+                  <span className="flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-500/30 px-2.5 py-0.5 text-2xs font-bold text-rose-300">
                     <Heart className="h-3 w-3 fill-rose-500 text-rose-500" />
                     <span>Favorited</span>
                   </span>
@@ -786,12 +786,12 @@ export function HomeView() {
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     {spotlightTrack.bpm && (
-                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-slate-300">
+                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-2xs font-mono text-slate-300">
                         {spotlightTrack.bpm} BPM
                       </span>
                     )}
                     {spotlightTrack.energy !== undefined && (
-                      <span className="rounded-md bg-orange-500/10 text-orange-300 px-2 py-0.5 text-[10px] font-bold">
+                      <span className="rounded-md bg-orange-500/10 text-orange-300 px-2 py-0.5 text-2xs font-bold">
                         {spotlightTrack.energy}% Energy
                       </span>
                     )}
@@ -1006,7 +1006,7 @@ export function HomeView() {
                   <div className={`flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br ${mix.gradient} text-white shadow-lg`}>
                     <Icon className="h-5 w-5" />
                   </div>
-                  <span className="rounded-full bg-slate-800/80 border border-slate-700/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
+                  <span className="rounded-full bg-slate-800/80 border border-slate-700/80 px-2.5 py-0.5 text-2xs font-bold text-slate-300">
                     {mix.badge}
                   </span>
                 </div>
@@ -1025,9 +1025,9 @@ export function HomeView() {
                 <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between">
                   <div className="flex items-center">
                     <div className="flex -space-x-2 overflow-hidden">
-                      {mix.tracks.slice(0, 4).map((t, idx) => (
+                      {mix.tracks.slice(0, 4).map((t) => (
                         <img
-                          key={idx}
+                          key={t.id}
                           src={t.coverArt}
                           alt={t.title}
                           className="inline-block h-6 w-6 rounded-full ring-2 ring-slate-900 object-cover"
@@ -1235,14 +1235,14 @@ export function HomeView() {
                         <p className={`text-xs font-bold truncate ${isCurrent ? 'text-rose-400' : 'text-slate-200 group-hover:text-white'}`}>
                           {track.title}
                         </p>
-                        <p className="text-[10px] text-slate-400 truncate">
+                        <p className="text-2xs text-slate-400 truncate">
                           {track.artist}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                      <span className="text-2xs uppercase font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                         {track.format}
                       </span>
                     </div>
@@ -1351,9 +1351,9 @@ export function HomeView() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {albumsList.slice(0, 6).map((album, idx) => (
+            {albumsList.slice(0, 6).map((album) => (
               <div
-                key={idx}
+                key={`${album.artist}-${album.album}`}
                 onClick={() => handlePlayMix(album.tracks, album.album)}
                 className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
               >
@@ -1372,7 +1372,7 @@ export function HomeView() {
                 <p className="text-xs font-bold text-white truncate group-hover:text-orange-400 transition-colors">
                   {album.album}
                 </p>
-                <p className="text-[10px] text-slate-400 truncate">
+                <p className="text-2xs text-slate-400 truncate">
                   {album.artist} • {album.tracks.length} tracks
                 </p>
               </div>
@@ -1405,9 +1405,9 @@ export function HomeView() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {artistsList.slice(0, 6).map((artist, idx) => (
+            {artistsList.slice(0, 6).map((artist) => (
               <div
-                key={idx}
+                key={artist.artist}
                 onClick={() => actions.openArtist(artist.artist)}
                 className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg relative"
               >
@@ -1431,7 +1431,7 @@ export function HomeView() {
                 <p className="text-xs font-bold text-white truncate max-w-full group-hover:text-orange-400 transition-colors">
                   {artist.artist}
                 </p>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-2xs text-slate-400">
                   {artist.tracks.length} songs
                 </p>
               </div>
@@ -1485,25 +1485,25 @@ export function HomeView() {
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
             <p className="text-[11px] font-semibold text-slate-400">Total Playtime</p>
             <p className="text-lg sm:text-xl font-black text-white mt-1">{formattedTotalTime}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">Across entire library</p>
+            <p className="text-2xs text-slate-500 mt-0.5">Across entire library</p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
             <p className="text-[11px] font-semibold text-slate-400">Total Tracks</p>
             <p className="text-lg sm:text-xl font-black text-orange-400 mt-1">{tracks.length}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">{albumsList.length} unique albums</p>
+            <p className="text-2xs text-slate-500 mt-0.5">{albumsList.length} unique albums</p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
             <p className="text-[11px] font-semibold text-slate-400">Favorites</p>
             <p className="text-lg sm:text-xl font-black text-rose-400 mt-1">{favoriteTracks.length}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">{Math.round((favoriteTracks.length / (tracks.length || 1)) * 100)}% liked ratio</p>
+            <p className="text-2xs text-slate-500 mt-0.5">{Math.round((favoriteTracks.length / (tracks.length || 1)) * 100)}% liked ratio</p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
             <p className="text-[11px] font-semibold text-slate-400">Offline Ready</p>
             <p className="text-lg sm:text-xl font-black text-emerald-400 mt-1">{cachedOfflineTrackIds.length}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">Cached in IndexedDB</p>
+            <p className="text-2xs text-slate-500 mt-0.5">Cached in IndexedDB</p>
           </div>
         </div>
       </motion.section>

@@ -50,10 +50,8 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Resolve API Key: passed key first, fallback to server process.env.GEMINI_API_KEY
-    const targetApiKey = (apiKey && apiKey.trim().length > 5)
-      ? apiKey.trim()
-      : process.env.GEMINI_API_KEY;
+    // Require user-provided API Key (never fall back to server-held environment keys)
+    const targetApiKey = (apiKey && apiKey.trim().length > 5) ? apiKey.trim() : null;
 
     if (!targetApiKey) {
       return NextResponse.json(
@@ -61,7 +59,7 @@ export async function POST(req: NextRequest) {
           success: false,
           error: 'NO_API_KEY',
           isRetryable: false,
-          message: 'No Gemini API key available on server or client configuration.',
+          message: 'Add a Gemini API key in Settings → API Keys.',
           workerIndex,
         },
         { status: 401 }

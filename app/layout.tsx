@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
-import { Toaster } from 'sonner';
 import { ServiceWorkerListener } from '@/components/ServiceWorkerListener';
+import { AppToaster } from '@/components/ui/AppToaster';
 import { INLINE_THEME_BOOTSTRAP_SCRIPT } from '@/lib/audio/themeStorage';
 import './globals.css';
 
@@ -52,8 +52,6 @@ export const viewport: Viewport = {
   themeColor: '#f97316',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
 };
 
@@ -99,7 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <ServiceWorkerListener />
         {children}
-        <Toaster richColors position="bottom-right" theme="dark" closeButton />
+        <AppToaster />
       </body>
     </html>
   );

@@ -74,7 +74,7 @@ export function SmartIdArtworkPicker({
                   </div>
                 )}
                 {art.isHighRes && (
-                  <div className="absolute top-1.5 right-1.5 bg-slate-950/90 text-orange-300 border border-orange-500/30 rounded px-1.5 py-0.5 text-[9px] font-bold font-mono">
+                  <div className="absolute top-1.5 right-1.5 bg-slate-950/90 text-orange-300 border border-orange-500/30 rounded px-1.5 py-0.5 text-2xs font-bold font-mono">
                     {art.width}×{art.height}
                   </div>
                 )}

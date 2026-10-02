@@ -181,10 +181,10 @@ export function RightContextPanel() {
 
           <div className="absolute bottom-3 left-3 right-3 z-10">
             <div className="flex items-center gap-2 mb-1">
-              <span className="rounded bg-orange-500/20 border border-orange-500/30 px-1.5 py-0.5 text-[9px] font-bold text-orange-400 uppercase">
+              <span className="rounded bg-orange-500/20 border border-orange-500/30 px-1.5 py-0.5 text-2xs font-bold text-orange-400 uppercase">
                 {track.format} {track.bitrate ? `${track.bitrate}k` : 'Hi-Res'}
               </span>
-              <span className="text-[10px] text-slate-300 flex items-center gap-1">
+              <span className="text-2xs text-slate-300 flex items-center gap-1">
                 <HardDrive className="h-3 w-3 text-slate-400" />
                 {track.source.toUpperCase()}
               </span>
@@ -197,7 +197,7 @@ export function RightContextPanel() {
         {/* AI Audio Intelligence Gauges */}
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
-            <div className="flex items-center justify-center gap-1 text-[10px] font-semibold text-slate-400 mb-0.5">
+            <div className="flex items-center justify-center gap-1 text-2xs font-semibold text-slate-400 mb-0.5">
               <Zap className="h-3 w-3 text-orange-400" />
               Energy
             </div>
@@ -205,7 +205,7 @@ export function RightContextPanel() {
           </div>
 
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
-            <div className="flex items-center justify-center gap-1 text-[10px] font-semibold text-slate-400 mb-0.5">
+            <div className="flex items-center justify-center gap-1 text-2xs font-semibold text-slate-400 mb-0.5">
               <Activity className="h-3 w-3 text-rose-400" />
               BPM
             </div>
@@ -213,7 +213,7 @@ export function RightContextPanel() {
           </div>
 
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
-            <div className="flex items-center justify-center gap-1 text-[10px] font-semibold text-slate-400 mb-0.5">
+            <div className="flex items-center justify-center gap-1 text-2xs font-semibold text-slate-400 mb-0.5">
               <Key className="h-3 w-3 text-pink-400" />
               Key
             </div>
@@ -224,12 +224,12 @@ export function RightContextPanel() {
         {/* Mood Tags */}
         {track.mood && track.mood.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Vibe Attributes</p>
+            <p className="text-2xs font-bold uppercase tracking-wider text-slate-400">Vibe Attributes</p>
             <div className="flex flex-wrap gap-1.5">
               {track.mood.map((m) => (
                 <span
                   key={m}
-                  className="rounded-full bg-slate-800/80 border border-slate-700/50 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
+                  className="rounded-full bg-slate-800/80 border border-slate-700/50 px-2 py-0.5 text-2xs font-semibold text-slate-300"
                 >
                   #{m}
                 </span>
@@ -274,7 +274,7 @@ export function RightContextPanel() {
 
         <button
           onClick={() => actions.toggleEndlessRadio()}
-          className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-extrabold transition-all ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-full text-2xs font-extrabold transition-all ${
             isEndlessRadioEnabled
               ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
               : 'bg-slate-800 text-slate-400 border border-slate-700'
@@ -367,10 +367,10 @@ export function RightContextPanel() {
                     <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-orange-400' : 'text-slate-200'}`}>
                       {qTrack.title}
                     </p>
-                    <p className="text-[10px] text-slate-400 truncate">{qTrack.artist}</p>
+                    <p className="text-2xs text-slate-400 truncate">{qTrack.artist}</p>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Track actions" onClick={(e) => e.stopPropagation()}>
                     {!isPlayingThis && (
                       <button
                         onClick={() => actions.playNext(qTrack)}
@@ -380,7 +380,7 @@ export function RightContextPanel() {
                         <CornerDownRight className="h-3.5 w-3.5" />
                       </button>
                     )}
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-2xs font-mono text-slate-400">
                       {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
                     </span>
                     {!isPlayingThis && (
@@ -438,7 +438,7 @@ export function RightContextPanel() {
               >
                 <ChevronLeft className="h-4 w-4 transition-transform duration-300 group-hover/rail:-translate-x-0.5" />
               </div>
-              <span className="[writing-mode:vertical-rl] rotate-180 text-[9px] font-bold uppercase tracking-widest text-slate-400 group-hover/rail:text-orange-400 opacity-70 group-hover/rail:opacity-100 transition-all duration-300 select-none">
+              <span className="[writing-mode:vertical-rl] rotate-180 text-2xs font-bold uppercase tracking-widest text-slate-400 group-hover/rail:text-orange-400 opacity-70 group-hover/rail:opacity-100 transition-all duration-300 select-none">
                 Panel
               </span>
             </div>

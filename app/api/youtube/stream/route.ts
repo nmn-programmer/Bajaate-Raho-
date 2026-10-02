@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { spawn, execSync } from 'child_process';
+import { spawn, execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { parseYouTubeId, rateLimit, getClientIp } from '@/lib/server/security';
 
 interface AudioCacheEntry {
   buffer: Buffer;
@@ -129,14 +130,18 @@ async function extractAudioWithYtDlp(videoId: string): Promise<{ buffer: Buffer;
 
       // Method A: Direct stream URL extraction with yt-dlp (invoking via python3 if needed to prevent permission errors)
       try {
-        const cmd = fs.existsSync(ytdlpPath)
-          ? `python3 "${ytdlpPath}" --no-warnings -g -f "ba/b" "https://www.youtube.com/watch?v=${videoId}"`
-          : `yt-dlp --no-warnings -g -f "ba/b" "https://www.youtube.com/watch?v=${videoId}"`;
+        const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        const rawUrlBuffer = fs.existsSync(ytdlpPath)
+          ? execFileSync('python3', [ytdlpPath, '--no-warnings', '-g', '-f', 'ba/b', videoUrl], {
+              timeout: 18000,
+              stdio: ['ignore', 'pipe', 'ignore'],
+            })
+          : execFileSync('yt-dlp', ['--no-warnings', '-g', '-f', 'ba/b', videoUrl], {
+              timeout: 18000,
+              stdio: ['ignore', 'pipe', 'ignore'],
+            });
 
-        const rawUrlOutput = execSync(cmd, {
-          timeout: 18000,
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }).toString().trim();
+        const rawUrlOutput = rawUrlBuffer.toString().trim();
         const directUrl = rawUrlOutput.split('\n').map((l) => l.trim()).find((l) => l.startsWith('http'));
 
         if (directUrl) {
@@ -421,17 +426,26 @@ export async function OPTIONS() {
 }
 
 export async function HEAD(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const videoId = searchParams.get('v') || searchParams.get('videoId') || '';
-  if (!videoId) return new NextResponse('Missing video ID', { status: 400 });
+  const ip = getClientIp(req);
+  if (!rateLimit(`yt-stream:${ip}`, 30, 60_000)) {
+    return new NextResponse('Rate limit exceeded', { status: 429 });
+  }
 
-  const entry = await getAudioEntry(videoId);
-  if (!entry) return new NextResponse('Audio stream unavailable', { status: 502 });
+  const { searchParams } = new URL(req.url);
+  const rawId = searchParams.get('v') || searchParams.get('videoId');
+  const videoId = parseYouTubeId(rawId);
+  if (!videoId) return new NextResponse('Invalid video id', { status: 400 });
 
   const headers = new Headers(CORS_HEADERS);
-  headers.set('Content-Type', entry.contentType);
+  headers.set('Content-Type', 'audio/mpeg');
   headers.set('Accept-Ranges', 'bytes');
-  headers.set('Content-Length', entry.buffer.length.toString());
+
+  // Fast check: return cached metadata if available, otherwise cheap generic headers without extraction
+  if (audioBufferCache.has(videoId)) {
+    const entry = audioBufferCache.get(videoId)!;
+    headers.set('Content-Type', entry.contentType);
+    headers.set('Content-Length', entry.buffer.length.toString());
+  }
 
   return new NextResponse(null, {
     status: 200,
@@ -440,9 +454,15 @@ export async function HEAD(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const ip = getClientIp(req);
+  if (!rateLimit(`yt-stream:${ip}`, 30, 60_000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
   const { searchParams } = new URL(req.url);
-  const videoId = searchParams.get('v') || searchParams.get('videoId') || '';
-  if (!videoId) return NextResponse.json({ error: 'Missing video ID' }, { status: 400 });
+  const rawId = searchParams.get('v') || searchParams.get('videoId');
+  const videoId = parseYouTubeId(rawId);
+  if (!videoId) return NextResponse.json({ error: 'Invalid video id' }, { status: 400 });
 
   const entry = await getAudioEntry(videoId);
   if (!entry) {

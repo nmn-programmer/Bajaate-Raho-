@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { rateLimit, getClientIp, getSecureCorsHeaders } from '@/lib/server/security';
 
 /**
  * Spotify Public Web Guest Token & Search Proxy
@@ -6,6 +7,12 @@ import { NextRequest, NextResponse } from 'next/server';
  * Requires no developer API keys or billing.
  */
 export async function GET(req: NextRequest) {
+  const corsHeaders = getSecureCorsHeaders(req);
+  const ip = getClientIp(req);
+  if (!rateLimit(`spotify-public:${ip}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: corsHeaders });
+  }
+
   const { searchParams } = new URL(req.url);
   const action = searchParams.get('action') || 'token';
 
@@ -23,16 +30,22 @@ export async function GET(req: NextRequest) {
       );
 
       if (!response.ok) {
-        return NextResponse.json({ error: 'Failed to fetch guest token from Spotify' }, { status: 502 });
+        return NextResponse.json(
+          { error: 'Failed to fetch guest token from Spotify' },
+          { status: 502, headers: corsHeaders }
+        );
       }
 
       const data = await response.json();
-      return NextResponse.json({
-        accessToken: data.accessToken,
-        expiresAt: data.accessTokenExpirationTimestampMs || Date.now() + 3600000,
-      });
+      return NextResponse.json(
+        {
+          accessToken: data.accessToken,
+          expiresAt: data.accessTokenExpirationTimestampMs || Date.now() + 3600000,
+        },
+        { headers: corsHeaders }
+      );
     } catch (err: any) {
-      return NextResponse.json({ error: err?.message || 'Guest token fetch failed' }, { status: 500 });
+      return NextResponse.json({ error: err?.message || 'Guest token fetch failed' }, { status: 500, headers: corsHeaders });
     }
   }
 
@@ -40,7 +53,7 @@ export async function GET(req: NextRequest) {
     const q = searchParams.get('q');
     const token = searchParams.get('token');
     if (!q) {
-      return NextResponse.json({ error: 'Query parameter "q" is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Query parameter "q" is required' }, { status: 400, headers: corsHeaders });
     }
 
     try {
@@ -63,7 +76,7 @@ export async function GET(req: NextRequest) {
       }
 
       if (!activeToken) {
-        return NextResponse.json({ error: 'Could not obtain Spotify guest token' }, { status: 502 });
+        return NextResponse.json({ error: 'Could not obtain Spotify guest token' }, { status: 502, headers: corsHeaders });
       }
 
       const searchRes = await fetch(
@@ -78,27 +91,23 @@ export async function GET(req: NextRequest) {
       if (!searchRes.ok) {
         return NextResponse.json(
           { error: `Spotify Search API error: ${searchRes.status}` },
-          { status: searchRes.status }
+          { status: searchRes.status, headers: corsHeaders }
         );
       }
 
       const searchData = await searchRes.json();
-      return NextResponse.json(searchData);
+      return NextResponse.json(searchData, { headers: corsHeaders });
     } catch (err: any) {
-      return NextResponse.json({ error: err?.message || 'Spotify search proxy failed' }, { status: 500 });
+      return NextResponse.json({ error: err?.message || 'Spotify search proxy failed' }, { status: 500, headers: corsHeaders });
     }
   }
 
-  return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
+  return NextResponse.json({ error: 'Unsupported action' }, { status: 400, headers: corsHeaders });
 }
 
-export async function OPTIONS() {
+export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    },
+    headers: getSecureCorsHeaders(req),
   });
 }

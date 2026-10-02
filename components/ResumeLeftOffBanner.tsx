@@ -133,14 +133,14 @@ export function ResumeLeftOffBanner() {
           {/* Session Details */}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/20 border border-orange-500/40 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-orange-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/20 border border-orange-500/40 px-2 py-0.5 text-2xs font-black uppercase tracking-wider text-orange-400">
                 <RotateCcw className="h-2.5 w-2.5" />
                 Resume Session
               </span>
 
               {/* 10-Second Auto-dismiss Pill */}
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-2xs font-bold transition-colors ${
                   isHovered
                     ? 'bg-slate-800 text-slate-400 border border-slate-700'
                     : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'

@@ -88,7 +88,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-white">Power & Battery Saver Mode</h3>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                  className={`rounded-full px-2.5 py-0.5 text-2xs font-black uppercase tracking-wider ${
                     isBatterySaver
                       ? 'bg-amber-500 text-slate-950 shadow-sm'
                       : 'bg-slate-800 text-slate-400 border border-slate-700'
@@ -157,7 +157,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">Backdrop Blur</p>
-              <p className="text-[10px] text-slate-400">Glassmorphism GPU blur effects</p>
+              <p className="text-2xs text-slate-400">Glassmorphism GPU blur effects</p>
             </div>
             <input
               type="checkbox"
@@ -173,7 +173,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">Ambient Glow Aura</p>
-              <p className="text-[10px] text-slate-400">Colored drop-shadows & aura</p>
+              <p className="text-2xs text-slate-400">Colored drop-shadows & aura</p>
             </div>
             <input
               type="checkbox"
@@ -189,7 +189,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">View Transition Animations</p>
-              <p className="text-[10px] text-slate-400">Motion page & modal enter/exit</p>
+              <p className="text-2xs text-slate-400">Motion page & modal enter/exit</p>
             </div>
             <input
               type="checkbox"
@@ -205,7 +205,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">3D Tilt & Parallax</p>
-              <p className="text-[10px] text-slate-400">Card tilt & depth effects</p>
+              <p className="text-2xs text-slate-400">Card tilt & depth effects</p>
             </div>
             <input
               type="checkbox"
@@ -221,7 +221,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">Background Pre-Caching</p>
-              <p className="text-[10px] text-slate-400">Fetches upcoming tracks ahead</p>
+              <p className="text-2xs text-slate-400">Fetches upcoming tracks ahead</p>
             </div>
             <input
               type="checkbox"
@@ -238,9 +238,9 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
             <div className="pr-3">
               <div className="flex items-center gap-1.5">
                 <p className="text-xs font-bold text-teal-300">Wayland 120Hz Mode</p>
-                <span className="text-[9px] px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-300 font-semibold border border-teal-500/30">Niri / Linux</span>
+                <span className="text-2xs px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-300 font-semibold border border-teal-500/30">Niri / Linux</span>
               </div>
-              <p className="text-[10px] text-slate-400">Bypasses 2.8K blur fill-rate bottlenecks for locked 120 FPS</p>
+              <p className="text-2xs text-slate-400">Bypasses 2.8K blur fill-rate bottlenecks for locked 120 FPS</p>
             </div>
             <input
               type="checkbox"
@@ -272,7 +272,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-white">Display & Wayland Compositor Diagnostics</h3>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 font-semibold border border-teal-500/30">
+                <span className="text-2xs px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 font-semibold border border-teal-500/30">
                   Intel Core 5 / Niri
                 </span>
               </div>
@@ -295,7 +295,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Refresh Rate</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Refresh Rate</span>
             <p className="text-lg font-black text-white mt-0.5">
               {measuredFps ? `${measuredFps} FPS` : 'Detecting...'}
             </p>
@@ -305,7 +305,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Frame Budget</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Frame Budget</span>
             <p className="text-lg font-black text-white mt-0.5">
               {frameBudgetMs ? `${frameBudgetMs} ms` : '8.33 ms'}
             </p>
@@ -315,7 +315,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Frame Jitter</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Frame Jitter</span>
             <p className="text-lg font-black text-emerald-400 mt-0.5">
               {frameJitter !== null ? `±${frameJitter} ms` : '±0.15 ms'}
             </p>
@@ -323,7 +323,7 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Compositor Backend</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Compositor Backend</span>
             <p className="text-lg font-black text-teal-300 mt-0.5">DMA-BUF EGL</p>
             <span className="text-[11px] text-slate-500">Zero-Copy Wayland</span>
           </div>
@@ -356,28 +356,28 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Sample Rate</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Sample Rate</span>
             <p className="text-lg font-black text-white mt-0.5">
               {audioDiagnostics.sampleRate ? `${(audioDiagnostics.sampleRate / 1000).toFixed(1)} kHz` : '44.1 kHz'}
             </p>
             <span className="text-[11px] text-slate-500">Hardware Native</span>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Base Latency</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Base Latency</span>
             <p className="text-lg font-black text-white mt-0.5">
               {audioDiagnostics.baseLatency ? `${(audioDiagnostics.baseLatency * 1000).toFixed(1)} ms` : '5.1 ms'}
             </p>
             <span className="text-[11px] text-slate-500">Hardware Buffer</span>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Output Latency</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Output Latency</span>
             <p className="text-lg font-black text-white mt-0.5">
               {audioDiagnostics.outputLatency ? `${(audioDiagnostics.outputLatency * 1000).toFixed(1)} ms` : '12.4 ms'}
             </p>
             <span className="text-[11px] text-slate-500">DAC Pipeline</span>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Buffer Health</span>
+            <span className="text-2xs uppercase font-bold text-slate-400">Buffer Health</span>
             <p className="text-lg font-black text-emerald-400 mt-0.5">Zero Drops</p>
             <span className="text-[11px] text-slate-500">Float32 Real-Time</span>
           </div>

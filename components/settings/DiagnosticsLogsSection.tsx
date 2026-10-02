@@ -367,7 +367,7 @@ export function DiagnosticsLogsSection() {
               }`}
             >
               <div className="truncate font-semibold">{codec.name}</div>
-              <div className="shrink-0 flex items-center gap-1 font-bold text-[10px]">
+              <div className="shrink-0 flex items-center gap-1 font-bold text-2xs">
                 {codec.status === 'Supported' ? (
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                 ) : (
@@ -544,11 +544,11 @@ export function DiagnosticsLogsSection() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-white truncate">{log.trackTitle}</span>
                         {log.browserErrorName && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono font-bold border border-rose-500/30">
+                          <span className="text-2xs px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono font-bold border border-rose-500/30">
                             {log.browserErrorName}
                           </span>
                         )}
-                        <span className="text-[10px] text-slate-500 font-mono">
+                        <span className="text-2xs text-slate-500 font-mono">
                           {new Date(log.timestamp).toLocaleTimeString()}
                         </span>
                       </div>
@@ -568,7 +568,7 @@ export function DiagnosticsLogsSection() {
                           <summary className="hover:text-slate-200 select-none font-mono">
                             Technical Demuxer Details
                           </summary>
-                          <pre className="mt-1 p-2 rounded-lg bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-300 whitespace-pre-wrap overflow-x-auto">
+                          <pre className="mt-1 p-2 rounded-lg bg-slate-950/80 border border-slate-800 text-2xs font-mono text-slate-300 whitespace-pre-wrap overflow-x-auto">
                             {log.technicalDetails}
                           </pre>
                         </details>

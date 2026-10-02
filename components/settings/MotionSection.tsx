@@ -59,11 +59,11 @@ export function MotionSection() {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-white">macOS Fluid Spring Physics</h3>
-                <span className="rounded-full bg-blue-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-400 border border-blue-500/30">
+                <span className="rounded-full bg-blue-500/20 px-2.5 py-0.5 text-2xs font-black uppercase tracking-wider text-blue-400 border border-blue-500/30">
                   Global Standard (m:1.0, k:260, c:20)
                 </span>
                 {isReduced && (
-                  <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-400 border border-rose-500/30">
+                  <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-2xs font-bold text-rose-400 border border-rose-500/30">
                     Reduced Motion
                   </span>
                 )}
@@ -189,7 +189,7 @@ export function MotionSection() {
         <div className="pt-3 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-white">Turntable Inertia Deceleration on Pause</p>
-            <p className="text-[10px] text-slate-400">Simulates physical turntable motor coasting to a stop rather than halting abruptly</p>
+            <p className="text-2xs text-slate-400">Simulates physical turntable motor coasting to a stop rather than halting abruptly</p>
           </div>
           <input
             type="checkbox"
@@ -229,7 +229,7 @@ export function MotionSection() {
         <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70">
           <div>
             <p className="text-xs font-bold text-white">Enable Startup Splash Ceremony</p>
-            <p className="text-[10px] text-slate-400">Plays the Vinyl Needle Drop animation when loading the app</p>
+            <p className="text-2xs text-slate-400">Plays the Vinyl Needle Drop animation when loading the app</p>
           </div>
           <input
             type="checkbox"
@@ -258,7 +258,7 @@ export function MotionSection() {
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">Spring Button Micro-Physics</p>
-              <p className="text-[10px] text-slate-400">Tactile tap scale & hover lift</p>
+              <p className="text-2xs text-slate-400">Tactile tap scale & hover lift</p>
             </div>
             <input
               type="checkbox"
@@ -273,7 +273,7 @@ export function MotionSection() {
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">Sliding Tab Transitions</p>
-              <p className="text-[10px] text-slate-400">Liquid layoutId position slide</p>
+              <p className="text-2xs text-slate-400">Liquid layoutId position slide</p>
             </div>
             <input
               type="checkbox"
@@ -288,7 +288,7 @@ export function MotionSection() {
           <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
             <div className="pr-3">
               <p className="text-xs font-bold text-white">Kinetic List Cascading</p>
-              <p className="text-[10px] text-slate-400">Staggered spring entry for tracks</p>
+              <p className="text-2xs text-slate-400">Staggered spring entry for tracks</p>
             </div>
             <input
               type="checkbox"
@@ -326,7 +326,7 @@ export function MotionSection() {
                 <Move className="h-3.5 w-3.5 text-orange-400" />
                 Kinetic Drag Inertia
               </span>
-              <span className="text-[10px] text-slate-400">Drag & Release</span>
+              <span className="text-2xs text-slate-400">Drag & Release</span>
             </div>
 
             <motion.div
@@ -344,7 +344,7 @@ export function MotionSection() {
               DRAG
             </motion.div>
 
-            <span className="text-[10px] text-slate-400">Springs back with macOS Fluid damping</span>
+            <span className="text-2xs text-slate-400">Springs back with macOS Fluid damping</span>
           </div>
 
           {/* Elastic Tap Button Test */}
@@ -354,7 +354,7 @@ export function MotionSection() {
                 <Flame className="h-3.5 w-3.5 text-amber-400" />
                 Tactile Button Response
               </span>
-              <span className="text-[10px] text-slate-400 font-mono">Hits: {bounceCount}</span>
+              <span className="text-2xs text-slate-400 font-mono">Hits: {bounceCount}</span>
             </div>
 
             <motion.button
@@ -367,7 +367,7 @@ export function MotionSection() {
               <span>Bounce Me!</span>
             </motion.button>
 
-            <span className="text-[10px] text-slate-400">Natural spring settle on tap</span>
+            <span className="text-2xs text-slate-400">Natural spring settle on tap</span>
           </div>
 
           {/* Liquid Sliding Tab Indicator */}
@@ -377,7 +377,7 @@ export function MotionSection() {
                 <Layers className="h-3.5 w-3.5 text-indigo-400" />
                 Fluid Tab Switcher
               </span>
-              <span className="text-[10px] text-slate-400">layoutId Spring</span>
+              <span className="text-2xs text-slate-400">layoutId Spring</span>
             </div>
 
             <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 w-full justify-center">
@@ -405,7 +405,7 @@ export function MotionSection() {
               })}
             </div>
 
-            <span className="text-[10px] text-slate-400">Continuous sliding indicator momentum</span>
+            <span className="text-2xs text-slate-400">Continuous sliding indicator momentum</span>
           </div>
         </div>
       </div>

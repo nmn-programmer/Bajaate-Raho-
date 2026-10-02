@@ -47,7 +47,7 @@ export const uiTokens = {
     cardSub: 'text-[11px] sm:text-xs text-slate-400',
     body: 'text-xs sm:text-sm text-slate-300 leading-relaxed',
     metadata: 'text-xs text-slate-400',
-    micro: 'text-[10px] sm:text-[11px] text-slate-500',
+    micro: 'text-2xs sm:text-[11px] text-slate-500',
     tabularNum: 'font-mono tabular-nums',
     kicker: 'text-xs font-semibold text-orange-400 uppercase tracking-wider',
   },

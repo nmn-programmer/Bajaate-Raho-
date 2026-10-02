@@ -3,6 +3,7 @@ import {
   Playlist,
   RemoteDriveConfig,
   ApiKeyConfig,
+  AiModelConfig,
   AudioEngineSettings,
   CustomizationSettings,
   KeyFailoverLog,
@@ -51,6 +52,7 @@ export interface PlayerState {
   audioSettings: AudioEngineSettings;
   customization: CustomizationSettings;
   apiKeyConfig: ApiKeyConfig;
+  aiModelConfig: AiModelConfig;
   remoteDrives: RemoteDriveConfig[];
   localFolders: LocalFolderConfig[];
   playlists: Playlist[];

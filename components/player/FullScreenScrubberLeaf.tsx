@@ -265,7 +265,7 @@ export function FullScreenMainScrubber({ duration }: FullScreenScrubberLeafProps
           {/* Hover Tooltip Timestamp Preview */}
           {hoverTime !== null && (
             <div
-              className="absolute -top-8 -translate-x-1/2 rounded-md bg-slate-900 border border-slate-700 px-2 py-0.5 text-[10px] font-mono font-bold text-orange-400 shadow-md pointer-events-none z-20"
+              className="absolute -top-8 -translate-x-1/2 rounded-md bg-slate-900 border border-slate-700 px-2 py-0.5 text-2xs font-mono font-bold text-orange-400 shadow-md pointer-events-none z-20"
               style={{ left: `${hoverXRatio * 100}%` }}
             >
               {formatTime(hoverTime)}

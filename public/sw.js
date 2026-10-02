@@ -1,5 +1,4 @@
-const CACHE_NAME = 'bajaate-raho-v5.0.0';
-const AUDIO_CACHE_NAME = 'bajaate-raho-audio-v5';
+const CACHE_NAME = 'bajaate-raho-v5.1.0';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -28,13 +27,13 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Immediate control on activation (clientsClaim: true)
+// Immediate control on activation (clientsClaim: true) & cleanup old caches (including old audio caches)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== AUDIO_CACHE_NAME) {
+          if (key !== CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -45,33 +44,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Helper to handle Range requests from cached responses
-async function createRangeResponse(response, rangeHeader) {
-  const arrayBuffer = await response.arrayBuffer();
-  const bytes = rangeHeader.replace(/bytes=/, '').split('-');
-  const start = parseInt(bytes[0], 10);
-  const end = bytes[1] ? parseInt(bytes[1], 10) : arrayBuffer.byteLength - 1;
-
-  if (isNaN(start) || start >= arrayBuffer.byteLength) {
-    return new Response(null, {
-      status: 416,
-      headers: { 'Content-Range': `bytes */${arrayBuffer.byteLength}` },
-    });
-  }
-
-  const slicedBuffer = arrayBuffer.slice(start, end + 1);
-  const headers = new Headers(response.headers);
-  headers.set('Content-Range', `bytes ${start}-${end}/${arrayBuffer.byteLength}`);
-  headers.set('Content-Length', slicedBuffer.byteLength.toString());
-  headers.set('Accept-Ranges', 'bytes');
-
-  return new Response(slicedBuffer, {
-    status: 206,
-    statusText: 'Partial Content',
-    headers,
-  });
-}
-
 self.addEventListener('fetch', (event) => {
   const request = event.request;
 
@@ -80,44 +52,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Handle Audio Stream Requests
+  // Audio streams bypass SW cache (Offline Vault in IndexedDB is the dedicated offline audio storage)
   if (isAudioRequest(request)) {
-    event.respondWith(
-      (async () => {
-        const audioCache = await caches.open(AUDIO_CACHE_NAME);
-        const rangeHeader = request.headers.get('range');
-
-        const cleanUrl = request.url;
-        const cachedResponse = await audioCache.match(cleanUrl);
-
-        if (cachedResponse) {
-          if (rangeHeader) {
-            return createRangeResponse(cachedResponse.clone(), rangeHeader);
-          }
-          return cachedResponse;
-        }
-
-        try {
-          const networkResponse = await fetch(request);
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            audioCache.put(cleanUrl, clone);
-          }
-          return networkResponse;
-        } catch (networkError) {
-          if (cachedResponse) {
-            return rangeHeader
-              ? createRangeResponse(cachedResponse.clone(), rangeHeader)
-              : cachedResponse;
-          }
-          throw networkError;
-        }
-      })()
-    );
     return;
   }
 
-  // REQUIREMENT: Navigation routes MUST use NetworkFirst strategy
+  // Navigation routes: NetworkFirst strategy
   const isNavigationRequest =
     request.mode === 'navigate' ||
     (request.headers.get('accept') && request.headers.get('accept').includes('text/html'));
@@ -126,7 +66,6 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         try {
-          // Attempt network fetch first to get the latest deployment code
           const networkResponse = await fetch(request);
           if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone();
@@ -135,7 +74,6 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         } catch (networkError) {
-          // Fallback to cache if network is unavailable (offline mode)
           const cachedResponse = await caches.match(request);
           if (cachedResponse) {
             return cachedResponse;
@@ -182,22 +120,9 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Listener for client messages (SKIP_WAITING & pre-caching)
+// Listener for client messages (SKIP_WAITING)
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
-  }
-
-  if (event.data && event.data.type === 'CACHE_AUDIO_URL' && event.data.url) {
-    caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
-      try {
-        const res = await fetch(event.data.url);
-        if (res.ok) {
-          await cache.put(event.data.url, res);
-        }
-      } catch (e) {
-        console.warn('SW failed to pre-cache audio URL:', e);
-      }
-    });
   }
 });

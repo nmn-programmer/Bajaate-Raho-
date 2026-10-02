@@ -16,26 +16,27 @@ export interface BreakpointConfig {
  * for virtualized multi-column grids.
  */
 export function useResponsiveColumns(breakpoints: BreakpointConfig): number {
-  const [cols, setCols] = useState(breakpoints.default);
+  const { default: defaultCol, sm, md, lg, xl, '2xl': col2xl } = breakpoints;
+  const [cols, setCols] = useState(defaultCol);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const calcCols = () => {
       const w = window.innerWidth;
-      if (breakpoints['2xl'] && w >= 1536) return breakpoints['2xl'];
-      if (breakpoints.xl && w >= 1280) return breakpoints.xl;
-      if (breakpoints.lg && w >= 1024) return breakpoints.lg;
-      if (breakpoints.md && w >= 768) return breakpoints.md;
-      if (breakpoints.sm && w >= 640) return breakpoints.sm;
-      return breakpoints.default;
+      if (col2xl && w >= 1536) return col2xl;
+      if (xl && w >= 1280) return xl;
+      if (lg && w >= 1024) return lg;
+      if (md && w >= 768) return md;
+      if (sm && w >= 640) return sm;
+      return defaultCol;
     };
 
     setCols(calcCols());
 
-    let resizeTimer: any = null;
+    let resizeTimer: NodeJS.Timeout | null = null;
     const handleResize = () => {
-      clearTimeout(resizeTimer);
+      if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         setCols(calcCols());
       }, 50);
@@ -43,10 +44,10 @@ export function useResponsiveColumns(breakpoints: BreakpointConfig): number {
 
     window.addEventListener('resize', handleResize, { passive: true });
     return () => {
-      clearTimeout(resizeTimer);
+      if (resizeTimer) clearTimeout(resizeTimer);
       window.removeEventListener('resize', handleResize);
     };
-  }, [breakpoints.default, breakpoints.sm, breakpoints.md, breakpoints.lg, breakpoints.xl, breakpoints['2xl']]);
+  }, [defaultCol, sm, md, lg, xl, col2xl]);
 
   return cols;
 }

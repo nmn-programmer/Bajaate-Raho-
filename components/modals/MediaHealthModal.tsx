@@ -396,7 +396,7 @@ export function MediaHealthModal() {
                           <div className="text-sm font-bold text-white flex items-center gap-2">
                             {diag.title}
                             {diag.repaired && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">
+                              <span className="text-2xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">
                                 Repaired (WAV PCM)
                               </span>
                             )}
@@ -475,8 +475,8 @@ export function MediaHealthModal() {
                     {/* Detailed Issue Breakdown */}
                     {diag.issues.length > 0 && !diag.repaired && (
                       <div className="mt-3 pt-3 border-t border-slate-800/80 text-xs text-amber-300/90 space-y-1">
-                        {diag.issues.map((iss, i) => (
-                          <div key={i} className="flex items-center gap-1.5">
+                        {diag.issues.map((iss) => (
+                          <div key={`${diag.trackId}-issue-${iss}`} className="flex items-center gap-1.5">
                             <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                             <span>{iss}</span>
                           </div>

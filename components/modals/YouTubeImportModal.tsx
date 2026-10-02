@@ -179,7 +179,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
             <div>
               <h2 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
                 Import YouTube Songs
-                <span className="rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-bold text-red-400">
+                <span className="rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-2xs font-bold text-red-400">
                   Lossless Stream
                 </span>
               </h2>
@@ -304,7 +304,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
                   <CheckCircle2 className="h-4 w-4" />
                   Stream Extracted Successfully
                 </span>
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-300">
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-2xs font-mono font-bold text-slate-300">
                   {extractedTrack.format.toUpperCase()} • Web Audio
                 </span>
               </div>
@@ -325,7 +325,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
                 {/* Metadata Fields with Quick-Edit */}
                 <div className="flex-1 space-y-2 min-w-0">
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Track Title</label>
+                    <label className="text-2xs uppercase font-bold text-slate-500">Track Title</label>
                     <input
                       type="text"
                       value={editedTitle}
@@ -335,7 +335,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
                   </div>
 
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Artist / Channel</label>
+                    <label className="text-2xs uppercase font-bold text-slate-500">Artist / Channel</label>
                     <input
                       type="text"
                       value={editedArtist}

@@ -7,7 +7,6 @@
 
 import { verifyTrackWithItunes, verifyTrackWithDeezer } from '@/lib/audio/catalogVerification';
 import { searchLrclibWithArtistVerification } from '@/lib/audio/lyricsService';
-import { querySpotifyPublic, queryMusicBrainz, queryAppleMusicPublic, queryDeezerPublic, queryLrclibPublic } from '@/lib/smart-id/connectors';
 
 export interface SongCandidate {
   id: string;

@@ -3,6 +3,7 @@ import {
   Playlist,
   AudioEngineSettings,
   CustomizationSettings,
+  AiModelConfig,
 } from '@/types/audio';
 import {
   INITIAL_TRACKS,
@@ -246,13 +247,16 @@ export async function safePlayAudio(audioEl: HTMLAudioElement): Promise<boolean>
   }
 }
 
-if (typeof window !== 'undefined') {
+let userGestureListenersAttached = false;
+if (typeof window !== 'undefined' && !userGestureListenersAttached) {
+  userGestureListenersAttached = true;
   const resumeAudioContextOnUserGesture = () => {
     audioEngine.resume();
     window.removeEventListener('click', resumeAudioContextOnUserGesture);
     window.removeEventListener('keydown', resumeAudioContextOnUserGesture);
     window.removeEventListener('touchstart', resumeAudioContextOnUserGesture);
     window.removeEventListener('pointerdown', resumeAudioContextOnUserGesture);
+    userGestureListenersAttached = false;
   };
   window.addEventListener('click', resumeAudioContextOnUserGesture, { passive: true });
   window.addEventListener('keydown', resumeAudioContextOnUserGesture, { passive: true });
@@ -324,6 +328,16 @@ export function triggerHaptic(durationMs = 25) {
   }
 }
 
+export const DEFAULT_AI_MODEL_CONFIG: AiModelConfig = {
+  version: 1,
+  defaultModel: 'gemini-3.8-flash',
+  featureOverrides: {},
+  thinking: 'auto',
+  featureThinking: {},
+  recentModels: ['gemini-3.8-flash'],
+  autoSuggestNewer: true,
+};
+
 // Global Store State
 export let globalState: PlayerState = {
   tracks: INITIAL_TRACKS,
@@ -365,6 +379,7 @@ export let globalState: PlayerState = {
   audioSettings: DEFAULT_AUDIO_SETTINGS,
   customization: DEFAULT_CUSTOMIZATION,
   apiKeyConfig: INITIAL_API_KEY_CONFIG,
+  aiModelConfig: DEFAULT_AI_MODEL_CONFIG,
   remoteDrives: INITIAL_REMOTE_DRIVES,
   localFolders: [],
   playlists: INITIAL_PLAYLISTS,

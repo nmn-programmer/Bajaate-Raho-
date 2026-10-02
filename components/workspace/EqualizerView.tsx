@@ -96,7 +96,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         onDoubleClick={handleDoubleClick}
         onClick={() => {}}
         title="Double-click to reset band to 0dB"
-        className={`px-1.5 py-0.5 rounded-md text-[10px] sm:text-[11px] font-mono font-bold transition-all ${
+        className={`px-1.5 py-0.5 rounded-md text-2xs sm:text-[11px] font-mono font-bold transition-all ${
           isPositive
             ? 'text-orange-400 bg-orange-500/10 border border-orange-500/20'
             : isNegative
@@ -186,10 +186,10 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
       </button>
 
       {/* Frequency Label */}
-      <span className="text-[10px] sm:text-[11px] font-mono font-bold text-slate-300">
+      <span className="text-2xs sm:text-[11px] font-mono font-bold text-slate-300">
         {freqLabel}
       </span>
-      <span className="text-[9px] font-mono text-slate-500 -mt-1 hidden sm:block">
+      <span className="text-2xs font-mono text-slate-500 -mt-1 hidden sm:block">
         Hz
       </span>
     </motion.div>
@@ -387,6 +387,7 @@ export function EqualizerView() {
                 <button
                   type="button"
                   onClick={handleSaveCustomPreset}
+                  aria-label="Save custom preset"
                   className="p-1 rounded-lg bg-orange-500 text-slate-950 font-bold hover:bg-orange-400"
                 >
                   <Check className="h-3.5 w-3.5" />
@@ -394,6 +395,7 @@ export function EqualizerView() {
                 <button
                   type="button"
                   onClick={() => setShowSavePresetInput(false)}
+                  aria-label="Cancel custom preset creation"
                   className="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white"
                 >
                   ✕
@@ -512,7 +514,7 @@ export function EqualizerView() {
             {/* Points for each frequency band */}
             {rawPoints.map((pt, i) => (
               <circle
-                key={i}
+                key={`eq-point-${i}`}
                 cx={pt.x}
                 cy={pt.y}
                 r="4.5"
@@ -571,7 +573,7 @@ export function EqualizerView() {
               onChange={(e) => actions.setBassBoost(parseInt(e.target.value))}
               className="w-full accent-orange-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
             />
-            <div className="flex justify-between text-[10px] font-mono text-slate-500">
+            <div className="flex justify-between text-2xs font-mono text-slate-500">
               <span>0 dB (Off)</span>
               <span>+6 dB</span>
               <span>+12 dB (Max)</span>

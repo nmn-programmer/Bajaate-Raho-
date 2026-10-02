@@ -1146,6 +1146,7 @@ fn main() {
         .manage(audio_player_state)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_http::init())
         .on_window_event(|window, event| {
             match event {
                 tauri::WindowEvent::Focused(focused) => {

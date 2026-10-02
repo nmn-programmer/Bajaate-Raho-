@@ -75,7 +75,7 @@ export function AiTaskModal() {
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-bold text-white tracking-tight">AI Task Monitor & Telemetry</h2>
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                  className={`text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                     isRunning
                       ? 'bg-orange-500/10 text-orange-400 border-orange-500/30 animate-pulse'
                       : isCompleted
@@ -119,7 +119,7 @@ export function AiTaskModal() {
                 <span className="text-2xl font-black font-mono text-orange-400">
                   {isRunning ? `${aiTask?.progress || 15}%` : isCompleted ? '100%' : isFailed ? 'ERR' : '0%'}
                 </span>
-                <p className="text-[10px] text-slate-400 uppercase font-semibold">Real-time</p>
+                <p className="text-2xs text-slate-400 uppercase font-semibold">Real-time</p>
               </div>
             </div>
 
@@ -159,7 +159,7 @@ export function AiTaskModal() {
                     <BarChart2 className="h-5 w-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Verified Confidence</span>
+                    <span className="text-2xs font-bold uppercase tracking-wider text-emerald-400">Verified Confidence</span>
                     <h4 className="text-sm font-bold text-white">
                       {aiTask?.confidenceLabel || `${aiTask?.confidence || 96}% Grounded Accuracy`}
                     </h4>
@@ -172,7 +172,7 @@ export function AiTaskModal() {
                   <span className="text-xl font-extrabold text-emerald-400 font-mono">
                     {aiTask?.confidence || 96}%
                   </span>
-                  <p className="text-[9px] text-emerald-400/80 font-bold uppercase">High Accuracy</p>
+                  <p className="text-2xs text-emerald-400/80 font-bold uppercase">High Accuracy</p>
                 </div>
               </div>
             )}
@@ -233,14 +233,14 @@ export function AiTaskModal() {
           {/* Engine Health & Failover Rotation Info */}
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-              <span className="text-[10px] text-slate-400 font-semibold uppercase">Primary Engine</span>
+              <span className="text-2xs text-slate-400 font-semibold uppercase">Primary Engine</span>
               <p className="font-bold text-white mt-0.5">Gemini 2.5 Flash</p>
-              <p className="text-[10px] text-slate-400 mt-1">Multi-point Spectrogram</p>
+              <p className="text-2xs text-slate-400 mt-1">Multi-point Spectrogram</p>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-              <span className="text-[10px] text-slate-400 font-semibold uppercase">Failover Logs</span>
+              <span className="text-2xs text-slate-400 font-semibold uppercase">Failover Logs</span>
               <p className="font-bold text-white mt-0.5">{failoverLogs.length} Rotations</p>
-              <p className="text-[10px] text-slate-400 mt-1">Zero-downtime pool active</p>
+              <p className="text-2xs text-slate-400 mt-1">Zero-downtime pool active</p>
             </div>
           </div>
 
@@ -273,18 +273,18 @@ export function AiTaskModal() {
                       )}
                       <div className="min-w-0">
                         <p className="font-bold text-white truncate">{task.name}</p>
-                        <p className="text-[10px] text-slate-400 truncate">{task.targetName}</p>
+                        <p className="text-2xs text-slate-400 truncate">{task.targetName}</p>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
                       {task.confidence && (
-                        <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                        <span className="text-2xs font-mono font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
                           {task.confidence}% Conf.
                         </span>
                       )}
                       {task.isKeyExhaustion && (
-                        <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">
+                        <span className="text-2xs font-mono font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">
                           Key 429
                         </span>
                       )}

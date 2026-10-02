@@ -580,7 +580,7 @@ export function PlaylistsView() {
                   <p className="text-xs font-bold text-white group-hover:text-purple-300 transition-colors">
                     {preset.name}
                   </p>
-                  <p className="text-[10px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                  <p className="text-2xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
                     {preset.description}
                   </p>
                 </button>
@@ -692,6 +692,7 @@ export function PlaylistsView() {
                 />
                 <button
                   onClick={handleOpenEditModal}
+                  aria-label="Edit playlist name, description, and cover art"
                   className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity"
                 >
                   <Edit3 className="h-4 w-4" />
@@ -702,19 +703,19 @@ export function PlaylistsView() {
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg sm:text-2xl font-black text-white">{selectedPlaylist.name}</h2>
                   {(selectedPlaylist.isSystem || selectedPlaylist.isFavorites || selectedPlaylist.id === 'pl-favorites') && (
-                    <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-extrabold text-rose-400 uppercase tracking-wider flex items-center gap-1">
+                    <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-2xs font-extrabold text-rose-400 uppercase tracking-wider flex items-center gap-1">
                       <Heart className="h-3 w-3 fill-current" />
                       Protected Favorites
                     </span>
                   )}
                   {selectedPlaylist.isSmart && !(selectedPlaylist.isSystem || selectedPlaylist.isFavorites || selectedPlaylist.id === 'pl-favorites') && (
-                    <span className="rounded-full bg-purple-500/20 border border-purple-500/40 px-2 py-0.5 text-[10px] font-extrabold text-purple-400 uppercase tracking-wider flex items-center gap-1">
+                    <span className="rounded-full bg-purple-500/20 border border-purple-500/40 px-2 py-0.5 text-2xs font-extrabold text-purple-400 uppercase tracking-wider flex items-center gap-1">
                       <Sparkles className="h-3 w-3" />
                       Smart AI
                     </span>
                   )}
                   {selectedPlaylist.isOfflineAvailable && (
-                    <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                    <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-2xs font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
                       <CheckCircle className="h-3 w-3" />
                       Offline Cached
                     </span>
@@ -967,7 +968,7 @@ export function PlaylistsView() {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={() => actions.generateSimilarVibePlaylist(tr)}
-                        className="hidden sm:flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] font-bold text-amber-400 hover:text-white"
+                        className="hidden sm:flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-2xs font-bold text-amber-400 hover:text-white"
                         title="Auto-generate AI playlist of similar vibe from this song"
                       >
                         <Radio className="h-3 w-3" />
@@ -1105,21 +1106,21 @@ export function PlaylistsView() {
                   <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors" />
 
                   {(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-rose-600/90 backdrop-blur-md px-2.5 py-1 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-rose-600/90 backdrop-blur-md px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
                       <Heart className="h-3 w-3 fill-current" />
                       Favorites
                     </div>
                   )}
 
                   {pl.isSmart && !(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-purple-600/90 backdrop-blur-md px-2.5 py-1 text-[10px] font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-purple-600/90 backdrop-blur-md px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
                       <Sparkles className="h-3 w-3" />
                       AI Smart
                     </div>
                   )}
 
                   {pl.isPinned && (
-                    <div className="absolute top-2.5 right-2.5 rounded-full bg-orange-500/90 backdrop-blur-md px-2 py-0.5 text-[10px] font-extrabold text-slate-950 flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 right-2.5 rounded-full bg-orange-500/90 backdrop-blur-md px-2 py-0.5 text-2xs font-extrabold text-slate-950 flex items-center gap-1 shadow-md">
                       <Pin className="h-3 w-3 fill-current" />
                       Pinned
                     </div>
@@ -1140,9 +1141,10 @@ export function PlaylistsView() {
                 <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-500">
                   <span className="font-mono">{count} Tracks</span>
 
-                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1" role="group" aria-label="Playlist quick actions" onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={() => actions.togglePinPlaylist(pl.id)}
+                      aria-label={pl.isPinned ? `Unpin ${pl.name} from Home` : `Pin ${pl.name} to Home`}
                       className={`p-1.5 rounded-lg transition-colors ${
                         pl.isPinned
                           ? 'text-orange-400 bg-orange-500/10 hover:bg-orange-500/20'
@@ -1155,6 +1157,7 @@ export function PlaylistsView() {
 
                     <button
                       onClick={() => actions.duplicatePlaylist(pl.id)}
+                      aria-label={`Duplicate ${pl.name}`}
                       className="p-1.5 text-slate-500 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
                       title="Duplicate playlist"
                     >
@@ -1404,7 +1407,7 @@ export function PlaylistsView() {
             className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U Standard</p>
-            <p className="text-[10px] text-slate-500">Universal audio playlist</p>
+            <p className="text-2xs text-slate-500">Universal audio playlist</p>
           </button>
 
           <button
@@ -1416,7 +1419,7 @@ export function PlaylistsView() {
             className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U8 UTF-8</p>
-            <p className="text-[10px] text-slate-500">Unicode metadata support</p>
+            <p className="text-2xs text-slate-500">Unicode metadata support</p>
           </button>
 
           <button
@@ -1428,7 +1431,7 @@ export function PlaylistsView() {
             className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.PLS Shoutcast</p>
-            <p className="text-[10px] text-slate-500">PLS format specification</p>
+            <p className="text-2xs text-slate-500">PLS format specification</p>
           </button>
 
           <button
@@ -1440,7 +1443,7 @@ export function PlaylistsView() {
             className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.JSON Crate</p>
-            <p className="text-[10px] text-slate-500">Structured AI rules</p>
+            <p className="text-2xs text-slate-500">Structured AI rules</p>
           </button>
         </div>
       </Dialog>
@@ -1516,7 +1519,7 @@ export function PlaylistsView() {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-white group-hover:text-purple-300">{pl.name}</p>
-                    <p className="text-[10px] text-slate-500">{pl.trackIds.length} existing tracks</p>
+                    <p className="text-2xs text-slate-500">{pl.trackIds.length} existing tracks</p>
                   </div>
                 </div>
                 <Plus className="h-4 w-4 text-slate-500 group-hover:text-purple-400" />

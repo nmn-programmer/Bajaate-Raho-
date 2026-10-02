@@ -7,22 +7,17 @@ import { Header } from '@/components/Header';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
 import { RightContextPanel } from '@/components/RightContextPanel';
 import { MiniPlayer } from '@/components/player/MiniPlayer';
-import { FullScreenPlayer } from '@/components/player/FullScreenPlayer';
 import { MobileNavBar } from '@/components/MobileNavBar';
 import { HomeView } from '@/components/workspace/HomeView';
 import { WorkspaceViewTransition } from '@/components/workspace/WorkspaceViewTransition';
 import { SiteBootTransition } from '@/components/transitions/SiteBootTransition';
 import { KineticRefreshTrigger } from '@/components/transitions/KineticRefreshTrigger';
 import { ResumeLeftOffBanner } from '@/components/ResumeLeftOffBanner';
-import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal';
-import { CommandSearchModal } from '@/components/modals/CommandSearchModal';
-import { SmartSongAssistantModal } from '@/components/modals/SmartSongAssistantModal';
-import { AddToPlaylistModal } from '@/components/modals/AddToPlaylistModal';
-import { MediaHealthModal } from '@/components/modals/MediaHealthModal';
 import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { UniversalContextMenu } from '@/components/ui/UniversalContextMenu';
 import { CompactMiniDock } from '@/components/player/CompactMiniDock';
 import { useBackgroundPowerOptimizer } from '@/lib/hooks/useBackgroundPowerOptimizer';
+import { KEYBOARD_NAV_SHORTCUTS } from '@/lib/nav/tabs';
 
 const ViewSkeleton = () => (
   <div className="space-y-4 animate-pulse p-4">
@@ -31,7 +26,7 @@ const ViewSkeleton = () => (
   </div>
 );
 
-// Dynamically split heavy workspace views and modals to minimize initial JS bundle size
+// Dynamically split heavy workspace views
 const LibraryView = dynamic(() => import('@/components/workspace/LibraryView').then((m) => m.LibraryView), {
   loading: () => <ViewSkeleton />,
   ssr: false,
@@ -73,9 +68,32 @@ const SettingsView = dynamic(() => import('@/components/workspace/SettingsView')
   ssr: false,
 });
 
-// Unified initialization hook that ensures the active workspace view (specifically HomeView)
-// is correctly mounted and its scroll container is reliably reset to top, using a performant
-// IntersectionObserver-based approach for DOM ready state detection (eliminating recursive rAF loops).
+// Dynamically split FullScreenPlayer and Modals (T5.4) to reduce initial JS payload
+const FullScreenPlayer = dynamic(
+  () => import('@/components/player/FullScreenPlayer').then((m) => m.FullScreenPlayer),
+  { ssr: false }
+);
+const KeyboardShortcutsModal = dynamic(
+  () => import('@/components/modals/KeyboardShortcutsModal').then((m) => m.KeyboardShortcutsModal),
+  { ssr: false }
+);
+const CommandSearchModal = dynamic(
+  () => import('@/components/modals/CommandSearchModal').then((m) => m.CommandSearchModal),
+  { ssr: false }
+);
+const SmartSongAssistantModal = dynamic(
+  () => import('@/components/modals/SmartSongAssistantModal').then((m) => m.SmartSongAssistantModal),
+  { ssr: false }
+);
+const AddToPlaylistModal = dynamic(
+  () => import('@/components/modals/AddToPlaylistModal').then((m) => m.AddToPlaylistModal),
+  { ssr: false }
+);
+const MediaHealthModal = dynamic(
+  () => import('@/components/modals/MediaHealthModal').then((m) => m.MediaHealthModal),
+  { ssr: false }
+);
+
 function useWorkspaceInitialization(activeTab: string) {
   useEffect(() => {
     let cancelled = false;
@@ -130,12 +148,9 @@ function useWorkspaceInitialization(activeTab: string) {
     };
 
     if (activeTab === 'home') {
-      // Immediate observer setup with a single deferred fallback tick for dynamic mount
       setupObserver();
       fallbackTimer = setTimeout(setupObserver, 50);
     } else {
-      // Coordinate scroll reset with the 160ms exit transition of the outgoing tab
-      // so the exiting view doesn't abruptly snap to top while fading out
       fallbackTimer = setTimeout(setupObserver, 160);
     }
 
@@ -153,45 +168,110 @@ function useWorkspaceInitialization(activeTab: string) {
 }
 
 export default function HomePage() {
-  const [activeTab, actions] = usePlayerStore((s) => s.activeTab);
-  const [currentTrack] = usePlayerStore((s) => s.currentTrack);
-  const [isBackgroundMode] = usePlayerStore((s) => s.isBackgroundMode);
+  const [
+    {
+      activeTab,
+      currentTrack,
+      isFullPlayerOpen,
+      isSongAssistantModalOpen,
+      isAddToPlaylistModalOpen,
+      isMediaInspectorOpen,
+    },
+    actions,
+  ] = usePlayerStore((s) => ({
+    activeTab: s.activeTab,
+    currentTrack: s.currentTrack,
+    isFullPlayerOpen: s.isFullPlayerOpen,
+    isSongAssistantModalOpen: s.isSongAssistantModalOpen,
+    isAddToPlaylistModalOpen: s.isAddToPlaylistModalOpen,
+    isMediaInspectorOpen: s.isMediaInspectorOpen,
+  }));
+
   const currentTrackRef = useRef(currentTrack);
-  
-  // Activate unified workspace view initialization and scroll validation
-  useWorkspaceInitialization(activeTab);
-  
-  // Activate automatic system-wide background power & DSP optimizer
-  useBackgroundPowerOptimizer();
-  
   useEffect(() => {
     currentTrackRef.current = currentTrack;
   }, [currentTrack]);
 
+  useWorkspaceInitialization(activeTab);
+  useBackgroundPowerOptimizer();
+
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
 
-  // Native zero-latency 120Hz smooth scrolling restored
+  // Lazy-mount state keepers (mount on first request, remain mounted for exit animations)
+  const [hasOpenedFullPlayer, setHasOpenedFullPlayer] = useState(false);
+  const [hasOpenedShortcuts, setHasOpenedShortcuts] = useState(false);
+  const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
+  const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
+  const [hasOpenedAddToPlaylist, setHasOpenedAddToPlaylist] = useState(false);
+  const [hasOpenedMediaHealth, setHasOpenedMediaHealth] = useState(false);
+
+  useEffect(() => {
+    if (isFullPlayerOpen) setHasOpenedFullPlayer(true);
+  }, [isFullPlayerOpen]);
+
+  useEffect(() => {
+    if (isShortcutsOpen) setHasOpenedShortcuts(true);
+  }, [isShortcutsOpen]);
+
+  useEffect(() => {
+    if (isCommandSearchOpen) setHasOpenedSearch(true);
+  }, [isCommandSearchOpen]);
+
+  useEffect(() => {
+    if (isSongAssistantModalOpen) setHasOpenedAssistant(true);
+  }, [isSongAssistantModalOpen]);
+
+  useEffect(() => {
+    if (isAddToPlaylistModalOpen) setHasOpenedAddToPlaylist(true);
+  }, [isAddToPlaylistModalOpen]);
+
+  useEffect(() => {
+    if (isMediaInspectorOpen) setHasOpenedMediaHealth(true);
+  }, [isMediaInspectorOpen]);
+
+  // Idle prefetching for modal chunks after initial paint
+  useEffect(() => {
+    const prefetchIdle = () => {
+      import('@/components/player/FullScreenPlayer');
+      import('@/components/modals/CommandSearchModal');
+      import('@/components/modals/KeyboardShortcutsModal');
+      import('@/components/modals/SmartSongAssistantModal');
+      import('@/components/modals/AddToPlaylistModal');
+      import('@/components/modals/MediaHealthModal');
+    };
+
+    if (typeof window !== 'undefined') {
+      if ('requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(prefetchIdle, { timeout: 3000 });
+      } else {
+        setTimeout(prefetchIdle, 2000);
+      }
+    }
+  }, []);
 
   // Initialize store and keyboard shortcuts
   useEffect(() => {
     actions.initFromStorage();
 
-    const handleOpenSearchEvent = () => setIsCommandSearchOpen(true);
+    const handleOpenSearchEvent = () => {
+      setIsCommandSearchOpen(true);
+      setHasOpenedSearch(true);
+    };
     window.addEventListener('open-command-search', handleOpenSearchEvent);
 
-    // Global keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
       const isMeta = e.metaKey || e.ctrlKey;
 
-      // Handle Cmd/Ctrl + K or / to open search anywhere
       if ((e.key === 'k' || e.key === 'K') && isMeta) {
         e.preventDefault();
-        setIsCommandSearchOpen((prev) => !prev);
+        setIsCommandSearchOpen((prev) => {
+          if (!prev) setHasOpenedSearch(true);
+          return !prev;
+        });
         return;
       }
 
-      // Ignore if user is typing in an input, textarea, select, or contenteditable
       const targetEl = e.target as HTMLElement | null;
       const isInput =
         Boolean(targetEl) &&
@@ -207,7 +287,6 @@ export default function HomePage() {
         return;
       }
 
-      // If active modal/dialog is open, do not intercept single-key navigation/toggles
       const hasActiveModal =
         isCommandSearchOpen ||
         isShortcutsOpen ||
@@ -233,7 +312,10 @@ export default function HomePage() {
         actions.prevTrack();
       } else if (e.key === '?' && !isMeta) {
         e.preventDefault();
-        setIsShortcutsOpen((prev) => !prev);
+        setIsShortcutsOpen((prev) => {
+          if (!prev) setHasOpenedShortcuts(true);
+          return !prev;
+        });
       } else if (e.key === 'Escape') {
         e.preventDefault();
         setIsShortcutsOpen(false);
@@ -264,18 +346,7 @@ export default function HomePage() {
         const cur = currentTrackRef.current;
         if (cur) actions.cacheTrackOffline(cur.id);
       } else if (!isMeta && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
-        const tabMap: Record<string, 'home' | 'library' | 'playlists' | 'ai_magic' | 'tagging' | 'drives' | 'equalizer' | 'offline' | 'settings'> = {
-          '1': 'home',
-          '2': 'library',
-          '3': 'playlists',
-          '4': 'ai_magic',
-          '5': 'tagging',
-          '6': 'drives',
-          '7': 'equalizer',
-          '8': 'offline',
-          '9': 'settings',
-        };
-        const targetTab = tabMap[e.key];
+        const targetTab = KEYBOARD_NAV_SHORTCUTS[e.key];
         if (targetTab) {
           e.preventDefault();
           actions.setActiveTab(targetTab);
@@ -284,7 +355,10 @@ export default function HomePage() {
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('open-command-search', handleOpenSearchEvent);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [actions, isCommandSearchOpen, isShortcutsOpen]);
 
   useEffect(() => {
@@ -294,9 +368,6 @@ export default function HomePage() {
     }
   }, [activeTab, actions]);
 
-  // Dynamically render only the active workspace view.
-  // This enables clean Framer Motion unmounting, completely eliminates the ghost transition stutter,
-  // halts background re-renders/polling on inactive tabs, and avoids eager loading of all code-split chunks at launch.
   const renderActiveView = () => {
     switch (activeTab) {
       case 'home':
@@ -319,8 +390,6 @@ export default function HomePage() {
         return <ApiKeyManagerView />;
       case 'offline':
         return <OfflineVaultView />;
-      case 'media_inspector':
-        return <HomeView />;
       case 'settings':
         return <SettingsView />;
       default:
@@ -328,23 +397,38 @@ export default function HomePage() {
     }
   };
 
+  const bottomStackHeightMobile = currentTrack
+    ? 'calc(8.5rem + env(safe-area-inset-bottom, 0px))'
+    : 'calc(4rem + env(safe-area-inset-bottom, 0px))';
+
+  const bottomStackHeightDesktop = currentTrack ? '6rem' : '0px';
+
   return (
-    <div className="relative flex h-screen h-[100dvh] w-screen max-w-[100vw] flex-col overflow-hidden bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white">
+    <div
+      className="relative flex h-screen h-[100dvh] w-screen max-w-[100vw] flex-col overflow-hidden bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white"
+      style={
+        {
+          '--bottom-stack-mobile': bottomStackHeightMobile,
+          '--bottom-stack-desktop': bottomStackHeightDesktop,
+          '--bottom-stack': 'var(--bottom-stack-mobile)',
+        } as React.CSSProperties
+      }
+    >
       {/* Skip to Main Content Accessibility Landmark */}
       <a href="#center-workspace-scroll" className="skip-to-content">
         Skip to main content
       </a>
 
-      {/* Dynamic Ambient Lighting Glow Engine with Smooth 1.2s Dual-Buffered Cross-Fade */}
+      {/* Dynamic Ambient Lighting Glow */}
       <DynamicAmbientGlow />
 
-      {/* Universal Native-Grade Desktop Context Menu */}
+      {/* Universal Desktop Context Menu */}
       <UniversalContextMenu />
 
       {/* Top App Header */}
       <Header />
 
-      {/* Main Responsive 3-Pane Body (Left Nav, Center Workspace, Right Context) */}
+      {/* Main Responsive 3-Pane Body */}
       <div
         className={`relative z-10 flex flex-1 min-h-0 overflow-hidden transition-[padding] duration-200 ${
           currentTrack
@@ -352,10 +436,10 @@ export default function HomePage() {
             : 'pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
         }`}
       >
-        {/* Left Pane: Desktop Collapsible Navigation Sidebar / Icon-Rail */}
+        {/* Left Pane */}
         <NavigationSidebar />
 
-        {/* Center Workspace: Dynamic Tab View with Delegated Inner Scrolling */}
+        {/* Center Workspace */}
         <main
           id="center-workspace-scroll"
           role="main"
@@ -370,47 +454,45 @@ export default function HomePage() {
           </div>
         </main>
 
-        {/* Right Pane: Spotify-Grade Collapsible Context Panel (Track Info, Queue & Synced Lyrics) */}
+        {/* Right Pane */}
         <RightContextPanel />
       </div>
 
-      {/* Floating Bottom-Right Resume Left Off Session Prompt */}
+      {/* Floating Bottom-Right Resume Left Off Banner */}
       <ResumeLeftOffBanner />
 
-      {/* Persistent Mini-Player (Pinned Bottom Bar) */}
+      {/* Persistent Mini-Player */}
       <MiniPlayer />
 
-      {/* Mobile-Only Bottom Navigation Tabs */}
+      {/* Mobile Bottom Navigation */}
       <MobileNavBar />
 
-      {/* Full-Screen Player Canvas Modal (For Gestures, Lyrics, & Vinyl Artwork) */}
-      <FullScreenPlayer />
+      {/* Full-Screen Player Canvas */}
+      {hasOpenedFullPlayer && <FullScreenPlayer />}
 
-      {/* Keyboard Shortcuts Cheat-Sheet Modal */}
-      <KeyboardShortcutsModal
-        isOpen={isShortcutsOpen}
-        onClose={() => setIsShortcutsOpen(false)}
-      />
+      {/* Modals mounted on demand */}
+      {hasOpenedShortcuts && (
+        <KeyboardShortcutsModal
+          isOpen={isShortcutsOpen}
+          onClose={() => setIsShortcutsOpen(false)}
+        />
+      )}
 
-      {/* Global Spotlight Search & Command Modal */}
-      <CommandSearchModal
-        isOpen={isCommandSearchOpen}
-        onClose={() => setIsCommandSearchOpen(false)}
-      />
+      {hasOpenedSearch && (
+        <CommandSearchModal
+          isOpen={isCommandSearchOpen}
+          onClose={() => setIsCommandSearchOpen(false)}
+        />
+      )}
 
-      {/* Unified Smart Song Assistant / Smart Identifier Modal */}
-      <SmartSongAssistantModal />
+      {hasOpenedAssistant && <SmartSongAssistantModal />}
+      {hasOpenedAddToPlaylist && <AddToPlaylistModal />}
+      {hasOpenedMediaHealth && <MediaHealthModal />}
 
-      {/* Unified Add to Playlist Modal */}
-      <AddToPlaylistModal />
-
-      {/* Media Health & Diagnostics Inspector Modal */}
-      <MediaHealthModal />
-
-      {/* Floating Desktop PiP Mini-Dock */}
+      {/* Desktop PiP Mini-Dock */}
       <CompactMiniDock />
 
-      {/* Physics-Overloaded Site Bootloader & Startup Sequence */}
+      {/* Bootloader & Startup Sequence */}
       <SiteBootTransition />
     </div>
   );

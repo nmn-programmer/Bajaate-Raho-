@@ -847,7 +847,7 @@ export function ArtistsView() {
                           </div>
 
                           {artist.dominantGenre && artist.dominantGenre !== 'Other' && (
-                            <span className="mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate max-w-full">
+                            <span className="mt-1 text-2xs sm:text-[11px] text-slate-500 truncate max-w-full">
                               {artist.dominantGenre}
                             </span>
                           )}
@@ -1477,7 +1477,7 @@ export function ArtistsView() {
                               {track.title}
                             </p>
                             {track.format && (
-                              <span className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.2 text-[9px] font-mono text-slate-400 uppercase">
+                              <span className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-slate-400 uppercase">
                                 {track.format}
                               </span>
                             )}

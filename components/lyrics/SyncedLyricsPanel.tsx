@@ -358,7 +358,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
             Synced Lyrics
           </h3>
           {currentOffsetMs !== 0 && (
-            <span className="rounded-md border border-orange-500/40 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-mono font-bold text-orange-400">
+            <span className="rounded-md border border-orange-500/40 bg-orange-500/10 px-1.5 py-0.5 text-2xs font-mono font-bold text-orange-400">
               {formattedOffsetSign}{currentOffsetSec}s
             </span>
           )}
@@ -428,7 +428,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
               <SlidersHorizontal className="h-3.5 w-3.5 text-orange-400" />
               <span>Real-Time Sync Nudge:</span>
             </span>
-            <span className="font-mono text-[10px] text-slate-400">
+            <span className="font-mono text-2xs text-slate-400">
               Shift: <strong className="text-orange-400 font-bold">{formattedOffsetSign}{currentOffsetSec}s</strong>
             </span>
           </div>
@@ -636,13 +636,13 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
                         type="button"
                         onClick={(e) => handleAlignLine(e, idx)}
                         title="Snap & Align this line to current audio position"
-                        className="flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-300 transition-colors"
+                        className="flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-1.5 py-0.5 text-2xs font-bold text-rose-300 transition-colors"
                       >
                         <Target className="h-3 w-3 text-rose-400" />
                         <span className="hidden sm:inline">Sync</span>
                       </button>
 
-                      <span className="text-[10px] font-mono text-slate-500 hidden sm:inline">
+                      <span className="text-2xs font-mono text-slate-500 hidden sm:inline">
                         {Math.floor(line.timeMs / 60000)}:
                         {Math.floor((line.timeMs % 60000) / 1000)
                           .toString()
@@ -675,6 +675,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
               <button
                 type="button"
                 onClick={handleFetchLyrics}
+                aria-label="Use Smart Assistant to generate synchronized lyrics"
                 className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
               >
                 <Sparkles className="h-3.5 w-3.5" />

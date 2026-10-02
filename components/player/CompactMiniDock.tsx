@@ -74,10 +74,10 @@ export function CompactMiniDock() {
         <div className="relative z-10 flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-1.5">
             <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-2xs font-mono font-bold uppercase tracking-wider text-slate-400">
               Compact Mini-Dock
             </span>
-            <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-1.5 py-0.2 text-[9px] font-mono font-bold text-orange-400">
+            <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-1.5 py-0.2 text-2xs font-mono font-bold text-orange-400">
               {audioFmtBadge}
             </span>
           </div>
@@ -209,7 +209,7 @@ export function CompactMiniDock() {
                     onChange={(e) => actions.setVolume(parseFloat(e.target.value))}
                     className="h-1.5 w-20 cursor-pointer accent-orange-500"
                   />
-                  <span className="text-[10px] font-mono text-slate-300 w-6">
+                  <span className="text-2xs font-mono text-slate-300 w-6">
                     {Math.round((isMuted ? 0 : volume) * 100)}%
                   </span>
                 </motion.div>
@@ -261,7 +261,7 @@ export function CompactMiniDock() {
             >
               <Sparkles className="h-3.5 w-3.5" />
             </button>
-            <span className="hidden sm:inline rounded bg-slate-800/80 px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-400">
+            <span className="hidden sm:inline rounded bg-slate-800/80 px-1.5 py-0.5 text-2xs font-mono font-bold text-slate-400">
               P
             </span>
           </div>

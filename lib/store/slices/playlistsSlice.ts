@@ -10,6 +10,8 @@ import {
   SYSTEM_FAVORITES_PLAYLIST_ID,
 } from '../core';
 import { libraryActions } from './librarySlice';
+import { generatePlaylist } from '@/lib/ai/playlist/engine';
+import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 
 export const playlistsActions = {
   // Playlist management
@@ -228,54 +230,29 @@ export const playlistsActions = {
         candidateCatalog = globalState.tracks.filter((t) => scopedTrackIds.has(t.id));
       }
 
-      const lightweightCatalog = candidateCatalog.map((t) => ({
-        id: t.id,
-        title: t.title,
-        artist: t.artist,
-        album: t.album,
-        genre: t.genre,
-        year: t.year,
-        bpm: t.bpm,
-        energy: t.energy,
-        duration: t.duration,
-        mood: t.mood,
-        isFavorite: t.isFavorite,
-      }));
-
-      const json = await safeFetchJson('/api/ai/smart-playlist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          catalog: lightweightCatalog,
-          sourcePlaylistIds,
-          keyConfig: globalState.apiKeyConfig,
-        }),
+      const result = await generatePlaylist({
+        prompt,
+        tracks: candidateCatalog,
+        targetCount: 'auto',
+        strictness: 'balanced',
+        order: 'flow',
+        wantSmartRules: true,
       });
 
-      if (!json.success) throw new Error(json.error || 'Failed to generate smart playlist');
-
-      const data = json.data;
-      const matchedIds = data.matchedTrackIds || [];
+      const matchedIds = result.items.map((i) => i.trackId);
 
       const newPl = await playlistsActions.createPlaylist(
-        data.playlistTitle || 'AI Curated Playlist',
-        data.description || prompt,
+        result.title || 'AI Curated Playlist',
+        result.description || prompt,
         matchedIds,
         {
           isSmart: true,
           smartPrompt: prompt,
-          smartRules: data.smartRules || [],
-          ruleMatchMode: data.ruleMatchMode || 'all',
+          smartRules: result.smartRules || [],
+          ruleMatchMode: result.ruleMatchMode || 'all',
           sourcePlaylistIds: sourcePlaylistIds || [],
         }
       );
-
-      if (json.failoverLogs) {
-        for (const log of json.failoverLogs) {
-          await audioStorage.addFailoverLog(log);
-        }
-      }
 
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
       notify.success('AI Playlist Created', `${newPl.name} (${matchedIds.length} tracks)`);
@@ -283,7 +260,7 @@ export const playlistsActions = {
     } catch (err: any) {
       console.error('Smart playlist error:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
-      notify.error('AI Generation Error', err.message || 'Could not generate playlist');
+      notify.error('AI Generation Error', err.userMessage || err.message || 'Could not generate playlist');
       throw err;
     }
   },
@@ -291,58 +268,46 @@ export const playlistsActions = {
   async generateSimilarVibePlaylist(seedTrack: Track) {
     updateState({ isAiProcessing: true, aiStatusMessage: `Matching acoustic vibes with "${seedTrack.title}"...` });
     try {
-      const prompt = `Create a playlist matching the vibe, tempo, and mood of seed track "${seedTrack.title}" by ${seedTrack.artist} (Genre: ${seedTrack.genre || 'Unknown'}, BPM: ${seedTrack.bpm || 'Unknown'}, Moods: ${(seedTrack.mood || []).join(', ')})`;
+      const prompt = `Create a cohesive playlist matching the vibe, tempo, and mood of "${seedTrack.title}" by ${seedTrack.artist}`;
       try {
-        const pl = await playlistsActions.generateAiSmartPlaylist(prompt);
-        return pl;
-      } catch (aiErr) {
-        console.warn('AI smart playlist failed, falling back to local acoustic distance heuristic:', aiErr);
-        // Fallback: local acoustic similarity
-        const seedBpm = seedTrack.bpm || 120;
-        const seedEnergy = seedTrack.energy ?? 0.6;
-        const seedGenre = (seedTrack.genre || '').toLowerCase();
-        const seedMoods = new Set((seedTrack.mood || []).map((m) => m.toLowerCase()));
+        const result = await generatePlaylist({
+          prompt,
+          tracks: globalState.tracks,
+          targetCount: 25,
+          strictness: 'balanced',
+          order: 'flow',
+          pinnedTrackIds: [seedTrack.id],
+        });
 
-        const candidates = globalState.tracks
-          .filter((t) => t.id !== seedTrack.id)
-          .map((t) => {
-            let score = 0;
-            if (t.artist.toLowerCase() === seedTrack.artist.toLowerCase()) score += 25;
-            if (seedGenre && (t.genre || '').toLowerCase() === seedGenre) score += 30;
-            if (t.mood && t.mood.some((m) => seedMoods.has(m.toLowerCase()))) score += 20;
-            if (t.bpm) {
-              const diff = Math.abs(t.bpm - seedBpm);
-              if (diff <= 10) score += 20;
-              else if (diff <= 25) score += 10;
-            }
-            if (t.energy !== undefined) {
-              const diff = Math.abs(t.energy - seedEnergy);
-              if (diff <= 0.15) score += 15;
-              else if (diff <= 0.3) score += 8;
-            }
-            return { track: t, score };
-          })
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 24)
-          .map((item) => item.track);
-
-        const trackIds = [seedTrack.id, ...candidates.map((t) => t.id)];
+        const matchedIds = result.items.map((i) => i.trackId);
         const newPl = await playlistsActions.createPlaylist(
-          `Vibe: ${seedTrack.title}`,
-          `Acoustically matched to "${seedTrack.title}" by ${seedTrack.artist}`,
-          trackIds,
-          {
-            isSmart: true,
-            smartPrompt: prompt,
-            sourcePlaylistIds: [],
-          }
+          result.title || `Vibe: ${seedTrack.title}`,
+          result.description || `Tracks matching the vibe of ${seedTrack.title}`,
+          matchedIds
         );
         updateState({ isAiProcessing: false, aiStatusMessage: '' });
-        notify.success('Vibe Playlist Generated', `Curated ${trackIds.length} acoustically matched tracks`);
+        notify.success('Vibe Playlist Created', `${newPl.name} (${matchedIds.length} tracks)`);
+        return newPl;
+      } catch (aiErr) {
+        console.warn('AI playlist failed, using deterministic basic matcher:', aiErr);
+        const basicResult = basicKeywordMatch(
+          `${seedTrack.title} ${seedTrack.artist} ${seedTrack.genre || ''}`,
+          globalState.tracks
+        );
+        const matchedIds = [seedTrack.id, ...basicResult.items.filter((i) => i.trackId !== seedTrack.id).map((i) => i.trackId)];
+        const newPl = await playlistsActions.createPlaylist(
+          `Vibe: ${seedTrack.title} (Basic)`,
+          `Basic keyword match for ${seedTrack.title}. AI was unavailable.`,
+          matchedIds
+        );
+        updateState({ isAiProcessing: false, aiStatusMessage: '' });
+        notify.info('Created with Basic Match', `${newPl.name} (${matchedIds.length} tracks)`);
         return newPl;
       }
-    } catch (err) {
+    } catch (err: any) {
+      console.error('Similar vibe playlist error:', err);
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
+      notify.error('Playlist Error', err.message || 'Could not generate similar vibe playlist');
       throw err;
     }
   },

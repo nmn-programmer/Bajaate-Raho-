@@ -159,12 +159,12 @@ export function AppearanceSection() {
                     {sp.label}
                   </span>
                   {sp.recommended && (
-                    <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-orange-500/20 text-orange-400">
+                    <span className="text-2xs font-extrabold uppercase px-1.5 py-0.2 rounded bg-orange-500/20 text-orange-400">
                       Default
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-400 leading-tight">{sp.desc}</span>
+                <span className="text-2xs text-slate-400 leading-tight">{sp.desc}</span>
               </button>
             );
           })}
@@ -205,7 +205,7 @@ export function AppearanceSection() {
                 </span>
                 <span className="font-bold text-xs text-white">Hi-Fi Waveform (Continuous 128-Bar)</span>
               </div>
-              <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-[9px] font-bold text-orange-400 border border-orange-500/30">
+              <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-2xs font-bold text-orange-400 border border-orange-500/30">
                 Recommended
               </span>
             </div>
@@ -217,7 +217,7 @@ export function AppearanceSection() {
                 const isPlayed = i < 15;
                 return (
                   <div
-                    key={i}
+                    key={`waveform-preview-bar-${i}`}
                     className={`w-[2.5px] rounded-full transition-colors ${
                       isPlayed
                         ? 'bg-gradient-to-t from-orange-500 to-rose-400'

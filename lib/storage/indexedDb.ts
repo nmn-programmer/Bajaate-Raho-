@@ -1,4 +1,4 @@
-import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
+import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, AiModelConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 
 const DB_NAME = 'bajaate_raho_db_v1';
@@ -489,6 +489,34 @@ export class AudioStorageDB {
     });
   }
 
+  async saveAiModelConfig(config: AiModelConfig): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key: 'ai_model_config', value: config });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getAiModelConfig(): Promise<AiModelConfig | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('ai_model_config');
+      request.onsuccess = () => {
+        if (request.result && request.result.value) {
+          resolve(request.result.value);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   async saveAudioSettings(settings: any): Promise<void> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -607,6 +635,7 @@ export class AudioStorageDB {
   async getInitialAppState(): Promise<{
     isInitialized: boolean;
     apiKeyConfig: ApiKeyConfig | null;
+    aiModelConfig: AiModelConfig | null;
     remoteDrives: RemoteDriveConfig[];
     tracks: Track[];
     playlists: Playlist[];
@@ -628,6 +657,7 @@ export class AudioStorageDB {
 
       let isInitialized = false;
       let apiKeyConfig: ApiKeyConfig | null = null;
+      let aiModelConfig: AiModelConfig | null = null;
       let audioSettings: any = null;
       let customizationSettings: any = null;
       let queueState: any = null;
@@ -642,6 +672,9 @@ export class AudioStorageDB {
 
       const reqKeys = appConfigStore.get('api_keys_config');
       reqKeys.onsuccess = () => { if (reqKeys.result?.value) apiKeyConfig = reqKeys.result.value; };
+
+      const reqAiModel = appConfigStore.get('ai_model_config');
+      reqAiModel.onsuccess = () => { if (reqAiModel.result?.value) aiModelConfig = reqAiModel.result.value; };
 
       const reqAudio = appConfigStore.get('audio_engine_settings');
       reqAudio.onsuccess = () => { if (reqAudio.result?.value) audioSettings = reqAudio.result.value; };
@@ -671,6 +704,7 @@ export class AudioStorageDB {
         resolve({
           isInitialized,
           apiKeyConfig,
+          aiModelConfig,
           remoteDrives,
           tracks,
           playlists,

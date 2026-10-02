@@ -1,0 +1,50 @@
+[
+  {
+    "id": "p01",
+    "prompt": "Intimate rainy day acoustic coffeehouse & indie vibes",
+    "mustInclude": ["t26", "t27", "t28", "t44", "t45"],
+    "mustExclude": ["t06", "t12", "t13", "t22", "t36", "t37"]
+  },
+  {
+    "id": "p02",
+    "prompt": "High-energy intense gym workout & hype music with hard-hitting bass",
+    "mustInclude": ["t04", "t06", "t07", "t12", "t13", "t36", "t37"],
+    "mustExclude": ["t16", "t17", "t20", "t26", "t44", "t57"]
+  },
+  {
+    "id": "p03",
+    "prompt": "Pure ambient sleeping, deep relaxation, and zero-distraction focus",
+    "mustInclude": ["t16", "t17", "t46"],
+    "mustExclude": ["t04", "t06", "t07", "t12", "t22", "t48"]
+  },
+  {
+    "id": "p04",
+    "prompt": "Soulful Hindi & Bollywood romantic ballads for evening drives",
+    "mustInclude": ["t01", "t02", "t03", "t21", "t50", "t51"],
+    "mustExclude": ["t12", "t13", "t16", "t34", "t36"]
+  },
+  {
+    "id": "p05",
+    "prompt": "Punjabi power anthems and swagger hip-hop",
+    "mustInclude": ["t04", "t05", "t06", "t32"],
+    "mustExclude": ["t14", "t16", "t17", "t40", "t57"]
+  },
+  {
+    "id": "p06",
+    "prompt": "Japanese J-pop, anime soundtracks and city pop groove",
+    "mustInclude": ["t12", "t13", "t14", "t15", "t34", "t35"],
+    "mustExclude": ["t01", "t04", "t06", "t21", "t51"]
+  },
+  {
+    "id": "p07",
+    "prompt": "Melancholic heartbreak, grief and moody late-night nostalgia",
+    "mustInclude": ["t02", "t19", "t20", "t31", "t44", "t59"],
+    "mustExclude": ["t10", "t22", "t49", "t60"]
+  },
+  {
+    "id": "p08",
+    "prompt": "Uplifting stadium anthems & euphoric festival builds",
+    "mustInclude": ["t37", "t39", "t41", "t42", "t47", "t48"],
+    "mustExclude": ["t16", "t17", "t20", "t26", "t31"]
+  }
+]

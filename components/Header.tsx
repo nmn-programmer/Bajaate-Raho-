@@ -72,7 +72,7 @@ export function Header() {
               <Search className="h-4 w-4 text-orange-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
               <span className="truncate">Search songs, playlists, DSP & AI tools...</span>
             </div>
-            <kbd className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[10px] font-mono text-slate-400" aria-label="Command K">
+            <kbd className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-2xs font-mono text-slate-400" aria-label="Command K">
               ⌘K
             </kbd>
           </button>
@@ -82,7 +82,7 @@ export function Header() {
         <div className="flex items-center gap-2">
           {/* Network / Offline Pill */}
           <div
-            className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10px] font-bold ${
+            className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-2xs font-bold ${
               isOnline
                 ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
                 : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'

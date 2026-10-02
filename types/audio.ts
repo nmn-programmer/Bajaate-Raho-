@@ -283,3 +283,35 @@ export interface AiTaskInfo {
   completedAt?: number;
 }
 
+export type GeminiFeatureId =
+  | 'playlist'
+  | 'enrich'
+  | 'identify'
+  | 'lyrics'
+  | 'semanticSearch'
+  | 'lyricsVideoSearch'
+  | 'keyTest';
+
+export type ThinkingPreference = 'auto' | 'low' | 'medium' | 'high';
+
+export interface AiModelConfig {
+  version: 1;
+  defaultModel: string; // 'gemini-3.8-flash'
+  featureOverrides: Partial<Record<GeminiFeatureId, string>>; // unset => inherits default
+  thinking: ThinkingPreference; // global
+  featureThinking: Partial<Record<GeminiFeatureId, ThinkingPreference>>;
+  recentModels: string[]; // max 8, most-recent first
+  autoSuggestNewer: boolean; // default true
+  lastCatalog?: {
+    fetchedAt: string;
+    models: {
+      id: string;
+      displayName: string;
+      inputTokenLimit?: number;
+      outputTokenLimit?: number;
+    }[];
+  };
+  dismissedSuggestion?: string; // don't re-nag for this ID
+}
+
+

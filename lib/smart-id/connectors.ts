@@ -22,6 +22,7 @@ import {
 } from './normalization';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
+import { runLyricsVideoSearchTask } from '@/lib/ai/tasks/lyricsVideoSearch';
 
 // Guest token cache for Spotify
 let cachedSpotifyGuestToken: { token: string; expiresAt: number } | null = null;
@@ -617,40 +618,32 @@ export async function matchAudioSourceStage3(
       };
     }
 
-    // 2. Fallback to internal search route
-    const res = await fetch('/api/youtube/search-by-lyrics', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        lyricsSnippet: `${canonicalArtist} ${canonicalTitle}`,
-        durationSec: metadataDurationSec,
-        currentTitle: canonicalTitle,
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
+    // 2. Fallback to client-side lyric/audio search task
+    const lyricSearchRes = await runLyricsVideoSearchTask(
+      `${canonicalArtist} ${canonicalTitle}`,
+      metadataDurationSec,
+      canonicalTitle
+    );
 
-    if (res.ok) {
-      const json = await res.json();
-      if (json.data && json.data.youtubeVideoId) {
-        const vidId = json.data.youtubeVideoId;
-        const dur = json.data.durationSec || metadataDurationSec || 200;
-        const diff = metadataDurationSec ? Math.abs(dur - metadataDurationSec) : 0;
+    if (lyricSearchRes.success && lyricSearchRes.data?.youtubeVideoId) {
+      const vidId = lyricSearchRes.data.youtubeVideoId;
+      const dur = lyricSearchRes.data.durationSec || metadataDurationSec || 200;
+      const diff = metadataDurationSec ? Math.abs(dur - metadataDurationSec) : 0;
 
-        return {
-          videoId: vidId,
-          title: json.data.youtubeTitle || canonicalTitle,
-          channelTitle: json.data.artist || canonicalArtist,
-          durationSec: dur,
-          durationDiffSec: Math.round(diff * 10) / 10,
-          isExactDurationMatch: diff <= 3.0,
-          titleSimilarity: 0.85,
-          isTopicChannel: false,
-          confidenceScore: 80,
-          streamUrl: `/api/youtube/stream?v=${vidId}`,
-          sourceEndpoint: 'youtube',
-          thumbnailUrl: json.data.coverArtUrl || `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
-        };
-      }
+      return {
+        videoId: vidId,
+        title: lyricSearchRes.data.youtubeTitle || canonicalTitle,
+        channelTitle: lyricSearchRes.data.artist || canonicalArtist,
+        durationSec: dur,
+        durationDiffSec: Math.round(diff * 10) / 10,
+        isExactDurationMatch: diff <= 3.0,
+        titleSimilarity: 0.85,
+        isTopicChannel: false,
+        confidenceScore: 80,
+        streamUrl: `/api/youtube/stream?v=${vidId}`,
+        sourceEndpoint: 'youtube',
+        thumbnailUrl: lyricSearchRes.data.coverArtUrl || `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
+      };
     }
   } catch (err) {
     console.warn('Audio source matching error:', err);
@@ -707,10 +700,11 @@ export async function resolveSyncedLyricsStage4(
           };
         } else if (data.plainLyrics) {
           const algo = computeAlgorithmicLrcTimestamps(data.plainLyrics, durationSec || 210);
+          const parsed = parseLrcLyrics(algo.lrcLyrics);
           return {
             plainLyrics: data.plainLyrics,
-            syncedLyrics: algo.lrcText,
-            parsedLines: algo.lines.map((p) => ({ timeMs: p.timeMs, text: p.text })),
+            syncedLyrics: algo.lrcLyrics,
+            parsedLines: parsed.map((p) => ({ timeMs: p.timeMs, text: p.text })),
             sourceProvider: 'algorithmic_sync',
             isSynced: true,
             isEstimatedSync: true,
@@ -752,10 +746,11 @@ export async function resolveSyncedLyricsStage4(
           };
         } else if (match.plainLyrics) {
           const algo = computeAlgorithmicLrcTimestamps(match.plainLyrics, durationSec || 210);
+          const parsed = parseLrcLyrics(algo.lrcLyrics);
           return {
             plainLyrics: match.plainLyrics,
-            syncedLyrics: algo.lrcText,
-            parsedLines: algo.lines.map((p) => ({ timeMs: p.timeMs, text: p.text })),
+            syncedLyrics: algo.lrcLyrics,
+            parsedLines: parsed.map((p) => ({ timeMs: p.timeMs, text: p.text })),
             sourceProvider: 'algorithmic_sync',
             isSynced: true,
             isEstimatedSync: true,

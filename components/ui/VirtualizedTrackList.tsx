@@ -142,7 +142,7 @@ export function VirtualizedTrackList({
               </div>
 
               {rightAction && (
-                <div className="shrink-0 ml-2" onClick={(e) => e.stopPropagation()}>
+                <div className="shrink-0 ml-2" role="group" aria-label="Action controls" onClick={(e) => e.stopPropagation()}>
                   {rightAction(track, idx)}
                 </div>
               )}

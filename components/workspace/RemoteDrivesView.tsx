@@ -227,7 +227,7 @@ export function RemoteDrivesView() {
             <div className="flex items-center gap-2">
               <FolderPlus className="h-5 w-5 text-orange-400" />
               <h3 className="text-sm font-extrabold text-white">Device Music Folders (Direct Disk Streaming)</h3>
-              <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+              <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-2xs font-bold text-emerald-300">
                 Zero Browser Storage
               </span>
             </div>
@@ -364,7 +364,7 @@ export function RemoteDrivesView() {
                 New User Guide: How to Connect Remote & Cloud Audio Drives
               </h3>
             </div>
-            <span className="text-[10px] font-semibold text-slate-400 bg-slate-800/80 rounded-full px-2.5 py-0.5">
+            <span className="text-2xs font-semibold text-slate-400 bg-slate-800/80 rounded-full px-2.5 py-0.5">
               Zero-Bandwidth Direct Stream
             </span>
           </div>
@@ -507,7 +507,7 @@ export function RemoteDrivesView() {
                 </div>
 
                 <span
-                  className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-bold ${
                     drive.isConnected
                       ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400'
                       : 'bg-slate-800 text-slate-400'
@@ -521,13 +521,13 @@ export function RemoteDrivesView() {
               {/* Drive Stats */}
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-950/60 p-2.5 text-center text-xs">
                 <div>
-                  <span className="text-[10px] text-slate-500 font-bold uppercase">Tracks Loaded</span>
+                  <span className="text-2xs text-slate-500 font-bold uppercase">Tracks Loaded</span>
                   <p className="text-sm font-bold text-white mt-0.5">
                     {associatedTracks.length || drive.trackCount || 0}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-slate-500 font-bold uppercase">Write-Back</span>
+                  <span className="text-2xs text-slate-500 font-bold uppercase">Write-Back</span>
                   <p className="text-xs font-bold text-emerald-400 mt-0.5">
                     {drive.writeBackEnabled ? 'Enabled' : 'Read-Only'}
                   </p>

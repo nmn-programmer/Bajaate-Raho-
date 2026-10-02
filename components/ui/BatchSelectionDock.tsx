@@ -149,9 +149,9 @@ export function BatchSelectionDock({
               </Button>
             )}
 
-            {customActions?.map((act, i) => (
+            {customActions?.map((act) => (
               <Button
-                key={i}
+                key={act.label}
                 variant={act.variant || 'secondary'}
                 size="sm"
                 onClick={act.onClick}

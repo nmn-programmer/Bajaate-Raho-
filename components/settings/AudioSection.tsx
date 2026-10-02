@@ -192,7 +192,7 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
                   }
                   className="w-full cursor-pointer accent-orange-500"
                 />
-                <div className="flex justify-between text-[10px] text-slate-500 font-mono">
+                <div className="flex justify-between text-2xs text-slate-500 font-mono">
                   <span>-24 LUFS (Dynamic)</span>
                   <span>-14 LUFS (Default)</span>
                   <span>-8 LUFS (Loud)</span>

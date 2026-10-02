@@ -44,7 +44,7 @@ export function PlaylistCover({ playlist, tracks, className = "h-full w-full obj
     return (
       <div className={`grid grid-cols-2 grid-rows-2 h-full w-full overflow-hidden ${className}`}>
         {covers.slice(0, 4).map((img, i) => (
-          <ArtworkImage key={i} src={img} alt="Track thumb" className="h-full w-full object-cover" />
+          <ArtworkImage key={`${img}-${i}`} src={img} alt="Track thumb" className="h-full w-full object-cover" />
         ))}
       </div>
     );
