@@ -54,9 +54,15 @@ export function MediaHealthModal() {
     }
     setIsScanning(true);
     try {
-      const results = await Promise.all(
-        currentTracks.map((track) => diagnoseTrackHealth(track))
-      );
+      // Small batches: each diagnose may open a file / hit IndexedDB.
+      const results: MediaHealthDiagnostic[] = [];
+      const BATCH = 8;
+      for (let i = 0; i < currentTracks.length; i += BATCH) {
+        const batch = await Promise.all(
+          currentTracks.slice(i, i + BATCH).map((track) => diagnoseTrackHealth(track))
+        );
+        results.push(...batch);
+      }
       setDiagnostics(results);
     } catch (err) {
       console.warn('Media health scan error:', err);

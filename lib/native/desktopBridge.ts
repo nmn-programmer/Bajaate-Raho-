@@ -340,6 +340,28 @@ export async function resolveImageBytes(url?: string): Promise<{ dataBase64: str
   }
 }
 
+/** Result of the Rust `probe_audio_file` command (no audio is loaded into the webview). */
+export interface NativeAudioProbe {
+  exists: boolean;
+  readable: boolean;
+  resolvedPath?: string | null;
+  fileSize: number;
+  format: string;
+  nativeDecodable: boolean;
+  decodeError?: string | null;
+  duration?: number | null;
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  year?: number | null;
+  genre?: string | null;
+  coverArt?: string | null;
+  lrcLyrics?: string | null;
+  bitrate?: number | null;
+  sampleRate?: number | null;
+  channels?: number | null;
+}
+
 /**
  * Native Desktop Bridge Interface
  */
@@ -347,6 +369,21 @@ export const desktopBridge = {
   isTauri,
   supportsFileSystemAccess,
   isDesktopCapable,
+
+  /**
+   * Tauri only: ask Rust to inspect a local file (exists / readable / decodable / true duration + tags).
+   * Returns null outside Tauri or if the command fails.
+   */
+  async probeLocalFile(track: Track): Promise<NativeAudioProbe | null> {
+    if (!isTauri() || !track.filePath) return null;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return await invoke<NativeAudioProbe>('probe_audio_file', { filePath: track.filePath });
+    } catch (err) {
+      console.warn('[DesktopBridge] probe_audio_file failed:', err);
+      return null;
+    }
+  },
 
   /**
    * Prompt user to select a folder from their device (returns folder path/name or null)

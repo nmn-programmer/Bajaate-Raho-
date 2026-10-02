@@ -3,6 +3,9 @@
 
 use base64::Engine;
 use id3::TagLike;
+use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::picture::PictureType as LoftyPictureType;
+use lofty::tag::{Accessor, ItemKey};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
@@ -396,8 +399,172 @@ fn cache_embedded_artwork(track_path: &Path, mime_type: &str, data: &[u8]) -> Op
     Some(target_file.to_string_lossy().to_string())
 }
 
+/// Metadata read through `lofty` (MP3, FLAC, M4A/ALAC, OGG, Opus, WAV, AIFF, WMA, APE...).
+/// Duration comes from the real stream header (Xing/VBRI/frame scan, mvhd, STREAMINFO),
+/// never from a bytes-per-second guess.
+#[derive(Default)]
+struct ProbedMeta {
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    year: Option<i32>,
+    genre: Option<String>,
+    duration: Option<i32>,
+    cover_art: Option<String>,
+    lrc_lyrics: Option<String>,
+    bitrate: Option<u32>,
+    sample_rate: Option<u32>,
+    channels: Option<u8>,
+}
+
+fn read_audio_meta(path: &Path) -> Result<ProbedMeta, String> {
+    let tagged = lofty::read_from_path(path).map_err(|e| e.to_string())?;
+    let mut meta = ProbedMeta::default();
+
+    let props = tagged.properties();
+    let secs = props.duration().as_secs_f64();
+    if secs >= 1.0 {
+        meta.duration = Some(secs.round() as i32);
+    }
+    meta.bitrate = props.audio_bitrate().or_else(|| props.overall_bitrate());
+    meta.sample_rate = props.sample_rate();
+    meta.channels = props.channels();
+
+    if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+        let clean = |v: Option<std::borrow::Cow<str>>| {
+            v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+        };
+        meta.title = clean(tag.title());
+        meta.artist = clean(tag.artist());
+        meta.album = clean(tag.album());
+        meta.genre = clean(tag.genre());
+        meta.year = tag.year().map(|y| y as i32);
+
+        if let Some(l) = tag.get_string(&ItemKey::Lyrics) {
+            let t = l.trim();
+            if !t.is_empty() {
+                meta.lrc_lyrics = Some(t.to_string());
+            }
+        }
+
+        let pics = tag.pictures();
+        let pic = pics
+            .iter()
+            .find(|p| p.pic_type() == LoftyPictureType::CoverFront)
+            .or_else(|| pics.first());
+        if let Some(pic) = pic {
+            let mime = pic.mime_type().map(|m| m.as_str()).unwrap_or("image/jpeg");
+            meta.cover_art = cache_embedded_artwork(path, mime, pic.data());
+        }
+    }
+    Ok(meta)
+}
+
+#[derive(Debug, Serialize)]
+pub struct AudioProbe {
+    pub exists: bool,
+    pub readable: bool,
+    #[serde(rename = "resolvedPath")]
+    pub resolved_path: Option<String>,
+    #[serde(rename = "fileSize")]
+    pub file_size: u64,
+    pub format: String,
+    /// true = the Rust (rodio/symphonia) engine can open and decode this file
+    #[serde(rename = "nativeDecodable")]
+    pub native_decodable: bool,
+    #[serde(rename = "decodeError")]
+    pub decode_error: Option<String>,
+    pub duration: Option<i32>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub year: Option<i32>,
+    pub genre: Option<String>,
+    #[serde(rename = "coverArt")]
+    pub cover_art: Option<String>,
+    #[serde(rename = "lrcLyrics")]
+    pub lrc_lyrics: Option<String>,
+    pub bitrate: Option<u32>,
+    #[serde(rename = "sampleRate")]
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u8>,
+}
+
+fn probe_audio_file_sync(file_path: &str) -> AudioProbe {
+    let mut probe = AudioProbe {
+        exists: false,
+        readable: false,
+        resolved_path: None,
+        file_size: 0,
+        format: String::new(),
+        native_decodable: false,
+        decode_error: None,
+        duration: None,
+        title: None,
+        artist: None,
+        album: None,
+        year: None,
+        genre: None,
+        cover_art: None,
+        lrc_lyrics: None,
+        bitrate: None,
+        sample_rate: None,
+        channels: None,
+    };
+
+    let Some(resolved) = resolve_audio_file_path(file_path) else {
+        return probe;
+    };
+    probe.exists = true;
+    probe.resolved_path = Some(resolved.to_string_lossy().to_string());
+    probe.format = resolved
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    probe.file_size = std::fs::metadata(&resolved).map(|m| m.len()).unwrap_or(0);
+
+    match File::open(&resolved) {
+        Ok(f) => {
+            probe.readable = true;
+            match Decoder::new(BufReader::new(f)) {
+                Ok(_) => probe.native_decodable = true,
+                Err(e) => probe.decode_error = Some(e.to_string()),
+            }
+        }
+        Err(e) => {
+            probe.decode_error = Some(format!("Cannot open file: {}", e));
+            return probe;
+        }
+    }
+
+    if let Ok(m) = read_audio_meta(&resolved) {
+        probe.duration = m.duration;
+        probe.title = m.title;
+        probe.artist = m.artist;
+        probe.album = m.album;
+        probe.year = m.year;
+        probe.genre = m.genre;
+        probe.cover_art = m.cover_art;
+        probe.lrc_lyrics = m.lrc_lyrics;
+        probe.bitrate = m.bitrate;
+        probe.sample_rate = m.sample_rate;
+        probe.channels = m.channels;
+    }
+    probe
+}
+
+/// Lightweight per-file health probe: existence, readability, native decodability, true duration + tags.
+/// Never loads the audio into memory and never touches the webview.
 #[tauri::command]
-fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
+async fn probe_audio_file(file_path: String) -> Result<AudioProbe, String> {
+    tauri::async_runtime::spawn_blocking(move || probe_audio_file_sync(&file_path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+
+fn scan_local_folder_sync(folder_path: String) -> Result<ScanResult, String> {
     let resolved = resolve_audio_folder_path(&folder_path).unwrap_or_else(|| PathBuf::from(&folder_path));
     let root = resolved.as_path();
     if !root.exists() || !root.is_dir() {
@@ -409,105 +576,54 @@ fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
 
     for entry in WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
         let path = entry.path();
-        if path.is_file() {
-            if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                let ext_lower = ext.to_lowercase();
-                if supported_extensions.contains(&ext_lower.as_str()) {
-                    let file_size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("track").to_string();
-                    let relative_path = path.strip_prefix(root).unwrap_or(path).to_string_lossy().to_string();
-
-                    let mut title = None;
-                    let mut artist = None;
-                    let mut album = None;
-                    let mut year = None;
-                    let mut genre = None;
-                    let mut duration = None;
-                    let mut cover_art = None;
-                    let mut lrc_lyrics = None;
-
-                    // Read ID3 tag if mp3
-                    if ext_lower == "mp3" {
-                        if let Ok(tag) = id3::Tag::read_from_path(path) {
-                            title = tag.title().map(|s| s.to_string());
-                            artist = tag.artist().map(|s| s.to_string());
-                            album = tag.album().map(|s| s.to_string());
-                            year = tag.year().map(|y| y as i32);
-                            genre = tag.genre().map(|s| s.to_string());
-                            duration = tag.duration().map(|d| d as i32);
-
-                            // Extract embedded lyrics
-                            if let Some(lyric) = tag.lyrics().next() {
-                                let trimmed = lyric.text.trim();
-                                if !trimmed.is_empty() {
-                                    lrc_lyrics = Some(trimmed.to_string());
-                                }
-                            }
-
-                            // Extract embedded cover art via zero-memory disk cache
-                            if let Some(pic) = tag.pictures().next() {
-                                cover_art = cache_embedded_artwork(path, &pic.mime_type, &pic.data);
-                            }
-                        }
-                    } else if ext_lower == "flac" {
-                        if let Ok(flac) = metaflac::Tag::read_from_path(path) {
-                            if let Some(comments) = flac.vorbis_comments() {
-                                title = comments.title().and_then(|v| v.first().cloned());
-                                artist = comments.artist().and_then(|v| v.first().cloned());
-                                album = comments.album().and_then(|v| v.first().cloned());
-                                genre = comments.genre().and_then(|v| v.first().cloned());
-                                if let Some(date_val) = comments.get("DATE").and_then(|v| v.first()) {
-                                    year = date_val.chars().take(4).collect::<String>().parse::<i32>().ok();
-                                }
-                                if let Some(lrc_val) = comments.get("LYRICS").or_else(|| comments.get("UNSYNCEDLYRICS")).and_then(|v| v.first()) {
-                                    let trimmed = lrc_val.trim();
-                                    if !trimmed.is_empty() {
-                                        lrc_lyrics = Some(trimmed.to_string());
-                                    }
-                                }
-                            }
-                            if let Some(streaminfo) = flac.get_streaminfo() {
-                                if streaminfo.sample_rate > 0 {
-                                    duration = Some((streaminfo.total_samples / streaminfo.sample_rate as u64) as i32);
-                                }
-                            }
-                            if let Some(pic) = flac.pictures().next() {
-                                cover_art = cache_embedded_artwork(path, &pic.mime_type, &pic.data);
-                            }
-                        }
-                    }
-
-                    // Fallbacks for any audio format
-                    if lrc_lyrics.is_none() {
-                        lrc_lyrics = find_sidecar_lyrics(path);
-                    }
-                    if cover_art.is_none() {
-                        cover_art = find_sidecar_artwork(path);
-                    }
-
-                    if duration.is_none() && file_size > 0 {
-                        // Native fast estimation: ~192 kbps (24,000 bytes/sec)
-                        duration = Some(((file_size as f64) / 24000.0).max(30.0).round() as i32);
-                    }
-
-                    tracks.push(ScannedNativeTrack {
-                        file_path: path.to_string_lossy().to_string(),
-                        file_name,
-                        relative_path,
-                        title,
-                        artist,
-                        album,
-                        year,
-                        genre,
-                        duration,
-                        file_size,
-                        format: ext_lower,
-                        cover_art,
-                        lrc_lyrics,
-                    });
-                }
-            }
+        if !path.is_file() {
+            continue;
         }
+        // Skip our own tag-write backups
+        if path.components().any(|c| c.as_os_str() == ".duplicates_backup") {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|s| s.to_str()) else { continue };
+        let ext_lower = ext.to_lowercase();
+        if !supported_extensions.contains(&ext_lower.as_str()) {
+            continue;
+        }
+
+        let file_size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("track").to_string();
+        let relative_path = path.strip_prefix(root).unwrap_or(path).to_string_lossy().to_string();
+
+        // Universal tag + true-duration read (all formats). A parse failure on one file never aborts the scan.
+        let meta = read_audio_meta(path).unwrap_or_else(|e| {
+            eprintln!("[Scan] Could not read metadata for {}: {}", path.display(), e);
+            ProbedMeta::default()
+        });
+
+        let mut lrc_lyrics = meta.lrc_lyrics;
+        let mut cover_art = meta.cover_art;
+        if lrc_lyrics.is_none() {
+            lrc_lyrics = find_sidecar_lyrics(path);
+        }
+        if cover_art.is_none() {
+            cover_art = find_sidecar_artwork(path);
+        }
+
+        tracks.push(ScannedNativeTrack {
+            file_path: path.to_string_lossy().to_string(),
+            file_name,
+            relative_path,
+            title: meta.title,
+            artist: meta.artist,
+            album: meta.album,
+            year: meta.year,
+            genre: meta.genre,
+            // None (unknown) instead of a bitrate guess; the UI/auto-fix re-probes unknown durations.
+            duration: meta.duration,
+            file_size,
+            format: ext_lower,
+            cover_art,
+            lrc_lyrics,
+        });
     }
 
     let total = tracks.len();
@@ -516,6 +632,14 @@ fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
         folder_path,
         total_scanned: total,
     })
+}
+
+/// Runs on a blocking worker so scanning a big library never freezes the window.
+#[tauri::command]
+async fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_local_folder_sync(folder_path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -696,6 +820,7 @@ pub enum AudioCommand {
         file_path: String,
         start_secs: f64,
         volume: f32,
+        reply: std::sync::mpsc::Sender<Result<(), String>>,
     },
     Pause,
     Resume,
@@ -746,63 +871,67 @@ impl NativeAudioPlayerState {
                     // Poll for commands with a short timeout to maintain accurate position telemetry (~20Hz)
                     match rx.recv_timeout(std::time::Duration::from_millis(50)) {
                         Ok(cmd) => match cmd {
-                            AudioCommand::Play { file_path, start_secs, volume } => {
-                                let path = Path::new(&file_path);
-                                if path.is_file() {
+                            AudioCommand::Play { file_path, start_secs, volume, reply } => {
+                                let outcome: Result<(), String> = 'play: {
+                                    let path = Path::new(&file_path);
+                                    if !path.is_file() {
+                                        break 'play Err(format!("File not found: {}", path.display()));
+                                    }
+
                                     if stream_handle.is_none() {
                                         if let Ok((s, h)) = OutputStream::try_default() {
                                             _stream = Some(s);
                                             stream_handle = Some(h);
                                         }
                                     }
+                                    let handle = match stream_handle.clone() {
+                                        Some(h) => h,
+                                        None => break 'play Err("No audio output device available".to_string()),
+                                    };
 
-                                    if let Some(ref handle) = stream_handle {
-                                        if let Some(s) = sink.take() {
-                                            s.stop();
+                                    if let Some(s) = sink.take() {
+                                        s.stop();
+                                    }
+
+                                    let file = match File::open(path) {
+                                        Ok(f) => f,
+                                        Err(e) => break 'play Err(format!("Cannot open {}: {}", path.display(), e)),
+                                    };
+                                    let source = match Decoder::new(BufReader::new(file)) {
+                                        Ok(s) => s,
+                                        Err(e) => {
+                                            eprintln!("[NativeAudio] Decoder error for {}: {}", path.display(), e);
+                                            break 'play Err(format!("Decoder error: {}", e));
                                         }
+                                    };
 
-                                         match File::open(path) {
-                                            Ok(file) => {
-                                                let reader = BufReader::new(file);
-                                                match Decoder::new(reader) {
-                                                    Ok(source) => {
-                                                        let mut maybe_sink = Sink::try_new(handle);
-                                                        if maybe_sink.is_err() {
-                                                            if let Ok((s, h)) = OutputStream::try_default() {
-                                                                _stream = Some(s);
-                                                                stream_handle = Some(h);
-                                                                if let Some(ref new_handle) = stream_handle {
-                                                                    maybe_sink = Sink::try_new(new_handle);
-                                                                }
-                                                            }
-                                                        }
-
-                                                        if let Ok(new_sink) = maybe_sink {
-                                                            current_volume = volume.clamp(0.0, 1.0);
-                                                            new_sink.set_volume(current_volume);
-
-                                                            if start_secs > 0.05 {
-                                                                let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(start_secs));
-                                                            }
-
-                                                            new_sink.append(source);
-                                                            new_sink.play();
-
-                                                            sink = Some(new_sink);
-                                                            current_file = Some(file_path);
-                                                        }
-                                                    }
-                                                    Err(e) => {
-                                                        eprintln!("[NativeAudio] Decoder error for {}: {}", path.display(), e);
-                                                    }
-                                                }
-                                            }
-                                            Err(e) => {
-                                                eprintln!("[NativeAudio] File open error for {}: {}", path.display(), e);
-                                            }
+                                    let mut maybe_sink = Sink::try_new(&handle);
+                                    if maybe_sink.is_err() {
+                                        if let Ok((s, h)) = OutputStream::try_default() {
+                                            _stream = Some(s);
+                                            stream_handle = Some(h.clone());
+                                            maybe_sink = Sink::try_new(&h);
                                         }
                                     }
-                                }
+                                    let new_sink = match maybe_sink {
+                                        Ok(s) => s,
+                                        Err(e) => break 'play Err(format!("Cannot create audio sink: {}", e)),
+                                    };
+
+                                    current_volume = volume.clamp(0.0, 1.0);
+                                    new_sink.set_volume(current_volume);
+                                    if start_secs > 0.05 {
+                                        let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(start_secs));
+                                    }
+                                    new_sink.append(source);
+                                    new_sink.play();
+
+                                    sink = Some(new_sink);
+                                    current_file = Some(file_path.clone());
+                                    Ok(())
+                                };
+                                // Tell the caller whether playback really started (so the UI can fall back to WebKit).
+                                let _ = reply.send(outcome);
                             }
                             AudioCommand::Pause => {
                                 if let Some(ref s) = sink {
@@ -894,33 +1023,36 @@ impl NativeAudioPlayerState {
 }
 
 #[tauri::command]
-fn native_audio_play(
-    state: tauri::State<NativeAudioPlayerState>,
+async fn native_audio_play(
+    state: tauri::State<'_, NativeAudioPlayerState>,
     file_path: String,
     start_secs: Option<f64>,
     volume: Option<f32>,
 ) -> Result<(), String> {
-    // 1. Resolve path across Linux mounts and Windows drive representations
     let resolved = resolve_audio_file_path(&file_path)
         .ok_or_else(|| format!("Audio file not found on disk or mounted partition: {}", file_path))?;
 
     let resolved_str = resolved.to_string_lossy().to_string();
     let ext = resolved.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
 
-    // Rodio 0.20 default features decode MP3, WAV, FLAC, OGG/Vorbis.
-    // If format is M4A, AAC, Opus, or ALAC, return Err so it routes to WebKit HTML5 audio hardware engine!
-    if ext == "m4a" || ext == "aac" || ext == "alac" || ext == "wma" {
+    // WMA has no Rust decoder here -> let the WebKit engine handle it.
+    // Everything else is attempted natively; if the decoder rejects it we return Err and the UI falls back to WebKit.
+    if ext == "wma" {
         return Err(format!("Format .{} will be rendered via WebKit hardware engine", ext));
     }
 
-    // Verify file is readable before spawning playback
-    let _ = File::open(&resolved).map_err(|e| format!("Cannot open audio file: {}", e))?;
-
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     state.send_cmd(AudioCommand::Play {
         file_path: resolved_str,
         start_secs: start_secs.unwrap_or(0.0),
         volume: volume.unwrap_or(1.0),
-    })
+        reply: reply_tx,
+    })?;
+
+    match reply_rx.recv_timeout(std::time::Duration::from_secs(8)) {
+        Ok(result) => result,
+        Err(_) => Err("Native audio engine did not respond in time".to_string()),
+    }
 }
 
 #[tauri::command]
@@ -1059,6 +1191,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             scan_local_folder,
+            probe_audio_file,
             write_audio_tags,
             reveal_file,
             trim_memory,
