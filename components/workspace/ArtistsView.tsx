@@ -14,6 +14,8 @@ import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
 import { ArtistGridSkeleton, ArtistListSkeleton, SongListSkeleton } from '@/components/ui/GranularSkeleton';
 import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
+import { usePressToSelect } from '@/lib/hooks/usePressToSelect';
+import { playerStoreActions } from '@/lib/store/playerStore';
 import {
   User,
   Users,
@@ -74,6 +76,173 @@ function isLocalDiskTrack(t: Track): boolean {
   );
 }
 
+interface ArtistTrackRowItemProps {
+  track: Track;
+  idx: number;
+  virtualRow: { index: number; start: number };
+  measureElement: (element: HTMLElement | null) => void;
+  isCurrent: boolean;
+  isTrackPlaying: boolean;
+  orderedIds: string[];
+  filteredArtistTracks: Track[];
+  actions: typeof playerStoreActions;
+  handleDragStart: (e: React.DragEvent, track: Track) => void;
+  handleDragEnd: () => void;
+}
+
+function ArtistTrackRowItem({
+  track,
+  idx,
+  virtualRow,
+  measureElement,
+  isCurrent,
+  isTrackPlaying,
+  orderedIds,
+  filteredArtistTracks,
+  actions,
+  handleDragStart,
+  handleDragEnd,
+}: ArtistTrackRowItemProps) {
+  const {
+    isSelected,
+    isSelectionActive,
+    isPressing,
+    bindProps,
+  } = usePressToSelect({
+    scope: 'artist',
+    id: track.id,
+    index: idx,
+    orderedIds,
+    onClickDefault: () => {
+      if (isCurrent) {
+        actions.togglePlayPause();
+      } else {
+        actions.playTrack(track, filteredArtistTracks);
+      }
+    },
+  });
+
+  return (
+    <div
+      ref={measureElement}
+      data-index={virtualRow.index}
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: '100%',
+        transform: `translateY(${virtualRow.start}px)`,
+      }}
+      {...bindProps}
+      className={`group flex items-center justify-between px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer select-none ${
+        isCurrent
+          ? 'bg-orange-500/10 text-orange-400'
+          : isSelected
+          ? 'bg-orange-500/20 text-white'
+          : isPressing
+          ? 'bg-orange-500/10 scale-[0.995]'
+          : 'hover:bg-slate-800/60 text-slate-200'
+      }`}
+    >
+      {/* Left: Drag Handle, Checkbox, Index & Title */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+        {/* Dedicated Drag Handle */}
+        <div
+          draggable
+          onDragStart={(e) => handleDragStart(e, track)}
+          onDragEnd={handleDragEnd}
+          className="cursor-grab active:cursor-grabbing text-slate-600 group-hover:text-slate-400 shrink-0 p-0.5"
+          title="Drag track to queue"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GripVertical className="h-3.5 w-3.5" />
+        </div>
+
+        {/* Select Checkbox */}
+        <input
+          type="checkbox"
+          checked={isSelected}
+          onChange={(e) => {
+            e.stopPropagation();
+            actions.selectionToggle('artist', track.id, idx);
+          }}
+          className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
+        />
+
+        {/* Number or Play/Pause Trigger */}
+        <div className="relative flex h-6 w-6 items-center justify-center shrink-0">
+          {isTrackPlaying ? (
+            <Pause className="h-3.5 w-3.5 fill-current text-orange-400" />
+          ) : (
+            <>
+              <span className={`text-xs font-mono tabular-nums group-hover:hidden ${isCurrent ? 'text-orange-400 font-bold' : 'text-slate-500'}`}>
+                {idx + 1}
+              </span>
+              <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-orange-400 ml-0.5" />
+            </>
+          )}
+        </div>
+
+        {/* Title & Badge */}
+        <div className="min-w-0 pr-2 sm:pr-4 flex-1">
+          <div className="flex items-center gap-2">
+            <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-orange-400 font-bold' : 'group-hover:text-white'}`}>
+              {track.title}
+            </p>
+            {track.format && (
+              <span className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-slate-400 uppercase">
+                {track.format}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Right: Album, Plays, Duration & Options */}
+      <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs text-slate-400">
+        <span className="hidden md:inline truncate max-w-[140px] text-slate-400">
+          {track.album || 'Single'}
+        </span>
+
+        <span className="hidden sm:inline font-mono tabular-nums text-slate-500">
+          {track.playCount || 0}
+        </span>
+
+        <span className="font-mono tabular-nums text-slate-400">
+          {formatDurationSafe(track.duration)}
+        </span>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.toggleFavorite(track.id);
+          }}
+          className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+          title="Favorite"
+        >
+          <Heart className={`h-3.5 w-3.5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openContextMenuGlobal(e, {
+              type: 'track',
+              track,
+            });
+          }}
+          className="p-1 text-slate-500 hover:text-white transition-colors"
+          title="More options"
+        >
+          <MoreVertical className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ArtistsView() {
   const [
     {
@@ -86,6 +255,7 @@ export function ArtistsView() {
       artistViewState,
       isAiProcessing,
       isStorageLoaded,
+      selection,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -98,6 +268,7 @@ export function ArtistsView() {
     artistViewState: s.artistViewState,
     isAiProcessing: s.isAiProcessing,
     isStorageLoaded: s.isStorageLoaded,
+    selection: s.selection,
   }));
 
   const reduceMotion = Boolean(customization?.reduceMotion);
@@ -121,7 +292,10 @@ export function ArtistsView() {
 
   // Tracklist state within Artist Discography View
   const [trackSearch, setTrackSearch] = useState('');
-  const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
+  const selectedTrackIds = useMemo(
+    () => (selection.scope === 'artist' ? selection.ids : []),
+    [selection]
+  );
   const [, setDraggedTrackId] = useState<string | null>(null);
 
   // Sync state changes back to global artistViewState for persistence across tab switches
@@ -450,30 +624,28 @@ export function ArtistsView() {
       filteredArtistTracks.every((t) => selectedTrackIds.includes(t.id));
 
     if (allFilteredSelected) {
-      setSelectedTrackIds((prev) => prev.filter((id) => !filteredArtistTracks.some((t) => t.id === id)));
+      actions.selectionClear();
     } else {
-      setSelectedTrackIds((prev) => Array.from(new Set([...prev, ...filteredArtistTracks.map((t) => t.id)])));
+      actions.selectionSelectAll('artist', filteredArtistTracks.map((t) => t.id));
     }
-  }, [selectedTrackIds, filteredArtistTracks]);
+  }, [selectedTrackIds, filteredArtistTracks, actions]);
 
-  const handleToggleSelectTrack = useCallback((trackId: string) => {
-    setSelectedTrackIds((prev) =>
-      prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [...prev, trackId]
-    );
-  }, []);
+  const handleToggleSelectTrack = useCallback((trackId: string, idx?: number) => {
+    actions.selectionToggle('artist', trackId, idx);
+  }, [actions]);
 
   const handleBatchEnqueue = useCallback(() => {
     const selectedTracks = tracks.filter((t) => selectedTrackIds.includes(t.id));
     if (selectedTracks.length === 0) return;
     actions.addToQueue(selectedTracks);
     notify.success(`Enqueued ${selectedTracks.length} tracks`);
-    setSelectedTrackIds([]);
+    actions.selectionClear();
   }, [selectedTrackIds, tracks, actions]);
 
   const handleBatchAddToPlaylist = useCallback(() => {
     if (selectedTrackIds.length === 0) return;
     actions.openAddToPlaylistModal(selectedTrackIds);
-    setSelectedTrackIds([]);
+    actions.selectionClear();
   }, [selectedTrackIds, actions]);
 
   const handleBatchCacheOffline = useCallback(() => {
@@ -481,7 +653,7 @@ export function ArtistsView() {
     if (selectedTracks.length === 0) return;
     selectedTracks.forEach((t) => actions.cacheTrackOffline(t.id));
     notify.info(`Caching ${selectedTracks.length} selected tracks...`);
-    setSelectedTrackIds([]);
+    actions.selectionClear();
   }, [selectedTrackIds, tracks, actions]);
 
   // Dedicated drag handle support (avoiding whole-row draggable to maintain smooth touch/wheel scrolling)
@@ -1343,7 +1515,7 @@ export function ArtistsView() {
           onAddToPlaylist={handleBatchAddToPlaylist}
           onEnqueue={handleBatchEnqueue}
           onSaveOffline={handleBatchCacheOffline}
-          onClearSelection={() => setSelectedTrackIds([])}
+          onClearSelection={() => actions.selectionClear()}
         />
 
         {/* Tracks Table / List */}
@@ -1399,128 +1571,21 @@ export function ArtistsView() {
                 {discographyVirtualizer.getVirtualItems().map((virtualRow) => {
                   const track = filteredArtistTracks[virtualRow.index];
                   if (!track) return null;
-                  const idx = virtualRow.index;
-                  const isCurrent = currentTrack?.id === track.id;
-                  const isTrackPlaying = isCurrent && isPlaying;
-                  const isSelected = selectedTrackIds.includes(track.id);
-
                   return (
-                    <div
+                    <ArtistTrackRowItem
                       key={track.id}
-                      ref={discographyVirtualizer.measureElement}
-                      data-index={virtualRow.index}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        transform: `translateY(${virtualRow.start}px)`,
-                      }}
-                      onClick={() => {
-                        if (isCurrent) {
-                          actions.togglePlayPause();
-                        } else {
-                          actions.playTrack(track, filteredArtistTracks);
-                        }
-                      }}
-                      className={`group flex items-center justify-between px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer select-none ${
-                        isCurrent
-                          ? 'bg-orange-500/10 text-orange-400'
-                          : isSelected
-                          ? 'bg-orange-500/5'
-                          : 'hover:bg-slate-800/60 text-slate-200'
-                      }`}
-                    >
-                      {/* Left: Drag Handle, Checkbox, Index & Title */}
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                        {/* Dedicated Drag Handle (Prevents touch scrolling lockups on mobile/Wayland) */}
-                        <div
-                          draggable
-                          onDragStart={(e) => handleDragStart(e, track)}
-                          onDragEnd={handleDragEnd}
-                          className="cursor-grab active:cursor-grabbing text-slate-600 group-hover:text-slate-400 shrink-0 p-0.5"
-                          title="Drag track to queue"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <GripVertical className="h-3.5 w-3.5" />
-                        </div>
-
-                        {/* Select Checkbox */}
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            handleToggleSelectTrack(track.id);
-                          }}
-                          className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
-                        />
-
-                        {/* Number or Play/Pause Trigger */}
-                        <div className="relative flex h-6 w-6 items-center justify-center shrink-0">
-                          {isTrackPlaying ? (
-                            <Pause className="h-3.5 w-3.5 fill-current text-orange-400" />
-                          ) : (
-                            <>
-                              <span className={`text-xs font-mono tabular-nums group-hover:hidden ${isCurrent ? 'text-orange-400 font-bold' : 'text-slate-500'}`}>
-                                {idx + 1}
-                              </span>
-                              <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-orange-400 ml-0.5" />
-                            </>
-                          )}
-                        </div>
-
-                        {/* Title & Badge */}
-                        <div className="min-w-0 pr-2 sm:pr-4 flex-1">
-                          <div className="flex items-center gap-2">
-                            <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-orange-400 font-bold' : 'group-hover:text-white'}`}>
-                              {track.title}
-                            </p>
-                            {track.format && (
-                              <span className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-slate-400 uppercase">
-                                {track.format}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Right: Album, Plays, Duration & Options */}
-                      <div className="flex items-center gap-4 sm:gap-6 shrink-0 text-xs text-slate-400">
-                        <span className="hidden md:inline truncate max-w-[140px] text-slate-400">
-                          {track.album || 'Single'}
-                        </span>
-
-                        <span className="hidden sm:inline font-mono tabular-nums text-slate-500">
-                          {track.playCount || 0}
-                        </span>
-
-                        <span className="font-mono tabular-nums text-slate-400">
-                          {formatDurationSafe(track.duration)}
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            actions.toggleFavorite(track.id);
-                          }}
-                          className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
-                          title="Favorite"
-                        >
-                          <Heart className={`h-3.5 w-3.5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => openContextMenuGlobal(e, { type: 'track', track })}
-                          className="p-1 text-slate-500 hover:text-white transition-colors"
-                          title="More options"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
+                      track={track}
+                      idx={virtualRow.index}
+                      virtualRow={virtualRow}
+                      measureElement={discographyVirtualizer.measureElement}
+                      isCurrent={currentTrack?.id === track.id}
+                      isTrackPlaying={currentTrack?.id === track.id && isPlaying}
+                      orderedIds={filteredArtistTracks.map((t) => t.id)}
+                      filteredArtistTracks={filteredArtistTracks}
+                      actions={actions}
+                      handleDragStart={handleDragStart}
+                      handleDragEnd={handleDragEnd}
+                    />
                   );
                 })}
               </div>

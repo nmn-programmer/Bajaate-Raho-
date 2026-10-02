@@ -17,6 +17,7 @@ import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
 import { getSavedThemeColors } from '@/lib/audio/themeStorage';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
+import { initMediaTrace, attachAudioElementTracer } from '@/lib/debug/mediaTrace';
 import { PlayerState } from './types';
 
 export let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -29,6 +30,15 @@ export function setAutoSkipTimeoutId(id: ReturnType<typeof setTimeout> | null) {
   autoSkipTimeoutId = id;
 }
 
+export let autoSkipEpoch = 0;
+export function cancelAutoSkip(): void {
+  autoSkipEpoch++;
+  if (autoSkipTimeoutId) {
+    clearTimeout(autoSkipTimeoutId);
+    autoSkipTimeoutId = null;
+  }
+}
+
 export let consecutiveErrorCount = 0;
 export function setConsecutiveErrorCount(count: number) {
   consecutiveErrorCount = count;
@@ -38,10 +48,43 @@ export function incrementConsecutiveErrorCount(): number {
   return consecutiveErrorCount;
 }
 
-export const attemptedRepairsSet = new Set<string>();
+export const attemptedRepairsMap = new Map<string, number>();
+const REPAIR_TTL_MS = 10 * 60 * 1000; // 10 minutes TTL
+
+export function isRepairAttempted(trackId: string): boolean {
+  const timestamp = attemptedRepairsMap.get(trackId);
+  if (!timestamp) return false;
+  if (Date.now() - timestamp > REPAIR_TTL_MS) {
+    attemptedRepairsMap.delete(trackId);
+    return false;
+  }
+  return true;
+}
+
+export function recordRepairAttempt(trackId: string): void {
+  attemptedRepairsMap.set(trackId, Date.now());
+}
+
+// Keep backward compatibility for any external consumers
+export const attemptedRepairsSet = {
+  has(id: string): boolean {
+    return isRepairAttempted(id);
+  },
+  add(id: string): void {
+    recordRepairAttempt(id);
+  },
+  delete(id: string): boolean {
+    return attemptedRepairsMap.delete(id);
+  },
+  clear(): void {
+    attemptedRepairsMap.clear();
+  },
+};
 
 export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason?: string) {
   consecutiveErrorCount++;
+  const epoch = autoSkipEpoch;
+  const failedTrackId = failedTrack?.id;
 
   // 1. Log to Playback Diagnostics with full browser demuxer error code
   if (globalAudioElement) {
@@ -86,13 +129,15 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
       autoSkipTimeoutId = null;
     }
 
-    if (attemptedRepairsSet.has(failedTrack.id)) {
-      // Already tried once! Do not infinite loop. Skip to next track immediately.
+    if (isRepairAttempted(failedTrack.id)) {
+      // Already tried once within TTL! Do not infinite loop. Skip to next track if still on failed track.
       notify.error(`Skipping "${failedTrack.title}"`, 'Playback failed after repair attempt.');
       if (consecutiveErrorCount < 3) {
         if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
         autoSkipTimeoutId = setTimeout(() => {
-          playerStoreActions.nextTrack?.(true);
+          if (epoch === autoSkipEpoch && globalState.currentTrack?.id === failedTrackId) {
+            playerStoreActions.nextTrack?.(true);
+          }
         }, 1200);
       } else {
         tripBreaker('Repaired stream remains unplayable.');
@@ -100,11 +145,22 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
       return;
     }
 
-    attemptedRepairsSet.add(failedTrack.id);
+    recordRepairAttempt(failedTrack.id);
 
     import('@/lib/audio/mediaInspector').then(async ({ autoFixTrackAudio }) => {
+      // If user intervened or changed tracks before transcode starts, discard
+      if (epoch !== autoSkipEpoch || globalState.currentTrack?.id !== failedTrackId) {
+        return;
+      }
+
       notify.info('Auto-Repairing Stream', `Transcoding "${failedTrack.title}" to universal 320kbps MP3...`);
       const fixResult = await autoFixTrackAudio(failedTrack);
+
+      // If user intervened or picked another track during the async transcode, DISCARD result
+      if (epoch !== autoSkipEpoch || globalState.currentTrack?.id !== failedTrackId) {
+        return;
+      }
+
       if (fixResult.success && fixResult.repairedTrack) {
         notify.success('Auto-Repaired Track', fixResult.message);
         consecutiveErrorCount = 0;
@@ -114,15 +170,19 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
           notify.error(`Skipped "${failedTrack.title}"`, fixResult.message || 'Media stream error');
           if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
           autoSkipTimeoutId = setTimeout(() => {
-            playerStoreActions.nextTrack?.(true);
+            if (epoch === autoSkipEpoch && globalState.currentTrack?.id === failedTrackId) {
+              playerStoreActions.nextTrack?.(true);
+            }
           }, 1200);
         } else {
           tripBreaker(fixResult.message);
         }
       }
     }).catch(() => {
-      if (consecutiveErrorCount >= 3) {
-        tripBreaker();
+      if (epoch === autoSkipEpoch && globalState.currentTrack?.id === failedTrackId) {
+        if (consecutiveErrorCount >= 3) {
+          tripBreaker();
+        }
       }
     });
     return;
@@ -133,7 +193,9 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
   } else {
     if (autoSkipTimeoutId) clearTimeout(autoSkipTimeoutId);
     autoSkipTimeoutId = setTimeout(() => {
-      playerStoreActions.nextTrack?.(true);
+      if (epoch === autoSkipEpoch && globalState.currentTrack?.id === failedTrackId) {
+        playerStoreActions.nextTrack?.(true);
+      }
     }, 1200);
   }
 }
@@ -354,6 +416,7 @@ export let globalState: PlayerState = {
   repeatMode: 'all',
   activeTab: 'home',
   selectedArtistName: null,
+  selectedPlaylistId: null,
   artistViewState: {
     viewMode: 'grid',
     sortBy: 'trackCount',
@@ -361,6 +424,7 @@ export let globalState: PlayerState = {
     searchQuery: '',
   },
   isFullPlayerOpen: false,
+  isQueueDrawerOpen: false,
   isCompactMode: false,
   isBackgroundMode: false,
   isLyricsOpen: false,
@@ -386,6 +450,7 @@ export let globalState: PlayerState = {
   failoverLogs: [],
   cachedOfflineTrackIds: [],
   searchQuery: '',
+  selection: { scope: null, ids: [], anchorIndex: null },
   selectedTaggingTrackIds: [],
   libraryViewState: {
     viewMode: 'list',
@@ -527,9 +592,11 @@ let hasPrebufferedUpcomingTrack = false;
 export function getGlobalAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
   if (!globalAudioElement) {
+    initMediaTrace();
     globalAudioElement = new Audio();
     globalAudioElement.preload = 'auto';
     globalAudioElement.crossOrigin = 'anonymous';
+    attachAudioElementTracer(globalAudioElement);
 
     const syncElementDuration = () => {
       if (!globalAudioElement) return;

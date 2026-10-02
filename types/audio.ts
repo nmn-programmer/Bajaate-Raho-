@@ -134,6 +134,9 @@ export interface Playlist {
   smartRules?: SmartPlaylistRule[];
   ruleMatchMode?: 'all' | 'any'; // AND vs OR
   sourcePlaylistIds?: string[];
+  sourceFolderId?: string;
+  sourceFolderSync?: boolean;
+  excludedTrackIds?: string[];
   isOfflineAvailable?: boolean;
   isPinned?: boolean;
   pinnedAt?: number;

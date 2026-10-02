@@ -18,14 +18,18 @@ import {
 } from 'lucide-react';
 
 export function OfflineVaultView() {
-  const [{ tracks, cachedOfflineTrackIds, currentTrack, isPlaying }, actions] = usePlayerStore((s) => ({
+  const [{ tracks, cachedOfflineTrackIds, currentTrack, isPlaying, selection }, actions] = usePlayerStore((s) => ({
     tracks: s.tracks,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
+    selection: s.selection,
   }));
 
-  const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
+  const selectedTrackIds = useMemo(
+    () => (selection.scope === 'offline' ? selection.ids : []),
+    [selection]
+  );
 
   const cachedTracks = useMemo(
     () => tracks.filter((t) => cachedOfflineTrackIds.includes(t.id)),
@@ -48,17 +52,17 @@ export function OfflineVaultView() {
     for (const track of cachedTracks) {
       await actions.removeTrackOffline(track.id);
     }
-    setSelectedTrackIds([]);
+    actions.selectionClear();
     notify.info('Cleared offline vault cache');
   };
 
   const handleToggleSelectAll = useCallback(() => {
     if (selectedTrackIds.length === cachedTracks.length) {
-      setSelectedTrackIds([]);
+      actions.selectionClear();
     } else {
-      setSelectedTrackIds(cachedTracks.map((t) => t.id));
+      actions.selectionSelectAll('offline', cachedTracks.map((t) => t.id));
     }
-  }, [selectedTrackIds, cachedTracks]);
+  }, [selectedTrackIds.length, cachedTracks, actions]);
 
   const handleBatchDelete = async () => {
     if (selectedTrackIds.length === 0) return;
@@ -66,7 +70,7 @@ export function OfflineVaultView() {
       await actions.removeTrackOffline(id);
     }
     notify.info(`Removed ${selectedTrackIds.length} tracks from offline vault`);
-    setSelectedTrackIds([]);
+    actions.selectionClear();
   };
 
   const handleBatchEnqueue = () => {
@@ -74,13 +78,13 @@ export function OfflineVaultView() {
     if (selected.length === 0) return;
     actions.addToQueue(selected);
     notify.success(`Enqueued ${selected.length} offline tracks`);
-    setSelectedTrackIds([]);
+    actions.selectionClear();
   };
 
   const handleBatchAddToPlaylist = () => {
     if (selectedTrackIds.length === 0) return;
     actions.openAddToPlaylistModal(selectedTrackIds);
-    setSelectedTrackIds([]);
+    actions.selectionClear();
   };
 
   return (
@@ -162,7 +166,7 @@ export function OfflineVaultView() {
         onAddToPlaylist={handleBatchAddToPlaylist}
         onEnqueue={handleBatchEnqueue}
         onDelete={handleBatchDelete}
-        onClearSelection={() => setSelectedTrackIds([])}
+        onClearSelection={() => actions.selectionClear()}
       />
 
       {/* Cached Tracks List */}
@@ -205,9 +209,7 @@ export function OfflineVaultView() {
                   checked={selectedTrackIds.includes(track.id)}
                   onChange={(e) => {
                     e.stopPropagation();
-                    setSelectedTrackIds((prev) =>
-                      prev.includes(track.id) ? prev.filter((id) => id !== track.id) : [...prev, track.id]
-                    );
+                    actions.selectionToggle('offline', track.id);
                   }}
                   className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
                 />

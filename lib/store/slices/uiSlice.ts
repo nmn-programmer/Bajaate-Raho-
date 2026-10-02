@@ -19,7 +19,10 @@ export const uiActions = {
     }
 
     // Urgent state update: directly update without concurrent delay to guarantee instant tab activation
-    updateState({ activeTab: tab });
+    updateState({
+      activeTab: tab,
+      selection: { scope: null, ids: [], anchorIndex: null },
+    });
 
     // Reset workspace scroll to top so the newly mounted tab is cleanly at the top
     if (typeof window !== 'undefined') {
@@ -44,6 +47,10 @@ export const uiActions = {
 
   toggleFullPlayer(open?: boolean) {
     updateState((prev) => ({ isFullPlayerOpen: open !== undefined ? open : !prev.isFullPlayerOpen }));
+  },
+
+  toggleQueueDrawer(open?: boolean) {
+    updateState((prev) => ({ isQueueDrawerOpen: open !== undefined ? open : !prev.isQueueDrawerOpen }));
   },
 
   toggleCompactMode(active?: boolean) {

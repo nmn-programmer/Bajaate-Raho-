@@ -631,6 +631,64 @@ export class AudioStorageDB {
     });
   }
 
+  async getAppConfig<T = any>(key: string): Promise<T | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (request.result && typeof request.result.value !== 'undefined') {
+          resolve(request.result.value);
+        } else {
+          resolve(null);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async setAppConfig(key: string, value: any): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const request = store.put({ key, value });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // --- Recent Searches (PB-04 / Spotlight) ---
+  async saveRecentSearches(searches: string[]): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const clean = searches.slice(0, 8);
+      const request = store.put({ key: 'recent_searches', value: clean });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getRecentSearches(): Promise<string[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('recent_searches');
+      request.onsuccess = () => {
+        if (request.result && Array.isArray(request.result.value)) {
+          resolve(request.result.value);
+        } else {
+          resolve([]);
+        }
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   // --- Batched Initial State Load ---
   async getInitialAppState(): Promise<{
     isInitialized: boolean;

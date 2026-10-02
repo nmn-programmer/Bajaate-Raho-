@@ -67,14 +67,14 @@ export const openContextMenuGlobal = (e: React.MouseEvent | MouseEvent, data: Co
 
 export function UniversalContextMenu() {
   const [
-    { tracks, playlists, currentTrack, cachedOfflineTrackIds, selectedTaggingTrackIds },
+    { tracks, playlists, currentTrack, cachedOfflineTrackIds, selection },
     actions,
   ] = usePlayerStore((s) => ({
     tracks: s.tracks,
     playlists: s.playlists,
     currentTrack: s.currentTrack,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
-    selectedTaggingTrackIds: s.selectedTaggingTrackIds,
+    selection: s.selection,
   }));
 
   const [menuState, setMenuState] = useState<ContextMenuState>({
@@ -146,8 +146,8 @@ export function UniversalContextMenu() {
         if (!track) return;
 
         let selectedTracks: Track[] | undefined = undefined;
-        if (selectedTaggingTrackIds.includes(track.id) && selectedTaggingTrackIds.length > 1) {
-          selectedTracks = tracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
+        if (selection.ids.includes(track.id) && selection.ids.length > 1) {
+          selectedTracks = tracks.filter((t) => selection.ids.includes(t.id));
         }
 
         openContextMenuGlobal(e, {
@@ -178,7 +178,7 @@ export function UniversalContextMenu() {
 
     window.addEventListener('contextmenu', handleNativeContextMenu);
     return () => window.removeEventListener('contextmenu', handleNativeContextMenu);
-  }, [tracks, playlists, selectedTaggingTrackIds]);
+  }, [tracks, playlists, selection]);
 
   // Click outside and escape key handling
   useEffect(() => {

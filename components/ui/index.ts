@@ -1,6 +1,7 @@
 export * from './Button';
 export * from './IconButton';
 export * from './Dialog';
+export * from './Sheet';
 export * from './Switch';
 export * from './Slider';
 export * from './Tooltip';

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence, Reorder } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
+import { useSensors, useSensor, PointerSensor, TouchSensor } from '@dnd-kit/core';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { FullScreenZenScrubber, FullScreenMainScrubber } from './FullScreenScrubberLeaf';
@@ -11,21 +12,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  verticalListSortingStrategy,
-  useSortable,
-  arrayMove,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { QueueList } from '@/components/queue';
 import {
   ChevronDown,
   Play,
@@ -123,6 +110,7 @@ function FullScreenPlayerModal() {
     isMuted: s.isMuted,
     customization: s.customization,
     isBackgroundMode: s.isBackgroundMode,
+    isQueueDrawerOpen: s.isQueueDrawerOpen,
   }));
 
   const physics = useMotionPhysics();
@@ -133,9 +121,8 @@ function FullScreenPlayerModal() {
   // Sheets and Drawer Controls
   const [showUtilityDropdown, setShowUtilityDropdown] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const [showQueueDrawer, setShowQueueDrawer] = useState(false);
-  const [draggedQueueIdx, setDraggedQueueIdx] = useState<number | null>(null);
-  const [dragOverQueueIdx, setDragOverQueueIdx] = useState<number | null>(null);
+  const showQueueDrawer = isQueueDrawerOpen;
+  const setShowQueueDrawer = (open: boolean) => actions.toggleQueueDrawer(open);
   const [showEqModal, setShowEqModal] = useState(false);
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [showSpecModal, setShowSpecModal] = useState(false);
@@ -205,7 +192,7 @@ function FullScreenPlayerModal() {
       } else if (e.key === 'l' || e.key === 'L') {
         setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
       } else if (e.key === 'q' || e.key === 'Q') {
-        setShowQueueDrawer((prev) => !prev);
+        setShowQueueDrawer(!showQueueDrawer);
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
@@ -547,7 +534,7 @@ function FullScreenPlayerModal() {
 
           {/* Queue Drawer Button */}
           <button
-            onClick={() => setShowQueueDrawer((prev) => !prev)}
+            onClick={() => setShowQueueDrawer(!showQueueDrawer)}
             className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-all shadow-md active:scale-95 ${
               showQueueDrawer
                 ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-orange-500/10'
@@ -1406,168 +1393,32 @@ function FullScreenPlayerModal() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: '100%' }}
               transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
-              className="absolute inset-y-0 right-0 z-50 w-full sm:w-96 border-l border-slate-800/80 bg-slate-950/98 p-4 sm:p-6 shadow-2xl flex flex-col justify-between"
+              className="absolute inset-y-0 right-0 z-50 w-full sm:w-[420px] max-w-full border-l border-slate-800/80 bg-slate-950/98 p-4 sm:p-5 shadow-2xl flex flex-col justify-between"
             >
-            <div className="flex items-center justify-between border-b border-slate-800/80 pb-4">
-              <div className="flex items-center gap-2">
-                <ListMusic className="h-5 w-5 text-orange-400" />
-                <h2 className="text-base font-extrabold text-white">Up Next Queue</h2>
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-mono font-bold text-orange-400">
-                  {queue.length}
-                </span>
+              <div className="flex items-center justify-between border-b border-slate-800/80 pb-3 shrink-0">
+                <div className="flex items-center gap-2">
+                  <ListMusic className="h-5 w-5 text-orange-400" />
+                  <h2 className="text-base font-extrabold text-white">Up Next Queue</h2>
+                  <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-mono font-bold text-orange-400">
+                    {queue.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQueueDrawer(false)}
+                  aria-label="Close queue drawer"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                onClick={() => setShowQueueDrawer(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            {/* Queue Track List with Clean Native Drag Reordering */}
-            <div className="flex-1 overflow-y-auto py-4 space-y-2 scrollbar-spotify">
-              {queue.map((qTrack, idx) => {
-                const isCurrent = qTrack.id === track.id;
-
-                const handleMoveQueueItem = (fromIdx: number, toIdx: number) => {
-                  if (toIdx < 0 || toIdx >= queue.length) return;
-                  const newQueue = [...queue];
-                  const [moved] = newQueue.splice(fromIdx, 1);
-                  newQueue.splice(toIdx, 0, moved);
-                  actions.reorderQueue(newQueue);
-                };
-
-                return (
-                  <div
-                    key={`${qTrack.id}-${idx}`}
-                    draggable
-                    onDragStart={(e) => {
-                      setDraggedQueueIdx(idx);
-                      e.dataTransfer.effectAllowed = 'move';
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggedQueueIdx !== null && draggedQueueIdx !== idx) {
-                        handleMoveQueueItem(draggedQueueIdx, idx);
-                      }
-                      setDraggedQueueIdx(null);
-                    }}
-                    onDragEnd={() => setDraggedQueueIdx(null)}
-                    className={`group flex items-center justify-between rounded-2xl p-2.5 border transition-colors select-none ${
-                      isCurrent
-                        ? 'border-orange-500/80 bg-orange-500/15 text-white shadow-md'
-                        : 'border-slate-800/60 bg-slate-900/60 text-slate-300 hover:bg-slate-800/80 hover:border-slate-700'
-                    }`}
-                  >
-                    <div
-                      onClick={() => actions.playTrack(qTrack)}
-                      className="flex items-center gap-2.5 overflow-hidden flex-1 cursor-pointer"
-                    >
-                      {/* Touch & pointer drag grip handle */}
-                      <div
-                        className="text-slate-500 hover:text-orange-400 transition-colors p-1 cursor-grab shrink-0"
-                        title="Drag to reorder"
-                      >
-                        <GripVertical className="h-4 w-4" />
-                      </div>
-
-                      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800 overflow-hidden">
-                        {qTrack.coverArt ? (
-                          <img
-                            src={qTrack.coverArt}
-                            alt={qTrack.title}
-                            width={40}
-                            height={40}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <Music2 className="h-5 w-5 text-slate-500" />
-                        )}
-                        {isCurrent && isPlaying && (
-                          <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center">
-                            <span className="flex h-2 w-2 rounded-full bg-orange-500 animate-ping" />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="truncate min-w-0">
-                        <p className={`text-xs font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-slate-200'}`}>
-                          {qTrack.title}
-                        </p>
-                        <p className="text-2xs text-slate-400 truncate">{qTrack.artist}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0 ml-2">
-                      {/* Move Up/Down Quick Controls */}
-                      <div className="hidden group-hover:flex items-center gap-0.5">
-                        {idx > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMoveQueueItem(idx, idx - 1);
-                            }}
-                            className="p-1 text-slate-400 hover:text-orange-400 rounded-md hover:bg-slate-800 transition-colors"
-                            title="Move Up"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        {idx < queue.length - 1 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMoveQueueItem(idx, idx + 1);
-                            }}
-                            className="p-1 text-slate-400 hover:text-orange-400 rounded-md hover:bg-slate-800 transition-colors"
-                            title="Move Down"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          actions.removeFromQueue(qTrack.id);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-red-400 transition-opacity"
-                        title="Remove from queue"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="border-t border-slate-800/80 pt-3 flex items-center justify-between">
-              <button
-                onClick={() => actions.clearQueue()}
-                className="text-xs font-semibold text-slate-400 hover:text-red-400"
-              >
-                Clear Queue
-              </button>
-              <button
-                onClick={() => actions.toggleShuffle()}
-                className="flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
-              >
-                <Shuffle className="h-3.5 w-3.5 text-orange-400" /> Shuffle Queue
-              </button>
-            </div>
-          </motion.div>
-        </div>
+              {/* Polished, accessible unified QueueList */}
+              <div className="flex-1 overflow-hidden py-2 min-h-0">
+                <QueueList onClose={() => setShowQueueDrawer(false)} />
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 

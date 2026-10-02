@@ -1,6 +1,12 @@
-import { Playlist, Track } from '@/types/audio';
+import { Playlist, Track, LocalFolderConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
+import {
+  sortFolderTracks,
+  generateUniquePlaylistName,
+  syncFolderPlaylist,
+  FolderPlaylistSortOption,
+} from '@/lib/audio/folderPlaylist';
 import {
   globalState,
   updateState,
@@ -14,6 +20,18 @@ import { generatePlaylist } from '@/lib/ai/playlist/engine';
 import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 
 export const playlistsActions = {
+  // Playlist navigation & selection
+  openPlaylist(playlistId: string) {
+    updateState({
+      selectedPlaylistId: playlistId,
+      activeTab: 'playlists',
+    });
+  },
+
+  setSelectedPlaylistId(playlistId: string | null) {
+    updateState({ selectedPlaylistId: playlistId });
+  },
+
   // Playlist management
   async createPlaylist(name: string, description?: string, trackIds: string[] = [], options?: Partial<Playlist>) {
     const newPl: Playlist = {
@@ -206,14 +224,97 @@ export const playlistsActions = {
       return;
     }
 
+    const isFolderSynced = Boolean(pl.sourceFolderId);
+    const updatedExcluded = isFolderSynced
+      ? Array.from(new Set([...(pl.excludedTrackIds || []), ...Array.from(removeSet)]))
+      : pl.excludedTrackIds;
+
     const updated: Playlist = {
       ...pl,
       trackIds: pl.trackIds.filter((id) => !removeSet.has(id)),
+      excludedTrackIds: updatedExcluded,
       updatedAt: new Date().toISOString(),
     };
     const next = globalState.playlists.map((p) => (p.id === playlistId ? updated : p));
     await audioStorage.savePlaylists(next);
     updateState({ playlists: next });
+  },
+
+  // Folder as Playlist Actions (FOL-02 / T12.6)
+  async createPlaylistFromFolder(
+    folder: LocalFolderConfig,
+    options?: {
+      name?: string;
+      keepInSync?: boolean;
+      sortBy?: FolderPlaylistSortOption;
+    }
+  ) {
+    const folderTracks = globalState.tracks.filter(
+      (t) => t.localFolderId === folder.id || (!t.localFolderId && t.localFolderName === folder.name)
+    );
+
+    const sortBy = options?.sortBy || 'filename';
+    const keepInSync = options?.keepInSync !== false;
+    const sortedTracks = sortFolderTracks(folderTracks, sortBy);
+
+    const baseName = options?.name?.trim() || folder.name || 'Folder Playlist';
+    const uniqueName = generateUniquePlaylistName(baseName, globalState.playlists);
+
+    const newPl: Playlist = {
+      id: `pl-folder-${folder.id}-${Date.now()}`,
+      name: uniqueName,
+      description: `Synced with local device folder "${folder.name}"`,
+      trackIds: sortedTracks.map((t) => t.id),
+      sourceFolderId: folder.id,
+      sourceFolderSync: keepInSync,
+      excludedTrackIds: [],
+      coverArt: sortedTracks[0]?.coverArt,
+      coverArtMode: 'collated',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const synced = ensureSystemFavoritesPlaylist([newPl, ...globalState.playlists], globalState.tracks);
+    await audioStorage.savePlaylists(synced);
+    updateState({ playlists: synced, selectedPlaylistId: newPl.id, activeTab: 'playlists' });
+    notify.success('Playlist Created', `Created "${uniqueName}" (${sortedTracks.length} tracks) from folder`);
+    return newPl;
+  },
+
+  async toggleFolderPlaylistSync(playlistId: string) {
+    const pl = globalState.playlists.find((p) => p.id === playlistId);
+    if (!pl || !pl.sourceFolderId) return;
+
+    const nextSync = !pl.sourceFolderSync;
+    const updated: Playlist = {
+      ...pl,
+      sourceFolderSync: nextSync,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const synced = ensureSystemFavoritesPlaylist(
+      globalState.playlists.map((p) => (p.id === playlistId ? updated : p)),
+      globalState.tracks
+    );
+    await audioStorage.savePlaylists(synced);
+    updateState({ playlists: synced });
+    notify.info(nextSync ? 'Sync Enabled' : 'Sync Paused', `Folder synchronization is now ${nextSync ? 'active' : 'paused'} for "${pl.name}".`);
+  },
+
+  async syncFolderPlaylistNow(playlistId: string) {
+    const pl = globalState.playlists.find((p) => p.id === playlistId);
+    if (!pl || !pl.sourceFolderId) return;
+
+    const folder = (globalState.localFolders || []).find((f) => f.id === pl.sourceFolderId);
+    const folderTracks = globalState.tracks.filter(
+      (t) => t.localFolderId === pl.sourceFolderId || (!t.localFolderId && folder && t.localFolderName === folder.name)
+    );
+
+    const synced = syncFolderPlaylist(pl, folderTracks);
+    const nextPlaylists = globalState.playlists.map((p) => (p.id === playlistId ? synced : p));
+    await audioStorage.savePlaylists(nextPlaylists);
+    updateState({ playlists: nextPlaylists });
+    notify.success('Playlist Synchronized', `"${pl.name}" updated with current folder contents (${synced.trackIds.length} tracks).`);
   },
 
   // AI & Smart Playlist Generators

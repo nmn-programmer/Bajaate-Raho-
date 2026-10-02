@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { computeDeterministicDuplicates } from '@/lib/audio/dedup';
+import { DuplicateManagerSection } from './DuplicateManagerSection';
 import { notify } from '@/lib/toast';
 import {
   HardDrive,
@@ -266,94 +267,12 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
 
       {/* SUBTAB 2: Smart Deduplication Studio */}
       {subTab === 'dedupe' && (
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400">
-                <Copy className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white">Smart Audio Deduplication Studio</h3>
-                <p className="text-xs text-slate-400">
-                  Scan and resolve redundant files by exact audio content hash and metadata fingerprints.
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-orange-500/20 px-3 py-1 text-xs font-mono font-bold text-orange-400">
-              {duplicateGroups.length} Duplicate Groups
-            </span>
-          </div>
-
-          {duplicateGroups.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center space-y-2">
-              <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400" />
-              <h4 className="text-sm font-bold text-white">Your Library is Clean!</h4>
-              <p className="text-xs text-slate-400">
-                No duplicate tracks detected based on deterministic audio hashes and duration metadata.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {duplicateGroups.map((group, gIdx) => {
-                const groupTracks = group.trackIds
-                  .map((id) => tracks.find((t) => t.id === id))
-                  .filter((t): t is NonNullable<typeof t> => Boolean(t));
-
-                return (
-                  <div key={gIdx} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <span className="text-xs font-bold text-orange-400">Group #{gIdx + 1}: {group.groupName || group.canonicalTitle}</span>
-                      <span className="text-[11px] text-slate-400">{groupTracks.length} matching files</span>
-                    </div>
-
-                    <div className="space-y-2">
-                      {groupTracks.map((t) => {
-                        const isRecommended = t.id === group.recommendedKeepId;
-                        return (
-                          <div
-                            key={t.id}
-                            className={`flex items-center justify-between p-2.5 rounded-lg border text-xs transition-all ${
-                              isRecommended
-                                ? 'border-emerald-500/40 bg-emerald-950/20 text-white'
-                                : 'border-slate-800 bg-slate-900/60 text-slate-300'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Music2 className="h-4 w-4 shrink-0 text-slate-400" />
-                              <div className="min-w-0">
-                                <p className="font-bold truncate">{t.title}</p>
-                                <p className="text-2xs text-slate-400 truncate">{t.artist} • {t.album || 'Unknown Album'}</p>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0 ml-2">
-                              {isRecommended && (
-                                <span className="rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 text-2xs font-bold">
-                                  Recommended Keep
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  actions.deleteTrack(t.id);
-                                  notify.success('Track Removed', `Removed ${t.title} from library.`);
-                                }}
-                                className="text-slate-400 hover:text-rose-400 p-1 cursor-pointer"
-                                title="Delete this file"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <DuplicateManagerSection
+          tracks={tracks}
+          playlists={playlists}
+          onRefreshStorage={onRefreshStorage}
+          updateStoreState={actions.updateState}
+        />
       )}
 
       {/* SUBTAB 3: Keyboard Shortcuts Reference */}

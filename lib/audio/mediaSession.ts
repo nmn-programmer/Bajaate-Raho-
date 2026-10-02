@@ -1,4 +1,5 @@
 import { Track } from '@/types/audio';
+import { logMediaTrace } from '@/lib/debug/mediaTrace';
 
 export interface MediaSessionCallbacks {
   onPlay: () => void;
@@ -8,6 +9,8 @@ export interface MediaSessionCallbacks {
   onSeekTo: (time: number) => void;
   onSeekBackward?: (offset?: number) => void;
   onSeekForward?: (offset?: number) => void;
+  onStop?: () => void;
+  onPlayPause?: () => void;
 }
 
 class MediaSessionManager {
@@ -19,22 +22,27 @@ class MediaSessionManager {
 
     try {
       navigator.mediaSession.setActionHandler('play', () => {
+        logMediaTrace('MediaSession:play', { timestamp: Date.now() });
         callbacks.onPlay();
       });
 
       navigator.mediaSession.setActionHandler('pause', () => {
+        logMediaTrace('MediaSession:pause', { timestamp: Date.now() });
         callbacks.onPause();
       });
 
       navigator.mediaSession.setActionHandler('previoustrack', () => {
+        logMediaTrace('MediaSession:previoustrack', { timestamp: Date.now() });
         callbacks.onPrev();
       });
 
       navigator.mediaSession.setActionHandler('nexttrack', () => {
+        logMediaTrace('MediaSession:nexttrack', { timestamp: Date.now() });
         callbacks.onNext();
       });
 
       navigator.mediaSession.setActionHandler('seekto', (details) => {
+        logMediaTrace('MediaSession:seekto', { seekTime: details.seekTime });
         if (details.seekTime !== undefined && details.seekTime !== null) {
           callbacks.onSeekTo(details.seekTime);
         }
@@ -42,6 +50,7 @@ class MediaSessionManager {
 
       navigator.mediaSession.setActionHandler('seekbackward', (details) => {
         const offset = details.seekOffset || 10;
+        logMediaTrace('MediaSession:seekbackward', { offset });
         if (callbacks.onSeekBackward) {
           callbacks.onSeekBackward(offset);
         }
@@ -49,14 +58,33 @@ class MediaSessionManager {
 
       navigator.mediaSession.setActionHandler('seekforward', (details) => {
         const offset = details.seekOffset || 10;
+        logMediaTrace('MediaSession:seekforward', { offset });
         if (callbacks.onSeekForward) {
           callbacks.onSeekForward(offset);
         }
       });
 
       navigator.mediaSession.setActionHandler('stop', () => {
-        callbacks.onPause();
+        logMediaTrace('MediaSession:stop', { timestamp: Date.now() });
+        if (callbacks.onStop) {
+          callbacks.onStop();
+        } else {
+          callbacks.onPause();
+        }
       });
+
+      try {
+        navigator.mediaSession.setActionHandler('playpause' as any, () => {
+          logMediaTrace('MediaSession:playpause (toggle action)', { timestamp: Date.now() });
+          if (callbacks.onPlayPause) {
+            callbacks.onPlayPause();
+          } else {
+            callbacks.onPlay();
+          }
+        });
+      } catch {
+        // playpause action not supported on all browsers
+      }
     } catch {
       // Ignored if browser mediaSession does not support certain actions
     }

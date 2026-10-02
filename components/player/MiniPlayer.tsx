@@ -40,6 +40,7 @@ export function MiniPlayer() {
       rightPanelTab,
       dynamicColors,
       tracks,
+      isQueueDrawerOpen,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -55,6 +56,7 @@ export function MiniPlayer() {
     rightPanelTab: s.rightPanelTab,
     dynamicColors: s.dynamicColors,
     tracks: s.tracks,
+    isQueueDrawerOpen: s.isQueueDrawerOpen,
   }));
 
   if (!track) return null;
@@ -265,16 +267,22 @@ export function MiniPlayer() {
             <span className="text-[11px]">Lyrics</span>
           </motion.button>
 
-          {/* Quick Queue toggle */}
+          {/* Quick Queue toggle: on small screens (< 1024px) opens Queue drawer, on desktop opens right panel queue tab */}
           <motion.button
             type="button"
             {...physics.buttonSpring}
-            onClick={() => actions.setRightPanelTab('queue')}
+            onClick={() => {
+              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                actions.toggleQueueDrawer(true);
+              } else {
+                actions.setRightPanelTab('queue');
+              }
+            }}
             aria-label="Toggle up next queue"
-            aria-pressed={isRightPanelOpen && rightPanelTab === 'queue'}
+            aria-pressed={(isRightPanelOpen && rightPanelTab === 'queue') || isQueueDrawerOpen}
             title="Toggle Up Next Queue"
-            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
-              isRightPanelOpen && rightPanelTab === 'queue'
+            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
+              (isRightPanelOpen && rightPanelTab === 'queue') || isQueueDrawerOpen
                 ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
                 : 'text-slate-400 hover:text-white'
             }`}

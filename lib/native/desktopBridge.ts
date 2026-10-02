@@ -144,10 +144,11 @@ export async function removePersistedDirectoryHandle(folderId: string): Promise<
  */
 export async function scanDirectoryHandle(
   dirHandle: FileSystemDirectoryHandle,
-  onProgress?: (count: number, currentName: string) => void
+  onProgress?: (count: number, currentName: string) => void,
+  existingFolderId?: string
 ): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists: Playlist[] }> {
   const tracks: Track[] = [];
-  const folderId = `folder-${dirHandle.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}-${Date.now()}`;
+  const folderId = existingFolderId || `folder-${dirHandle.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}-${Date.now()}`;
   fileRegistry.setDirHandle(folderId, dirHandle);
   await persistDirectoryHandle(folderId, dirHandle.name, dirHandle);
 
@@ -234,6 +235,7 @@ export async function scanDirectoryHandle(
               remotePath: normalizedRelative,
               filePath: normalizedFilePath,
               localFolderName: dirHandle.name,
+              localFolderId: folderId,
               localFileHandleId: trackId,
               lastModifiedMs: file.lastModified,
               isOfflineCached: true, // It is local on disk, so it's always available offline!
@@ -423,6 +425,7 @@ export const desktopBridge = {
         const tracks: Track[] = [];
         const CHUNK_SIZE = 50;
 
+        const folderId = `tauri-folder-${Date.now()}`;
         // Progressive chunking to prevent UI freezing on large libraries
         for (let i = 0; i < rawTracks.length; i += CHUNK_SIZE) {
           const chunk = rawTracks.slice(i, i + CHUNK_SIZE);
@@ -464,6 +467,7 @@ export const desktopBridge = {
               filePath: t.filePath,
               remotePath: t.relativePath || t.fileName,
               localFolderName: folderName,
+              localFolderId: folderId,
               isOfflineCached: true,
               addedAt: new Date().toISOString(),
             });
@@ -478,7 +482,7 @@ export const desktopBridge = {
         }
 
         const folder: LocalFolderConfig = {
-          id: `tauri-folder-${Date.now()}`,
+          id: folderId,
           name: folderName,
           path: folderPath,
           trackCount: tracks.length,
@@ -562,6 +566,7 @@ export const desktopBridge = {
             filePath: t.filePath,
             remotePath: t.relativePath || t.fileName,
             localFolderName: folder.name,
+            localFolderId: folder.id,
             isOfflineCached: true,
           };
         });
@@ -573,7 +578,7 @@ export const desktopBridge = {
 
     const cachedDir = fileRegistry.getDirHandle(folder.id);
     if (cachedDir) {
-      const res = await scanDirectoryHandle(cachedDir);
+      const res = await scanDirectoryHandle(cachedDir, undefined, folder.id);
       return res.tracks;
     }
 
@@ -585,7 +590,7 @@ export const desktopBridge = {
         // Query permission
         const permission = await (match.handle as any).requestPermission({ mode: 'readwrite' });
         if (permission === 'granted') {
-          const res = await scanDirectoryHandle(match.handle);
+          const res = await scanDirectoryHandle(match.handle, undefined, folder.id);
           return res.tracks;
         }
       } catch (e) {

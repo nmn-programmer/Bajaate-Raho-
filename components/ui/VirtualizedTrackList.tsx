@@ -3,8 +3,8 @@
 import React, { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Track } from '@/types/audio';
-import { ArtworkImage } from './ArtworkImage';
-import { CheckSquare, Square, Music } from 'lucide-react';
+import { TrackRow } from '@/components/ui/track/TrackRow';
+import { Music } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface VirtualizedTrackListProps {
@@ -89,63 +89,27 @@ export function VirtualizedTrackList({
                 willChange: 'transform',
                 contain: 'layout style paint',
               }}
-              onClick={(e) => {
-                if (onSelectTrack) {
-                  onSelectTrack(track, idx, e.altKey);
-                }
-              }}
-              className={cn(
-                'flex items-center justify-between px-3 py-2 cursor-pointer transition-colors select-none content-visibility-auto min-h-[44px] touch-pan-y',
-                isSelected
-                  ? 'bg-orange-500/20 text-white font-semibold'
-                  : isCurrent
-                  ? 'bg-orange-500/10 text-white font-semibold'
-                  : 'hover:bg-slate-900/60 text-slate-300'
-              )}
             >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                {showCheckbox && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (onToggleSelect) {
-                        onToggleSelect(track.id, idx, e.altKey);
+              <TrackRow
+                track={track}
+                index={idx}
+                isCurrent={isCurrent}
+                isPlaying={isCurrent && isPlaying}
+                showCoverArt={showCoverArt}
+                showIndex={!showCheckbox}
+                selection={
+                  showCheckbox
+                    ? {
+                        isSelecting: true,
+                        isSelected,
+                        onToggle: () => onToggleSelect?.(track.id, idx),
                       }
-                    }}
-                    className="p-1 text-slate-400 hover:text-orange-400 transition-colors"
-                  >
-                    {isSelected ? (
-                      <CheckSquare className="h-4 w-4 text-orange-400" />
-                    ) : (
-                      <Square className="h-4 w-4 text-slate-600" />
-                    )}
-                  </button>
-                )}
-
-                {showCoverArt && (
-                  <ArtworkImage
-                    src={track.coverArt}
-                    alt={track.title}
-                    width={36}
-                    height={36}
-                    className="rounded-lg object-cover"
-                  />
-                )}
-
-                <div className="min-w-0 flex-1">
-                  <p className={cn('truncate text-xs font-bold', isCurrent ? 'text-orange-400' : 'text-white')}>
-                    {track.title}
-                  </p>
-                  <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
-                </div>
-              </div>
-
-              {rightAction && (
-                <div className="shrink-0 ml-2" role="group" aria-label="Action controls" onClick={(e) => e.stopPropagation()}>
-                  {rightAction(track, idx)}
-                </div>
-              )}
+                    : undefined
+                }
+                onPlay={(e) => onSelectTrack?.(track, idx, e?.altKey)}
+                trailing={rightAction ? rightAction(track, idx) : undefined}
+                className="rounded-none hover:bg-slate-900/60"
+              />
             </div>
           );
         })}

@@ -12,6 +12,12 @@ import {
 } from '@/types/audio';
 import { DynamicThemeColors } from '@/lib/audio/colorExtractor';
 
+export interface SelectionState {
+  scope: string | null;
+  ids: string[];
+  anchorIndex: number | null;
+}
+
 export interface PlayerState {
   tracks: Track[];
   currentTrack: Track | null;
@@ -27,6 +33,7 @@ export interface PlayerState {
   repeatMode: 'off' | 'all' | 'one';
   activeTab: 'home' | 'library' | 'artists' | 'playlists' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'settings' | 'media_inspector';
   selectedArtistName: string | null;
+  selectedPlaylistId: string | null;
   artistViewState: {
     viewMode: 'grid' | 'list';
     sortBy: 'trackCount' | 'name' | 'playCount' | 'recent';
@@ -34,6 +41,7 @@ export interface PlayerState {
     searchQuery: string;
   };
   isFullPlayerOpen: boolean;
+  isQueueDrawerOpen: boolean;
   isCompactMode: boolean;
   isBackgroundMode: boolean;
   isLyricsOpen: boolean;
@@ -59,6 +67,7 @@ export interface PlayerState {
   failoverLogs: KeyFailoverLog[];
   cachedOfflineTrackIds: string[];
   searchQuery: string;
+  selection: SelectionState;
   selectedTaggingTrackIds: string[];
   libraryViewState: {
     viewMode: 'list' | 'grid';

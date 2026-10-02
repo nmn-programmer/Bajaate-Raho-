@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
+import { QueueList } from '@/components/queue';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { notify } from '@/lib/toast';
 import type { Track } from '@/types/audio';
@@ -57,50 +57,6 @@ export function RightContextPanel() {
   const currentTab = rightPanelTab || 'now_playing';
 
   const [isDragOverQueue, setIsDragOverQueue] = useState(false);
-
-  const handleQueueDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    if (!isDragOverQueue) setIsDragOverQueue(true);
-  };
-
-  const handleQueueDragLeave = () => {
-    setIsDragOverQueue(false);
-  };
-
-  const handleQueueDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOverQueue(false);
-    try {
-      const trackId = e.dataTransfer.getData('text/plain');
-      let droppedTrack: Track | undefined;
-      const jsonStr = e.dataTransfer.getData('application/json');
-      if (jsonStr) {
-        try {
-          droppedTrack = JSON.parse(jsonStr);
-        } catch {
-          // ignore
-        }
-      }
-      if (!droppedTrack && trackId) {
-        droppedTrack = tracks.find((t) => t.id === trackId);
-      }
-      if (droppedTrack) {
-        actions.addToQueue([droppedTrack]);
-        notify.success('Track Enqueued', `Added "${droppedTrack.title}" to playback queue`);
-      }
-    } catch (err) {
-      console.error('Queue drop error:', err);
-    }
-  };
-
-  const queueParentRef = useRef<HTMLDivElement>(null);
-  const queueVirtualizer = useVirtualizer({
-    count: queue.length,
-    getScrollElement: () => queueParentRef.current,
-    estimateSize: () => 54,
-    overscan: 4,
-  });
 
   const renderNowPlayingView = () => {
     if (!track) {
@@ -246,159 +202,49 @@ export function RightContextPanel() {
       onDragOver={(e) => {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
+        if (!isDragOverQueue) setIsDragOverQueue(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDragOverQueue(false);
+        }
       }}
       onDrop={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        setIsDragOverQueue(false);
         try {
           const raw = e.dataTransfer.getData('application/json');
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.trackIds)) {
               const tracksToAdd = tracks.filter((t) => parsed.trackIds.includes(t.id));
-              tracksToAdd.forEach((t) => actions.addToQueue(t));
-              notify.success(`Added ${tracksToAdd.length} tracks to queue`);
+              if (tracksToAdd.length > 0) {
+                actions.addToQueue(tracksToAdd);
+                notify.success(`Added ${tracksToAdd.length} tracks to queue`);
+                return;
+              }
             }
           }
-        } catch {
-          // ignore
+          const trackId = e.dataTransfer.getData('text/plain');
+          if (trackId) {
+            const droppedTrack = tracks.find((t) => t.id === trackId);
+            if (droppedTrack) {
+              actions.addToQueue([droppedTrack]);
+              notify.success('Track Enqueued', `Added "${droppedTrack.title}" to playback queue`);
+            }
+          }
+        } catch (err) {
+          console.error('Queue drop error:', err);
         }
       }}
-      className="flex-1 flex flex-col min-h-0 space-y-3"
+      className={`flex-1 flex flex-col min-h-0 relative transition-colors ${
+        isDragOverQueue
+          ? 'bg-orange-500/10 border-2 border-dashed border-orange-500/50 rounded-2xl p-1'
+          : ''
+      }`}
     >
-      <div className="flex items-center justify-between pb-1 border-b border-slate-800/60">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-          <ListMusic className="h-4 w-4 text-orange-400" />
-          <span>Queue ({queue.length})</span>
-        </div>
-
-        <button
-          onClick={() => actions.toggleEndlessRadio()}
-          className={`flex items-center gap-1 px-2 py-1 rounded-full text-2xs font-extrabold transition-all ${
-            isEndlessRadioEnabled
-              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-              : 'bg-slate-800 text-slate-400 border border-slate-700'
-          }`}
-          title="Endless Radio automatically queues acoustically matching tracks when queue ends"
-        >
-          <Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} />
-          <span>{isEndlessRadioEnabled ? 'Radio ON' : 'Radio OFF'}</span>
-        </button>
-      </div>
-
-      <div
-        ref={queueParentRef}
-        onDragOver={handleQueueDragOver}
-        onDragLeave={handleQueueDragLeave}
-        onDrop={handleQueueDrop}
-        className={`flex-1 overflow-y-auto pr-1 scrollbar-spotify relative transition-colors ${
-          isDragOverQueue
-            ? 'bg-orange-500/10 border-2 border-dashed border-orange-500/50 rounded-2xl'
-            : ''
-        }`}
-      >
-        {queue.length === 0 ? (
-          <div className="flex flex-col items-center justify-center text-center p-6 space-y-3 my-auto py-12">
-            <ListMusic className="h-8 w-8 text-slate-600" />
-            <div>
-              <p className="text-xs font-bold text-slate-300">Queue is currently empty</p>
-              <p className="text-[11px] text-slate-500 mt-1 max-w-[200px]">
-                Play any track or right-click to enqueue songs for your listening session.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => actions.setActiveTab('library')}
-              className="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3.5 py-1.5 text-xs font-bold text-orange-400 active:scale-95 transition-all cursor-pointer"
-            >
-              Browse Library
-            </button>
-          </div>
-        ) : (
-          <div
-            style={{
-              height: `${queueVirtualizer.getTotalSize()}px`,
-              width: '100%',
-              position: 'relative',
-            }}
-          >
-            {queueVirtualizer.getVirtualItems().map((virtualRow) => {
-              const qTrack = queue[virtualRow.index];
-              const idx = virtualRow.index;
-              const isPlayingThis = track?.id === qTrack.id;
-              return (
-                <div
-                  key={`${qTrack.id}-${idx}`}
-                  data-index={virtualRow.index}
-                  ref={queueVirtualizer.measureElement}
-                  data-context-type="track"
-                  data-track-id={qTrack.id}
-                  onContextMenu={(e) => openContextMenuGlobal(e, { type: 'track', track: qTrack })}
-                  onClick={() => actions.playTrack(qTrack)}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    transform: `translateY(${virtualRow.start}px)`,
-                  }}
-                  className={`flex items-center gap-2.5 rounded-xl p-2 cursor-pointer transition-all ${
-                    isPlayingThis
-                      ? 'bg-orange-500/20 border border-orange-500/40 shadow-sm'
-                      : 'bg-slate-900/40 hover:bg-slate-850 border border-transparent'
-                  }`}
-                >
-                  <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-slate-900">
-                    <img
-                      src={qTrack.coverArt}
-                      alt={qTrack.title}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover"
-                    />
-                    {isPlayingThis && (
-                      <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-orange-400">
-                        <Volume2 className="h-4 w-4 animate-pulse" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-orange-400' : 'text-slate-200'}`}>
-                      {qTrack.title}
-                    </p>
-                    <p className="text-2xs text-slate-400 truncate">{qTrack.artist}</p>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Track actions" onClick={(e) => e.stopPropagation()}>
-                    {!isPlayingThis && (
-                      <button
-                        onClick={() => actions.playNext(qTrack)}
-                        className="hover:text-amber-300 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer"
-                        title="Play Next"
-                      >
-                        <CornerDownRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    <span className="text-2xs font-mono text-slate-400">
-                      {Math.floor(qTrack.duration / 60)}:{(qTrack.duration % 60).toString().padStart(2, '0')}
-                    </span>
-                    {!isPlayingThis && (
-                      <button
-                        onClick={() => actions.removeFromQueue(qTrack.id)}
-                        className="hover:text-rose-400 p-1 rounded hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer"
-                        title="Remove from queue"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <QueueList compact />
     </div>
   );
 

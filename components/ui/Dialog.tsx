@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useId, useCallback, useState } from 'react';
+import React, { useEffect, useRef, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
+import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
 
 export interface DialogProps {
   isOpen: boolean;
@@ -18,10 +19,8 @@ export interface DialogProps {
   showCloseButton?: boolean;
   closeButtonAriaLabel?: string;
   initialFocusRef?: React.RefObject<HTMLElement | null>;
+  restoreFocus?: boolean;
 }
-
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])';
 
 export function Dialog({
   isOpen,
@@ -35,88 +34,25 @@ export function Dialog({
   showCloseButton = true,
   closeButtonAriaLabel = 'Close dialog',
   initialFocusRef,
+  restoreFocus = true,
 }: DialogProps) {
   const [mounted, setMounted] = useState(false);
   const dialogId = useId();
   const titleId = title ? `${dialogId}-title` : undefined;
   const descId = description ? `${dialogId}-desc` : undefined;
   const contentRef = useRef<HTMLDivElement>(null);
-  const prevActiveElementRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Focus preservation and restoration
-  useEffect(() => {
-    if (isOpen) {
-      prevActiveElementRef.current = document.activeElement as HTMLElement | null;
-      const prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-
-      // Focus first focusable element or initialFocusRef
-      const timer = setTimeout(() => {
-        if (initialFocusRef?.current) {
-          initialFocusRef.current.focus();
-        } else if (contentRef.current) {
-          const firstFocusable = contentRef.current.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-          if (firstFocusable) {
-            firstFocusable.focus();
-          } else {
-            contentRef.current.focus();
-          }
-        }
-      }, 50);
-
-      return () => {
-        clearTimeout(timer);
-        document.body.style.overflow = prevOverflow;
-        // Restore focus on close
-        if (prevActiveElementRef.current && typeof prevActiveElementRef.current.focus === 'function') {
-          prevActiveElementRef.current.focus();
-        }
-      };
-    }
-  }, [isOpen, initialFocusRef]);
-
-  // Focus trap & Escape key listener
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-        return;
-      }
-
-      if (e.key === 'Tab' && contentRef.current) {
-        const focusableElements = Array.from(
-          contentRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-        ).filter((el) => el.offsetParent !== null); // visible elements only
-
-        if (focusableElements.length === 0) {
-          e.preventDefault();
-          return;
-        }
-
-        const firstElement = focusableElements[0];
-        const lastElement = focusableElements[focusableElements.length - 1];
-
-        if (e.shiftKey) {
-          if (document.activeElement === firstElement || !contentRef.current.contains(document.activeElement)) {
-            e.preventDefault();
-            lastElement.focus();
-          }
-        } else {
-          if (document.activeElement === lastElement || !contentRef.current.contains(document.activeElement)) {
-            e.preventDefault();
-            firstElement.focus();
-          }
-        }
-      }
-    },
-    [onClose]
-  );
+  const { handleKeyDown } = useFocusTrap({
+    isOpen,
+    onClose,
+    containerRef: contentRef,
+    initialFocusRef,
+    restoreFocus,
+  });
 
   const dialogContent = (
     <AnimatePresence>

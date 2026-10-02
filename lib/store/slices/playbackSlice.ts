@@ -32,8 +32,10 @@ import {
   setIsRehydratingStorage,
   setConsecutiveErrorCount,
   handlePlaybackCircuitBreaker,
+  cancelAutoSkip,
 } from '../core';
 import { parseModelId } from '@/lib/ai/gemini/modelId';
+import { migrateTrackFolderIds } from '@/lib/store/folderMigration';
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
 let currentPlaySessionId = 0;
@@ -214,6 +216,18 @@ export const playbackActions = {
       let rawTracks = (savedTracks && savedTracks.length > 0) ? savedTracks : (!isInitialized ? INITIAL_TRACKS : []);
       if (!savedTracks || savedTracks.length === 0) {
         if (!isInitialized) await audioStorage.saveTracks(INITIAL_TRACKS);
+      }
+
+      // One-time stable folder ID migration for imported device tracks (FOL-01)
+      if (savedFolders && savedFolders.length > 0 && rawTracks.length > 0) {
+        try {
+          const { migratedTracks, changedCount } = await migrateTrackFolderIds(rawTracks, savedFolders);
+          if (changedCount > 0) {
+            rawTracks = migratedTracks;
+          }
+        } catch (mErr) {
+          console.warn('Track folder ID migration error:', mErr);
+        }
       }
 
       // One-time cleanup for unverified legacy cache
@@ -400,15 +414,17 @@ export const playbackActions = {
         audioEngine.setVolumeNormalization(globalState.audioSettings.volumeNormalization, globalState.audioSettings.targetLUFS);
       }
 
-      // Set up Media Session API Handlers (Issue 6)
+      // Set up Media Session API Handlers (Issue 6, PB-05 Idempotent Handlers)
       mediaSessionManager.setupHandlers({
-        onPlay: () => playerStoreActions.togglePlayPause(),
-        onPause: () => playerStoreActions.togglePlayPause(),
-        onPrev: () => playerStoreActions.prevTrack(),
-        onNext: () => playerStoreActions.nextTrack(),
-        onSeekTo: (time) => playerStoreActions.seekTo(time),
-        onSeekBackward: (offset) => playerStoreActions.seekTo(Math.max(0, globalState.currentTime - (offset || 10))),
-        onSeekForward: (offset) => playerStoreActions.seekTo(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
+        onPlay: () => playerStoreActions.resumeIfPaused?.() ?? playerStoreActions.togglePlayPause?.(),
+        onPause: () => playerStoreActions.pauseIfPlaying?.() ?? playerStoreActions.togglePlayPause?.(),
+        onStop: () => playerStoreActions.pauseIfPlaying?.() ?? playerStoreActions.togglePlayPause?.(),
+        onPlayPause: () => playerStoreActions.togglePlayPause?.(),
+        onPrev: () => playerStoreActions.prevTrack?.(),
+        onNext: () => playerStoreActions.nextTrack?.(),
+        onSeekTo: (time) => playerStoreActions.seekTo?.(time),
+        onSeekBackward: (offset) => playerStoreActions.seekTo?.(Math.max(0, globalState.currentTime - (offset || 10))),
+        onSeekForward: (offset) => playerStoreActions.seekTo?.(Math.min(globalState.duration, globalState.currentTime + (offset || 10))),
       });
 
       if (globalState.currentTrack) {
@@ -424,6 +440,10 @@ export const playbackActions = {
   },
 
   async playTrack(track: Track, newQueue?: Track[], startTime?: number) {
+    // User intent immediately wins: cancel any pending auto-skip and reset consecutive errors
+    cancelAutoSkip();
+    setConsecutiveErrorCount(0);
+
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
 
@@ -729,6 +749,10 @@ export const playbackActions = {
   },
 
   togglePlayPause() {
+    // Only cancel auto-skip when user is resuming playback
+    if (!globalState.isPlaying) {
+      cancelAutoSkip();
+    }
     audioEngine.resume();
     const curTrack = globalState.currentTrack;
 
@@ -807,6 +831,18 @@ export const playbackActions = {
     }
   },
 
+  // Idempotent resume: only resumes if currently paused
+  resumeIfPaused() {
+    if (globalState.isPlaying) return;
+    playerStoreActions.togglePlayPause();
+  },
+
+  // Idempotent pause: only pauses if currently playing
+  pauseIfPlaying() {
+    if (!globalState.isPlaying) return;
+    playerStoreActions.togglePlayPause();
+  },
+
   seekTo(timeInSec: number) {
     audioEngine.resume();
     const curTrack = globalState.currentTrack;
@@ -856,6 +892,9 @@ export const playbackActions = {
   },
 
   nextTrack(autoTriggered = false) {
+    if (!autoTriggered) {
+      cancelAutoSkip();
+    }
     const { queue, currentTrack, repeatMode, audioSettings } = globalState;
     if (!currentTrack || queue.length === 0) return;
 
@@ -952,6 +991,7 @@ export const playbackActions = {
   },
 
   prevTrack() {
+    cancelAutoSkip();
     const { queue, currentTrack, currentTime } = globalState;
     if (!currentTrack || queue.length === 0) return;
 

@@ -10,6 +10,7 @@ import {
   parseLrcLyrics,
 } from '@/lib/audio/tagParser';
 import { detectAudioContainerAndMime } from '@/lib/audio/mediaInspector';
+import { syncFolderPlaylist } from '@/lib/audio/folderPlaylist';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist } from '../core';
@@ -857,9 +858,10 @@ export const libraryActions = {
       await audioStorage.saveLocalFolders(nextFolders);
       await audioStorage.savePlaylists(combinedPlaylists);
 
+      // FOL-03: Connecting a folder must NOT silently append all tracks to the active play queue!
       updateState({
         tracks: combinedTracks,
-        queue: [...globalState.queue, ...filteredNewTracks],
+        queue: globalState.queue,
         playlists: combinedPlaylists,
         localFolders: nextFolders,
         isAiProcessing: false,
@@ -894,7 +896,7 @@ export const libraryActions = {
       if (scannedTracks.length > 0) {
         const existingMap = new Map(globalState.tracks.map((t) => [t.id, t]));
         for (const st of scannedTracks) {
-          existingMap.set(st.id, { ...existingMap.get(st.id), ...st });
+          existingMap.set(st.id, { ...existingMap.get(st.id), ...st, localFolderId: folderId });
         }
         const updatedTracks = Array.from(existingMap.values());
         const updatedFolder = {
@@ -904,12 +906,26 @@ export const libraryActions = {
         };
         const updatedFolders = (globalState.localFolders || []).map((f) => (f.id === folderId ? updatedFolder : f));
 
+        // Sync folder-backed playlists (FOL-02 / T12.6)
+        const folderTracks = updatedTracks.filter(
+          (t) => t.localFolderId === folderId || (!t.localFolderId && t.localFolderName === folder.name)
+        );
+        const syncedPlaylists = globalState.playlists.map((pl) => {
+          if (pl.sourceFolderId === folderId && pl.sourceFolderSync !== false) {
+            return syncFolderPlaylist(pl, folderTracks);
+          }
+          return pl;
+        });
+
         await audioStorage.saveTracks(updatedTracks);
         await audioStorage.saveLocalFolders(updatedFolders);
+        await audioStorage.savePlaylists(syncedPlaylists);
 
+        // FOL-03: Rescan must NOT modify queue
         updateState({
           tracks: updatedTracks,
           localFolders: updatedFolders,
+          playlists: syncedPlaylists,
           isAiProcessing: false,
           aiStatusMessage: '',
         });
@@ -929,16 +945,32 @@ export const libraryActions = {
     const nextFolders = (globalState.localFolders || []).filter((f) => f.id !== folderId);
     const folderName = folder ? folder.name : '';
 
-    // Remove tracks that belong to this local folder
-    const tracksToRemove = globalState.tracks.filter((t) => t.localFolderName === folderName);
+    // FOL-01: Remove tracks that belong to this local folder by stable ID, falling back to name only if ID is absent
+    const tracksToRemove = globalState.tracks.filter(
+      (t) => t.localFolderId === folderId || (!t.localFolderId && t.localFolderName === folderName)
+    );
     const trackIdsToRemove = tracksToRemove.map((t) => t.id);
 
     if (trackIdsToRemove.length > 0) {
       await libraryActions.deleteBatchTracks(trackIdsToRemove);
     }
 
+    // Unlink any playlists synced to this folder
+    const unlinkedPlaylists = globalState.playlists.map((pl) => {
+      if (pl.sourceFolderId === folderId) {
+        return {
+          ...pl,
+          sourceFolderId: undefined,
+          sourceFolderSync: false,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return pl;
+    });
+
     await audioStorage.saveLocalFolders(nextFolders);
-    updateState({ localFolders: nextFolders });
+    await audioStorage.savePlaylists(unlinkedPlaylists);
+    updateState({ localFolders: nextFolders, playlists: unlinkedPlaylists });
 
     notify.info('Folder Removed', `Disconnected "${folderName}" and removed ${trackIdsToRemove.length} associated tracks`);
   },

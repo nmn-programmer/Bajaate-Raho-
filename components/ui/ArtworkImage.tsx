@@ -4,17 +4,20 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { Music } from 'lucide-react';
+import { isTauri } from '@/lib/native/desktopBridge';
 
 export interface ArtworkImageProps {
   src?: string | null;
   alt: string;
   width?: number;
   height?: number;
+  fill?: boolean;
   className?: string;
   containerClassName?: string;
   priority?: boolean;
   sizes?: string;
   fallbackIcon?: React.ReactNode;
+  draggable?: boolean;
 }
 
 /**
@@ -36,19 +39,21 @@ function getDeterministicColors(seed: string) {
 
 /**
  * Production-Grade Artwork Image component with Next.js Image optimization,
- * native lazy loading, dynamic src change reset, multiple error fallbacks,
- * and high-fidelity procedural vinyl/gradient backup.
+ * true container-fill mode, native lazy loading, dynamic src change reset,
+ * desktop proxy bypass, and high-fidelity procedural vinyl/gradient backup.
  */
 export function ArtworkImage({
   src,
   alt,
-  width = 64,
-  height = 64,
+  width,
+  height,
+  fill = false,
   className,
   containerClassName,
   priority = false,
   sizes,
   fallbackIcon,
+  draggable = false,
 }: ArtworkImageProps) {
   const [hasError, setHasError] = useState(false);
   const [useProxyFallback, setUseProxyFallback] = useState(false);
@@ -66,13 +71,14 @@ export function ArtworkImage({
     return (
       <div
         className={cn(
-          'relative flex items-center justify-center rounded-lg overflow-hidden shrink-0 select-none shadow-inner',
+          'relative flex items-center justify-center overflow-hidden select-none shadow-inner',
+          fill ? 'h-full w-full aspect-square' : 'rounded-lg shrink-0',
           containerClassName,
           className
         )}
         style={{
-          width: width ? `${width}px` : undefined,
-          height: height ? `${height}px` : undefined,
+          width: fill ? undefined : (width ? `${width}px` : undefined),
+          height: fill ? undefined : (height ? `${height}px` : undefined),
           background: procedural.bg,
         }}
         aria-label={alt}
@@ -104,25 +110,68 @@ export function ArtworkImage({
     : src;
 
   const handleImageError = () => {
-    if (!useProxyFallback && !isDirectImg && src.startsWith('http')) {
-      // First retry via server-side image proxy to bypass CORS / Hotlinking restrictions
+    // Only attempt server proxy on web if not in Tauri/desktop and not already direct img
+    if (!useProxyFallback && !isDirectImg && src.startsWith('http') && !isTauri()) {
       setUseProxyFallback(true);
     } else {
       setHasError(true);
     }
   };
 
+  // 1. Container Fill Mode (CV-01 fix): absolute stretch to parent container without shrink/inline width constraints
+  if (fill) {
+    if (isDirectImg || useProxyFallback) {
+      return (
+        <div className={cn('relative block h-full w-full overflow-hidden select-none', containerClassName)}>
+          <img
+            src={effectiveSrc}
+            alt={alt}
+            loading={priority ? 'eager' : 'lazy'}
+            decoding="async"
+            draggable={draggable}
+            referrerPolicy="no-referrer"
+            onError={handleImageError}
+            className={cn('absolute inset-0 h-full w-full object-cover select-none', className)}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className={cn('relative block h-full w-full overflow-hidden select-none', containerClassName)}>
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          priority={priority}
+          sizes={sizes || '100vw'}
+          draggable={draggable}
+          referrerPolicy="no-referrer"
+          onError={handleImageError}
+          className={cn('absolute inset-0 h-full w-full object-cover', className)}
+        />
+      </div>
+    );
+  }
+
+  // 2. Fixed/Explicit Size Mode
+  const defaultDim = 64;
+  const targetW = width || defaultDim;
+  const targetH = height || defaultDim;
+
   if (isDirectImg || useProxyFallback) {
     return (
       <div
         className={cn('relative overflow-hidden shrink-0 select-none', containerClassName)}
-        style={{ width: width ? `${width}px` : undefined, height: height ? `${height}px` : undefined }}
+        style={{ width: `${targetW}px`, height: `${targetH}px` }}
       >
         <img
           src={effectiveSrc}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
+          draggable={draggable}
+          referrerPolicy="no-referrer"
           onError={handleImageError}
           className={cn('object-cover w-full h-full shrink-0 select-none', className)}
         />
@@ -134,15 +183,16 @@ export function ArtworkImage({
   return (
     <div
       className={cn('relative overflow-hidden shrink-0 select-none', containerClassName)}
-      style={{ width: width ? `${width}px` : undefined, height: height ? `${height}px` : undefined }}
+      style={{ width: `${targetW}px`, height: `${targetH}px` }}
     >
       <Image
         src={src}
         alt={alt}
-        width={width}
-        height={height}
+        width={targetW}
+        height={targetH}
         priority={priority}
-        sizes={sizes || `${width}px`}
+        sizes={sizes || `${targetW}px`}
+        draggable={draggable}
         referrerPolicy="no-referrer"
         onError={handleImageError}
         className={cn('object-cover w-full h-full', className)}

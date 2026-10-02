@@ -31,18 +31,28 @@ import {
   Wifi,
   FolderPlus,
   Music,
+  ListPlus,
+  FolderCheck,
 } from 'lucide-react';
+import { FolderPlaylistSortOption } from '@/lib/audio/folderPlaylist';
 
 export function RemoteDrivesView() {
-  const [{ remoteDrives, localFolders, tracks, isAiProcessing }, actions] = usePlayerStore((s) => ({
+  const [{ remoteDrives, localFolders, tracks, playlists, isAiProcessing }, actions] = usePlayerStore((s) => ({
     remoteDrives: s.remoteDrives,
     localFolders: s.localFolders || [],
     tracks: s.tracks,
+    playlists: s.playlists,
     isAiProcessing: s.isAiProcessing,
   }));
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHelpGuide, setShowHelpGuide] = useState(true);
   const [activeHelpTab, setActiveHelpTab] = useState<'webdav' | 's3' | 'local' | 'sftp'>('webdav');
+
+  // Folder to Playlist Modal State
+  const [folderToPlaylistTarget, setFolderToPlaylistTarget] = useState<any | null>(null);
+  const [folderPlaylistName, setFolderPlaylistName] = useState('');
+  const [folderPlaylistSync, setFolderPlaylistSync] = useState(true);
+  const [folderPlaylistSort, setFolderPlaylistSort] = useState<FolderPlaylistSortOption>('filename');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -268,40 +278,76 @@ export function RemoteDrivesView() {
         {localFolders.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
             {localFolders.map((folder) => {
-              const folderTracks = tracks.filter((t) => t.localFolderName === folder.name);
+              const folderTracks = tracks.filter(
+                (t) => t.localFolderId === folder.id || (!t.localFolderId && t.localFolderName === folder.name)
+              );
+              const syncedPlaylist = playlists.find((p) => p.sourceFolderId === folder.id);
+
               return (
                 <div
                   key={folder.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-slate-700 transition-all"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-slate-700 transition-all"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-400">
-                      <FolderOpen className="h-4 w-4" />
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-400">
+                        <FolderOpen className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-xs font-bold text-white truncate">{folder.name}</h4>
+                          {syncedPlaylist && (
+                            <button
+                              type="button"
+                              onClick={() => actions.openPlaylist(syncedPlaylist.id)}
+                              className="shrink-0 flex items-center gap-1 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30 px-1.5 py-0.5 text-2xs font-semibold hover:bg-sky-500/30 cursor-pointer"
+                              title="Click to open synced playlist"
+                            >
+                              <FolderCheck className="h-2.5 w-2.5" />
+                              <span>Synced: {syncedPlaylist.name}</span>
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {folder.path || 'Local File System Handle'} • {folderTracks.length || folder.trackCount} tracks
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-white truncate">{folder.name}</h4>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {folder.path || 'Local File System Handle'} • {folderTracks.length || folder.trackCount} tracks
-                      </p>
-                    </div>
-                  </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      onClick={() => actions.rescanDeviceMusicFolder(folder.id)}
-                      title="Rescan folder for changes or new tracks"
-                      className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors"
-                    >
-                      <RefreshCw className="h-3 w-3 text-orange-400" />
-                      <span>Rescan</span>
-                    </button>
-                    <button
-                      onClick={() => actions.removeDeviceMusicFolder(folder.id)}
-                      title="Disconnect folder from library"
-                      className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFolderToPlaylistTarget(folder);
+                          setFolderPlaylistName(folder.name);
+                          setFolderPlaylistSync(true);
+                          setFolderPlaylistSort('filename');
+                        }}
+                        title="Create Playlist from this folder"
+                        className="flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-2.5 py-1 text-[11px] font-bold text-orange-300 transition-colors cursor-pointer"
+                      >
+                        <ListPlus className="h-3 w-3 text-orange-400" />
+                        <span>Make Playlist</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => actions.rescanDeviceMusicFolder(folder.id)}
+                        title="Rescan folder for changes or new tracks"
+                        className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="h-3 w-3 text-orange-400" />
+                        <span>Rescan</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actions.removeDeviceMusicFolder(folder.id)}
+                        title="Disconnect folder from library"
+                        className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -648,6 +694,92 @@ export function RemoteDrivesView() {
                 className="rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
               >
                 Connect & Scan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Playlist from Folder Modal (FOL-02 / T12.6) */}
+      {folderToPlaylistTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-950 p-6 space-y-4 shadow-2xl text-white">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <ListPlus className="h-5 w-5 text-orange-400" />
+                Create Playlist from Folder
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFolderToPlaylistTarget(null)}
+                className="text-xs text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-400 mb-1">Playlist Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. My Folder Playlist"
+                  value={folderPlaylistName}
+                  onChange={(e) => setFolderPlaylistName(e.target.value)}
+                  className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-400 mb-1">Track Ordering</label>
+                <select
+                  value={folderPlaylistSort}
+                  onChange={(e) => setFolderPlaylistSort(e.target.value as any)}
+                  className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+                >
+                  <option value="filename">Filename / Path (Natural sort)</option>
+                  <option value="trackNumber">Track Number (ID3 tag)</option>
+                  <option value="dateAdded">Date Added / File Modified</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                <div>
+                  <p className="text-xs font-bold text-white">Keep in Sync</p>
+                  <p className="text-2xs text-slate-400">Automatically update when folder is rescanned</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={folderPlaylistSync}
+                  onChange={(e) => setFolderPlaylistSync(e.target.checked)}
+                  className="h-4 w-4 rounded text-orange-500 focus:ring-orange-500 border-slate-700 bg-slate-950 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setFolderToPlaylistTarget(null)}
+                className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (folderToPlaylistTarget) {
+                    await actions.createPlaylistFromFolder(folderToPlaylistTarget, {
+                      name: folderPlaylistName,
+                      keepInSync: folderPlaylistSync,
+                      sortBy: folderPlaylistSort,
+                    });
+                    setFolderToPlaylistTarget(null);
+                  }
+                }}
+                className="rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95"
+              >
+                Create Playlist
               </button>
             </div>
           </div>
