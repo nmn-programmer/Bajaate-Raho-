@@ -1,0 +1,28 @@
+[package]
+name = "bajaate-raho"
+version = "5.1.0"
+description = "Bajaate Raho - High-Fidelity Desktop Audio Player & Tagging Engine"
+authors = ["Bajaate Raho"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+id3 = "1.13"
+base64 = "0.23.1"
+metaflac = "0.2.8"
+lofty = "0.22"
+rodio = { version = "0.20", default-features = false, features = ["symphonia-all", "symphonia-alac", "symphonia-aiff"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
