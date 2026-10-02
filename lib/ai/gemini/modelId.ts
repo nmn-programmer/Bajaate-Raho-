@@ -11,6 +11,7 @@ export interface ParsedModelId {
   suffix: string; // e.g. 'preview', '001', 'preview-09-2026'
   isPreview: boolean;
   isLatestAlias: boolean;
+  error?: string;
 }
 
 const VERSIONED_RE = /^gemini-(\d+(?:\.\d+)?)-(flash-lite|flash|pro)(?:-(.+))?$/;
@@ -35,6 +36,7 @@ export function parseModelId(rawInput: string): ParsedModelId {
       suffix: '',
       isPreview: false,
       isLatestAlias: false,
+      error: 'Model ID cannot be empty',
     };
   }
 
@@ -57,6 +59,7 @@ export function parseModelId(rawInput: string): ParsedModelId {
       suffix: '',
       isPreview: false,
       isLatestAlias: false,
+      error: 'Invalid Model ID format',
     };
   }
 

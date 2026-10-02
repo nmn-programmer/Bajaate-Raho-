@@ -290,7 +290,7 @@ export default function HomePage() {
       const hasActiveModal =
         isCommandSearchOpen ||
         isShortcutsOpen ||
-        Boolean(document.querySelector('[role="dialog"], dialog[open], [data-modal-open="true"], [role="combobox"]'));
+        Boolean(document.querySelector('[aria-modal="true"], dialog[open], [data-modal-open="true"], [role="combobox"]'));
 
       if (hasActiveModal) {
         if (e.key === 'Escape' && !isMeta) {
