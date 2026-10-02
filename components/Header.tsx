@@ -65,6 +65,13 @@ export function Header() {
             onClick={() => {
               window.dispatchEvent(new CustomEvent('open-command-search'));
             }}
+            onKeyDown={(e) => {
+              if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                window.dispatchEvent(new CustomEvent('open-command-search'));
+              }
+            }}
             aria-label="Open spotlight search and command palette"
             className="flex w-full items-center justify-between rounded-xl bg-slate-900/90 border border-slate-800/80 py-2 pl-3.5 pr-2.5 text-xs text-slate-400 hover:border-orange-500/60 hover:text-slate-200 transition-all text-left shadow-sm group"
           >

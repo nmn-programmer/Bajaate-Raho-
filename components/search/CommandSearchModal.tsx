@@ -7,6 +7,7 @@ import { getArtistsAggregate, ArtistAggregate } from '@/lib/store/libraryIndex';
 import { Dialog } from '@/components/ui/Dialog';
 import { buildSearchIndex, searchTracks, highlightMatches, HighlightSegment } from '@/lib/search/index';
 import { audioStorage } from '@/lib/storage/indexedDb';
+import { getGlobalAudioElement } from '@/lib/store/core';
 import { notify } from '@/lib/toast';
 import {
   Search,
@@ -149,7 +150,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
-  // Load recent searches from IndexedDB on open
+  // Load recent searches from IndexedDB on open & preserve active playback
   useEffect(() => {
     if (isOpen) {
       audioStorage.getRecentSearches().then((saved) => {
@@ -161,12 +162,18 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       setDebouncedQuery('');
       setSelectedIndex(0);
 
+      // REGRESSION FIX: Ensure active audio playback remains playing in the background when search opens
+      const audioEl = getGlobalAudioElement();
+      if (audioEl && isPlaying && audioEl.paused) {
+        audioEl.play().catch(() => {});
+      }
+
       // Focus input without layout jumps
       requestAnimationFrame(() => {
         inputRef.current?.focus();
       });
     }
-  }, [isOpen]);
+  }, [isOpen, isPlaying]);
 
   // Debounce input by 80 ms
   useEffect(() => {

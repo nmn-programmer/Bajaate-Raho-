@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
     'localhost:3000',
     '127.0.0.1:3000',
     '*.run.app',
+    '*.asia-east1.run.app',
     '*.asia-southeast1.run.app',
   ],
   ...(isTauriExport ? { output: 'export' } : {}),

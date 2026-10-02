@@ -306,14 +306,14 @@ export function ModelIdBuilder({
           <span className="font-mono font-extrabold text-sm text-orange-300 truncate">{modelId}</span>
           <span
             className={`px-1.5 py-0.5 rounded text-2xs font-semibold flex-shrink-0 ${
-              tierHint === 'free'
+              tierHint === 'likely'
                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                 : tierHint === 'paid'
                 ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                 : 'bg-slate-800 text-slate-300 border border-slate-700'
             }`}
           >
-            {tierHint === 'free' ? 'Likely free' : tierHint === 'paid' ? 'Paid plan' : 'Unknown tier'}
+            {tierHint === 'likely' ? 'Likely free' : tierHint === 'paid' ? 'Paid plan' : 'Unknown tier'}
           </span>
         </div>
 

@@ -90,6 +90,7 @@ function FullScreenPlayerModal() {
       isMuted,
       customization,
       isBackgroundMode,
+      isQueueDrawerOpen,
     },
     actions,
   ] = usePlayerStore((s) => ({

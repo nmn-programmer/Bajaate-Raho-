@@ -273,14 +273,14 @@ export default function HomePage() {
       }
 
       const targetEl = e.target as HTMLElement | null;
-      const isInput =
+      const isInputOrInteractive =
         Boolean(targetEl) &&
-        (['INPUT', 'TEXTAREA', 'SELECT'].includes(targetEl!.tagName) ||
+        (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(targetEl!.tagName) ||
           targetEl!.isContentEditable ||
           Boolean(targetEl!.closest?.('[contenteditable="true"]')) ||
-          Boolean(targetEl!.closest?.('input, textarea, select')));
+          Boolean(targetEl!.closest?.('input, textarea, select, button')));
 
-      if (isInput) {
+      if (isInputOrInteractive) {
         if (e.key === 'Escape') {
           targetEl?.blur();
         }
@@ -290,10 +290,10 @@ export default function HomePage() {
       const hasActiveModal =
         isCommandSearchOpen ||
         isShortcutsOpen ||
-        Boolean(document.querySelector('[role="dialog"], dialog[open], [data-modal-open="true"]'));
+        Boolean(document.querySelector('[role="dialog"], dialog[open], [data-modal-open="true"], [role="combobox"]'));
 
-      if (hasActiveModal && !isMeta) {
-        if (e.key === 'Escape') {
+      if (hasActiveModal) {
+        if (e.key === 'Escape' && !isMeta) {
           e.preventDefault();
           setIsShortcutsOpen(false);
           setIsCommandSearchOpen(false);
