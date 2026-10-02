@@ -167,9 +167,27 @@ function FullScreenPlayerModal() {
   // Keyboard Navigation Shortcuts for Stage
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing inside input
+      // Ignore if typing inside input, button, select, or modal
       const target = e.target as HTMLElement;
-      if (target && (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable)) return;
+      const isInteractiveOrModal =
+        Boolean(target) &&
+        (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName) ||
+          target.isContentEditable ||
+          Boolean(target.closest?.('input, textarea, select, button, [role="dialog"], [aria-modal="true"], dialog')));
+
+      const hasSubModal = showEqModal || showPlaylistModal || showUtilityDropdown || showSpecModal || showMobileMenu;
+
+      if (isInteractiveOrModal) {
+        if (e.key === 'Escape') {
+          if (showMobileMenu) setShowMobileMenu(false);
+          else if (showQueueDrawer) setShowQueueDrawer(false);
+          else if (showEqModal) setShowEqModal(false);
+          else if (showPlaylistModal) setShowPlaylistModal(false);
+          else if (showUtilityDropdown) setShowUtilityDropdown(false);
+          else if (showSpecModal) setShowSpecModal(false);
+        }
+        return;
+      }
 
       if (e.key === 'Escape') {
         if (showMobileMenu) setShowMobileMenu(false);
@@ -179,12 +197,9 @@ function FullScreenPlayerModal() {
         else if (showUtilityDropdown) setShowUtilityDropdown(false);
         else if (showSpecModal) setShowSpecModal(false);
         else actions.toggleFullPlayer(false);
-      } else if (e.key === ' ' || e.code === 'Space') {
+      } else if (!hasSubModal && (e.key === ' ' || e.code === 'Space')) {
         e.preventDefault();
         e.stopPropagation();
-        if (document.activeElement && document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
-        }
         actions.togglePlayPause();
       } else if (e.key === 'ArrowRight') {
         actions.nextTrack();

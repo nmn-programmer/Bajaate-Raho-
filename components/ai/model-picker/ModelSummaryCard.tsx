@@ -29,7 +29,7 @@ export function ModelSummaryCard() {
   const tierHint = freeTierHint(parsed);
 
   const overrides = aiModelConfig.featureOverrides || {};
-  const overrideCount = Object.keys(overrides).filter((k) => Boolean(overrides[k as any])).length;
+  const overrideCount = Object.values(overrides).filter(Boolean).length;
 
   const thinkingLabel =
     aiModelConfig.thinking === 'low'

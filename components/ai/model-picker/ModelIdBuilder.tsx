@@ -394,7 +394,7 @@ export function ModelIdBuilder({
             {!rawParsed.valid && (
               <p className="text-[11px] text-destructive flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5" />
-                {rawParsed.error || 'Invalid ID format'}
+                {(rawParsed as { error?: string }).error || 'Invalid ID format'}
               </p>
             )}
           </div>

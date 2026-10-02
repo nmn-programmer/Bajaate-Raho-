@@ -278,23 +278,17 @@ export default function HomePage() {
         (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(targetEl!.tagName) ||
           targetEl!.isContentEditable ||
           Boolean(targetEl!.closest?.('[contenteditable="true"]')) ||
-          Boolean(targetEl!.closest?.('input, textarea, select, button')));
-
-      if (isInputOrInteractive) {
-        if (e.key === 'Escape') {
-          targetEl?.blur();
-        }
-        return;
-      }
+          Boolean(targetEl!.closest?.('input, textarea, select, button, [role="dialog"], [aria-modal="true"], dialog')));
 
       const hasActiveModal =
         isCommandSearchOpen ||
         isShortcutsOpen ||
+        isFullPlayerOpen ||
         Boolean(document.querySelector('[aria-modal="true"], dialog[open], [data-modal-open="true"], [role="combobox"]'));
 
-      if (hasActiveModal) {
-        if (e.key === 'Escape' && !isMeta) {
-          e.preventDefault();
+      if (isInputOrInteractive || hasActiveModal) {
+        if (e.key === 'Escape') {
+          targetEl?.blur();
           setIsShortcutsOpen(false);
           setIsCommandSearchOpen(false);
         }

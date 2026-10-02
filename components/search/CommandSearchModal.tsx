@@ -162,18 +162,12 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       setDebouncedQuery('');
       setSelectedIndex(0);
 
-      // REGRESSION FIX: Ensure active audio playback remains playing in the background when search opens
-      const audioEl = getGlobalAudioElement();
-      if (audioEl && isPlaying && audioEl.paused) {
-        audioEl.play().catch(() => {});
-      }
-
-      // Focus input without layout jumps
+      // Focus input cleanly without stealing or toggling audio state
       requestAnimationFrame(() => {
         inputRef.current?.focus();
       });
     }
-  }, [isOpen, isPlaying]);
+  }, [isOpen]);
 
   // Debounce input by 80 ms
   useEffect(() => {
