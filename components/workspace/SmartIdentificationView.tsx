@@ -905,7 +905,7 @@ export function SmartIdentificationView() {
                   <div className="space-y-1.5 pt-1">
                     {manualResults.map((cand) => (
                       <div
-                        key={`${cand.source}-${cand.id || cand.title}`}
+                        key={`${cand.sourceProvider}-${cand.spotifyId || cand.ytmVideoId || cand.itunesId || cand.title}`}
                         onClick={() => handleSelectManualCandidate(cand)}
                         className="flex items-center justify-between p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 cursor-pointer transition-colors"
                       >
