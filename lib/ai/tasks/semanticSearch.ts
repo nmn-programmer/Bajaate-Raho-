@@ -161,8 +161,8 @@ Return strictly a valid JSON object matching this schema:
       reason: m.reason || 'Semantically matched vibe.',
       matchReason: m.reason || 'Semantically matched vibe.',
     }))
-    .filter((m) => m.score >= MIN_SEMANTIC_RELEVANCE_SCORE)
-    .sort((a, b) => b.score - a.score);
+    .filter((m: any) => m.score >= MIN_SEMANTIC_RELEVANCE_SCORE)
+    .sort((a: any, b: any) => b.score - a.score);
 
   let rawClusters = isDedupe ? computeDeterministicDuplicates(catalog) : [];
   if (isDedupe && Array.isArray(parsed.duplicateClusters) && parsed.duplicateClusters.length > 0) {

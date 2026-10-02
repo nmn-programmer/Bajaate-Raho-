@@ -180,7 +180,7 @@ function FullScreenPlayerModal() {
       if (isInteractiveOrModal) {
         if (e.key === 'Escape') {
           if (showMobileMenu) setShowMobileMenu(false);
-          else if (showQueueDrawer) setShowQueueDrawer(false);
+          else if (showQueueDrawer) actions.toggleQueueDrawer(false);
           else if (showEqModal) setShowEqModal(false);
           else if (showPlaylistModal) setShowPlaylistModal(false);
           else if (showUtilityDropdown) setShowUtilityDropdown(false);
@@ -191,7 +191,7 @@ function FullScreenPlayerModal() {
 
       if (e.key === 'Escape') {
         if (showMobileMenu) setShowMobileMenu(false);
-        else if (showQueueDrawer) setShowQueueDrawer(false);
+        else if (showQueueDrawer) actions.toggleQueueDrawer(false);
         else if (showEqModal) setShowEqModal(false);
         else if (showPlaylistModal) setShowPlaylistModal(false);
         else if (showUtilityDropdown) setShowUtilityDropdown(false);
@@ -208,7 +208,7 @@ function FullScreenPlayerModal() {
       } else if (e.key === 'l' || e.key === 'L') {
         setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
       } else if (e.key === 'q' || e.key === 'Q') {
-        setShowQueueDrawer(!showQueueDrawer);
+        actions.toggleQueueDrawer(!showQueueDrawer);
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);

@@ -150,10 +150,17 @@ Return strictly a valid JSON object matching the schema:
         if (itunesResult.year && !parsed.year) parsed.year = itunesResult.year;
         if (itunesResult.album && !parsed.album) parsed.album = itunesResult.album;
 
-        const isAgreement = checkCrossSourceAgreement(
-          { title: parsed.title, artist: parsed.artist },
-          { title: itunesResult.title, artist: itunesResult.artist }
-        );
+        const agreementResult = checkCrossSourceAgreement({
+          geminiArtist: parsed.artist,
+          geminiTitle: parsed.title,
+          itunesArtist: itunesResult.artist,
+          itunesTitle: itunesResult.title,
+          acoustIdArtist: resolvedAcoustId?.artist,
+          acoustIdTitle: resolvedAcoustId?.title,
+          baseConfidence: finalConfidence,
+        });
+
+        const isAgreement = agreementResult.agreementStatus !== 'disputed';
 
         if (isAgreement) {
           finalConfidence = Math.min(99, finalConfidence + 10);

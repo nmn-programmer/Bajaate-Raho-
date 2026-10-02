@@ -22,6 +22,7 @@ export interface AcoustIdResult {
   musicBrainzId?: string;
   isrc?: string;
   source?: string;
+  coverArtUrl?: string;
 }
 
 /**

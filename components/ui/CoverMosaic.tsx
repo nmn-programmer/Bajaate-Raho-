@@ -62,7 +62,7 @@ export function CoverMosaic({
     }
 
     return items;
-  }, [playlist.id, trackIdsLen, firstId, lastId, trackMap]);
+  }, [playlist.id, trackIdsLen, firstId, lastId, trackMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 1. Explicit Custom Cover Art (with graceful fallback to mosaic on error)
   if (playlist.coverArt && !hasCustomCoverError) {

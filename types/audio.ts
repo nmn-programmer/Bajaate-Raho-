@@ -317,4 +317,12 @@ export interface AiModelConfig {
   dismissedSuggestion?: string; // don't re-nag for this ID
 }
 
+export interface GeminiUsage {
+  promptTokens?: number;
+  outputTokens?: number;
+  thinkingTokens?: number;
+  totalTokens?: number;
+}
+
+
 

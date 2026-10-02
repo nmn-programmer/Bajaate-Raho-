@@ -353,7 +353,7 @@ export default function HomePage() {
       window.removeEventListener('open-command-search', handleOpenSearchEvent);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [actions, isCommandSearchOpen, isShortcutsOpen]);
+  }, [actions, isCommandSearchOpen, isShortcutsOpen, isFullPlayerOpen]);
 
   useEffect(() => {
     if (activeTab === 'media_inspector') {

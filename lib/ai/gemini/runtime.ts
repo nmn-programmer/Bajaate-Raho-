@@ -107,10 +107,10 @@ export async function runGemini<T>(
   const rawKeyEntries: Array<{ key: string; label: string }> = [];
 
   if (apiKeyConfig.primaryKey && apiKeyConfig.primaryKey.trim().length > 5) {
-    if (apiKeyConfig.keyStatuses?.primary !== 'invalid') {
+    if (apiKeyConfig.primaryKeyStatus !== 'invalid') {
       rawKeyEntries.push({
         key: apiKeyConfig.primaryKey.trim(),
-        label: apiKeyConfig.primaryLabel || 'Primary Key',
+        label: 'Primary Key',
       });
     }
   }
@@ -315,10 +315,7 @@ export async function runGemini<T>(
         // Update key status in store to rate_limited
         const updatedConfig = { ...globalState.apiKeyConfig };
         if (currentKey.key === updatedConfig.primaryKey) {
-          updatedConfig.keyStatuses = {
-            ...(updatedConfig.keyStatuses || {}),
-            primary: 'rate_limited',
-          };
+          updatedConfig.primaryKeyStatus = 'rate_limited';
         } else if (updatedConfig.fallbackKeys) {
           updatedConfig.fallbackKeys = updatedConfig.fallbackKeys.map((f) =>
             f.key === currentKey.key ? { ...f, status: 'rate_limited' } : f
@@ -330,10 +327,7 @@ export async function runGemini<T>(
         // Mark key invalid, never retry
         const updatedConfig = { ...globalState.apiKeyConfig };
         if (currentKey.key === updatedConfig.primaryKey) {
-          updatedConfig.keyStatuses = {
-            ...(updatedConfig.keyStatuses || {}),
-            primary: 'invalid',
-          };
+          updatedConfig.primaryKeyStatus = 'invalid';
         } else if (updatedConfig.fallbackKeys) {
           updatedConfig.fallbackKeys = updatedConfig.fallbackKeys.map((f) =>
             f.key === currentKey.key ? { ...f, status: 'invalid' } : f

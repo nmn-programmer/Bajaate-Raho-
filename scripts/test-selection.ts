@@ -45,8 +45,8 @@ async function runSelectionTests() {
 
   // Range backward from 1 to 0
   selectionActions.selectionRangeTo('library', 0, orderedIds);
-  assert.ok(globalState.selection.ids.includes('t-0'));
-  assert.ok(globalState.selection.ids.includes('t-1'));
+  assert.ok((globalState.selection.ids as string[]).includes('t-0'));
+  assert.ok((globalState.selection.ids as string[]).includes('t-1'));
 
   // 6. selectionSelectAll
   selectionActions.selectionSelectAll('library', orderedIds);
