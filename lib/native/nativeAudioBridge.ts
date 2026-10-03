@@ -13,6 +13,8 @@ export interface NativeAudioStatus {
   isPlaying: boolean;
   isPaused: boolean;
   positionSecs: number;
+  durationSecs?: number;
+  isEnded?: boolean;
   currentFile: string | null;
   volume: number;
 }

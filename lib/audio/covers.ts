@@ -143,7 +143,7 @@ async function loadSourceImage(source: Uint8Array | Blob | string): Promise<{
   if (source instanceof Blob) {
     blob = source;
   } else if (source instanceof Uint8Array) {
-    blob = new Blob([source], { type: 'image/jpeg' });
+    blob = new Blob([source.buffer as ArrayBuffer], { type: 'image/jpeg' });
   } else if (typeof source === 'string') {
     if (source.startsWith('data:')) {
       const match = source.match(/^data:([^;]+);base64,(.+)$/);
@@ -151,7 +151,7 @@ async function loadSourceImage(source: Uint8Array | Blob | string): Promise<{
         const bin = atob(match[2]);
         const u8 = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-        blob = new Blob([u8], { type: match[1] || 'image/jpeg' });
+        blob = new Blob([u8.buffer as ArrayBuffer], { type: match[1] || 'image/jpeg' });
       } else {
         const res = await fetch(source);
         blob = await res.blob();
