@@ -4,45 +4,21 @@ import React, { useState } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
 import { getArtistsAggregate } from '@/lib/store/libraryIndex';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
-import { APP_TABS, TabDefinition } from '@/lib/nav/tabs';
+import { TABS, TabItem } from '@/lib/nav/tabs';
+import { prefetchViewChunk } from '@/lib/nav/viewLoaders';
 import { motion } from 'motion/react';
 import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
 
-interface NavItemWithBadge extends TabDefinition {
+interface NavItemWithBadge extends TabItem {
   badge?: string | number;
 }
 
 // Proactively prefetch code-split view chunk on pointer hover for near-zero transition latency
 const preloadTabChunk = (tab: PlayerState['activeTab']) => {
-  switch (tab) {
-    case 'library':
-      import('@/components/workspace/LibraryView');
-      break;
-    case 'artists':
-      import('@/components/workspace/ArtistsView');
-      break;
-    case 'playlists':
-      import('@/components/workspace/PlaylistsView');
-      break;
-    case 'ai_magic':
-      import('@/components/workspace/AiMagicView');
-      break;
-    case 'tagging':
-      import('@/components/workspace/TaggingQueueView');
-      break;
-    case 'drives':
-      import('@/components/workspace/RemoteDrivesView');
-      break;
-    case 'offline':
-      import('@/components/workspace/OfflineVaultView');
-      break;
-    case 'settings':
-      import('@/components/workspace/SettingsView');
-      break;
-  }
+  prefetchViewChunk(tab);
 };
 
 export function NavigationSidebar() {
@@ -75,12 +51,12 @@ export function NavigationSidebar() {
     }
   };
 
-  const discoverItems: NavItemWithBadge[] = APP_TABS.filter((t) => t.category === 'discover').map((t) => ({
+  const discoverItems: NavItemWithBadge[] = TABS.filter((t) => t.category === 'discover').map((t) => ({
     ...t,
     badge: getBadgeForTab(t.id),
   }));
 
-  const systemItems: NavItemWithBadge[] = APP_TABS.filter((t) => t.category === 'system').map((t) => ({
+  const systemItems: NavItemWithBadge[] = TABS.filter((t) => t.category === 'system').map((t) => ({
     ...t,
     badge: getBadgeForTab(t.id),
   }));
@@ -105,6 +81,12 @@ export function NavigationSidebar() {
         }}
         onMouseEnter={() => {
           setHoveredTab(item.id);
+          preloadTabChunk(item.id);
+        }}
+        onTouchStart={() => {
+          preloadTabChunk(item.id);
+        }}
+        onFocus={() => {
           preloadTabChunk(item.id);
         }}
         onMouseLeave={() => setHoveredTab(null)}

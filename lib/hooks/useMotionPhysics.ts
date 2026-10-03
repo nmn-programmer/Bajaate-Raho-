@@ -41,6 +41,13 @@ export interface PageTransitionVariantConfig {
 }
 
 export const PAGE_TRANSITION_ARCHETYPES: Record<PageTransitionArchetype, PageTransitionArchetypeConfig> = {
+  signature: {
+    id: 'signature',
+    name: 'Signature Per-Tab',
+    tag: 'Adaptive Choreography',
+    description: 'Unique custom entrance designed specifically for each media view (vinyl drop, artist aura, wave drift).',
+    badgeColor: 'from-orange-500 to-amber-500',
+  },
   spatial_dock: {
     id: 'spatial_dock',
     name: 'Spatial Dock',
@@ -240,7 +247,7 @@ export function useMotionPhysics() {
   }), [isReducedMotion, enableKineticLists, fluentTransition]);
 
   // Page Transition Physics
-  const pageTransitionArchetype: PageTransitionArchetype = customization?.pageTransitionArchetype || 'spatial_dock';
+  const pageTransitionArchetype: PageTransitionArchetype = customization?.pageTransitionArchetype || 'signature';
   const pageTransitionDirection = customization?.pageTransitionDirection || 'horizontal';
   const pageTransitionOvershoot = customization?.pageTransitionOvershoot ?? 1.0;
   const enableBootAnimation = customization?.enableBootAnimation !== false;

@@ -142,13 +142,14 @@ export function SettingsView() {
         </div>
 
         <nav aria-label="Settings Categories" className="flex flex-wrap items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-xl p-1">
-          {categories.map((sec) => {
+          {categories.map((sec, secIdx) => {
             const Icon = sec.icon;
             const isActive = activeCategory === sec.id;
             return (
               <button
                 key={sec.id}
                 type="button"
+                data-anim="pill"
                 onClick={() => setActiveCategory(sec.id)}
                 aria-pressed={isActive}
                 className={`relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer select-none ${

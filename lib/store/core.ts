@@ -351,12 +351,13 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   enableTabSlidingIndicator: true,
   enableVinylInertia: true,
   // Page Switching, Boot & Refresh Physics
-  pageTransitionArchetype: 'spatial_dock',
+  pageTransitionArchetype: 'signature',
   pageTransitionDirection: 'horizontal',
   pageTransitionOvershoot: 1.0,
   enableBootAnimation: true,
   bootAnimationArchetype: 'vinyl_needle_drop',
   enablePullToRefresh: true,
+  restoreTabScroll: true,
   ambientTransitionSpeed: 'gentle',
 };
 
@@ -598,27 +599,38 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.crossOrigin = 'anonymous';
     attachAudioElementTracer(globalAudioElement);
 
+    const healedTrackIds = new Set<string>();
+
     const syncElementDuration = () => {
       if (!globalAudioElement) return;
       const elDur = globalAudioElement.duration;
       if (elDur && isFinite(elDur) && elDur > 0.5) {
-        const roundedDur = Math.round(elDur * 10) / 10;
+        const realSec = Math.round(elDur);
+        const curTrack = globalState.currentTrack;
+
+        if (curTrack) {
+          const storedDur = curTrack.duration || 0;
+          const isUnknown = storedDur <= 0;
+          const isSignificantlyDifferent = Math.abs(storedDur - realSec) > 2;
+
+          if ((isUnknown || isSignificantlyDifferent) && !healedTrackIds.has(curTrack.id)) {
+            healedTrackIds.add(curTrack.id);
+            const updatedTrack: Track = { ...curTrack, duration: realSec };
+            audioStorage.updateTrack(updatedTrack).catch(silentCatch);
+
+            updateState((prev) => ({
+              duration: realSec,
+              currentTrack: updatedTrack,
+              tracks: prev.tracks.map((t) => (t.id === curTrack.id ? updatedTrack : t)),
+              queue: prev.queue.map((t) => (t.id === curTrack.id ? updatedTrack : t)),
+            }));
+            return;
+          }
+        }
+
         const curDur = globalState.duration;
-        if (Math.abs(roundedDur - curDur) > 0.5) {
-          updateState((prev) => {
-            const curTrack = prev.currentTrack;
-            const updatedTrack = curTrack ? { ...curTrack, duration: Math.round(elDur) } : null;
-            return {
-              duration: roundedDur,
-              ...(updatedTrack
-                ? {
-                    currentTrack: updatedTrack,
-                    tracks: prev.tracks.map((t) => (t.id === updatedTrack.id ? updatedTrack : t)),
-                    queue: prev.queue.map((t) => (t.id === updatedTrack.id ? updatedTrack : t)),
-                  }
-                : {}),
-            };
-          });
+        if (Math.abs(realSec - curDur) > 0.5) {
+          updateState({ duration: realSec });
         }
       }
     };

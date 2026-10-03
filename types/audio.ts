@@ -32,6 +32,7 @@ export interface Track extends TrackMetadata {
   url: string;
   duration: number; // in seconds
   coverArt: string;
+  coverKey?: string; // T14a: Dedicated SHA-1/album key referencing optimized IndexedDB covers store
   format: 'mp3' | 'flac' | 'wav' | 'ogg' | 'm4a' | 'aac' | 'webm' | 'opus' | 'youtube';
   fileSize?: number; // in bytes
   bitrate?: number; // kbps
@@ -147,6 +148,7 @@ export interface Playlist {
 export type MotionPhysicsPreset = 'macos_fluid';
 export type ArtworkMotionMode = 'vinyl_spin' | 'breathing_pulse' | '3d_tilt' | 'static';
 export type PageTransitionArchetype =
+  | 'signature'
   | 'spatial_dock'
   | 'hyprland_slide'
   | 'gravity_drop'
@@ -190,11 +192,12 @@ export interface CustomizationSettings {
   enableVinylInertia?: boolean;
   // Page Switching, Boot & Refresh Physics
   pageTransitionArchetype?: PageTransitionArchetype;
-  pageTransitionDirection?: 'horizontal' | 'vertical' | 'spatial_z';
+  pageTransitionDirection?: 'horizontal' | 'vertical';
   pageTransitionOvershoot?: number; // 0.0 to 1.5
   enableBootAnimation?: boolean;
   bootAnimationArchetype?: BootAnimationArchetype;
   enablePullToRefresh?: boolean;
+  restoreTabScroll?: boolean; // Remember and restore scroll position on core tabs (default true)
 }
 
 export interface EqualizerPreset {

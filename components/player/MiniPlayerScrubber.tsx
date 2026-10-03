@@ -3,6 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { useCurrentTime, usePlayerStore } from '@/lib/store/playerStore';
 import { WaveformScrubber } from './WaveformScrubber';
+import { formatDuration } from '@/lib/utils/duration';
 
 interface MiniPlayerScrubberProps {
   duration: number;

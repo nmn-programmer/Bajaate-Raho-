@@ -15,6 +15,7 @@ import {
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
 import { SmartIdArtworkPicker } from './SmartIdArtworkPicker';
+import { animIndex } from '@/lib/motion/stagger';
 import {
   Sparkles,
   Search,
@@ -402,7 +403,10 @@ export function SmartIdentificationView() {
   };
 
   return (
-    <div id="smart-identification-view" className="space-y-6 pb-12">
+    <div id="smart-identification-view" className="relative space-y-6 pb-12">
+      {/* T13c.2 — Tagging Scan Sweep Accent Line */}
+      <div className="tagging-scan-sweep pointer-events-none absolute left-0 top-0 w-full h-[2px] z-50 bg-gradient-to-r from-transparent via-orange-400 to-transparent" aria-hidden="true" />
+
       {/* Top Header & Stat Banner */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-800 pb-5">
         <div>
@@ -526,13 +530,15 @@ export function SmartIdentificationView() {
                 No tracks found matching filter.
               </div>
             ) : (
-              displayedTracks.map((track) => {
+              displayedTracks.map((track, trackIdx) => {
                 const isSelected = track.id === activeTrack?.id;
                 const isChecked = checkedTrackIds.has(track.id);
 
                 return (
                   <div
                     key={track.id}
+                    data-anim="row"
+                    style={animIndex(trackIdx)}
                     onClick={() => setSelectedTrackId(track.id)}
                     className={`group flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-pointer ${
                       isSelected
@@ -578,11 +584,11 @@ export function SmartIdentificationView() {
                         </span>
                       )}
                       {track.tagsDirty ? (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
+                        <span data-anim="badge" className="rounded bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
                           DIRTY
                         </span>
                       ) : (
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-400">
+                        <span data-anim="badge" className="rounded bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-400">
                           SYNCED
                         </span>
                       )}

@@ -6,6 +6,7 @@ import { desktopBridge } from '@/lib/native/desktopBridge';
 import {
   writeId3v2TagsToAudio,
   extractId3Metadata,
+  extractAudioMetadata,
   generateProceduralCoverArt,
   parseLrcLyrics,
 } from '@/lib/audio/tagParser';
@@ -13,6 +14,7 @@ import { detectAudioContainerAndMime } from '@/lib/audio/mediaInspector';
 import { syncFolderPlaylist } from '@/lib/audio/folderPlaylist';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
+import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
 import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist } from '../core';
 import { playbackActions } from './playbackSlice';
 
@@ -164,7 +166,7 @@ export const libraryActions = {
 
     const newTracks: Track[] = [];
     let processedCount = 0;
-    const batchSize = 12;
+    const batchSize = 5;
 
     for (let i = 0; i < validFiles.length; i += batchSize) {
       const batch = validFiles.slice(i, i + batchSize);
@@ -173,7 +175,7 @@ export const libraryActions = {
           const globalIdx = i + batchIdx;
           try {
             const buffer = await file.arrayBuffer();
-            const extractedMeta = extractId3Metadata(buffer);
+            const extractedMeta = extractAudioMetadata(buffer);
             const objectUrl = URL.createObjectURL(file);
 
             let trackDuration = extractedMeta.duration || 0;
@@ -233,16 +235,38 @@ export const libraryActions = {
               ? file
               : new Blob([buffer], { type: detectedInfo.mimeType });
 
+            const finalAlbum = extractedMeta.album || folderAlbum;
+            let coverKey: string | undefined;
+            let coverArtValue = '';
+
+            if (extractedMeta.coverArt && typeof extractedMeta.coverArt === 'string') {
+              coverArtValue = extractedMeta.coverArt;
+              if (extractedMeta.coverArt.startsWith('data:image')) {
+                try {
+                  coverKey = await coverKeyFor(
+                    { album: finalAlbum, artist: trackArtist, title: trackTitle },
+                    extractedMeta.coverArt
+                  );
+                  ensureCover(extractedMeta.coverArt, coverKey).catch(() => {});
+                } catch {
+                  // coverArtValue already contains the extracted artwork data URL
+                }
+              }
+            } else {
+              coverArtValue = generateProceduralCoverArt(trackTitle, trackArtist);
+            }
+
             const track: Track = {
               id: trackId,
               title: trackTitle,
               artist: trackArtist,
-              album: extractedMeta.album || folderAlbum,
+              album: finalAlbum,
               year: extractedMeta.year || new Date().getFullYear(),
               genre: extractedMeta.genre || 'Local Audio',
               bpm: extractedMeta.bpm,
               duration: trackDuration,
-              coverArt: extractedMeta.coverArt || generateProceduralCoverArt(trackTitle, trackArtist),
+              coverArt: coverArtValue,
+              coverKey,
               lrcLyrics: extractedMeta.lrcLyrics,
               parsedLyrics: extractedMeta.parsedLyrics,
               url: `local://${trackId}`,
@@ -253,7 +277,7 @@ export const libraryActions = {
               isOfflineCached: true,
             };
 
-            await audioStorage.cacheTrackAudio(track.id, verifiedMimeBlob);
+            await audioStorage.cacheTrackAudio(track.id, verifiedMimeBlob, undefined, true, true);
             newTracks.push(track);
           } catch (err) {
             console.warn('Error processing file:', file.name, err);
@@ -265,6 +289,9 @@ export const libraryActions = {
           }
         })
       );
+
+      // Yield execution cycle to prevent main thread starvation during large folder imports
+      await new Promise((r) => setTimeout(r, 10));
     }
 
     if (newTracks.length > 0) {
@@ -386,16 +413,17 @@ export const libraryActions = {
     audioStorage.updateTrack(nextTrack).catch(silentCatch);
 
     if (
-      nextTrack.coverArt &&
-      nextTrack.coverArt !== track.coverArt &&
-      globalState.currentTrack?.id === trackId
+      (nextTrack.coverArt && nextTrack.coverArt !== track.coverArt) ||
+      (nextTrack.coverKey && nextTrack.coverKey !== track.coverKey)
     ) {
-      extractArtworkColors(nextTrack.coverArt)
-        .then((dynColors) => {
-          updateState({ dynamicColors: dynColors });
-          applyThemeVariablesToDocument(dynColors);
-        })
-        .catch(silentCatch);
+      if (globalState.currentTrack?.id === trackId) {
+        extractArtworkColors(nextTrack.coverArt || '', nextTrack.coverKey)
+          .then((dynColors) => {
+            updateState({ dynamicColors: dynColors });
+            applyThemeVariablesToDocument(dynColors);
+          })
+          .catch(silentCatch);
+      }
     }
 
     updateState((prev) => ({
@@ -757,19 +785,32 @@ export const libraryActions = {
   },
 
   async addImportedYouTubeTrack(track: Track, autoPlay: boolean = true) {
-    await audioStorage.saveTracks([track]);
-    const nextTracks = [track, ...globalState.tracks.filter((t) => t.id !== track.id)];
-    const nextQueue = [track, ...globalState.queue.filter((t) => t.id !== track.id)];
+    let finalTrack = track;
+    if (track.coverArt && track.coverArt.startsWith('data:image')) {
+      try {
+        const coverKey = await coverKeyFor(track, track.coverArt);
+        await ensureCover(track.coverArt, coverKey);
+        finalTrack = {
+          ...track,
+          coverKey,
+          coverArt: '',
+        };
+      } catch {}
+    }
+
+    await audioStorage.saveTracks([finalTrack]);
+    const nextTracks = [finalTrack, ...globalState.tracks.filter((t) => t.id !== finalTrack.id)];
+    const nextQueue = [finalTrack, ...globalState.queue.filter((t) => t.id !== finalTrack.id)];
 
     updateState({
       tracks: nextTracks,
       queue: nextQueue,
     });
 
-    notify.success('YouTube Track Added', `"${track.title}" added to your catalog`);
+    notify.success('YouTube Track Added', `"${finalTrack.title}" added to your catalog`);
 
     if (autoPlay) {
-      await playbackActions.playTrack(track, nextQueue);
+      await playbackActions.playTrack(finalTrack, nextQueue);
     }
   },
 

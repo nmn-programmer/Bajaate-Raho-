@@ -50,6 +50,7 @@ import {
   Zap,
   Plus,
 } from 'lucide-react';
+import { animIndex, ANIM_CAP } from '@/lib/motion/stagger';
 
 type SmartShelf = 'all' | 'favorites' | 'high-energy' | 'chill' | 'offline' | 'unsaved';
 
@@ -99,16 +100,20 @@ function LibraryTrackRowItem({
     onClickDefault: () => actions.playTrack(track, sortedTracks),
   });
 
+  const isStaggered = virtualRow.index < ANIM_CAP;
+
   return (
     <div
       ref={measureElement}
       data-index={virtualRow.index}
+      data-anim={isStaggered ? 'row' : undefined}
       style={{
         position: 'absolute',
         top: 0,
         left: 0,
         width: '100%',
         transform: `translateY(${virtualRow.start}px)`,
+        ...animIndex(virtualRow.index),
       }}
       data-context-type="track"
       data-track-id={track.id}
@@ -696,7 +701,10 @@ export function LibraryView() {
       />
 
       {/* Top Controls Bar (Compact, Modern, Glassmorphic) */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-slate-900/90 p-2.5 sm:px-4 sm:py-3 shadow-lg shadow-black/20 backdrop-blur-md">
+      <div
+        data-anim="bar"
+        className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-slate-900/90 p-2.5 sm:px-4 sm:py-3 shadow-lg shadow-black/20 backdrop-blur-md"
+      >
         {/* Left Action Indicator & Quick Drives Link */}
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold text-slate-300 shadow-sm">
@@ -1198,13 +1206,17 @@ export function LibraryView() {
                   }}
                   className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4 pb-3.5 sm:pb-4"
                 >
-                  {rowTracks.map((track) => {
+                  {rowTracks.map((track, colIdx) => {
+                    const itemIdx = virtualRow.index * gridCols + colIdx;
+                    const isStaggered = itemIdx < ANIM_CAP;
                     const isCurrent = currentTrack?.id === track.id;
                     return (
                       <div
                         key={track.id}
                         data-context-type="track"
                         data-track-id={track.id}
+                        data-anim={isStaggered ? 'card' : undefined}
+                        style={animIndex(itemIdx)}
                         draggable={true}
                         onDragStart={(e) => {
                           const idsToDrag = selectedTaggingTrackIds.includes(track.id)

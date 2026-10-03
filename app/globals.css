@@ -575,4 +575,359 @@ div[class*="dev-overlay"],
   animation-play-state: paused !important;
 }
 
+/* ==========================================================================
+   Shared Scene Choreography Contract (P13b — T13b.1)
+   Active exclusively during scene entrance (data-entering="true")
+   Compositor-only transforms; disabled in reduced-motion & battery-saver modes
+   ========================================================================== */
+[data-entering="true"] [data-anim] {
+  animation-duration: calc(var(--scene-ms, 640ms) / var(--scene-speed, 1));
+  animation-timing-function: var(--scene-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  animation-fill-mode: backwards;
+  animation-delay: calc(var(--scene-delay, 0ms) + min(var(--i, 0), 15) * var(--stagger, 38ms));
+  will-change: transform, opacity;
+}
+
+.reduce-motion [data-anim],
+.battery-saver-active [data-anim],
+.window-hidden [data-anim] {
+  animation: none !important;
+}
+
+/* Compositor-only Scene Keyframes */
+@keyframes scene-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) rotateX(-5deg);
+  }
+}
+
+@keyframes scene-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.96);
+  }
+}
+
+@keyframes scene-avatar-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.84);
+  }
+}
+
+@keyframes scene-cover-deal {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--deal-x, -18px), 26px, 0) rotate(-5deg) scale(0.9);
+  }
+}
+
+@keyframes scene-bar-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+/* Scene-specific bindings: active ONLY while stage has data-entering="true" */
+[data-scene="library"][data-entering="true"] [data-anim="row"] {
+  animation-name: scene-row-in;
+  --stagger: 28ms;
+}
+
+[data-scene="library"][data-entering="true"] [data-anim="card"] {
+  animation-name: scene-card-in;
+  --stagger: 34ms;
+}
+
+[data-scene="library"][data-entering="true"] [data-anim="bar"] {
+  animation-name: scene-bar-in;
+}
+
+[data-scene="artists"][data-entering="true"] [data-anim="avatar"] {
+  animation-name: scene-avatar-in;
+  --stagger: 34ms;
+}
+
+[data-scene="artists"][data-entering="true"] [data-anim="row"] {
+  animation-name: scene-row-in;
+  --stagger: 28ms;
+}
+
+[data-scene="playlists"][data-entering="true"] [data-anim="cover"] {
+  animation-name: scene-cover-deal;
+  --stagger: 55ms;
+}
+
+[data-scene="playlists"][data-entering="true"] [data-anim="row"] {
+  animation-name: scene-row-in;
+  --stagger: 28ms;
+}
+
+[data-scene="playlists"][data-entering="true"] [data-anim="bar"] {
+  animation-name: scene-bar-in;
+}
+
+/* T13c.1 — AI Magic: Neural Bloom */
+@keyframes scene-hero-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+}
+
+@keyframes scene-chip-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes scene-glow-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  40% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.ai-glow-ring {
+  position: absolute;
+  inset: -12px;
+  border-radius: 1.5rem;
+  background: radial-gradient(circle at center, rgba(249, 115, 22, 0.4) 0%, rgba(168, 85, 247, 0.25) 45%, transparent 75%);
+  pointer-events: none;
+  opacity: 0;
+}
+
+[data-scene="ai"][data-entering="true"] [data-anim="hero"] {
+  animation-name: scene-hero-in;
+}
+
+[data-scene="ai"][data-entering="true"] [data-anim="chip"] {
+  animation-name: scene-chip-pop;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --stagger: 45ms;
+}
+
+[data-scene="ai"][data-entering="true"] .ai-glow-ring {
+  animation: scene-glow-ring 900ms ease-out forwards;
+}
+
+/* T13c.2 — Tagging: Scan Sweep */
+@keyframes scene-scan-sweep {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, min(100vh, 750px), 0);
+    opacity: 0;
+  }
+}
+
+@keyframes scene-row-left-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+}
+
+@keyframes scene-badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.tagging-scan-sweep {
+  display: none;
+}
+
+[data-scene="tagging"][data-entering="true"] .tagging-scan-sweep {
+  display: block;
+  animation: scene-scan-sweep 700ms ease-in-out forwards;
+}
+
+[data-scene="tagging"][data-entering="true"] [data-anim="row"] {
+  animation-name: scene-row-left-in;
+  --stagger: 30ms;
+}
+
+[data-scene="tagging"][data-entering="true"] [data-anim="badge"] {
+  animation-name: scene-badge-pop;
+  --scene-delay: 250ms;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* T13c.3 — Drives: Dock In */
+@keyframes scene-drive-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
+  }
+}
+
+@keyframes scene-dot-scale {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+[data-scene="drives"][data-entering="true"] [data-anim="card"] {
+  animation-name: scene-drive-card-in;
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.12);
+  --stagger: 70ms;
+}
+
+[data-scene="drives"][data-entering="true"] [data-anim="dot"] {
+  animation-name: scene-dot-scale;
+  --scene-delay: 220ms;
+}
+
+/* T13c.4 — Equalizer: Rise */
+@keyframes scene-band-fill-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes scene-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-scene="equalizer"][data-entering="true"] [data-anim="band-fill"] {
+  animation-name: scene-band-fill-rise;
+  transform-origin: bottom;
+  --stagger: 28ms;
+}
+
+[data-scene="equalizer"][data-entering="true"] [data-anim="label"] {
+  animation-name: scene-fade-in;
+  --scene-delay: 300ms;
+}
+
+[data-scene="equalizer"][data-entering="true"] [data-anim="curve"] {
+  animation-name: scene-fade-in;
+  --scene-delay: 150ms;
+}
+
+/* T13c.5 — Offline: Vault Door */
+@keyframes scene-vault-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes scene-meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(var(--fill, 1));
+  }
+}
+
+[data-scene="offline"][data-entering="true"] [data-anim="card"] {
+  animation-name: scene-vault-card-in;
+  --scene-delay: 220ms;
+  --stagger: 40ms;
+}
+
+[data-scene="offline"][data-entering="true"] [data-anim="meter"] {
+  animation-name: scene-meter-fill;
+  transform-origin: left;
+  --scene-delay: 350ms;
+  animation-fill-mode: forwards;
+}
+
+/* T13c.6 — Settings: Calm */
+@keyframes scene-settings-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+[data-scene="settings"][data-entering="true"] [data-anim="card"] {
+  animation-name: scene-settings-card-in;
+  --stagger: 30ms;
+}
+
+[data-scene="settings"][data-entering="true"] [data-anim="pill"] {
+  animation-name: scene-fade-in;
+  --scene-delay: 100ms;
+}
+
+/* T13c.7 — Keys: Key Turn */
+@keyframes scene-key-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+}
+
+@keyframes scene-key-icon-turn {
+  0% {
+    transform: rotate(-14deg);
+  }
+  70% {
+    transform: rotate(2deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+[data-scene="keys"][data-entering="true"] [data-anim="card"] {
+  animation-name: scene-key-card-in;
+  --stagger: 50ms;
+}
+
+[data-scene="keys"][data-entering="true"] [data-anim="icon"] {
+  animation-name: scene-key-icon-turn;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --scene-delay: 180ms;
+}
+
+[data-scene="keys"][data-entering="true"] [data-anim="badge"] {
+  animation-name: scene-fade-in;
+  --scene-delay: 300ms;
+}
+
+/* Safe suppression in low-power and reduced motion modes */
+.reduce-motion .ai-glow-ring,
+.reduce-motion .tagging-scan-sweep,
+.battery-saver-active .ai-glow-ring,
+.battery-saver-active .tagging-scan-sweep,
+.window-hidden .ai-glow-ring,
+.window-hidden .tagging-scan-sweep {
+  display: none !important;
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+
 

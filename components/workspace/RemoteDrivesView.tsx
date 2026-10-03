@@ -35,6 +35,7 @@ import {
   FolderCheck,
 } from 'lucide-react';
 import { FolderPlaylistSortOption } from '@/lib/audio/folderPlaylist';
+import { animIndex } from '@/lib/motion/stagger';
 
 export function RemoteDrivesView() {
   const [{ remoteDrives, localFolders, tracks, playlists, isAiProcessing }, actions] = usePlayerStore((s) => ({
@@ -277,7 +278,7 @@ export function RemoteDrivesView() {
         {/* List of Connected Device Folders */}
         {localFolders.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
-            {localFolders.map((folder) => {
+            {localFolders.map((folder, folderIdx) => {
               const folderTracks = tracks.filter(
                 (t) => t.localFolderId === folder.id || (!t.localFolderId && t.localFolderName === folder.name)
               );
@@ -286,6 +287,8 @@ export function RemoteDrivesView() {
               return (
                 <div
                   key={folder.id}
+                  data-anim="card"
+                  style={animIndex(folderIdx)}
                   className="flex flex-col justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-slate-700 transition-all"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -527,13 +530,15 @@ export function RemoteDrivesView() {
 
       {/* Drives Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {remoteDrives.map((drive) => {
+        {remoteDrives.map((drive, driveIdx) => {
           const isSyncing = isAiProcessing;
           const associatedTracks = tracks.filter((t) => t.sourceDriveId === drive.id || t.source === drive.type);
 
           return (
             <div
               key={drive.id}
+              data-anim="card"
+              style={animIndex(driveIdx + localFolders.length)}
               className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-4 hover:border-slate-700 transition-all group"
             >
               {/* Drive Title & Type */}
@@ -559,7 +564,9 @@ export function RemoteDrivesView() {
                       : 'bg-slate-800 text-slate-400'
                   }`}
                 >
-                  <CheckCircle2 className="h-3 w-3" />
+                  <span data-anim="dot" className="inline-flex">
+                    <CheckCircle2 className="h-3 w-3" />
+                  </span>
                   {drive.isConnected ? 'CONNECTED' : 'STANDBY'}
                 </span>
               </div>

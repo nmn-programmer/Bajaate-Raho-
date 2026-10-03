@@ -8,6 +8,7 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
+import { coverLruManager } from '@/lib/audio/covers';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
@@ -51,6 +52,7 @@ function startNativeAudioSync(track: Track) {
   stopNativeAudioSync();
   const pollInterval = globalState.isBackgroundMode ? 1000 : 250;
   let inactivePollCount = 0;
+  let hasSelfHealedDuration = false;
 
   nativeAudioPollTimer = setInterval(async () => {
     if (globalState.activePlaybackEngine !== 'native-rust') {
@@ -62,17 +64,38 @@ function startNativeAudioSync(track: Track) {
 
     if (status.isActive) {
       inactivePollCount = 0;
-      const dur = track.duration || 180;
+      const engineDur = status.durationSecs && isFinite(status.durationSecs) && status.durationSecs > 0 ? status.durationSecs : 0;
+      const effectiveDur = engineDur > 0 ? engineDur : (track.duration || 0);
+
+      // Self-heal track duration if missing or inaccurate
+      if (engineDur > 0.5 && !hasSelfHealedDuration) {
+        const realSec = Math.round(engineDur);
+        if (track.duration <= 0 || Math.abs(track.duration - realSec) > 2) {
+          hasSelfHealedDuration = true;
+          const updatedTrack = { ...track, duration: realSec };
+          audioStorage.updateTrack(updatedTrack).catch(silentCatch);
+          updateState((prev) => ({
+            duration: realSec,
+            currentTrack: updatedTrack,
+            tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
+            queue: prev.queue.map((t) => (t.id === track.id ? updatedTrack : t)),
+          }));
+        }
+      }
+
       updateState({
         currentTime: status.positionSecs,
-        duration: dur,
+        duration: effectiveDur,
         isPlaying: status.isPlaying,
         isBuffering: false,
       });
-      mediaSessionManager.updatePosition(status.positionSecs, dur, 1.0);
+      if (effectiveDur > 0) {
+        mediaSessionManager.updatePosition(status.positionSecs, effectiveDur, 1.0);
+      }
 
-      // Detect song end
-      if (!status.isPlaying && !status.isPaused && status.positionSecs > 1 && status.positionSecs >= dur - 1.5) {
+      // Detect song end using engine-reported duration or status.isEnded
+      const isAtEnd = effectiveDur > 0 ? status.positionSecs >= effectiveDur - 1.5 : Boolean(status.isEnded);
+      if (!status.isPlaying && !status.isPaused && status.positionSecs > 1 && isAtEnd) {
         stopNativeAudioSync();
         playerStoreActions.nextTrack?.(true);
       }
@@ -230,10 +253,13 @@ export const playbackActions = {
         }
       }
 
-      // One-time cleanup for unverified legacy cache
+      // One-time cleanup for unverified legacy cache (never purges local imported files)
       let effectiveCachedIds: string[] = cachedIds || [];
       try {
-        const unverifiedIds = await audioStorage.getUnverifiedCachedTrackIds();
+        const rawUnverifiedIds = await audioStorage.getUnverifiedCachedTrackIds();
+        const unverifiedIds = rawUnverifiedIds.filter(
+          (id) => !id.startsWith('local-file-') && !rawTracks.some((t: Track) => t.id === id && t.source === 'local_dir')
+        );
         if (unverifiedIds.length > 0) {
           await Promise.all(unverifiedIds.map((id) => audioStorage.removeCachedTrackAudio(id)));
           const unverifiedSet = new Set(unverifiedIds);
@@ -252,11 +278,14 @@ export const playbackActions = {
       const syncedPlaylists = ensureSystemFavoritesPlaylist(rawPlaylists, rawTracks);
       await audioStorage.savePlaylists(syncedPlaylists).catch(silentCatch);
 
+      const isAlreadyPlaying = Boolean(globalState.isPlaying);
+      const isAlreadyLoaded = Boolean(globalState.isStorageLoaded);
+
       updateState({
         tracks: rawTracks,
-        queue: rawTracks,
+        queue: isAlreadyLoaded && globalState.queue?.length > 0 ? globalState.queue : rawTracks,
         playlists: syncedPlaylists,
-        isPlaying: false,
+        isPlaying: isAlreadyPlaying,
         cachedOfflineTrackIds: effectiveCachedIds,
       });
 
@@ -270,10 +299,18 @@ export const playbackActions = {
       }
 
       if (savedCustomization) {
+        // Migration at startup (T13a.6): if stored archetype is old default 'spatial_dock', set 'signature'
+        const effectiveArchetype =
+          savedCustomization.pageTransitionArchetype === 'spatial_dock'
+            ? 'signature'
+            : (savedCustomization.pageTransitionArchetype || DEFAULT_CUSTOMIZATION.pageTransitionArchetype);
+
         updateState({
           customization: {
             ...DEFAULT_CUSTOMIZATION,
             ...savedCustomization,
+            pageTransitionArchetype: effectiveArchetype,
+            restoreTabScroll: savedCustomization.restoreTabScroll !== false,
             reduceMotion: Boolean(savedCustomization.reduceMotion ?? false),
           },
         });
@@ -295,9 +332,9 @@ export const playbackActions = {
         applyThemeVariablesToDocument(globalState.dynamicColors);
       }
 
-      // Restore Persisted Queue & Last Left Off State from IndexedDB
+      // Restore Persisted Queue & Last Left Off State from IndexedDB (only if not already actively playing)
       setIsRehydratingStorage(true);
-      if (savedQueueState) {
+      if (savedQueueState && !isAlreadyPlaying && !isAlreadyLoaded) {
         const restoredTab = (savedQueueState.activeTab as any) || globalState.activeTab || 'home';
         const restoredQueue = (savedQueueState.queue && savedQueueState.queue.length > 0) ? savedQueueState.queue : rawTracks;
         const activeTrack = savedQueueState.currentTrackId
@@ -311,7 +348,7 @@ export const playbackActions = {
           queue: restoredQueue,
           currentTrack: activeTrack,
           currentTime: restoredTime,
-          duration: activeTrack?.duration || globalState.duration || 180,
+          duration: activeTrack?.duration || globalState.duration || 0,
           isPlaying: false,
           lastLeftOffSession: activeTrack && restoredTime > 2 ? {
             track: activeTrack,
@@ -330,7 +367,7 @@ export const playbackActions = {
         }
 
         const audioEl = getGlobalAudioElement();
-        if (audioEl) {
+        if (audioEl && !isAlreadyPlaying) {
           audioEl.pause();
           if (activeTrack && activeTrack.url) {
             const isLocalBlob =
@@ -560,8 +597,19 @@ export const playbackActions = {
 
     if (playSessionId !== currentPlaySessionId) return;
 
+    // Pin current and upcoming track covers in LRU memory
+    const curIdx = targetQueue.findIndex((t) => t.id === track.id);
+    const pinnedKeys = [
+      track.coverKey,
+      targetQueue[curIdx + 1]?.coverKey,
+      targetQueue[curIdx + 2]?.coverKey,
+    ].filter(Boolean) as string[];
+    if (pinnedKeys.length > 0) {
+      coverLruManager.pinTracks(pinnedKeys);
+    }
+
     // Real client-side canvas pixel sampling color extractor
-    extractArtworkColors(track.coverArt || '').then((dynColors) => {
+    extractArtworkColors(track.coverArt || '', track.coverKey).then((dynColors) => {
       if (playSessionId !== currentPlaySessionId) return;
       updateState({ dynamicColors: dynColors });
       applyThemeVariablesToDocument(dynColors);
@@ -574,7 +622,7 @@ export const playbackActions = {
       queue: targetQueue,
       isPlaying: true,
       currentTime: initialSeekTime,
-      duration: track.duration || 180,
+      duration: track.duration || 0,
       activeLyricIndex: 0,
       playbackError: null,
       ...(isExplicitQueueAction ? { isEndlessRadioEnabled: false } : {}),

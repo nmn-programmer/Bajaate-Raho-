@@ -16,6 +16,7 @@ import { Track, TrackMetadata, LocalFolderConfig, Playlist } from '@/types/audio
 import { extractId3Metadata, writeId3v2TagsToAudio, generateProceduralCoverArt, parseLrcLyrics } from '@/lib/audio/tagParser';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
+import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
 
 // Runtime detection
 export function isTauri(): boolean {
@@ -214,18 +215,38 @@ export async function scanDirectoryHandle(
 
             const title = extractedMeta.title || entry.name.replace(/\.[^/.]+$/, '');
             const artist = extractedMeta.artist || 'Unknown Artist';
+            const albumName = extractedMeta.album || folderAlbum;
             const normalizedFilePath = `${dirHandle.name}/${normalizedRelative}`.replace(/\\/g, '/');
+
+            let coverKey: string | undefined;
+            let coverArtValue = '';
+
+            if (extractedMeta.coverArt && typeof extractedMeta.coverArt === 'string') {
+              if (extractedMeta.coverArt.startsWith('data:image')) {
+                try {
+                  coverKey = await coverKeyFor({ album: albumName, artist, title }, extractedMeta.coverArt);
+                  await ensureCover(extractedMeta.coverArt, coverKey);
+                } catch {
+                  coverArtValue = extractedMeta.coverArt;
+                }
+              } else {
+                coverArtValue = extractedMeta.coverArt;
+              }
+            } else {
+              coverArtValue = generateProceduralCoverArt(title, artist);
+            }
 
             const track: Track = {
               id: trackId,
               title,
               artist,
-              album: extractedMeta.album || folderAlbum,
+              album: albumName,
               year: extractedMeta.year || new Date(file.lastModified).getFullYear(),
               genre: extractedMeta.genre || 'Local Audio',
               bpm: extractedMeta.bpm,
               duration: extractedMeta.duration || 0,
-              coverArt: extractedMeta.coverArt || generateProceduralCoverArt(title, artist),
+              coverArt: coverArtValue,
+              coverKey,
               lrcLyrics: extractedMeta.lrcLyrics,
               parsedLyrics: extractedMeta.parsedLyrics,
               url: `device://${trackId}`,

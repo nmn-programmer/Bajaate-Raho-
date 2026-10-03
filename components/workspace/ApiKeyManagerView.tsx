@@ -6,6 +6,7 @@ import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { Dialog } from '@/components/ui';
 import { ModelSummaryCard } from '@/components/ai/model-picker';
+import { animIndex } from '@/lib/motion/stagger';
 import {
   KeyRound,
   ShieldCheck,
@@ -189,25 +190,25 @@ export function ApiKeyManagerView() {
     switch (status) {
       case 'working':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-2xs font-bold text-emerald-400">
+          <span data-anim="badge" className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-2xs font-bold text-emerald-400">
             <CheckCircle2 className="h-3 w-3" /> WORKING
           </span>
         );
       case 'rate_limited':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-2xs font-bold text-amber-400">
+          <span data-anim="badge" className="flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-2xs font-bold text-amber-400">
             <AlertCircle className="h-3 w-3" /> 429 RATE LIMITED
           </span>
         );
       case 'invalid':
         return (
-          <span className="flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-2xs font-bold text-rose-400">
+          <span data-anim="badge" className="flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-2xs font-bold text-rose-400">
             <AlertCircle className="h-3 w-3" /> INVALID KEY
           </span>
         );
       default:
         return (
-          <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-400">
+          <span data-anim="badge" className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-2xs font-bold text-slate-400">
             UNTESTED
           </span>
         );
@@ -302,10 +303,12 @@ export function ApiKeyManagerView() {
       <ModelSummaryCard />
 
       {/* Primary Key Card */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
+      <div data-anim="card" style={animIndex(0)} className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-orange-400" />
+            <span data-anim="icon" className="inline-flex">
+              <KeyRound className="h-4 w-4 text-orange-400" />
+            </span>
             <h3 className="text-sm font-bold text-white">Primary Gemini API Key (Key #1)</h3>
           </div>
           {getStatusBadge(apiKeyConfig.primaryKeyStatus)}
@@ -384,6 +387,8 @@ export function ApiKeyManagerView() {
             return (
               <div
                 key={fb.id}
+                data-anim="card"
+                style={animIndex(idx + 1)}
                 className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-slate-700 transition-all"
               >
                 <div className="flex items-center gap-3 min-w-0">

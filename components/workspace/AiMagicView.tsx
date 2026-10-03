@@ -201,7 +201,10 @@ export function AiMagicView() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="relative space-y-6">
+      {/* One-shot Neural Bloom Glow Ring (T13c.1) */}
+      <div className="ai-glow-ring pointer-events-none" aria-hidden="true" />
+
       {/* Header Info & Neural Task Monitor Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <div className="lg:col-span-2 flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">

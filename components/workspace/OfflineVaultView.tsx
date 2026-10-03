@@ -4,6 +4,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
 import { VirtualizedTrackList, BatchSelectionDock, Button, uiTokens } from '@/components/ui';
+import { animIndex } from '@/lib/motion/stagger';
 import {
   Download,
   Trash2,
@@ -37,6 +38,8 @@ export function OfflineVaultView() {
   );
 
   const approxCacheMb = ((cachedTracks.length * 8.4) || 0).toFixed(1);
+  const cacheQuotaMb = 2048; // Standard 2GB indexedDB quota baseline
+  const storageFillRatio = Math.min(1, Math.max(0.04, Number(approxCacheMb) / cacheQuotaMb));
 
   const handlePlayAllOffline = () => {
     if (cachedTracks.length === 0) {
@@ -90,7 +93,7 @@ export function OfflineVaultView() {
   return (
     <div className={`${uiTokens.spacing.sectionGap} pb-20`}>
       {/* Header Info */}
-      <section className={`relative overflow-hidden ${uiTokens.surfaces.hero}`}>
+      <section data-anim="card" style={animIndex(0)} className={`relative overflow-hidden ${uiTokens.surfaces.hero}`}>
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-xl">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider">
@@ -103,6 +106,23 @@ export function OfflineVaultView() {
             <p className={uiTokens.typography.displaySub}>
               Audio blobs, high-resolution artwork, and synchronized lyrics stored persistently in IndexedDB on your device for zero-network offline playback.
             </p>
+            {/* Storage Meter Bar (T13c.5) */}
+            <div className="pt-2 max-w-md">
+              <div className="flex justify-between text-2xs font-mono text-slate-400 mb-1">
+                <span>IndexedDB Storage Capacity</span>
+                <span className="text-emerald-400 font-bold">{approxCacheMb} MB / {cacheQuotaMb} MB</span>
+              </div>
+              <div className="w-full bg-slate-900/90 rounded-full h-2 overflow-hidden border border-slate-800">
+                <div
+                  data-anim="meter"
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full origin-left"
+                  style={{
+                    '--fill': storageFillRatio,
+                    transform: `scaleX(${storageFillRatio})`,
+                  } as React.CSSProperties}
+                />
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -130,7 +150,7 @@ export function OfflineVaultView() {
       </section>
 
       {/* PWA Installation & Offline Guide Banner */}
-      <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-950/30 to-slate-900/60 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div data-anim="card" style={animIndex(1)} className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-950/30 to-slate-900/60 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/40">
             <Smartphone className="h-5 w-5" />

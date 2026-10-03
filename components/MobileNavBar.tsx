@@ -2,10 +2,12 @@
 
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
+import { usePlayerStore } from '@/lib/store/playerStore';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
 import { MobileMoreSheet } from '@/components/navigation/MobileMoreSheet';
 import { MoreHorizontal } from 'lucide-react';
+import { TABS } from '@/lib/nav/tabs';
+import { prefetchViewChunk } from '@/lib/nav/viewLoaders';
 
 export function MobileNavBar() {
   const [{ activeTab, customization }, actions] = usePlayerStore((s) => ({
@@ -15,12 +17,7 @@ export function MobileNavBar() {
 
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
-  const primaryTabs: Array<{ id: PlayerState['activeTab']; label: string }> = [
-    { id: 'home', label: 'Home' },
-    { id: 'library', label: 'Library' },
-    { id: 'playlists', label: 'Playlists' },
-    { id: 'artists', label: 'Artists' },
-  ];
+  const primaryTabs = TABS.filter((t) => t.showOnMobile);
 
   const isMoreActive = !primaryTabs.some((t) => t.id === activeTab);
   const reduceMotion = Boolean(customization?.reduceMotion);
@@ -43,6 +40,9 @@ export function MobileNavBar() {
               key={tab.id}
               id={`mobile-tab-${tab.id}`}
               onClick={() => actions.setActiveTab(tab.id)}
+              onTouchStart={() => prefetchViewChunk(tab.id)}
+              onMouseEnter={() => prefetchViewChunk(tab.id)}
+              onFocus={() => prefetchViewChunk(tab.id)}
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation ${

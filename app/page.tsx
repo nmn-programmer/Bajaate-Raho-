@@ -17,54 +17,58 @@ import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { UniversalContextMenu } from '@/components/ui/UniversalContextMenu';
 import { CompactMiniDock } from '@/components/player/CompactMiniDock';
 import { useBackgroundPowerOptimizer } from '@/lib/hooks/useBackgroundPowerOptimizer';
+import { useBackgroundCoverMigration } from '@/lib/audio/covers';
 import { KEYBOARD_NAV_SHORTCUTS } from '@/lib/nav/tabs';
+import { VIEW_LOADERS, warmAllViews } from '@/lib/nav/viewLoaders';
 
-const ViewSkeleton = () => (
-  <div className="space-y-4 animate-pulse p-4">
-    <div className="h-8 w-48 rounded-lg bg-slate-800/80" />
-    <div className="h-64 w-full rounded-2xl bg-slate-900/60 border border-slate-800/40" />
+const ViewTransitionPlaceholder = () => (
+  <div className="w-full min-h-[380px] flex items-center justify-center p-8 select-none">
+    <div className="flex items-center space-x-3 px-4 py-2.5 rounded-2xl bg-slate-900/40 border border-slate-800/40 backdrop-blur-md shadow-lg text-slate-400 text-xs font-medium animate-pulse">
+      <div className="h-2 w-2 rounded-full bg-orange-500 animate-ping" />
+      <span>Loading workspace...</span>
+    </div>
   </div>
 );
 
-// Dynamically split heavy workspace views
-const LibraryView = dynamic(() => import('@/components/workspace/LibraryView').then((m) => m.LibraryView), {
-  loading: () => <ViewSkeleton />,
+// Dynamically split heavy workspace views using shared loader hooks (T13a.7)
+const LibraryView = dynamic(VIEW_LOADERS.library, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const ArtistsView = dynamic(() => import('@/components/workspace/ArtistsView').then((m) => m.ArtistsView), {
-  loading: () => <ViewSkeleton />,
+const ArtistsView = dynamic(VIEW_LOADERS.artists, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const RemoteDrivesView = dynamic(() => import('@/components/workspace/RemoteDrivesView').then((m) => m.RemoteDrivesView), {
-  loading: () => <ViewSkeleton />,
+const RemoteDrivesView = dynamic(VIEW_LOADERS.drives, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const AiMagicView = dynamic(() => import('@/components/workspace/AiMagicView').then((m) => m.AiMagicView), {
-  loading: () => <ViewSkeleton />,
+const AiMagicView = dynamic(VIEW_LOADERS.ai_magic, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const TaggingQueueView = dynamic(() => import('@/components/workspace/TaggingQueueView').then((m) => m.TaggingQueueView), {
-  loading: () => <ViewSkeleton />,
+const TaggingQueueView = dynamic(VIEW_LOADERS.tagging, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const EqualizerView = dynamic(() => import('@/components/workspace/EqualizerView').then((m) => m.EqualizerView), {
-  loading: () => <ViewSkeleton />,
+const EqualizerView = dynamic(VIEW_LOADERS.equalizer, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const ApiKeyManagerView = dynamic(() => import('@/components/workspace/ApiKeyManagerView').then((m) => m.ApiKeyManagerView), {
-  loading: () => <ViewSkeleton />,
+const ApiKeyManagerView = dynamic(VIEW_LOADERS.keys, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const OfflineVaultView = dynamic(() => import('@/components/workspace/OfflineVaultView').then((m) => m.OfflineVaultView), {
-  loading: () => <ViewSkeleton />,
+const OfflineVaultView = dynamic(VIEW_LOADERS.offline, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const PlaylistsView = dynamic(() => import('@/components/workspace/PlaylistsView').then((m) => m.PlaylistsView), {
-  loading: () => <ViewSkeleton />,
+const PlaylistsView = dynamic(VIEW_LOADERS.playlists, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
-const SettingsView = dynamic(() => import('@/components/workspace/SettingsView').then((m) => m.SettingsView), {
-  loading: () => <ViewSkeleton />,
+const SettingsView = dynamic(VIEW_LOADERS.settings, {
+  loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
 
@@ -96,74 +100,10 @@ const MediaHealthModal = dynamic(
 
 function useWorkspaceInitialization(activeTab: string) {
   useEffect(() => {
-    let cancelled = false;
-    let observer: IntersectionObserver | null = null;
-    let fallbackTimer: NodeJS.Timeout | null = null;
-
-    const performScrollReset = () => {
-      if (cancelled) return;
-      const scrollEl = document.getElementById('center-workspace-scroll');
-      if (scrollEl && scrollEl.scrollTop !== 0) {
-        scrollEl.scrollTop = 0;
-      }
-    };
-
-    const setupObserver = () => {
-      if (cancelled) return;
-      const scrollEl = document.getElementById('center-workspace-scroll');
-      const targetId = activeTab === 'home' ? 'home-view-container' : `workspace-view-${activeTab}`;
-      const targetEl =
-        document.getElementById(targetId) ||
-        document.getElementById(`workspace-view-${activeTab}`) ||
-        (scrollEl?.firstElementChild as HTMLElement | null);
-
-      if (typeof window !== 'undefined' && 'IntersectionObserver' in window && scrollEl && targetEl) {
-        if (observer) {
-          observer.disconnect();
-        }
-
-        observer = new IntersectionObserver(
-          (entries) => {
-            if (cancelled) return;
-            for (const entry of entries) {
-              if (entry.isIntersecting || entry.target.isConnected) {
-                performScrollReset();
-                observer?.disconnect();
-                observer = null;
-                break;
-              }
-            }
-          },
-          {
-            root: scrollEl,
-            rootMargin: '0px',
-            threshold: 0,
-          }
-        );
-
-        observer.observe(targetEl);
-      } else {
-        performScrollReset();
-      }
-    };
-
-    if (activeTab === 'home') {
-      setupObserver();
-      fallbackTimer = setTimeout(setupObserver, 50);
-    } else {
-      fallbackTimer = setTimeout(setupObserver, 160);
+    const scrollEl = document.getElementById('center-workspace-scroll');
+    if (scrollEl && scrollEl.scrollTop !== 0) {
+      scrollEl.scrollTop = 0;
     }
-
-    return () => {
-      cancelled = true;
-      if (observer) {
-        observer.disconnect();
-        observer = null;
-      }
-      if (fallbackTimer !== null) {
-        clearTimeout(fallbackTimer);
-      }
-    };
   }, [activeTab]);
 }
 
@@ -194,6 +134,15 @@ export default function HomePage() {
 
   useWorkspaceInitialization(activeTab);
   useBackgroundPowerOptimizer();
+  useBackgroundCoverMigration();
+
+  // Post-boot idle view bundle pre-warming for high-frequency workspace views
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      warmAllViews();
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, []);
 
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
@@ -250,10 +199,13 @@ export default function HomePage() {
     }
   }, []);
 
-  // Initialize store and keyboard shortcuts
+  // One-time store initialization on client mount
   useEffect(() => {
     actions.initFromStorage();
+  }, [actions]);
 
+  // Global keyboard shortcuts and search trigger
+  useEffect(() => {
     const handleOpenSearchEvent = () => {
       setIsCommandSearchOpen(true);
       setHasOpenedSearch(true);

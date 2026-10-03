@@ -1,4 +1,5 @@
 import { saveThemeColors } from './themeStorage';
+import { getCoverUrl } from './covers';
 
 // Real client-side canvas pixel sampling color extractor for album artwork
 export interface DynamicThemeColors {
@@ -142,7 +143,7 @@ export function hashPalette(str: string): DynamicThemeColors {
 /**
  * Extracts true dominant and vibrant accent colors from artwork using canvas pixel quantization
  */
-export async function extractArtworkColors(coverArtUrl: string): Promise<DynamicThemeColors> {
+export async function extractArtworkColors(coverArtUrl: string, coverKey?: string): Promise<DynamicThemeColors> {
   const defaultPalette: DynamicThemeColors = {
     primary: '#f97316',
     secondary: '#f43f5e',
@@ -163,12 +164,21 @@ export async function extractArtworkColors(coverArtUrl: string): Promise<Dynamic
     textOnAccent: '#ffffff',
   };
 
-  if (!coverArtUrl || typeof window === 'undefined') {
+  let resolvedUrl = coverArtUrl;
+  if (coverKey) {
+    try {
+      const lgUrl = await getCoverUrl(coverKey, 'lg');
+      if (lgUrl) resolvedUrl = lgUrl;
+    } catch {}
+  }
+
+  if (!resolvedUrl || typeof window === 'undefined') {
     return defaultPalette;
   }
 
-  if (colorCache.has(coverArtUrl)) {
-    return colorCache.get(coverArtUrl)!;
+  const cacheKey = coverKey || resolvedUrl;
+  if (colorCache.has(cacheKey)) {
+    return colorCache.get(cacheKey)!;
   }
 
   return new Promise<DynamicThemeColors>((resolve) => {

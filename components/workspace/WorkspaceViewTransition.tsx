@@ -1,160 +1,312 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { motion, TargetAndTransition, Transition } from 'motion/react';
-import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
+import React, { useState, useEffect, useCallback, useRef, createContext, useContext, useLayoutEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
+import { TabId, useNavDirection } from '@/lib/nav/tabs';
+import { resolveScene, SceneCtx, MotionPrefs, Scene } from '@/lib/motion/scenes';
+
+interface StageContextValue {
+  beginChoreography: () => void;
+  isEntering: boolean;
+}
+
+export const StageContext = createContext<StageContextValue>({
+  beginChoreography: () => {},
+  isEntering: false,
+});
+
+export function useStageChoreography() {
+  return useContext(StageContext);
+}
+
+/**
+ * ViewRoot (T13d.3c)
+ * Tiny wrapper component used around view content to execute choreography handshake
+ * with the stage as soon as real content mounts.
+ */
+export function ViewRoot({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  const { beginChoreography } = useStageChoreography();
+
+  useLayoutEffect(() => {
+    beginChoreography();
+  }, [beginChoreography]);
+
+  return <div className={`w-full ${className}`}>{children}</div>;
+}
+
+// Module-level performance history buffer for T13d.4 diagnostics
+export interface NavPerfEntry {
+  tab: string;
+  durationMs: number;
+  timestamp: number;
+}
+export const NAV_PERF_HISTORY: NavPerfEntry[] = [];
+
+/**
+ * Marks navigation start on pointerdown/intent
+ */
+export function markNavStart(tab: string) {
+  if (typeof performance === 'undefined') return;
+  try {
+    performance.mark(`nav:start:${tab}`);
+    performance.mark('nav:start');
+  } catch {}
+}
 
 interface WorkspaceViewTransitionProps {
   viewKey: string;
   children: React.ReactNode;
 }
 
-// Vertical pixel anchor corresponding to the active tab icon on the left sidebar
-const TAB_VERTICAL_ORIGIN_MAP: Record<string, string> = {
-  home: '0px 60px',
-  library: '0px 105px',
-  playlists: '0px 150px',
-  ai_magic: '0px 195px',
-  tagging: '0px 240px',
-  drives: '0px 285px',
-  equalizer: '0px 330px',
-  keys: '0px 375px',
-  offline: '0px 420px',
-  settings: '0px 465px',
-  customizer: '0px 465px',
-};
-
-// Distinct Per-Tab Motion Archetypes tailored to each section's semantic function
-const TAB_SPECIFIC_ANIMATIONS: Record<
-  string,
-  {
-    initial: Record<string, any>;
-    animate: Record<string, any>;
-    transition: Transition;
-  }
-> = {
-  home: {
-    initial: { opacity: 0, y: -12, scale: 0.985 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 380, damping: 28, mass: 0.5 },
-  },
-  library: {
-    initial: { opacity: 0, y: 16, scale: 0.995 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 440, damping: 30, mass: 0.45 },
-  },
-  artists: {
-    initial: { opacity: 0, scale: 0.96, rotate: 0.5, y: 8 },
-    animate: { opacity: 1, scale: 1, rotate: 0, y: 0 },
-    transition: { type: 'spring', stiffness: 370, damping: 27, mass: 0.5 },
-  },
-  playlists: {
-    initial: { opacity: 0, x: -14, rotate: -0.8, scale: 0.98 },
-    animate: { opacity: 1, x: 0, rotate: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 360, damping: 26, mass: 0.5 },
-  },
-  ai_magic: {
-    initial: { opacity: 0, scale: 0.97, filter: 'blur(8px)' },
-    animate: { opacity: 1, scale: 1, filter: 'blur(0px)' },
-    transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] },
-  },
-  tagging: {
-    initial: { opacity: 0, x: 20, scale: 0.99 },
-    animate: { opacity: 1, x: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 410, damping: 28, mass: 0.48 },
-  },
-  drives: {
-    initial: { opacity: 0, y: -18, scale: 0.98 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 390, damping: 27, mass: 0.5 },
-  },
-  equalizer: {
-    initial: { opacity: 0, scale: 0.97, y: 10 },
-    animate: { opacity: 1, scale: 1, y: 0 },
-    transition: { type: 'spring', stiffness: 370, damping: 27, mass: 0.5 },
-  },
-  offline: {
-    initial: { opacity: 0, scale: 1.02, y: 8 },
-    animate: { opacity: 1, scale: 1, y: 0 },
-    transition: { type: 'spring', stiffness: 340, damping: 32, mass: 0.8 },
-  },
-  settings: {
-    initial: { opacity: 0, y: 14, scale: 0.99 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
-  },
-  keys: {
-    initial: { opacity: 0, y: 14, scale: 0.99 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
-  },
-  customizer: {
-    initial: { opacity: 0, y: 14, scale: 0.99 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: 'spring', stiffness: 400, damping: 29, mass: 0.5 },
-  },
-};
+// Module-level persistent scroll positions per tab (T13a.5)
+const tabScrollPositions = new Map<string, number>();
 
 /**
- * WorkspaceViewTransition provides smooth physics-based transitions
- * when navigating between workspace views, with distinct motion personalities per tab.
+ * useStageScroll provides deterministic scroll resetting of the main workspace scroller.
+ * Called immediately inside onExitComplete when the outgoing view finishes unmounting,
+ * guaranteeing the entering view always mounts at the top without visible offset snap (fixing TR-09).
+ */
+export function useStageScroll() {
+  const scrollRef = useRef<HTMLElement | null>(null);
+
+  const resetScroll = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const scrollEl = scrollRef.current || document.getElementById('center-workspace-scroll');
+    if (scrollEl && scrollEl.scrollTop !== 0) {
+      scrollEl.scrollTop = 0;
+    }
+  }, []);
+
+  return { scrollRef, resetScroll };
+}
+
+/**
+ * WorkspaceViewTransition / ViewStage
+ * Orchestrates directional transitions between workspace views with AnimatePresence mode="wait",
+ * direction tracking, lightweight 140ms exit transitions, compositor-only transforms (TR-02/TR-04),
+ * per-tab scroll memory (T13a.5), user archetype overrides (T13a.6), stage choreography handshake (T13d.3c),
+ * and performance instrumentation (T13a.8 & T13d.4).
  */
 export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTransitionProps) {
-  const [customization] = usePlayerStore((s) => s.customization);
-  const physics = useMotionPhysics();
-  const transformOrigin = TAB_VERTICAL_ORIGIN_MAP[viewKey] || '0% 40%';
+  const [
+    { customization, selectedArtistName, selectedPlaylistId },
+  ] = usePlayerStore((s) => ({
+    customization: s.customization,
+    selectedArtistName: s.selectedArtistName,
+    selectedPlaylistId: s.selectedPlaylistId,
+  }));
 
-  const [prevViewKey, setPrevViewKey] = useState(viewKey);
-  const [isAnimating, setIsAnimating] = useState(true);
+  const isReducedMotion = useReducedMotion();
+  const { resetScroll } = useStageScroll();
 
-  if (viewKey !== prevViewKey) {
-    setPrevViewKey(viewKey);
-    setIsAnimating(true);
-  }
+  const tabId = viewKey as TabId;
+  const dir = useNavDirection(tabId);
+  const speed = Math.max(0.25, Math.min(3.0, customization?.animationSpeed ?? 1.0));
 
-  // Pure CSS/Opacity Crossfade Alternative for Low-Spec / Battery-Saver Modes
-  const isBatterySaver = Boolean(customization?.batterySaverPreset || customization?.powerSaverMode);
+  const [isDocumentHidden, setIsDocumentHidden] = useState(false);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisChange = () => {
+      setIsDocumentHidden(document.visibilityState === 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisChange);
+    return () => document.removeEventListener('visibilitychange', handleVisChange);
+  }, []);
 
-  if (isBatterySaver || customization?.reduceMotion) {
-    return (
-      <div
-        key={viewKey}
-        id={`workspace-view-${viewKey}`}
-        className="w-full transition-opacity duration-150 ease-out animate-in fade-in"
-      >
-        {children}
-      </div>
-    );
-  }
-
-  // Distinct Per-Tab Motion Archetype with fallback to global physics preset
-  const tabAnim = TAB_SPECIFIC_ANIMATIONS[viewKey] || {
-    initial: physics.pageTransitionVariants.initial,
-    animate: physics.pageTransitionVariants.animate,
-    transition: physics.pageTransitionVariants.transition,
+  const motionPrefs: MotionPrefs = {
+    reduceMotion: isReducedMotion,
+    powerSaverMode: customization?.powerSaverMode,
+    batterySaverPreset: customization?.batterySaverPreset,
+    enableTransitionAnimations: customization?.enableTransitionAnimations !== false,
+    isDocumentHidden,
+    animationSpeed: speed,
+    pageTransitionArchetype: customization?.pageTransitionArchetype || 'signature',
+    pageTransitionDirection: customization?.pageTransitionDirection || 'horizontal',
   };
 
+  const sceneResult = resolveScene(tabId, motionPrefs);
+  const isCrossfade = sceneResult === 'crossfade';
+  const scene: Scene = isCrossfade ? (null as unknown as Scene) : sceneResult;
+
+  const [origin, setOrigin] = useState<{ x: number; y: number } | undefined>(undefined);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const navBtn = document.getElementById(`nav-tab-${viewKey}`);
+    const stageEl = document.getElementById(`workspace-view-${viewKey}`);
+    if (navBtn && stageEl) {
+      const navRect = navBtn.getBoundingClientRect();
+      const stageRect = stageEl.getBoundingClientRect();
+      if (stageRect.width > 0 && stageRect.height > 0) {
+        const centerX = navRect.left + navRect.width / 2;
+        const centerY = navRect.top + navRect.height / 2;
+        const ox = Math.round(((centerX - stageRect.left) / stageRect.width) * 100);
+        const oy = Math.round(((centerY - stageRect.top) / stageRect.height) * 100);
+        setOrigin({ x: ox, y: oy });
+        return;
+      }
+    }
+    setOrigin({ x: 50, y: 20 });
+  }, [viewKey]);
+
+  const ctx: SceneCtx = { dir, speed, origin };
+
+  const [isEntering, setIsEntering] = useState(true);
+  const [prevViewKey, setPrevViewKey] = useState(viewKey);
+  const lastFiredKeyRef = useRef<string | null>(null);
+
+  // Reset entering state when navigating to a new tab
+  if (viewKey !== prevViewKey) {
+    setPrevViewKey(viewKey);
+    setIsEntering(true);
+  }
+
+  // Remember scroll offset of outgoing tab when navigating
+  useEffect(() => {
+    return () => {
+      if (typeof document !== 'undefined') {
+        const scrollEl = document.getElementById('center-workspace-scroll');
+        if (scrollEl) {
+          tabScrollPositions.set(viewKey, scrollEl.scrollTop);
+        }
+      }
+    };
+  }, [viewKey]);
+
+  // T13d.3c: Handshake function called when real view content mounts
+  const beginChoreography = useCallback(() => {
+    if (lastFiredKeyRef.current === viewKey) return;
+    lastFiredKeyRef.current = viewKey;
+
+    if (typeof performance !== 'undefined') {
+      try {
+        performance.mark(`view:content-ready:${viewKey}`);
+        if (performance.getEntriesByName('nav:start').length > 0) {
+          performance.measure('nav:first-content', 'nav:start', `view:content-ready:${viewKey}`);
+          const measures = performance.getEntriesByName('nav:first-content');
+          const lastMeasure = measures[measures.length - 1];
+          if (lastMeasure) {
+            NAV_PERF_HISTORY.unshift({
+              tab: viewKey,
+              durationMs: Math.round(lastMeasure.duration),
+              timestamp: Date.now(),
+            });
+            if (NAV_PERF_HISTORY.length > 10) {
+              NAV_PERF_HISTORY.pop();
+            }
+          }
+        }
+      } catch {}
+    }
+
+    // Trigger item entering choreography for the scene's duration
+    setIsEntering(true);
+    const enterDurationMs = isCrossfade ? 160 : Math.round((scene?.enterMs || 360) / speed);
+    setTimeout(() => {
+      setIsEntering(false);
+    }, enterDurationMs);
+  }, [viewKey, isCrossfade, scene, speed]);
+
+  // T13a.5: Optional scroll memory restoration for heavy collection tabs (library, artists, playlists)
+  const prevArtistRef = useRef(selectedArtistName);
+  const prevPlaylistRef = useRef(selectedPlaylistId);
+
+  useEffect(() => {
+    const artistChanged = selectedArtistName !== prevArtistRef.current;
+    const playlistChanged = selectedPlaylistId !== prevPlaylistRef.current;
+    prevArtistRef.current = selectedArtistName;
+    prevPlaylistRef.current = selectedPlaylistId;
+
+    if (customization?.restoreTabScroll !== false && ['library', 'artists', 'playlists'].includes(viewKey)) {
+      if (viewKey === 'artists' && artistChanged && selectedArtistName) return;
+      if (viewKey === 'playlists' && playlistChanged && selectedPlaylistId) return;
+
+      const frameId = requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const savedPos = tabScrollPositions.get(viewKey);
+          if (typeof savedPos === 'number' && savedPos > 0) {
+            const scrollEl = document.getElementById('center-workspace-scroll');
+            if (scrollEl) {
+              scrollEl.scrollTop = savedPos;
+            }
+          }
+        });
+      });
+      return () => cancelAnimationFrame(frameId);
+    }
+  }, [viewKey, customization?.restoreTabScroll, selectedArtistName, selectedPlaylistId]);
+
+  // Safety fallback to guarantee data-entering is cleared
+  useEffect(() => {
+    if (!isEntering) return;
+    const expectedDuration = isCrossfade
+      ? 160
+      : Math.round(scene.enterMs / speed) + 80;
+    const timer = setTimeout(() => {
+      setIsEntering(false);
+    }, expectedDuration);
+    return () => clearTimeout(timer);
+  }, [isEntering, isCrossfade, scene, speed, viewKey]);
+
+  // Entrance & Exit animation variants for the stage
+  const enterVariants = isCrossfade
+    ? {
+        initial: { opacity: 0 },
+        animate: { opacity: 1 },
+        transition: { duration: 0.12 },
+      }
+    : scene.enter(ctx);
+
+  const exitVariants = isCrossfade
+    ? {
+        opacity: 0,
+        transition: { duration: 0.12 },
+      }
+    : scene.exit(ctx);
+
+  const sceneId = isCrossfade ? 'crossfade' : scene.id;
+  const perspectiveVal =
+    !isCrossfade && scene.perspective ? `${scene.perspective}px` : undefined;
+
   return (
-    <motion.div
-      key={viewKey}
-      id={`workspace-view-${viewKey}`}
-      initial={tabAnim.initial}
-      animate={tabAnim.animate}
-      transition={tabAnim.transition}
-      onAnimationComplete={() => {
-        setIsAnimating(false);
-      }}
-      className="w-full transform-gpu"
-      style={{
-        transform: 'translate3d(0, 0, 0)',
-        transformOrigin,
-        willChange: isAnimating ? 'transform, opacity' : 'auto',
-        backfaceVisibility: 'hidden',
-      }}
-    >
-      {children}
-    </motion.div>
+    <StageContext.Provider value={{ beginChoreography, isEntering }}>
+      <AnimatePresence
+        mode="wait"
+        initial={false}
+        onExitComplete={() => {
+          resetScroll();
+        }}
+      >
+        <motion.div
+          key={viewKey}
+          id={`workspace-view-${viewKey}`}
+          custom={ctx}
+          initial={enterVariants.initial}
+          animate={enterVariants.animate}
+          exit={exitVariants}
+          transition={enterVariants.transition}
+          onAnimationComplete={() => {
+            beginChoreography();
+          }}
+          data-scene={sceneId}
+          data-entering={isEntering ? 'true' : 'false'}
+          className={`w-full ${!isCrossfade ? `scene-${sceneId}` : 'scene-crossfade'} ${
+            isEntering ? 'overflow-clip max-h-[calc(100dvh-var(--header-h,4rem))]' : ''
+          }`}
+          style={{
+            perspective: perspectiveVal,
+            willChange: isEntering ? 'transform, opacity' : 'auto',
+            '--ox': `${origin?.x ?? 50}%`,
+            '--oy': `${origin?.y ?? 20}%`,
+          } as React.CSSProperties}
+        >
+          {children}
+        </motion.div>
+      </AnimatePresence>
+    </StageContext.Provider>
   );
 }
 
+// Export ViewStage alias as specified in task T13a.4
+export const ViewStage = WorkspaceViewTransition;

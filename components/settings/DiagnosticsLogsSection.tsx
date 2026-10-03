@@ -31,6 +31,8 @@ import { autoFixTrackAudio } from '@/lib/audio/mediaInspector';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
 import { Track } from '@/types/audio';
+import { generateLibraryMemoryReport, LibraryMemoryReport } from '@/lib/debug/libraryReport';
+import { migrateCovers, subscribeCoverMigration, CoverMigrationProgress } from '@/lib/audio/covers';
 
 export function DiagnosticsLogsSection() {
   const [{ tracks }, actions] = usePlayerStore((s) => ({ tracks: s.tracks || [] }));
@@ -50,6 +52,64 @@ export function DiagnosticsLogsSection() {
     canTranscode: boolean;
     testBlob?: Blob;
   } | null>(null);
+
+  // Library Memory Report (T14a.1)
+  const [memoryReport, setMemoryReport] = useState<LibraryMemoryReport | null>(null);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [reportCopied, setReportCopied] = useState(false);
+  const [showReportBreakdown, setShowReportBreakdown] = useState(false);
+
+  // Cover Migration (T14a.3)
+  const [migrationProgress, setMigrationProgress] = useState<CoverMigrationProgress>({
+    current: 0,
+    total: 0,
+    isRunning: false,
+    isDone: false,
+    convertedCount: 0,
+  });
+
+  useEffect(() => {
+    const unsub = subscribeCoverMigration((p) => {
+      setMigrationProgress(p);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleRunMemoryReport = async () => {
+    setIsGeneratingReport(true);
+    try {
+      const report = await generateLibraryMemoryReport(tracks);
+      setMemoryReport(report);
+      setShowReportBreakdown(true);
+      notify.success('Library Memory Report Generated', `Catalog analysis complete (${report.trackCount} songs inspected).`);
+    } catch (err: any) {
+      notify.error('Report Failed', err?.message || 'Could not analyze library memory.');
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  };
+
+  const handleCopyMemoryReport = () => {
+    if (!memoryReport) return;
+    navigator.clipboard.writeText(memoryReport.markdownSummary).then(() => {
+      setReportCopied(true);
+      notify.success('Report Copied', 'Library memory report copied to clipboard.');
+      setTimeout(() => setReportCopied(false), 2000);
+    });
+  };
+
+  const handleRunCoverMigration = async () => {
+    notify.info('Cover Migration Started', 'Optimizing and migrating cover artwork into IndexedDB WebP store...');
+    try {
+      const res = await migrateCovers();
+      notify.success('Cover Migration Completed', `Successfully optimized ${res.migrated} album artworks.`);
+      // Refresh memory report if open
+      const updated = await generateLibraryMemoryReport();
+      setMemoryReport(updated);
+    } catch (err: any) {
+      notify.error('Migration Failed', err?.message || 'Could not complete cover migration.');
+    }
+  };
 
   useEffect(() => {
     const unsub = playbackDiagnostics.subscribe((newLogs) => {

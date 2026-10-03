@@ -5,9 +5,11 @@ import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { Music } from 'lucide-react';
 import { isTauri } from '@/lib/native/desktopBridge';
+import { useCoverUrl } from '@/lib/audio/covers';
 
 export interface ArtworkImageProps {
   src?: string | null;
+  coverKey?: string | null;
   alt: string;
   width?: number;
   height?: number;
@@ -41,9 +43,11 @@ function getDeterministicColors(seed: string) {
  * Production-Grade Artwork Image component with Next.js Image optimization,
  * true container-fill mode, native lazy loading, dynamic src change reset,
  * desktop proxy bypass, and high-fidelity procedural vinyl/gradient backup.
+ * Resolves optimized coverKey from IndexedDB covers store (T14a.3).
  */
 export function ArtworkImage({
   src,
+  coverKey,
   alt,
   width,
   height,
@@ -58,16 +62,27 @@ export function ArtworkImage({
   const [hasError, setHasError] = useState(false);
   const [useProxyFallback, setUseProxyFallback] = useState(false);
 
+  // Determine requested thumbnail size: sm for <= 160px or non-fill small, lg for large display
+  const targetDim = Math.max(width || 0, height || 0);
+  const requestedSize = (fill && !width) || targetDim > 160 ? 'lg' : 'sm';
+
+  const { url: resolvedCoverUrl } = useCoverUrl(
+    coverKey ? { coverKey, coverArt: src || undefined } : null,
+    requestedSize
+  );
+
+  const activeSrc = coverKey && resolvedCoverUrl ? resolvedCoverUrl : src;
+
   // Automatically reset error states whenever the image source changes
   useEffect(() => {
     setHasError(false);
     setUseProxyFallback(false);
-  }, [src]);
+  }, [activeSrc]);
 
   const procedural = useMemo(() => getDeterministicColors(alt || 'Music'), [alt]);
 
   // If no source or error occurred after fallback attempts, render styled procedural placeholder
-  if (!src || hasError) {
+  if (!activeSrc || hasError) {
     return (
       <div
         className={cn(
@@ -97,21 +112,21 @@ export function ArtworkImage({
 
   // Handle data URLs, blob URLs, SVG data URLs, Tauri asset protocol, or direct local file URLs
   const isDirectImg =
-    src.startsWith('data:') ||
-    src.startsWith('blob:') ||
-    src.startsWith('asset:') ||
-    src.startsWith('file:') ||
-    src.includes('asset.localhost') ||
-    src.startsWith('/') ||
-    src.includes(':\\');
+    activeSrc.startsWith('data:') ||
+    activeSrc.startsWith('blob:') ||
+    activeSrc.startsWith('asset:') ||
+    activeSrc.startsWith('file:') ||
+    activeSrc.includes('asset.localhost') ||
+    activeSrc.startsWith('/') ||
+    activeSrc.includes(':\\');
 
   const effectiveSrc = useProxyFallback && !isDirectImg
-    ? `/api/remote/image-proxy?url=${encodeURIComponent(src)}`
-    : src;
+    ? `/api/remote/image-proxy?url=${encodeURIComponent(activeSrc)}`
+    : activeSrc;
 
   const handleImageError = () => {
     // Only attempt server proxy on web if not in Tauri/desktop and not already direct img
-    if (!useProxyFallback && !isDirectImg && src.startsWith('http') && !isTauri()) {
+    if (!useProxyFallback && !isDirectImg && activeSrc.startsWith('http') && !isTauri()) {
       setUseProxyFallback(true);
     } else {
       setHasError(true);
@@ -140,7 +155,7 @@ export function ArtworkImage({
     return (
       <div className={cn('relative block h-full w-full overflow-hidden select-none', containerClassName)}>
         <Image
-          src={src}
+          src={activeSrc}
           alt={alt}
           fill
           priority={priority}
@@ -186,7 +201,7 @@ export function ArtworkImage({
       style={{ width: `${targetW}px`, height: `${targetH}px` }}
     >
       <Image
-        src={src}
+        src={activeSrc}
         alt={alt}
         width={targetW}
         height={targetH}

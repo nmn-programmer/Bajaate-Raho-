@@ -31,6 +31,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { animIndex } from '@/lib/motion/stagger';
 import {
   Sparkles,
   Play,
@@ -553,7 +554,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
       {hasNoKeysConfigured && <AiKeyRequiredCard featureName="Playlist Studio curation features" />}
 
       {/* Main Prompt Studio Input Block */}
-      <div className="rounded-3xl border border-border/80 bg-gradient-to-b from-card/85 via-card/75 to-card/90 p-4 sm:p-6 backdrop-blur-xl shadow-xl space-y-4">
+      <div data-anim="hero" className="rounded-3xl border border-border/80 bg-gradient-to-b from-card/85 via-card/75 to-card/90 p-4 sm:p-6 backdrop-blur-xl shadow-xl space-y-4">
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-foreground">
@@ -576,10 +577,12 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
           <span className="text-[11px] font-extrabold uppercase text-muted-foreground/80 flex-shrink-0 flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-amber-400" /> Presets:
           </span>
-          {PRESET_CHIPS.map((chip) => (
+          {PRESET_CHIPS.map((chip, chipIdx) => (
             <button
               key={chip}
               type="button"
+              data-anim="chip"
+              style={animIndex(chipIdx)}
               onClick={() => setPrompt(chip)}
               className="flex-shrink-0 px-3.5 py-1.5 rounded-full border border-border/80 bg-card/60 hover:bg-primary/15 hover:border-primary/50 text-xs font-medium text-muted-foreground hover:text-foreground transition-all active:scale-95 shadow-sm"
             >

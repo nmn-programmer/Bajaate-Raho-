@@ -2,7 +2,18 @@ import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, AiModelConfig, KeyFai
 import { notify } from '@/lib/toast';
 
 const DB_NAME = 'bajaate_raho_db_v1';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
+
+export interface CoverStoreEntry {
+  key: string; // `${coverKey}:${size}`
+  coverKey: string;
+  size: 'sm' | 'lg';
+  blob: Blob;
+  mime: string;
+  w: number;
+  h: number;
+  createdAt: number;
+}
 
 export class AudioStorageDB {
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -67,6 +78,13 @@ export class AudioStorageDB {
             smartStore.createIndex('title', 'title', { unique: false });
             smartStore.createIndex('timestamp', 'timestamp', { unique: false });
           }
+
+          // T14a.2: Optimized Cover Art Store (key = `${coverKey}:${size}`)
+          if (!db.objectStoreNames.contains('covers')) {
+            const coversStore = db.createObjectStore('covers', { keyPath: 'key' });
+            coversStore.createIndex('coverKey', 'coverKey', { unique: false });
+            coversStore.createIndex('size', 'size', { unique: false });
+          }
         };
 
         request.onsuccess = () => resolve(request.result);
@@ -100,7 +118,7 @@ export class AudioStorageDB {
         artist: track.artist || 'Unknown Artist',
         duration: (typeof track.duration === 'number' && isFinite(track.duration) && track.duration > 0)
           ? Math.round(track.duration * 10) / 10
-          : 180,
+          : 0, // T14a.4: 0 = unknown duration (no false 180s rewriting)
       };
       store.put(cleanTrack);
     }
@@ -126,7 +144,7 @@ export class AudioStorageDB {
             artist: t.artist || 'Unknown Artist',
             duration: (typeof t.duration === 'number' && isFinite(t.duration) && t.duration > 0)
               ? Math.round(t.duration * 10) / 10
-              : 180,
+              : 0, // T14a.4: 0 = unknown duration
           }));
         resolve(sanitized);
       };
@@ -142,7 +160,7 @@ export class AudioStorageDB {
       artist: track.artist || 'Unknown Artist',
       duration: (typeof track.duration === 'number' && isFinite(track.duration) && track.duration > 0)
         ? Math.round(track.duration * 10) / 10
-        : 180,
+        : 0, // T14a.4: 0 = unknown duration
     };
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -233,8 +251,9 @@ export class AudioStorageDB {
       await this.evictOldestCachedTracks(cachedKeys.length - this.MAX_CACHED_TRACKS + 1);
     }
 
-    // Automatically mark local files as permanent so they are never evicted
+    // Automatically mark local files as permanent and verified so they are never evicted or deleted
     const permanentFlag = isPermanent || trackId.startsWith('local-file-') || !sourceUrl;
+    const verifiedFlag = verified || permanentFlag || trackId.startsWith('local-file-');
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -245,7 +264,7 @@ export class AudioStorageDB {
           blob,
           cachedAt: Date.now(),
           sourceUrl: sourceUrl || null,
-          verified,
+          verified: verifiedFlag,
           isPermanent: permanentFlag,
         });
         request.onsuccess = () => resolve();
@@ -309,12 +328,11 @@ export class AudioStorageDB {
       request.onsuccess = () => {
         const result = request.result;
         if (result && result.blob) {
+          const isLocal = Boolean(result.isPermanent || trackId.startsWith('local-file-') || !result.sourceUrl);
           resolve({
             blob: result.blob,
             sourceUrl: typeof result.sourceUrl === 'string' ? result.sourceUrl : null,
-            // Legacy entries (cached before this field existed) have `verified === undefined`.
-            // Treat those as untrusted rather than silently assuming they're fine.
-            verified: result.verified === true,
+            verified: result.verified === true || isLocal,
           });
         } else {
           resolve(null);
@@ -347,9 +365,8 @@ export class AudioStorageDB {
   }
 
   // One-time migration helper: returns the trackIds of cached audio blobs that are
-  // NOT marked `verified: true` (legacy entries from before provenance tracking, or
-  // ones written by a fallback chain that never confirmed it fetched the right
-  // track's audio). Reads only the small metadata fields, not the blob bytes.
+  // NOT marked `verified: true` (legacy entries from before provenance tracking).
+  // CRITICAL: NEVER returns local files or permanent tracks.
   async getUnverifiedCachedTrackIds(): Promise<string[]> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -357,8 +374,12 @@ export class AudioStorageDB {
       const store = tx.objectStore('audioBlobs');
       const request = store.getAll();
       request.onsuccess = () => {
-        const rows = (request.result as Array<{ trackId: string; verified?: boolean }>) || [];
-        resolve(rows.filter((r) => r.verified !== true).map((r) => r.trackId));
+        const rows = (request.result as Array<{ trackId: string; verified?: boolean; isPermanent?: boolean }>) || [];
+        resolve(
+          rows
+            .filter((r) => r.verified !== true && !r.isPermanent && !r.trackId?.startsWith('local-file-'))
+            .map((r) => r.trackId)
+        );
       };
       request.onerror = () => reject(request.error);
     });
@@ -573,19 +594,73 @@ export class AudioStorageDB {
     });
   }
 
-  // --- Persistent Queue & Left-Off Session Methods ---
-  async saveQueueState(data: { queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string }): Promise<void> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('appConfig', 'readwrite');
-      const store = tx.objectStore('appConfig');
-      const request = store.put({ key: 'player_queue_state', value: data });
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+  // --- Persistent Queue & Left-Off Session Methods (T14a.5 — Slim Queue Persistence v2) ---
+  private queueSaveDebounceTimer: NodeJS.Timeout | null = null;
+
+  async saveQueueState(data: {
+    queue: Track[];
+    libraryTrackIds?: Set<string> | string[];
+    currentTrackId: string | null;
+    currentTime?: number;
+    activeTab?: string;
+    savedAt?: string;
+  }): Promise<void> {
+    if (this.queueSaveDebounceTimer) {
+      clearTimeout(this.queueSaveDebounceTimer);
+    }
+
+    return new Promise((resolve) => {
+      this.queueSaveDebounceTimer = setTimeout(async () => {
+        try {
+          const db = await this.getDB();
+          const librarySet = data.libraryTrackIds
+            ? (data.libraryTrackIds instanceof Set ? data.libraryTrackIds : new Set(data.libraryTrackIds))
+            : null;
+
+          const queueIds: string[] = [];
+          const extras: Record<string, Track> = {};
+
+          for (const track of data.queue || []) {
+            if (!track || !track.id) continue;
+            queueIds.push(track.id);
+            // If track is not part of the main library catalog, store as extra
+            if (!librarySet || !librarySet.has(track.id)) {
+              extras[track.id] = track;
+            }
+          }
+
+          const slimPayload = {
+            v: 2,
+            queueIds,
+            currentTrackId: data.currentTrackId,
+            currentTime: data.currentTime || 0,
+            activeTab: data.activeTab,
+            savedAt: data.savedAt || new Date().toISOString(),
+            extras,
+          };
+
+          const tx = db.transaction('appConfig', 'readwrite');
+          const store = tx.objectStore('appConfig');
+          store.put({ key: 'player_queue_state', value: slimPayload });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      }, 400); // 400ms trailing debounce
     });
   }
 
-  async getQueueState(): Promise<{ queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string } | null> {
+  async getQueueState(): Promise<{
+    v?: number;
+    queue?: Track[];
+    queueIds?: string[];
+    currentTrackId: string | null;
+    currentTime?: number;
+    activeTab?: string;
+    savedAt?: string;
+    extras?: Record<string, Track>;
+  } | null> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('appConfig', 'readonly');
@@ -759,6 +834,23 @@ export class AudioStorageDB {
       reqBlobs.onsuccess = () => { cachedTrackIds = (reqBlobs.result as string[]) || []; };
 
       tx.oncomplete = () => {
+        let hydratedQueueState = queueState;
+        if (queueState) {
+          if (Array.isArray(queueState.queueIds)) {
+            const trackMap = new Map((tracks || []).map((t) => [t.id, t]));
+            const extras = queueState.extras || {};
+            const hydratedQueue: Track[] = queueState.queueIds
+              .map((id: string) => trackMap.get(id) || extras[id])
+              .filter((t: Track | undefined): t is Track => Boolean(t));
+            hydratedQueueState = {
+              ...queueState,
+              queue: hydratedQueue,
+            };
+          } else if (!Array.isArray(queueState.queue)) {
+            hydratedQueueState = null;
+          }
+        }
+
         resolve({
           isInitialized,
           apiKeyConfig,
@@ -769,7 +861,7 @@ export class AudioStorageDB {
           cachedTrackIds,
           audioSettings,
           customizationSettings,
-          queueState,
+          queueState: hydratedQueueState,
           localFolders,
         });
       };
@@ -961,6 +1053,141 @@ export class AudioStorageDB {
       return new Promise((resolve, reject) => {
         const tx = db.transaction('smartIdCache', 'readonly');
         const store = tx.objectStore('smartIdCache');
+        const request = store.count();
+        request.onsuccess = () => resolve(request.result || 0);
+        request.onerror = () => resolve(0);
+      });
+    } catch {
+      return 0;
+    }
+  }
+
+  // --- Optimized Cover Store Methods (T14a.2) ---
+  async saveCoverEntry(entry: CoverStoreEntry): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('covers', 'readwrite');
+      const store = tx.objectStore('covers');
+      const request = store.put(entry);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveCoverEntries(entries: CoverStoreEntry[]): Promise<void> {
+    if (!entries.length) return;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('covers', 'readwrite');
+      const store = tx.objectStore('covers');
+      for (const entry of entries) {
+        store.put(entry);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getCoverEntry(key: string): Promise<CoverStoreEntry | null> {
+    if (!key) return null;
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('covers')) return null;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('covers', 'readonly');
+        const store = tx.objectStore('covers');
+        const request = store.get(key);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async getCoverBlob(coverKey: string, size: 'sm' | 'lg' = 'sm'): Promise<Blob | null> {
+    if (!coverKey) return null;
+    const key = `${coverKey}:${size}`;
+    const entry = await this.getCoverEntry(key);
+    if (entry && entry.blob) {
+      return entry.blob;
+    }
+    // Fallback if requested size is sm but only lg is available or vice-versa
+    if (size === 'sm') {
+      const lgEntry = await this.getCoverEntry(`${coverKey}:lg`);
+      if (lgEntry && lgEntry.blob) return lgEntry.blob;
+    } else {
+      const smEntry = await this.getCoverEntry(`${coverKey}:sm`);
+      if (smEntry && smEntry.blob) return smEntry.blob;
+    }
+    return null;
+  }
+
+  async hasCover(coverKey: string, size?: 'sm' | 'lg'): Promise<boolean> {
+    if (!coverKey) return false;
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('covers')) return false;
+      return new Promise((resolve) => {
+        const tx = db.transaction('covers', 'readonly');
+        const store = tx.objectStore('covers');
+        if (size) {
+          const request = store.get(`${coverKey}:${size}`);
+          request.onsuccess = () => resolve(Boolean(request.result));
+          request.onerror = () => resolve(false);
+        } else {
+          const index = store.index('coverKey');
+          const request = index.get(coverKey);
+          request.onsuccess = () => resolve(Boolean(request.result));
+          request.onerror = () => resolve(false);
+        }
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async deleteCover(coverKey: string): Promise<void> {
+    if (!coverKey) return;
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('covers')) return;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('covers', 'readwrite');
+        const store = tx.objectStore('covers');
+        store.delete(`${coverKey}:sm`);
+        store.delete(`${coverKey}:lg`);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (err) {
+      console.warn('deleteCover error:', err);
+    }
+  }
+
+  async clearCovers(): Promise<void> {
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('covers')) return;
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('covers', 'readwrite');
+        const store = tx.objectStore('covers');
+        const request = store.clear();
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    } catch (err) {
+      console.warn('clearCovers error:', err);
+    }
+  }
+
+  async getCoversCount(): Promise<number> {
+    try {
+      const db = await this.getDB();
+      if (!db.objectStoreNames.contains('covers')) return 0;
+      return new Promise((resolve) => {
+        const tx = db.transaction('covers', 'readonly');
+        const store = tx.objectStore('covers');
         const request = store.count();
         request.onsuccess = () => resolve(request.result || 0);
         request.onerror = () => resolve(0);

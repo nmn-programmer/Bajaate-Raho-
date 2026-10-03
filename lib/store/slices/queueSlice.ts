@@ -18,7 +18,10 @@ export function flushPersistQueue() {
     queuePersistTimeout = null;
   }
   if (pendingQueueStateToPersist) {
-    const toSave = pendingQueueStateToPersist;
+    const toSave = {
+      ...pendingQueueStateToPersist,
+      libraryTrackIds: new Set(globalState.tracks.map((t) => t.id)),
+    };
     pendingQueueStateToPersist = null;
     audioStorage.saveQueueState(toSave).catch(silentCatch);
   }

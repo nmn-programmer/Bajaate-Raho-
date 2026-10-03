@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { DEFAULT_EQ_PRESETS, EQ_FREQUENCIES } from '@/lib/audio/audioEngine';
 import { notify } from '@/lib/toast';
+import { animIndex } from '@/lib/motion/stagger';
 import {
   Sliders,
   Volume2,
@@ -93,6 +94,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
       {/* Gain Value Badge */}
       <button
         type="button"
+        data-anim="label"
         onDoubleClick={handleDoubleClick}
         onClick={() => {}}
         title="Double-click to reset band to 0dB"
@@ -142,17 +144,19 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         {/* 0dB Center Reference Line */}
         <div className="absolute top-1/2 left-0 right-0 h-[1.5px] bg-slate-700/80 -translate-y-1/2 pointer-events-none z-10" />
 
-        {/* Dynamic Center Fill (up for boost, down for cut) */}
+        {/* Dynamic Center Fill (up for boost, down for cut) - T13c.4: animate fill only */}
         {isPositive && (
           <div
+            data-anim="band-fill"
             className="absolute bottom-1/2 left-0.5 right-0.5 rounded-t-full bg-gradient-to-t from-orange-500/40 to-orange-500 transition-all pointer-events-none"
-            style={{ height: `${fillHeightPercent}%` }}
+            style={{ height: `${fillHeightPercent}%`, ...animIndex(idx) }}
           />
         )}
         {isNegative && (
           <div
+            data-anim="band-fill"
             className="absolute top-1/2 left-0.5 right-0.5 rounded-b-full bg-gradient-to-b from-pink-500/40 to-pink-500 transition-all pointer-events-none"
-            style={{ height: `${fillHeightPercent}%` }}
+            style={{ height: `${fillHeightPercent}%`, ...animIndex(idx) }}
           />
         )}
 
@@ -186,10 +190,10 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
       </button>
 
       {/* Frequency Label */}
-      <span className="text-2xs sm:text-[11px] font-mono font-bold text-slate-300">
+      <span data-anim="label" className="text-2xs sm:text-[11px] font-mono font-bold text-slate-300">
         {freqLabel}
       </span>
-      <span className="text-2xs font-mono text-slate-500 -mt-1 hidden sm:block">
+      <span data-anim="label" className="text-2xs font-mono text-slate-500 -mt-1 hidden sm:block">
         Hz
       </span>
     </motion.div>
@@ -476,7 +480,7 @@ export function EqualizerView() {
         </div>
 
         {/* Real-time Visual Curve SVG with Bézier Spline */}
-        <div className="relative rounded-xl bg-slate-950/90 p-2 sm:p-3 border border-slate-800/80 overflow-hidden shadow-inner">
+        <div data-anim="curve" className="relative rounded-xl bg-slate-950/90 p-2 sm:p-3 border border-slate-800/80 overflow-hidden shadow-inner">
           <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-20 sm:h-24 overflow-visible">
             <defs>
               <linearGradient id="eqSmoothGradient" x1="0" y1="0" x2="0" y2="1">
