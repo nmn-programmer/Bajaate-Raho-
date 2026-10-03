@@ -7,6 +7,7 @@
 
 import { verifyTrackWithItunes, verifyTrackWithDeezer } from '@/lib/audio/catalogVerification';
 import { searchLrclibWithArtistVerification } from '@/lib/audio/lyricsService';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 export interface SongCandidate {
   id: string;
@@ -83,7 +84,7 @@ export async function resolveSongCandidates(params: {
       : rawQuery || currentTitle || '';
     
     if (itunesTerm) {
-      const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(itunesTerm)}&entity=song&limit=4`;
+      const itunesUrl = `https://itunes.apple.com/search?term=${safeEncodeURIComponent(itunesTerm)}&entity=song&limit=4`;
       const res = await fetch(itunesUrl, { signal: AbortSignal.timeout(4000) });
       if (res.ok) {
         const data = await res.json();
@@ -118,7 +119,7 @@ export async function resolveSongCandidates(params: {
         ? `${currentArtist} ${currentTitle}`
         : rawQuery;
       if (deezerTerm) {
-        const deezerUrl = `https://api.deezer.com/search?q=${encodeURIComponent(deezerTerm)}&limit=3`;
+        const deezerUrl = `https://api.deezer.com/search?q=${safeEncodeURIComponent(deezerTerm)}&limit=3`;
         const res = await fetch(deezerUrl, { signal: AbortSignal.timeout(4000) });
         if (res.ok) {
           const data = await res.json();

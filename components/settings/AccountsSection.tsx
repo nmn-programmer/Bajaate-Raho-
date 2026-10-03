@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 import { Dialog } from '@/components/ui';
 import { checkKey } from '@/lib/ai/gemini/keyCheck';
 import { ModelSummaryCard } from '@/components/ai/model-picker';
@@ -96,7 +97,7 @@ export function AccountsSection() {
   };
 
   const handleExportKeys = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(apiKeyConfig, null, 2));
+    const dataStr = 'data:text/json;charset=utf-8,' + safeEncodeURIComponent(JSON.stringify(apiKeyConfig, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
     downloadAnchor.setAttribute('download', `bajaate-raho-keys-${new Date().toISOString().split('T')[0]}.json`);

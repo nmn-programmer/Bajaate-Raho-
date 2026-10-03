@@ -9,6 +9,7 @@ import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import { extractAudioMetadata, parseLrcLyrics } from '@/lib/audio/tagParser';
 import { notify } from '@/lib/toast';
 import { globalState, updateState } from '@/lib/store/core';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 export interface MediaHealthDiagnostic {
   trackId: string;
@@ -455,7 +456,7 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
     // 3. If remote stream URL or proxy route
     if (!originalBlob && track.url && (track.url.startsWith('http') || track.url.startsWith('/'))) {
       try {
-        const fetchUrl = track.url.startsWith('/') ? track.url : `/api/stream?url=${encodeURIComponent(track.url)}`;
+        const fetchUrl = track.url.startsWith('/') ? track.url : `/api/stream?url=${safeEncodeURIComponent(track.url)}`;
         const res = await fetch(fetchUrl);
         if (res.ok) {
           originalBlob = await res.blob();

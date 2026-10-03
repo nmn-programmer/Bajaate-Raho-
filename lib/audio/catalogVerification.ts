@@ -4,6 +4,8 @@
  * with standardized ±3.0s duration-window matching and cross-source consensus scoring.
  */
 
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+
 export interface VerifiedTrackMatch {
   source: string;
   title: string;
@@ -43,7 +45,7 @@ export async function verifyTrackWithItunes(
 
   try {
     const queryTerm = queryArtist ? `${queryArtist.trim()} ${queryTitle.trim()}` : queryTitle.trim();
-    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
+    const itunesUrl = `https://itunes.apple.com/search?term=${safeEncodeURIComponent(
       queryTerm
     )}&entity=song&limit=5`;
 
@@ -132,7 +134,7 @@ export async function verifyTrackWithDeezer(
   try {
     const queryTerm = queryArtist ? `${queryArtist.trim()} ${queryTitle.trim()}` : queryTitle.trim();
     const deezerRes = await fetch(
-      `https://api.deezer.com/search?q=${encodeURIComponent(queryTerm)}&limit=4`,
+      `https://api.deezer.com/search?q=${safeEncodeURIComponent(queryTerm)}&limit=4`,
       { signal: AbortSignal.timeout(5000) }
     );
 

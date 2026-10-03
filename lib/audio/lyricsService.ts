@@ -5,6 +5,7 @@
  */
 
 import { areArtistsFuzzyEqual } from './catalogVerification';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 export interface LrclibTrack {
   id: number;
@@ -45,9 +46,9 @@ export async function searchLrclibWithArtistVerification(
   // 1. Primary lookup: Exact artist & title via /api/get
   if (cleanArtist && cleanTitle) {
     try {
-      const getUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
+      const getUrl = `https://lrclib.net/api/get?artist_name=${safeEncodeURIComponent(
         cleanArtist
-      )}&track_name=${encodeURIComponent(cleanTitle)}${
+      )}&track_name=${safeEncodeURIComponent(cleanTitle)}${
         currentDurationSec && currentDurationSec > 0
           ? `&duration=${Math.round(currentDurationSec)}`
           : ''
@@ -84,7 +85,7 @@ export async function searchLrclibWithArtistVerification(
     if (!q || q.length < 2) continue;
     try {
       const searchRes = await fetch(
-        `https://lrclib.net/api/search?q=${encodeURIComponent(q.trim())}`,
+        `https://lrclib.net/api/search?q=${safeEncodeURIComponent(q.trim())}`,
         {
           headers: {
             'User-Agent': 'BajaateRahoAudioIdentifier/2.5 (https://github.com/bajaate-raho)',

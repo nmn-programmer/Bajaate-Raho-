@@ -10,6 +10,8 @@ import { extractId3Metadata } from '@/lib/audio/tagParser';
 /**
  * Common junk noise regex patterns found in filenames, YouTube titles, and legacy rips
  */
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+
 export const NOISE_PATTERNS: Array<{ regex: RegExp; label: string }> = [
   { regex: /\[(?:official\s*)?(?:music\s*)?video\]/gi, label: '[Official Video]' },
   { regex: /\((?:official\s*)?(?:music\s*)?video\)/gi, label: '(Official Video)' },
@@ -471,7 +473,12 @@ export function md5(str: string): string {
   }
 
   // Convert to utf-8 bytes
-  const utf8Str = unescape(encodeURIComponent(str));
+  let utf8Str = '';
+  try {
+    utf8Str = unescape(safeEncodeURIComponent(str));
+  } catch {
+    utf8Str = String(str || '');
+  }
   return binl2hex(binlMD5(rstr2binl(utf8Str), utf8Str.length * 8));
 }
 

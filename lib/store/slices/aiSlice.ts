@@ -5,6 +5,7 @@ import { audioEngine } from '@/lib/audio/audioEngine';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
 import { globalState, updateState } from '../core';
 import { runEnrichTask } from '@/lib/ai/tasks/enrich';
@@ -46,9 +47,9 @@ export const aiActions = {
       // 1. Integrated Lyric Resolution: Query LRCLIB API if lyrics not already resolved
       if (!lrcText && targetTitle) {
         try {
-          const lrclibUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
+          const lrclibUrl = `https://lrclib.net/api/get?artist_name=${safeEncodeURIComponent(
             targetArtist || ''
-          )}&track_name=${encodeURIComponent(targetTitle)}${
+          )}&track_name=${safeEncodeURIComponent(targetTitle)}${
             targetDuration > 0 ? `&duration=${Math.round(targetDuration)}` : ''
           }`;
 

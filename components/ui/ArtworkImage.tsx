@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Music } from 'lucide-react';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { useCoverUrl } from '@/lib/audio/covers';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 export interface ArtworkImageProps {
   src?: string | null;
@@ -121,7 +122,7 @@ export function ArtworkImage({
     activeSrc.includes(':\\');
 
   const effectiveSrc = useProxyFallback && !isDirectImg
-    ? `/api/remote/image-proxy?url=${encodeURIComponent(activeSrc)}`
+    ? `/api/remote/image-proxy?url=${safeEncodeURIComponent(activeSrc)}`
     : activeSrc;
 
   const handleImageError = () => {

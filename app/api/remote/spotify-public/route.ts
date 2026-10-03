@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, getClientIp, getSecureCorsHeaders } from '@/lib/server/security';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 /**
  * Spotify Public Web Guest Token & Search Proxy
@@ -80,7 +81,7 @@ export async function GET(req: NextRequest) {
       }
 
       const searchRes = await fetch(
-        `https://api.spotify.com/v1/search?type=track&limit=5&q=${encodeURIComponent(q)}`,
+        `https://api.spotify.com/v1/search?type=track&limit=5&q=${safeEncodeURIComponent(q)}`,
         {
           headers: {
             Authorization: `Bearer ${activeToken}`,

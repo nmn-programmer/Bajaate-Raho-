@@ -1,4 +1,5 @@
 import { appFetch } from '@/lib/net/appFetch';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 export type GeminiErrorKind =
   | 'no_key'
@@ -198,7 +199,7 @@ export async function geminiGenerate(req: GeminiRequest): Promise<GeminiResult> 
   }
 
   const cleanModel = req.model.trim().replace(/^models\//, '');
-  const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(cleanModel)}:generateContent`;
+  const url = `${GEMINI_API_BASE}/models/${safeEncodeURIComponent(cleanModel)}:generateContent`;
 
   const makePayload = (withThinking: boolean) => {
     const generationConfig: Record<string, unknown> = {};
@@ -350,7 +351,7 @@ export async function geminiGetModel(
   }
 
   const cleanId = modelId.trim().replace(/^models\//, '');
-  const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(cleanId)}`;
+  const url = `${GEMINI_API_BASE}/models/${safeEncodeURIComponent(cleanId)}`;
 
   let res: Response;
   try {

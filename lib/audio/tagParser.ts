@@ -2,6 +2,7 @@
 import { Track, TrackMetadata, SyncedLyricLine } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
   if (!lrcText) return [];
@@ -923,7 +924,7 @@ export function generateProceduralCoverArt(title: string, artist: string): strin
     <text x="250" y="445" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="rgba(255,255,255,0.95)" text-anchor="middle" letter-spacing="3">${initials}</text>
   </svg>`;
 
-  const result = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  const result = `data:image/svg+xml;utf8,${safeEncodeURIComponent(svg)}`;
 
   if (proceduralArtCache.size >= MAX_PROCEDURAL_CACHE) {
     const oldest = proceduralArtCache.keys().next().value;
@@ -1294,7 +1295,7 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
       } else {
         // Fetch via server image proxy to bypass CORS
         try {
-          const proxyRes = await fetch(`/api/remote/image-proxy?url=${encodeURIComponent(coverArtUrl)}`);
+          const proxyRes = await fetch(`/api/remote/image-proxy?url=${safeEncodeURIComponent(coverArtUrl)}`);
           if (proxyRes.ok) {
             const imgBlob = await proxyRes.blob();
             imageMime = imgBlob.type || 'image/jpeg';

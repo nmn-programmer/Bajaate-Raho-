@@ -22,6 +22,7 @@ import {
 } from './normalization';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 import { runLyricsVideoSearchTask } from '@/lib/ai/tasks/lyricsVideoSearch';
 
 // Guest token cache for Spotify
@@ -198,7 +199,7 @@ export async function querySpotifyPublic(
     // Attempt direct search if token exists
     if (token) {
       try {
-        const searchUrl = `https://api.spotify.com/v1/search?type=track&limit=5&q=${encodeURIComponent(
+        const searchUrl = `https://api.spotify.com/v1/search?type=track&limit=5&q=${safeEncodeURIComponent(
           queryTerm
         )}`;
 
@@ -220,7 +221,7 @@ export async function querySpotifyPublic(
     if (items.length === 0) {
       try {
         const proxyRes = await fetch(
-          `/api/remote/spotify-public?action=search&q=${encodeURIComponent(
+          `/api/remote/spotify-public?action=search&q=${safeEncodeURIComponent(
             cleanA ? `${cleanA} ${cleanT}` : cleanT
           )}`,
           { signal: AbortSignal.timeout(4500) }
@@ -315,7 +316,7 @@ export async function queryItunesPublic(
     const cleanA = (artist || '').trim();
     const queryTerm = cleanA ? `${cleanA} ${cleanT}` : cleanT;
 
-    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
+    const itunesUrl = `https://itunes.apple.com/search?term=${safeEncodeURIComponent(
       queryTerm
     )}&entity=song&limit=5`;
 
@@ -428,7 +429,7 @@ export async function queryMusicBrainz(
       ? `recording:"${cleanT}" AND artist:"${cleanA}"`
       : `recording:"${cleanT}"`;
 
-    const url = `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(
+    const url = `https://musicbrainz.org/ws/2/recording/?query=${safeEncodeURIComponent(
       queryParam
     )}&fmt=json&limit=3`;
 
@@ -720,7 +721,7 @@ export async function resolveSyncedLyricsStage4(
   // 2. Search fallback via https://lrclib.net/api/search
   try {
     const q = cleanArtist ? `${cleanArtist} ${cleanTitle}` : cleanTitle;
-    const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+    const res = await fetch(`https://lrclib.net/api/search?q=${safeEncodeURIComponent(q)}`, {
       headers: {
         'User-Agent': 'BajaateRahoSmartIdentifier/3.0 (https://github.com/bajaate-raho)',
       },
