@@ -5,8 +5,10 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { getAlbumsAggregate, getArtistsAggregate, getLibraryMetrics } from '@/lib/store/libraryIndex';
+import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { motion, AnimatePresence } from 'motion/react';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
+import { PageShell, PageHeader, SectionHeader, EmptyState, Button, IconButton } from '@/components/ui';
 import {
   Play,
   Pause,
@@ -76,7 +78,7 @@ export function HomeView() {
   const [selectedMixCategory, setSelectedMixCategory] = useState<string>('all');
   const [pinMenuPlaylistId, setPinMenuPlaylistId] = useState<string | null>(null);
 
-  // 1. Calculate time-of-day greeting dynamically
+  // 1. Calculate time-of-day greeting dynamically (aligned to minute boundary, visibility aware)
   useEffect(() => {
     const updateGreeting = () => {
       const hour = new Date().getHours();
@@ -108,8 +110,17 @@ export function HomeView() {
     };
 
     updateGreeting();
-    const interval = setInterval(updateGreeting, 60000);
-    return () => clearInterval(interval);
+    let cleanupInterval: (() => void) | null = null;
+    const msToNextMinute = 60000 - (Date.now() % 60000);
+    const initialTimer = setTimeout(() => {
+      updateGreeting();
+      cleanupInterval = setVisibleInterval(updateGreeting, 60000);
+    }, msToNextMinute);
+
+    return () => {
+      clearTimeout(initialTimer);
+      if (cleanupInterval) cleanupInterval();
+    };
   }, []);
 
   // 2. Extract Pinned Playlists
@@ -333,7 +344,7 @@ export function HomeView() {
   const reduceMotion = Boolean(customization?.reduceMotion);
 
   return (
-    <div id="home-view-container" className="w-full space-y-8 pb-16 select-none">
+    <PageShell id="home-view-container" className="space-y-8 pb-16">
       {/* Hidden File Input for Add Files CTA */}
       <input
         type="file"
@@ -347,67 +358,67 @@ export function HomeView() {
       {/* ========================================================================= */}
       {/* 1. TOP DYNAMIC GREETING & ATMOSPHERIC HERO BAR                            */}
       {/* ========================================================================= */}
-      <motion.div
-        initial={reduceMotion ? {} : { opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/95 via-slate-900/80 to-slate-950/95 p-5 sm:p-7 shadow-2xl backdrop-blur-2xl"
-      >
-        {/* Ambient Top Glow Orbs */}
-        <div className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-orange-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-rose-500/20 blur-3xl" />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
-          {/* Greeting Text & Dynamic Time Icon */}
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-tr from-orange-500/20 to-rose-500/20 border border-orange-500/30 text-orange-400 shadow-md">
-                {currentTimeGreeting.icon === 'sun' && <Sun className="h-4.5 w-4.5 animate-spin-slow" />}
-                {currentTimeGreeting.icon === 'sunset' && <Sunset className="h-4.5 w-4.5" />}
-                {currentTimeGreeting.icon === 'moon' && <Moon className="h-4.5 w-4.5" />}
-                {currentTimeGreeting.icon === 'sparkles' && <Sparkles className="h-4.5 w-4.5" />}
-              </div>
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
-                  {currentTimeGreeting.greeting}, <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">Listener</span>
-                </h1>
-              </div>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
-              {currentTimeGreeting.subtext} • <span className="text-slate-300 font-semibold">{tracks.length} lossless tracks</span> ready in your local library.
-            </p>
-          </div>
-
-          {/* Quick Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <button
+      <PageHeader
+        variant="hero"
+        icon={
+          <>
+            {currentTimeGreeting.icon === 'sun' && <Sun className="h-4.5 w-4.5 animate-spin-slow" />}
+            {currentTimeGreeting.icon === 'sunset' && <Sunset className="h-4.5 w-4.5" />}
+            {currentTimeGreeting.icon === 'moon' && <Moon className="h-4.5 w-4.5" />}
+            {currentTimeGreeting.icon === 'sparkles' && <Sparkles className="h-4.5 w-4.5" />}
+          </>
+        }
+        title={
+          <>
+            {currentTimeGreeting.greeting},{' '}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-400 to-pink-500">
+              Listener
+            </span>
+          </>
+        }
+        subtitle={
+          <>
+            {currentTimeGreeting.subtext} ·{' '}
+            <span className="text-slate-300 font-semibold tabular-nums">{tracks.length} lossless tracks</span> ready in your local library.
+          </>
+        }
+        actions={
+          <>
+            <Button
               id="home-btn-shuffle-all"
+              type="button"
+              variant="accent"
+              size="md"
               onClick={handleShufflePlayAll}
               disabled={tracks.length === 0}
-              className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-orange-500/25 hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
+              leftIcon={<Shuffle className="h-4 w-4" />}
             >
-              <Shuffle className="h-4 w-4" />
               <span>Shuffle Play All</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
+              variant="purple"
+              size="md"
               onClick={() => actions.setActiveTab('ai_magic')}
-              className="flex items-center gap-1.5 rounded-2xl border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-purple-300 hover:text-white transition-all active:scale-95 shadow-sm"
+              leftIcon={<Sparkles className="h-4 w-4 text-purple-300" />}
             >
-              <Sparkles className="h-4 w-4 text-purple-400" />
               <span>AI Mood Magic</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 rounded-2xl border border-slate-700/80 bg-slate-800/80 hover:bg-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-200 hover:text-white transition-all active:scale-95 shadow-sm hidden md:flex"
+              leftIcon={<FolderPlus className="h-4 w-4 text-orange-400" />}
+              className="hidden md:inline-flex"
             >
-              <FolderPlus className="h-4 w-4 text-orange-400" />
               <span>Add Audio Files</span>
-            </button>
-          </div>
-        </div>
-      </motion.div>
+            </Button>
+          </>
+        }
+      />
 
       {/* ========================================================================= */}
       {/* 3-STEP GUIDED ONBOARDING SETUP CARD (When library is empty)               */}
@@ -453,18 +464,22 @@ export function HomeView() {
               </div>
 
               <div className="flex flex-wrap gap-2 pt-2">
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 min-w-[110px] rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-2 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95 text-center cursor-pointer"
+                  className="flex-1 min-w-[110px]"
                 >
                   Browse Files
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => actions.importDeviceMusicFolder()}
-                  className="flex-1 min-w-[110px] rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white transition-all active:scale-95 text-center cursor-pointer"
+                  className="flex-1 min-w-[110px]"
                 >
                   Scan Folder
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -486,12 +501,14 @@ export function HomeView() {
               </div>
 
               <div className="pt-2">
-                <button
+                <Button
+                  variant="success"
+                  size="sm"
+                  fullWidth
                   onClick={() => actions.setActiveTab('drives')}
-                  className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-bold text-emerald-300 transition-all active:scale-95 text-center cursor-pointer"
                 >
                   Connect Drive / Cloud
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -513,12 +530,14 @@ export function HomeView() {
               </div>
 
               <div className="pt-2">
-                <button
+                <Button
+                  variant="purple"
+                  size="sm"
+                  fullWidth
                   onClick={() => actions.setActiveTab('ai_magic')}
-                  className="w-full rounded-xl border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-3 py-2 text-xs font-bold text-purple-300 transition-all active:scale-95 text-center cursor-pointer"
                 >
                   Explore AI Magic
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -606,31 +625,27 @@ export function HomeView() {
 
         {/* Pinned Playlists Shelf */}
         {pinnedPlaylists.length === 0 ? (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center sm:text-left">
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-400">
-                <Pin className="h-6 w-6" />
+          <EmptyState
+            compact
+            icon={<Pin className="h-5 w-5" />}
+            title="No Pinned Playlists Yet"
+            description="Pin your favorite playlists to keep them docked right at the top of your Home screen for instant 1-tap playback."
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {playlists.slice(0, 2).map((pl) => (
+                  <Button
+                    key={pl.id}
+                    variant="soft"
+                    size="sm"
+                    leftIcon={<Pin className="h-3 w-3" />}
+                    onClick={() => actions.togglePinPlaylist(pl.id)}
+                  >
+                    Pin &ldquo;{pl.name}&rdquo;
+                  </Button>
+                ))}
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-white">No Pinned Playlists Yet</h3>
-                <p className="text-xs text-slate-400">
-                  Pin your favorite playlists to keep them docked right at the top of your Home screen for instant 1-tap playback.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {playlists.slice(0, 2).map((pl) => (
-                <button
-                  key={pl.id}
-                  onClick={() => actions.togglePinPlaylist(pl.id)}
-                  className="flex items-center gap-1.5 rounded-xl border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-bold text-orange-300 hover:bg-orange-500/20 transition-all"
-                >
-                  <Pin className="h-3 w-3" />
-                  <span>Pin &ldquo;{pl.name}&rdquo;</span>
-                </button>
-              ))}
-            </div>
-          </div>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
             {pinnedPlaylists.map((pl) => {
@@ -702,7 +717,7 @@ export function HomeView() {
 
                         <button
                           onClick={() => actions.togglePinPlaylist(pl.id)}
-                          className="ml-auto text-slate-500 hover:text-slate-300 p-1 rounded-md transition-colors"
+                          className="ml-auto text-slate-500 hover:text-slate-300 p-1 rounded-lg transition-colors"
                           title="Unpin from Home"
                         >
                           <PinOff className="h-3 w-3" />
@@ -786,12 +801,12 @@ export function HomeView() {
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     {spotlightTrack.bpm && (
-                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-2xs font-mono text-slate-300">
+                      <span className="rounded-lg bg-slate-800 px-2 py-0.5 text-2xs font-mono text-slate-300">
                         {spotlightTrack.bpm} BPM
                       </span>
                     )}
                     {spotlightTrack.energy !== undefined && (
-                      <span className="rounded-md bg-orange-500/10 text-orange-300 px-2 py-0.5 text-2xs font-bold">
+                      <span className="rounded-lg bg-orange-500/10 text-orange-300 px-2 py-0.5 text-2xs font-bold">
                         {spotlightTrack.energy}% Energy
                       </span>
                     )}
@@ -803,63 +818,64 @@ export function HomeView() {
             {/* Playback Controls & Utility Actions */}
             <div className="relative z-10 pt-5 mt-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <button
+                <Button
+                  variant="accent"
+                  size="sm"
                   onClick={() => handlePlayTrack(spotlightTrack)}
-                  className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-lg shadow-orange-500/30 hover:brightness-110 active:scale-95 transition-all"
-                >
-                  {isPlaying && currentTrack?.id === spotlightTrack.id ? (
-                    <>
+                  leftIcon={
+                    isPlaying && currentTrack?.id === spotlightTrack.id ? (
                       <Pause className="h-4 w-4 fill-current" />
-                      <span>Pause</span>
-                    </>
-                  ) : (
-                    <>
+                    ) : (
                       <Play className="h-4 w-4 fill-current ml-0.5" />
-                      <span>Play Now</span>
-                    </>
-                  )}
-                </button>
+                    )
+                  }
+                >
+                  <span>{isPlaying && currentTrack?.id === spotlightTrack.id ? 'Pause' : 'Play Now'}</span>
+                </Button>
 
-                <button
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => {
                     actions.addToQueue(spotlightTrack);
                     notify.success('Added to Queue', spotlightTrack.title);
                   }}
-                  className="flex items-center gap-1.5 rounded-2xl bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-all"
+                  leftIcon={<ListMusic className="h-3.5 w-3.5 text-orange-400" />}
                 >
-                  <ListMusic className="h-3.5 w-3.5 text-orange-400" />
                   <span>Queue Next</span>
-                </button>
+                </Button>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => actions.toggleFavorite(spotlightTrack.id)}
-                  className={`p-2 rounded-xl border transition-all ${
-                    spotlightTrack.isFavorite
-                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-400'
-                      : 'border-slate-800 bg-slate-800/60 text-slate-400 hover:text-white'
-                  }`}
+                <IconButton
+                  size="sm"
+                  variant={spotlightTrack.isFavorite ? 'danger' : 'ghost'}
+                  aria-label={spotlightTrack.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
                   title={spotlightTrack.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                  onClick={() => actions.toggleFavorite(spotlightTrack.id)}
                 >
                   <Heart className={`h-4 w-4 ${spotlightTrack.isFavorite ? 'fill-current' : ''}`} />
-                </button>
+                </IconButton>
 
-                <button
-                  onClick={() => actions.openAddToPlaylistModal(spotlightTrack)}
-                  className="p-2 rounded-xl border border-slate-800 bg-slate-800/60 text-slate-400 hover:text-orange-400 hover:border-orange-500/40 transition-all"
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Add to Playlist"
                   title="Add to Playlist"
+                  onClick={() => actions.openAddToPlaylistModal(spotlightTrack)}
                 >
                   <FolderPlus className="h-4 w-4" />
-                </button>
+                </IconButton>
 
-                <button
-                  onClick={() => actions.openSongAssistant(spotlightTrack)}
-                  className="p-2 rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-all"
+                <IconButton
+                  size="sm"
+                  variant="soft"
+                  aria-label="Smart Identifier (Metadata & Lyrics)"
                   title="Smart Identifier (Metadata & Lyrics)"
+                  onClick={() => actions.openSongAssistant(spotlightTrack)}
                 >
                   <Sparkles className="h-4 w-4" />
-                </button>
+                </IconButton>
               </div>
             </div>
           </motion.div>
@@ -874,21 +890,19 @@ export function HomeView() {
             spotlightTrack ? 'lg:col-span-7' : 'lg:col-span-12'
           } flex flex-col justify-between space-y-3.5`}
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-orange-400" />
-              <h2 className="text-base font-extrabold text-white tracking-tight">
-                Jump Back In (History & Recents)
-              </h2>
-            </div>
-            <button
-              onClick={() => actions.setActiveTab('library')}
-              className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
-            >
-              <span>View Library</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <SectionHeader
+            icon={<Clock className="h-4 w-4" />}
+            title="Jump Back In (History & Recents)"
+            action={
+              <button
+                onClick={() => actions.setActiveTab('library')}
+                className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
+              >
+                <span>View Library</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            }
+          />
 
           {/* Quick-Jump Compact Tile Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1040,30 +1054,30 @@ export function HomeView() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => handlePlayMix(mix.tracks, mix.title, true)}
-                      className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Shuffle ${mix.title}`}
                       title="Shuffle Mix"
+                      onClick={() => handlePlayMix(mix.tracks, mix.title, true)}
                     >
                       <Shuffle className="h-3.5 w-3.5" />
-                    </button>
+                    </IconButton>
 
-                    <button
+                    <Button
+                      variant="primary"
+                      size="xs"
                       onClick={() => handlePlayMix(mix.tracks, mix.title, false)}
-                      className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition-all shadow-md shadow-orange-500/20 active:scale-95"
-                    >
-                      {isPlayingThisMix ? (
-                        <>
+                      leftIcon={
+                        isPlayingThisMix ? (
                           <Pause className="h-3.5 w-3.5 fill-current" />
-                          <span>Pause</span>
-                        </>
-                      ) : (
-                        <>
+                        ) : (
                           <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
-                          <span>Play Mix</span>
-                        </>
-                      )}
-                    </button>
+                        )
+                      }
+                    >
+                      <span>{isPlayingThisMix ? 'Pause' : 'Play Mix'}</span>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -1083,25 +1097,20 @@ export function HomeView() {
           transition={{ duration: 0.5, delay: 0.3 }}
           className="lg:col-span-7 space-y-3.5 rounded-3xl border border-slate-800/90 bg-slate-900/80 p-5 sm:p-6 shadow-xl"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4.5 w-4.5 text-orange-400" />
-              <div>
-                <h2 className="text-base font-black text-white tracking-tight">
-                  Most Played / Top Tracks
-                </h2>
-                <p className="text-xs text-slate-400">Ranked by your total session play counts</p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => handlePlayMix(topPlayedTracks, 'Top Played Tracks')}
-              className="flex items-center gap-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 px-3 py-1.5 text-xs font-bold text-orange-300 transition-colors"
-            >
-              <Play className="h-3 w-3 fill-current" />
-              <span>Play All</span>
-            </button>
-          </div>
+          <SectionHeader
+            icon={<TrendingUp className="h-4.5 w-4.5" />}
+            title="Most Played / Top Tracks"
+            description="Ranked by your total session play counts"
+            action={
+              <button
+                onClick={() => handlePlayMix(topPlayedTracks, 'Top Played Tracks')}
+                className="flex items-center gap-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 px-3 py-1.5 text-xs font-bold text-orange-300 transition-colors"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>Play All</span>
+              </button>
+            }
+          />
 
           <div className="space-y-1.5">
             {topPlayedTracks.slice(0, 6).map((track, index) => {
@@ -1156,27 +1165,33 @@ export function HomeView() {
                       {track.playCount || 1} plays
                     </span>
 
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
+                      aria-label={track.isFavorite ? `Remove ${track.title} from favorites` : `Favorite ${track.title}`}
+                      title="Favorite"
                       onClick={(e) => {
                         e.stopPropagation();
                         actions.toggleFavorite(track.id);
                       }}
-                      className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
-                      title="Favorite"
+                      className="hover:text-rose-400"
                     >
                       <Heart className={`h-3.5 w-3.5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-                    </button>
+                    </IconButton>
 
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Add ${track.title} to playlist`}
+                      title="Add to Playlist"
                       onClick={(e) => {
                         e.stopPropagation();
                         actions.openAddToPlaylistModal(track);
                       }}
-                      className="p-1 text-slate-500 hover:text-orange-400 transition-colors"
-                      title="Add to Playlist"
+                      className="hover:text-orange-400"
                     >
                       <FolderPlus className="h-3.5 w-3.5" />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               );
@@ -1191,26 +1206,21 @@ export function HomeView() {
           transition={{ duration: 0.5, delay: 0.35 }}
           className="lg:col-span-5 space-y-3.5 rounded-3xl border border-slate-800/90 bg-slate-900/80 p-5 sm:p-6 shadow-xl flex flex-col justify-between"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Heart className="h-4.5 w-4.5 text-rose-500 fill-rose-500" />
-              <div>
-                <h2 className="text-base font-black text-white tracking-tight">
-                  Favorite Songs
-                </h2>
-                <p className="text-xs text-slate-400">{favoriteTracks.length} liked tracks</p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => handlePlayMix(favoriteTracks, 'Favorites')}
-              disabled={favoriteTracks.length === 0}
-              className="flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 px-3 py-1.5 text-xs font-bold text-rose-300 transition-colors disabled:opacity-50"
-            >
-              <Play className="h-3 w-3 fill-current" />
-              <span>Play All</span>
-            </button>
-          </div>
+          <SectionHeader
+            icon={<Heart className="h-4.5 w-4.5 text-rose-500 fill-rose-500" />}
+            title="Favorite Songs"
+            description={`${favoriteTracks.length} liked tracks`}
+            action={
+              <button
+                onClick={() => handlePlayMix(favoriteTracks, 'Favorites')}
+                disabled={favoriteTracks.length === 0}
+                className="flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 px-3 py-1.5 text-xs font-bold text-rose-300 transition-colors disabled:opacity-50"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>Play All</span>
+              </button>
+            }
+          />
 
           <div className="space-y-2">
             {favoriteTracks.length === 0 ? (
@@ -1270,21 +1280,19 @@ export function HomeView() {
         transition={{ duration: 0.5, delay: 0.4 }}
         className="space-y-4"
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkle className="h-4.5 w-4.5 text-orange-400" />
-            <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
-              Recently Added Songs
-            </h2>
-          </div>
-          <button
-            onClick={() => actions.setActiveTab('library')}
-            className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
-          >
-            <span>See All</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <SectionHeader
+          icon={<Sparkle className="h-4.5 w-4.5" />}
+          title="Recently Added Songs"
+          action={
+            <button
+              onClick={() => actions.setActiveTab('library')}
+              className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
+            >
+              <span>See All</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          }
+        />
 
         {/* Recently Added Track Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
@@ -1341,14 +1349,10 @@ export function HomeView() {
           transition={{ duration: 0.5, delay: 0.45 }}
           className="lg:col-span-7 space-y-3.5"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Disc className="h-4.5 w-4.5 text-orange-400" />
-              <h2 className="text-base font-extrabold text-white tracking-tight">
-                Albums in Your Vault
-              </h2>
-            </div>
-          </div>
+          <SectionHeader
+            icon={<Disc className="h-4.5 w-4.5" />}
+            title="Albums in Your Vault"
+          />
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {albumsList.slice(0, 6).map((album) => (
@@ -1387,22 +1391,20 @@ export function HomeView() {
           transition={{ duration: 0.5, delay: 0.5 }}
           className="lg:col-span-5 space-y-3.5"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <User className="h-4.5 w-4.5 text-orange-400" />
-              <h2 className="text-base font-extrabold text-white tracking-tight">
-                Top Artists
-              </h2>
-            </div>
-            <button
-              onClick={() => actions.openArtist()}
-              className="text-xs font-bold text-orange-400 hover:text-orange-300 flex items-center gap-1 transition-colors group cursor-pointer"
-              title="View all artists and discographies"
-            >
-              <span>All Artists</span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-            </button>
-          </div>
+          <SectionHeader
+            icon={<User className="h-4.5 w-4.5" />}
+            title="Top Artists"
+            action={
+              <button
+                onClick={() => actions.openArtist()}
+                className="text-xs font-bold text-orange-400 hover:text-orange-300 flex items-center gap-1 transition-colors group cursor-pointer"
+                title="View all artists and discographies"
+              >
+                <span>All Artists</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </button>
+            }
+          />
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {artistsList.slice(0, 6).map((artist) => (
@@ -1463,20 +1465,22 @@ export function HomeView() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => actions.setActiveTab('equalizer')}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:text-white transition-colors"
+              leftIcon={<Sliders className="h-3.5 w-3.5 text-cyan-400" />}
             >
-              <Sliders className="h-3.5 w-3.5 text-cyan-400" />
               <span>Equalizer DSP</span>
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="success"
+              size="sm"
               onClick={() => actions.setActiveTab('offline')}
-              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+              leftIcon={<CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
             >
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
               <span>Offline Vault</span>
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -1507,6 +1511,6 @@ export function HomeView() {
           </div>
         </div>
       </motion.section>
-    </div>
+    </PageShell>
   );
 }

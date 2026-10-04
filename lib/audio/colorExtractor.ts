@@ -146,9 +146,9 @@ export function hashPalette(str: string): DynamicThemeColors {
  */
 export async function extractArtworkColors(coverArtUrl: string, coverKey?: string): Promise<DynamicThemeColors> {
   const defaultPalette: DynamicThemeColors = {
-    primary: '#f97316',
+    primary: 'var(--accent, #f97316)',
     secondary: '#f43f5e',
-    tertiary: '#fb923c',
+    tertiary: 'var(--accent-strong, #fb923c)',
     tertiaryRgb: '251, 146, 60',
     glow: 'rgba(249, 115, 22, 0.45)',
     glowIntense: 'rgba(249, 115, 22, 0.85)',
@@ -160,7 +160,7 @@ export async function extractArtworkColors(coverArtUrl: string, coverKey?: strin
     border: 'rgba(249, 115, 22, 0.32)',
     borderActive: 'rgba(249, 115, 22, 0.70)',
     scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
-    scrollbarThumbHover: '#f97316',
+    scrollbarThumbHover: 'var(--accent, #f97316)',
     scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
     textOnAccent: '#ffffff',
   };

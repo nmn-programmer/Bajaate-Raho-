@@ -39,7 +39,7 @@ function HeaderFallback({ subtitleWidth = 'w-72', titleWidth = 'w-56' }: { subti
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <SkeletonBlock className="h-5 w-5 rounded-lg shrink-0 opacity-60" />
-          <SkeletonBlock className={`h-5 ${titleWidth} rounded-md`} />
+          <SkeletonBlock className={`h-5 ${titleWidth} rounded-lg`} />
         </div>
         <SkeletonBlock className={`h-3 ${subtitleWidth} rounded opacity-50`} />
       </div>

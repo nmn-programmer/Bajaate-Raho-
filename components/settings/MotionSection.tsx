@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Switch, SettingRow, Button, SegmentedControl } from '@/components/ui';
 import { useMotionPhysics, PHYSICS_PRESETS, BOOT_ANIMATION_ARCHETYPES, PAGE_TRANSITION_ARCHETYPES } from '@/lib/hooks/useMotionPhysics';
 import { ArtworkMotionMode, PageTransitionArchetype } from '@/types/audio';
 import { TABS, TabId } from '@/lib/nav/tabs';
@@ -79,23 +80,20 @@ export function MotionSection() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant={!customization.reduceMotion ? 'primary' : 'secondary'}
+              size="sm"
               onClick={() =>
                 actions.setCustomization({
                   reduceMotion: !customization.reduceMotion,
                 })
               }
               aria-pressed={!customization.reduceMotion}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer shadow-md ${
-                !customization.reduceMotion
-                  ? 'bg-orange-500 hover:bg-orange-400 text-white shadow-orange-500/25 ring-2 ring-orange-400/40'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
-              }`}
+              leftIcon={<Zap className="h-4 w-4" />}
             >
-              <Zap className="h-4 w-4" />
               <span>{!customization.reduceMotion ? 'Animations Active' : 'Motion Reduced'}</span>
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -105,7 +103,7 @@ export function MotionSection() {
             <div className="flex items-center gap-2">
               <Gauge className="h-4 w-4 text-orange-400" />
               <span className="text-xs font-bold text-white">Global Animation Rate & Speed Multiplier</span>
-              <span className="text-xs font-mono font-bold text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded-md border border-orange-500/20">
+              <span className="text-xs font-mono font-bold text-orange-400 bg-orange-500/10 px-2 py-0.5 rounded-lg border border-orange-500/20">
                 {speed.toFixed(2)}x
               </span>
             </div>
@@ -116,18 +114,16 @@ export function MotionSection() {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
             {speedOptions.map((opt) => (
-              <button
+              <Button
                 key={opt.value}
                 type="button"
+                size="sm"
+                variant={Math.abs(speed - opt.value) < 0.05 ? 'soft' : 'secondary'}
                 onClick={() => actions.setCustomization({ animationSpeed: opt.value })}
-                className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-center ${
-                  Math.abs(speed - opt.value) < 0.05
-                    ? 'border-orange-500 bg-orange-500/20 text-white font-bold shadow-md shadow-orange-500/10'
-                    : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-white hover:border-slate-700'
-                }`}
+                className="w-full"
               >
                 {opt.label}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -159,7 +155,7 @@ export function MotionSection() {
                 key={item.id}
                 type="button"
                 onClick={() => actions.setCustomization({ pageTransitionArchetype: item.id })}
-                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                className={`focus-ring hit-44 p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                   isSelected
                     ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
                     : 'border-slate-800/80 bg-slate-950/60 text-slate-400 hover:text-white hover:border-slate-700'
@@ -184,47 +180,41 @@ export function MotionSection() {
               <p className="text-xs font-bold text-white">Motion Intensity Profile</p>
               <p className="text-2xs text-slate-400">Calibrates transition duration and dynamic kinetic pacing</p>
             </div>
-            <div className="flex items-center gap-1.5">
-              {[
-                { label: 'Calm 0.75×', value: 0.75 },
-                { label: 'Normal 1.0×', value: 1.0 },
-                { label: 'Lively 1.25×', value: 1.25 },
-              ].map((lvl) => {
-                const isActive = Math.abs((customization.animationSpeed ?? 1.0) - lvl.value) < 0.08;
-                return (
-                  <button
-                    key={lvl.value}
-                    type="button"
-                    onClick={() => actions.setCustomization({ animationSpeed: lvl.value })}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                      isActive
-                        ? 'border-orange-500 bg-orange-500 text-slate-950 font-bold shadow-sm'
-                        : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {lvl.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="Motion Intensity Profile"
+              value={
+                Math.abs((customization.animationSpeed ?? 1.0) - 0.75) < 0.08
+                  ? '0.75'
+                  : Math.abs((customization.animationSpeed ?? 1.0) - 1.25) < 0.08
+                  ? '1.25'
+                  : '1.0'
+              }
+              onChange={(val) => actions.setCustomization({ animationSpeed: parseFloat(val) })}
+              options={[
+                { label: 'Calm 0.75×', value: '0.75' },
+                { label: 'Normal 1.0×', value: '1.0' },
+                { label: 'Lively 1.25×', value: '1.25' },
+              ]}
+            />
           </div>
 
           {/* Scroll Memory Toggle (T13a.5) */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-slate-800/70 bg-slate-950/60 mt-3">
-            <div>
-              <p className="text-xs font-bold text-white">Remember Tab Scroll Offset</p>
-              <p className="text-2xs text-slate-400">
-                Maintains reading position when toggling between Audio Library, Artists, and Playlists
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-restore-tab-scroll"
-              checked={customization.restoreTabScroll !== false}
-              onChange={(e) => actions.setCustomization({ restoreTabScroll: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            className="mt-3"
+            title="Remember Tab Scroll Offset"
+            description="Maintains reading position when toggling between Audio Library, Artists, and Playlists"
+            control={
+              <Switch
+                id="pref-restore-tab-scroll"
+                size="sm"
+                aria-label="Remember Tab Scroll Offset"
+                checked={customization.restoreTabScroll !== false}
+                onCheckedChange={(checked) => actions.setCustomization({ restoreTabScroll: checked })}
+              />
+            }
+          />
 
           {/* 11-Tile Page Transitions Signature Preview Grid (T13c.8) */}
           <div className="pt-4 border-t border-slate-800/70 space-y-3">
@@ -239,13 +229,14 @@ export function MotionSection() {
                 </p>
               </div>
               {previewTab && (
-                <button
+                <Button
                   type="button"
+                  size="xs"
+                  variant="secondary"
                   onClick={() => setPreviewTab(null)}
-                  className="text-2xs text-slate-400 hover:text-white px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900"
                 >
                   Stop Preview
-                </button>
+                </Button>
               )}
             </div>
 
@@ -263,7 +254,7 @@ export function MotionSection() {
                       setPreviewTab(tab.id);
                       setPreviewKey((k) => k + 1);
                     }}
-                    className={`relative aspect-[4/3] rounded-xl border p-2.5 flex flex-col justify-between text-left transition-all overflow-hidden cursor-pointer ${
+                    className={`focus-ring hit-44 relative aspect-[4/3] rounded-xl border p-2.5 flex flex-col justify-between text-left transition-all overflow-hidden cursor-pointer ${
                       isPlaying
                         ? 'border-orange-500 bg-slate-950 ring-1 ring-orange-500/50 shadow-lg'
                         : 'border-slate-800/90 bg-slate-950/70 hover:border-slate-700 hover:bg-slate-900/60'
@@ -335,7 +326,7 @@ export function MotionSection() {
           <button
             type="button"
             onClick={() => actions.setCustomization({ artworkMotionMode: 'vinyl_spin' })}
-            className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+            className={`focus-ring hit-44 p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
               artworkMode === 'vinyl_spin'
                 ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
                 : 'border-slate-800/80 bg-slate-950/60 text-slate-400 hover:text-white'
@@ -356,7 +347,7 @@ export function MotionSection() {
           <button
             type="button"
             onClick={() => actions.setCustomization({ artworkMotionMode: 'static' })}
-            className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+            className={`focus-ring hit-44 p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
               artworkMode === 'static'
                 ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
                 : 'border-slate-800/80 bg-slate-950/60 text-slate-400 hover:text-white'
@@ -381,12 +372,12 @@ export function MotionSection() {
             <p className="text-xs font-bold text-white">Turntable Inertia Deceleration on Pause</p>
             <p className="text-2xs text-slate-400">Simulates physical turntable motor coasting to a stop rather than halting abruptly</p>
           </div>
-          <input
-            type="checkbox"
+          <Switch
             id="pref-enable-vinyl-inertia"
+            size="sm"
+            aria-label="Turntable Inertia Deceleration on Pause"
             checked={customization.enableVinylInertia !== false}
-            onChange={(e) => actions.setCustomization({ enableVinylInertia: e.target.checked })}
-            className="cursor-pointer accent-orange-500 h-4 w-4"
+            onCheckedChange={(checked) => actions.setCustomization({ enableVinylInertia: checked })}
           />
         </div>
       </div>
@@ -403,32 +394,34 @@ export function MotionSection() {
               Official startup ceremony featuring physical vinyl gravitational drop, tonearm swing, and acoustic ripples.
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="secondary"
             onClick={() => {
               sessionStorage.removeItem('bajaate_boot_seen');
               window.location.reload();
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950/80 text-xs font-semibold text-slate-300 hover:text-white hover:border-slate-700 transition-colors cursor-pointer"
+            leftIcon={<Eye className="h-3.5 w-3.5 text-orange-400" />}
           >
-            <Eye className="h-3.5 w-3.5 text-orange-400" />
             <span>Replay Boot Sequence</span>
-          </button>
+          </Button>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70">
-          <div>
-            <p className="text-xs font-bold text-white">Enable Startup Splash Ceremony</p>
-            <p className="text-2xs text-slate-400">Plays the Vinyl Needle Drop animation when loading the app</p>
-          </div>
-          <input
-            type="checkbox"
-            id="pref-enable-boot-anim"
-            checked={customization.enableBootAnimation !== false}
-            onChange={(e) => actions.setCustomization({ enableBootAnimation: e.target.checked })}
-            className="cursor-pointer accent-orange-500 h-4 w-4"
-          />
-        </div>
+        <SettingRow
+          variant="compact"
+          title="Enable Startup Splash Ceremony"
+          description="Plays the Vinyl Needle Drop animation when loading the app"
+          control={
+            <Switch
+              id="pref-enable-boot-anim"
+              size="sm"
+              aria-label="Enable Startup Splash Ceremony"
+              checked={customization.enableBootAnimation !== false}
+              onCheckedChange={(checked) => actions.setCustomization({ enableBootAnimation: checked })}
+            />
+          }
+        />
       </div>
 
       {/* Granular Animation Scopes */}
@@ -445,49 +438,52 @@ export function MotionSection() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {/* Spring Micro-Interactions */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Spring Button Micro-Physics</p>
-              <p className="text-2xs text-slate-400">Tactile tap scale & hover lift</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-spring-physics"
-              checked={isAnimationsEnabled}
-              onChange={(e) => actions.setCustomization({ enableSpringPhysics: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="Spring Button Micro-Physics"
+            description="Tactile tap scale & hover lift"
+            control={
+              <Switch
+                id="pref-enable-spring-physics"
+                size="sm"
+                aria-label="Spring Button Micro-Physics"
+                checked={isAnimationsEnabled}
+                onCheckedChange={(checked) => actions.setCustomization({ enableSpringPhysics: checked })}
+              />
+            }
+          />
 
           {/* Fluid Tab Indicator */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Sliding Tab Transitions</p>
-              <p className="text-2xs text-slate-400">Liquid layoutId position slide</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-tab-indicator"
-              checked={customization.enableTabSlidingIndicator !== false}
-              onChange={(e) => actions.setCustomization({ enableTabSlidingIndicator: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="Sliding Tab Transitions"
+            description="Liquid layoutId position slide"
+            control={
+              <Switch
+                id="pref-enable-tab-indicator"
+                size="sm"
+                aria-label="Sliding Tab Transitions"
+                checked={customization.enableTabSlidingIndicator !== false}
+                onCheckedChange={(checked) => actions.setCustomization({ enableTabSlidingIndicator: checked })}
+              />
+            }
+          />
 
           {/* Kinetic Staggered Lists */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Kinetic List Cascading</p>
-              <p className="text-2xs text-slate-400">Staggered spring entry for tracks</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-kinetic-lists"
-              checked={customization.enableKineticLists !== false}
-              onChange={(e) => actions.setCustomization({ enableKineticLists: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="Kinetic List Cascading"
+            description="Staggered spring entry for tracks"
+            control={
+              <Switch
+                id="pref-enable-kinetic-lists"
+                size="sm"
+                aria-label="Kinetic List Cascading"
+                checked={customization.enableKineticLists !== false}
+                onCheckedChange={(checked) => actions.setCustomization({ enableKineticLists: checked })}
+              />
+            }
+          />
         </div>
       </div>
 
@@ -578,7 +574,7 @@ export function MotionSection() {
                     key={tab}
                     type="button"
                     onClick={() => setPlaygroundTab(tab)}
-                    className={`relative flex-1 py-1.5 text-[11px] font-bold capitalize transition-colors cursor-pointer text-center ${
+                    className={`focus-ring hit-44 relative flex-1 py-1.5 text-[11px] font-bold capitalize transition-colors cursor-pointer text-center ${
                       isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >

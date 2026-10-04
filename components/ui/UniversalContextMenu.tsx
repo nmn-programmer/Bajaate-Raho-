@@ -329,6 +329,7 @@ export function UniversalContextMenu() {
     return (
       <div
         ref={menuRef}
+        role="menu"
         style={{ top: `${menuState.y}px`, left: `${menuState.x}px` }}
         className="fixed z-70 w-60 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
       >
@@ -353,8 +354,9 @@ export function UniversalContextMenu() {
         <div className="space-y-0.5">
           <button
             type="button"
+            role="menuitem"
             onClick={handlePlayNow}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
           >
             <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
             <span className="font-medium">Play {count > 1 ? `(${count})` : 'Now'}</span>
@@ -362,8 +364,9 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={handlePlayNext}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-amber-500/20 hover:text-amber-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-amber-500/20 hover:text-amber-300 transition-colors text-left"
           >
             <CornerDownRight className="h-3.5 w-3.5 text-amber-400" />
             <span className="font-medium">Play Next</span>
@@ -371,8 +374,9 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={handleAddToQueue}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <ListPlus className="h-3.5 w-3.5 text-cyan-400" />
             <span className="font-medium">Add to Queue</span>
@@ -380,8 +384,9 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={handleReplaceQueue}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
           >
             <ListRestart className="h-3.5 w-3.5 text-indigo-400" />
             <span className="font-medium">Replace Queue</span>
@@ -394,8 +399,9 @@ export function UniversalContextMenu() {
           >
             <button
               type="button"
+              role="menuitem"
               onClick={() => actions.openAddToPlaylistModal(batch ? batch.map((t) => t.id) : track)}
-              className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+              className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
             >
               <div className="flex items-center gap-2.5">
                 <Plus className="h-3.5 w-3.5 text-rose-400" />
@@ -408,6 +414,7 @@ export function UniversalContextMenu() {
             {activeSubmenu === 'playlist' && (
               <div
                 ref={submenuRef}
+                role="menu"
                 className={`absolute top-0 w-52 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in duration-100 z-10 ${
                   typeof window !== 'undefined' && menuState.x + 240 + 215 > window.innerWidth
                     ? 'right-full mr-1.5'
@@ -422,8 +429,9 @@ export function UniversalContextMenu() {
                     <button
                       key={pl.id}
                       type="button"
+                      role="menuitem"
                       onClick={() => handleAddToTargetPlaylist(pl)}
-                      className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-2 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
                     >
                       <span className="truncate">{pl.name}</span>
                       {pl.trackIds.includes(track.id) && (
@@ -435,11 +443,12 @@ export function UniversalContextMenu() {
                 <div className="pt-1 mt-1 border-t border-slate-800">
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       actions.openAddToPlaylistModal(batch ? batch.map((t) => t.id) : track);
                       closeMenu();
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-orange-400 hover:bg-orange-500/15 font-semibold text-left"
+                    className="focus-ring flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-orange-400 hover:bg-orange-500/15 font-semibold text-left"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>New Playlist...</span>
@@ -455,11 +464,12 @@ export function UniversalContextMenu() {
           {!batch && track.artist && (
             <button
               type="button"
+              role="menuitem"
               onClick={() => {
                 actions.openArtist(track.artist);
                 closeMenu();
               }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+              className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
             >
               <User className="h-3.5 w-3.5 text-orange-400" />
               <span className="font-medium truncate">Go to Artist ({track.artist})</span>
@@ -470,8 +480,9 @@ export function UniversalContextMenu() {
           {!batch && (
             <button
               type="button"
+              role="menuitem"
               onClick={handleStartRadio}
-              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-purple-500/20 hover:text-purple-300 transition-colors text-left"
+              className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-purple-500/20 hover:text-purple-300 transition-colors text-left"
             >
               <Radio className="h-3.5 w-3.5 text-purple-400" />
               <span className="font-medium">Start Instant Radio</span>
@@ -481,8 +492,9 @@ export function UniversalContextMenu() {
           {/* Smart AI Tagging & Lyrics Fetch */}
           <button
             type="button"
+            role="menuitem"
             onClick={handleSongAssistant}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-emerald-500/20 hover:text-emerald-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-emerald-500/20 hover:text-emerald-300 transition-colors text-left"
           >
             <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
             <span className="font-medium">AI Smart Tag & Lyrics</span>
@@ -492,8 +504,9 @@ export function UniversalContextMenu() {
           {!batch && (
             <button
               type="button"
+              role="menuitem"
               onClick={handleToggleFavorite}
-              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-rose-500/20 hover:text-rose-300 transition-colors text-left"
+              className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-rose-500/20 hover:text-rose-300 transition-colors text-left"
             >
               <Heart className={`h-3.5 w-3.5 ${isFav ? 'text-rose-400 fill-current' : 'text-slate-400'}`} />
               <span className="font-medium">{isFav ? 'Remove Favorite' : 'Add to Favorites'}</span>
@@ -503,8 +516,9 @@ export function UniversalContextMenu() {
           {/* Toggle Offline */}
           <button
             type="button"
+            role="menuitem"
             onClick={handleToggleOffline}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <Download className={`h-3.5 w-3.5 ${isOffline ? 'text-emerald-400' : 'text-slate-400'}`} />
             <span className="font-medium">{isOffline ? 'Offline Available' : 'Save Offline'}</span>
@@ -515,8 +529,9 @@ export function UniversalContextMenu() {
           {/* Show in File Manager / Copy Track Path */}
           <button
             type="button"
+            role="menuitem"
             onClick={handleCopyPathOrInfo}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left text-slate-300"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left text-slate-300"
           >
             <Folder className="h-3.5 w-3.5 text-slate-400" />
             <span className="font-medium">
@@ -536,6 +551,7 @@ export function UniversalContextMenu() {
     return (
       <div
         ref={menuRef}
+        role="menu"
         style={{ top: `${menuState.y}px`, left: `${menuState.x}px` }}
         className="fixed z-70 w-56 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
       >
@@ -547,11 +563,12 @@ export function UniversalContextMenu() {
         <div className="space-y-0.5">
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               if (plTracks.length > 0) actions.playTrack(plTracks[0], plTracks);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
           >
             <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
             <span className="font-medium">Play Playlist</span>
@@ -559,11 +576,12 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               if (plTracks.length > 0) actions.replaceQueue(plTracks);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
           >
             <ListRestart className="h-3.5 w-3.5 text-indigo-400" />
             <span className="font-medium">Replace Queue with Playlist</span>
@@ -571,12 +589,13 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               plTracks.forEach((t) => actions.addToQueue(t));
               notify.success(`Added ${plTracks.length} tracks to queue`);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <ListPlus className="h-3.5 w-3.5 text-cyan-400" />
             <span className="font-medium">Add All to Queue</span>
@@ -584,11 +603,12 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               actions.togglePinPlaylist(playlist.id);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-400" />
             <span className="font-medium">{playlist.isPinned ? 'Unpin from Home' : 'Pin to Home'}</span>
@@ -596,11 +616,12 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               actions.togglePlaylistOffline(playlist.id);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <Download className="h-3.5 w-3.5 text-emerald-400" />
             <span className="font-medium">Cache Entire Playlist Offline</span>
@@ -617,6 +638,7 @@ export function UniversalContextMenu() {
     return (
       <div
         ref={menuRef}
+        role="menu"
         style={{ top: `${menuState.y}px`, left: `${menuState.x}px` }}
         className="fixed z-70 w-56 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
       >
@@ -628,11 +650,12 @@ export function UniversalContextMenu() {
         <div className="space-y-0.5">
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               if (albumTracks.length > 0) actions.playTrack(albumTracks[0], albumTracks);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
           >
             <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
             <span className="font-medium">Play Album</span>
@@ -640,11 +663,12 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               if (albumTracks.length > 0) actions.replaceQueue(albumTracks);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-indigo-500/20 hover:text-indigo-300 transition-colors text-left"
           >
             <ListRestart className="h-3.5 w-3.5 text-indigo-400" />
             <span className="font-medium">Replace Queue with Album</span>
@@ -652,12 +676,13 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               albumTracks.forEach((t) => actions.addToQueue(t));
               notify.success(`Added ${albumTracks.length} album tracks to queue`);
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <ListPlus className="h-3.5 w-3.5 text-cyan-400" />
             <span className="font-medium">Add Album to Queue</span>
@@ -665,11 +690,12 @@ export function UniversalContextMenu() {
 
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               actions.openAddToPlaylistModal(albumTracks.map((t) => t.id));
               closeMenu();
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
           >
             <Plus className="h-3.5 w-3.5 text-rose-400" />
             <span className="font-medium">Add Album to Playlist</span>

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Kbd } from '@/components/ui';
 import {
   Sparkles,
   Search,
@@ -11,11 +12,12 @@ import {
   Sun,
   Moon,
   ListMusic,
+  PanelLeftOpen,
 } from 'lucide-react';
 
 export function Header() {
   const [
-    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage },
+    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage, isLeftSidebarCollapsed },
     actions,
   ] = usePlayerStore((s) => ({
     isPlaying: s.isPlaying,
@@ -24,6 +26,7 @@ export function Header() {
     isOnline: s.isOnline,
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
+    isLeftSidebarCollapsed: s.isLeftSidebarCollapsed,
   }));
 
   return (
@@ -31,6 +34,20 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
         {/* Brand & Logo */}
         <div className="flex items-center gap-3">
+          {/* Quick expand left sidebar button in top row if sidebar is collapsed */}
+          {isLeftSidebarCollapsed && (
+            <button
+              type="button"
+              id="header-btn-expand-left-sidebar"
+              onClick={() => actions.toggleLeftSidebar()}
+              aria-label="Expand Left Sidebar"
+              title="Expand Left Navigation Sidebar"
+              className="focus-ring hit-44 flex items-center justify-center h-10 w-10 rounded-xl bg-slate-900/80 border border-slate-800/80 text-orange-400 hover:text-orange-300 hover:border-orange-500/50 hover:bg-slate-800 transition-all cursor-pointer shrink-0"
+            >
+              <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+
           <div
             id="brand-logo"
             onClick={() => actions.setActiveTab('home')}
@@ -73,15 +90,15 @@ export function Header() {
               }
             }}
             aria-label="Open spotlight search and command palette"
-            className="flex w-full items-center justify-between rounded-xl bg-slate-900/90 border border-slate-800/80 py-2 pl-3.5 pr-2.5 text-xs text-slate-400 hover:border-orange-500/60 hover:text-slate-200 transition-all text-left shadow-sm group"
+            className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-900/90 border border-slate-800/80 py-2 pl-3.5 pr-2.5 text-xs text-slate-400 hover:border-orange-500/60 hover:text-slate-200 transition-all text-left shadow-sm group cursor-pointer"
           >
             <div className="flex items-center gap-2 min-w-0">
               <Search className="h-4 w-4 text-orange-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
               <span className="truncate">Search songs, playlists, DSP & AI tools...</span>
             </div>
-            <kbd className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-2xs font-mono text-slate-400" aria-label="Command K">
+            <Kbd className="hidden md:inline-flex" aria-label="Command K">
               ⌘K
-            </kbd>
+            </Kbd>
           </button>
         </div>
 

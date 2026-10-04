@@ -2,10 +2,11 @@
 
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { Skeleton } from './Skeleton';
 
 /**
- * Common GPU-accelerated skeleton block
- * Uses pure CSS opacity pulsing without expensive layout-repainting gradient calculations.
+ * Common GPU-accelerated skeleton block (T15.6)
+ * Delegates to the base Skeleton primitive with shared transform-only shimmer.
  */
 export function SkeletonBlock({
   className,
@@ -14,20 +15,7 @@ export function SkeletonBlock({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  return (
-    <div
-      className={cn(
-        'rounded-md bg-slate-800/60 animate-pulse transform-gpu',
-        className
-      )}
-      style={{
-        transform: 'translateZ(0)',
-        willChange: 'opacity',
-        ...style,
-      }}
-      aria-hidden="true"
-    />
-  );
+  return <Skeleton className={className} style={style} />;
 }
 
 /**
@@ -115,7 +103,7 @@ export function ArtistCardSkeleton({ className }: { className?: string }) {
       </div>
 
       {/* Artist Name */}
-      <SkeletonBlock className="h-4 w-28 rounded-md mb-2" />
+      <SkeletonBlock className="h-4 w-28 rounded-lg mb-2" />
 
       {/* Song & Album Counts */}
       <div className="flex items-center justify-center gap-1.5 w-full">

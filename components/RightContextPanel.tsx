@@ -4,6 +4,8 @@ import React, { useRef, useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { QueueList } from '@/components/queue';
+import { Button, IconButton, SegmentedControl } from '@/components/ui';
+import { Sheet } from '@/components/ui/Sheet';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { notify } from '@/lib/toast';
 import type { Track } from '@/types/audio';
@@ -71,13 +73,14 @@ export function RightContextPanel() {
               Select any song from your library or start a playlist to view album art, lyrics, and metadata.
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            variant="primary"
+            size="sm"
             onClick={() => actions.setActiveTab('library')}
-            className="rounded-xl bg-orange-500 hover:bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md active:scale-95 transition-all cursor-pointer"
           >
             Open Library
-          </button>
+          </Button>
         </div>
       );
     }
@@ -99,40 +102,44 @@ export function RightContextPanel() {
 
           {/* Quick Overlay Action Badges */}
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
-            <button
+            <IconButton
+              type="button"
+              size="sm"
+              variant={track.isFavorite ? 'danger' : 'secondary'}
               onClick={() => actions.toggleFavorite(track.id)}
-              className={`rounded-full p-2 transition-all shadow-md active:scale-95 ${
-                track.isFavorite
-                  ? 'bg-rose-500 text-white shadow-rose-500/40'
-                  : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-850'
-              }`}
-              title={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            >
-              <Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-current' : ''}`} />
-            </button>
-            <button
+              aria-label={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              tooltip={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              className="rounded-full"
+              icon={<Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-current' : ''}`} />}
+            />
+            <IconButton
+              type="button"
+              size="sm"
+              variant={cachedOfflineTrackIds.includes(track.id) ? 'primary' : 'secondary'}
               onClick={() =>
                 cachedOfflineTrackIds.includes(track.id)
                   ? actions.removeTrackOffline(track.id)
                   : actions.cacheTrackOffline(track.id)
               }
-              title={
+              aria-label={
                 cachedOfflineTrackIds.includes(track.id)
                   ? 'Downloaded for offline play'
                   : 'Cache track in IndexedDB offline vault'
               }
-              className={`rounded-full p-2 transition-all shadow-md active:scale-95 ${
+              tooltip={
                 cachedOfflineTrackIds.includes(track.id)
-                  ? 'bg-emerald-500 text-slate-950 shadow-emerald-500/30 font-bold'
-                  : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-850'
-              }`}
-            >
-              {cachedOfflineTrackIds.includes(track.id) ? (
-                <CheckCircle className="h-4 w-4" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-            </button>
+                  ? 'Downloaded for offline play'
+                  : 'Cache track in IndexedDB offline vault'
+              }
+              className="rounded-full"
+              icon={
+                cachedOfflineTrackIds.includes(track.id) ? (
+                  <CheckCircle className="h-4 w-4" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )
+              }
+            />
           </div>
 
           <div className="absolute bottom-3 left-3 right-3 z-10">
@@ -295,53 +302,27 @@ export function RightContextPanel() {
           <div className="flex flex-col h-full overflow-hidden space-y-3">
             {/* Header: Segmented Tab Bar & Close Action */}
             <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/70 shrink-0">
-              <div className="flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
-                <button
-                  id="tab-right-now-playing"
-                  onClick={() => actions.setRightPanelTab('now_playing')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                    currentTab === 'now_playing'
-                      ? 'bg-orange-500 text-slate-950 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Music2 className="h-3.5 w-3.5" />
-                  <span>Track</span>
-                </button>
-                <button
-                  id="tab-right-queue"
-                  onClick={() => actions.setRightPanelTab('queue')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                    currentTab === 'queue'
-                      ? 'bg-orange-500 text-slate-950 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <ListMusic className="h-3.5 w-3.5" />
-                  <span>Queue</span>
-                </button>
-                <button
-                  id="tab-right-lyrics"
-                  onClick={() => actions.setRightPanelTab('lyrics')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                    currentTab === 'lyrics'
-                      ? 'bg-orange-500 text-slate-950 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Mic2 className="h-3.5 w-3.5" />
-                  <span>Lyrics</span>
-                </button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                aria-label="Context Panel View"
+                value={currentTab}
+                onChange={(val) => actions.setRightPanelTab(val)}
+                options={[
+                  { value: 'now_playing', label: 'Track', icon: <Music2 className="h-3.5 w-3.5" /> },
+                  { value: 'queue', label: 'Queue', icon: <ListMusic className="h-3.5 w-3.5" /> },
+                  { value: 'lyrics', label: 'Lyrics', icon: <Mic2 className="h-3.5 w-3.5" /> },
+                ]}
+              />
 
-              <button
+              <IconButton
                 id="btn-close-right-panel"
+                size="sm"
+                variant="ghost"
                 onClick={() => actions.toggleRightPanel(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                title="Collapse Side Panel"
-              >
-                <PanelRightClose className="h-4 w-4" />
-              </button>
+                aria-label="Collapse Side Panel"
+                tooltip="Collapse Side Panel"
+                icon={<PanelRightClose className="h-4 w-4" />}
+              />
             </div>
 
             {/* Scrollable Viewport Content */}
@@ -355,60 +336,46 @@ export function RightContextPanel() {
       </aside>
 
       {/* Mobile / Tablet Bottom Drawer / Sheet Overlay */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 flex justify-end lg:hidden animate-fadeIn"
-          onClick={() => actions.toggleRightPanel(false)}
-        >
-          <div
-            className="w-full max-w-sm h-full bg-slate-950 border-l border-slate-800 p-4 flex flex-col justify-between overflow-hidden shadow-2xl animate-slideLeft"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Mobile Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-                <button
-                  onClick={() => actions.setRightPanelTab('now_playing')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    currentTab === 'now_playing' ? 'bg-orange-500 text-slate-950' : 'text-slate-400'
-                  }`}
-                >
-                  Track
-                </button>
-                <button
-                  onClick={() => actions.setRightPanelTab('queue')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    currentTab === 'queue' ? 'bg-orange-500 text-slate-950' : 'text-slate-400'
-                  }`}
-                >
-                  Queue
-                </button>
-                <button
-                  onClick={() => actions.setRightPanelTab('lyrics')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    currentTab === 'lyrics' ? 'bg-orange-500 text-slate-950' : 'text-slate-400'
-                  }`}
-                >
-                  Lyrics
-                </button>
-              </div>
-              <button
-                onClick={() => actions.toggleRightPanel(false)}
-                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <Sheet
+        side="right"
+        isOpen={isOpen}
+        onClose={() => actions.toggleRightPanel(false)}
+        size="sm"
+        showCloseButton={false}
+        showHandle={false}
+        overlayClassName="lg:hidden"
+      >
+        <div className="flex flex-col h-full justify-between">
+          {/* Mobile Header */}
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <SegmentedControl
+              size="sm"
+              aria-label="Mobile Context Panel View"
+              value={currentTab}
+              onChange={(val) => actions.setRightPanelTab(val)}
+              options={[
+                { value: 'now_playing', label: 'Track' },
+                { value: 'queue', label: 'Queue' },
+                { value: 'lyrics', label: 'Lyrics' },
+              ]}
+            />
+            <IconButton
+              size="sm"
+              variant="secondary"
+              onClick={() => actions.toggleRightPanel(false)}
+              aria-label="Close Side Panel"
+              icon={<X className="h-4 w-4" />}
+            />
+          </div>
 
-            {/* Mobile Body Content */}
-            <div className="flex-1 overflow-y-auto scrollbar-spotify pt-3">
-              {currentTab === 'now_playing' && renderNowPlayingView()}
-              {currentTab === 'queue' && renderQueueView()}
-              {currentTab === 'lyrics' && renderLyricsView()}
-            </div>
+          {/* Mobile Body Content */}
+          <div className="flex-1 overflow-y-auto scrollbar-spotify pt-3">
+            {currentTab === 'now_playing' && renderNowPlayingView()}
+            {currentTab === 'queue' && renderQueueView()}
+            {currentTab === 'lyrics' && renderLyricsView()}
           </div>
         </div>
-      )}
+      </Sheet>
     </>
   );
 }

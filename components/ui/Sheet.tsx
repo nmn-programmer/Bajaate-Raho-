@@ -14,6 +14,10 @@ export interface SheetProps {
   title?: string;
   description?: string;
   ariaLabel?: string;
+  side?: 'bottom' | 'right' | 'left';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  footer?: React.ReactNode;
+  closeOnOverlayClick?: boolean;
   children: React.ReactNode;
   className?: string;
   overlayClassName?: string;
@@ -23,12 +27,24 @@ export interface SheetProps {
   restoreFocus?: boolean;
 }
 
+const sheetSizeClasses: Record<NonNullable<SheetProps['size']>, string> = {
+  sm: 'sm:max-w-sm',
+  md: 'sm:max-w-md',
+  lg: 'sm:max-w-lg',
+  xl: 'sm:max-w-xl',
+  full: 'w-full max-w-full',
+};
+
 export function Sheet({
   isOpen,
   onClose,
   title,
   description,
   ariaLabel,
+  side = 'bottom',
+  size = 'lg',
+  footer,
+  closeOnOverlayClick = true,
   children,
   className,
   overlayClassName,
@@ -44,7 +60,7 @@ export function Sheet({
   const contentRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
 
-  // Drag-to-dismiss states
+  // Drag-to-dismiss states for bottom sheets
   const dragStartRef = useRef<{ y: number; time: number } | null>(null);
   const [dragY, setDragY] = useState(0);
   const [isDraggingHandle, setIsDraggingHandle] = useState(false);
@@ -62,21 +78,21 @@ export function Sheet({
   });
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
-    // Only drag on handle or header
+    if (side !== 'bottom') return;
     dragStartRef.current = { y: e.clientY, time: Date.now() };
     setIsDraggingHandle(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  }, []);
+  }, [side]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragStartRef.current) return;
+    if (side !== 'bottom' || !dragStartRef.current) return;
     const dy = Math.max(0, e.clientY - dragStartRef.current.y);
     setDragY(dy);
-  }, []);
+  }, [side]);
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
-      if (!dragStartRef.current) return;
+      if (side !== 'bottom' || !dragStartRef.current) return;
       const dy = Math.max(0, e.clientY - dragStartRef.current.y);
       const dt = Math.max(1, Date.now() - dragStartRef.current.time);
       const velocity = dy / dt;
@@ -91,8 +107,32 @@ export function Sheet({
         setDragY(0);
       }
     },
-    [onClose]
+    [onClose, side]
   );
+
+  const isSideRight = side === 'right';
+  const isSideLeft = side === 'left';
+
+  const motionInitial = isSideRight
+    ? { opacity: 0, x: '100%' }
+    : isSideLeft
+    ? { opacity: 0, x: '-100%' }
+    : { opacity: 0, y: '100%' };
+
+  const motionAnimate = isSideRight
+    ? { opacity: 1, x: 0 }
+    : isSideLeft
+    ? { opacity: 1, x: 0 }
+    : {
+        opacity: 1,
+        y: dragY > 0 ? `${dragY}px` : '0%',
+      };
+
+  const motionExit = isSideRight
+    ? { opacity: 0, x: '100%' }
+    : isSideLeft
+    ? { opacity: 0, x: '-100%' }
+    : { opacity: 0, y: '100%' };
 
   const sheetContent = (
     <AnimatePresence>
@@ -100,11 +140,16 @@ export function Sheet({
         <div
           role="presentation"
           className={cn(
-            'fixed inset-0 z-60 flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 bg-black/80 backdrop-blur-md pointer-events-auto',
+            'fixed inset-0 z-60 bg-black/80 backdrop-blur-md pointer-events-auto flex',
+            isSideRight
+              ? 'justify-end items-stretch p-0'
+              : isSideLeft
+              ? 'justify-start items-stretch p-0'
+              : 'flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4',
             overlayClassName
           )}
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
+            if (closeOnOverlayClick && e.target === e.currentTarget) {
               onClose();
             }
           }}
@@ -118,13 +163,9 @@ export function Sheet({
             aria-label={!titleId ? (ariaLabel || 'Sheet') : undefined}
             tabIndex={-1}
             onKeyDown={handleKeyDown}
-            initial={{ opacity: 0, y: '100%' }}
-            animate={{
-              opacity: 1,
-              y: dragY > 0 ? `${dragY}px` : '0%',
-              scale: 1,
-            }}
-            exit={{ opacity: 0, y: '100%' }}
+            initial={motionInitial}
+            animate={motionAnimate}
+            exit={motionExit}
             transition={
               isDraggingHandle
                 ? { duration: 0 }
@@ -133,15 +174,20 @@ export function Sheet({
                 : { type: 'spring', damping: 28, stiffness: 320, mass: 0.8 }
             }
             style={{
-              paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+              paddingBottom: isSideRight || isSideLeft ? undefined : 'calc(1rem + env(safe-area-inset-bottom, 0px))',
             }}
             className={cn(
-              'relative w-full sm:max-w-lg max-h-[85dvh] bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 sm:p-6 text-slate-100 flex flex-col overflow-hidden outline-none focus:outline-none',
+              'relative bg-slate-900 border-slate-800 shadow-2xl text-slate-100 flex flex-col overflow-hidden outline-none focus:outline-none',
+              isSideRight
+                ? 'w-full max-w-md h-full max-h-full rounded-l-3xl rounded-r-none border-l p-5 sm:p-6'
+                : isSideLeft
+                ? 'w-full max-w-md h-full max-h-full rounded-r-3xl rounded-l-none border-r p-5 sm:p-6'
+                : cn('w-full max-h-[85dvh] border rounded-t-3xl sm:rounded-3xl p-5 sm:p-6', sheetSizeClasses[size]),
               className
             )}
           >
-            {/* Grab handle bar for touch drag-to-dismiss */}
-            {showHandle && (
+            {/* Grab handle bar for touch drag-to-dismiss on bottom sheets */}
+            {side === 'bottom' && showHandle && (
               <div
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
@@ -157,10 +203,10 @@ export function Sheet({
             {/* Header */}
             {(title || showCloseButton) && (
               <div
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
+                onPointerDown={side === 'bottom' ? handlePointerDown : undefined}
+                onPointerMove={side === 'bottom' ? handlePointerMove : undefined}
+                onPointerUp={side === 'bottom' ? handlePointerUp : undefined}
+                onPointerCancel={side === 'bottom' ? handlePointerUp : undefined}
                 className="flex items-center justify-between pb-3 border-b border-slate-800/80 shrink-0 touch-none select-none"
               >
                 {title ? (
@@ -181,7 +227,7 @@ export function Sheet({
                     type="button"
                     onClick={onClose}
                     aria-label="Close sheet"
-                    className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-colors cursor-pointer shrink-0"
+                    className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 focus-ring hit-44 transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" aria-hidden="true" />
                   </button>
@@ -193,6 +239,12 @@ export function Sheet({
             <div className="flex-1 overflow-y-auto min-h-0 pt-2 scrollbar-spotify">
               {children}
             </div>
+
+            {footer && (
+              <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-end gap-2 shrink-0">
+                {footer}
+              </div>
+            )}
           </motion.div>
         </div>
       )}

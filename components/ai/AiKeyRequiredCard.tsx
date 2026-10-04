@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Button } from '@/components/ui';
 import { KeyRound, Sparkles, ExternalLink, ShieldCheck } from 'lucide-react';
 
 interface AiKeyRequiredCardProps {
@@ -36,14 +37,16 @@ export function AiKeyRequiredCard({
       </p>
 
       <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-xs justify-center">
-        <button
+        <Button
           type="button"
+          variant="primary"
+          size="md"
           onClick={() => actions.setActiveTab('keys')}
-          className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-semibold text-sm shadow-md hover:brightness-110 active:scale-95 transition-all flex items-center justify-center gap-2"
+          leftIcon={<KeyRound className="w-4 h-4" />}
+          className="w-full sm:w-auto"
         >
-          <KeyRound className="w-4 h-4" />
           Add API Key
-        </button>
+        </Button>
 
         <a
           href="https://aistudio.google.com/apikey"

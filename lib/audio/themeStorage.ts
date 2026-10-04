@@ -3,7 +3,7 @@ import { DynamicThemeColors, applyThemeVariablesToDocument } from './colorExtrac
 export const THEME_STORAGE_KEY = 'bajaate_raho_saved_theme';
 
 export const DEFAULT_THEME_COLORS: DynamicThemeColors = {
-  primary: '#f97316',
+  primary: 'var(--accent, #f97316)',
   secondary: '#f43f5e',
   glow: 'rgba(249, 115, 22, 0.45)',
   glowIntense: 'rgba(249, 115, 22, 0.85)',
@@ -15,7 +15,7 @@ export const DEFAULT_THEME_COLORS: DynamicThemeColors = {
   border: 'rgba(249, 115, 22, 0.32)',
   borderActive: 'rgba(249, 115, 22, 0.70)',
   scrollbarThumb: 'rgba(249, 115, 22, 0.45)',
-  scrollbarThumbHover: '#f97316',
+  scrollbarThumbHover: 'var(--accent, #f97316)',
   scrollbarTrack: 'rgba(249, 115, 22, 0.05)',
   textOnAccent: '#ffffff',
 };

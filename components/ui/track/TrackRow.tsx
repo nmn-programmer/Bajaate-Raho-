@@ -2,7 +2,7 @@
 
 import React, { memo } from 'react';
 import { Track } from '@/types/audio';
-import { ArtworkImage } from '@/components/ui/ArtworkImage';
+import { ArtworkImage, IconButton } from '@/components/ui';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { cn } from '@/lib/utils';
@@ -227,17 +227,17 @@ export const TrackRow = memo(function TrackRow({
             {showBadges && (
               <div className="hidden sm:flex items-center gap-1 shrink-0">
                 {isOffline && (
-                  <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-3xs font-bold text-emerald-400">
+                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-3xs font-bold text-emerald-400">
                     <DownloadCloud className="w-2.5 h-2.5" /> OFFLINE
                   </span>
                 )}
                 {isLocal && (
-                  <span className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 text-3xs font-bold text-sky-400">
+                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 text-3xs font-bold text-sky-400">
                     <HardDrive className="w-2.5 h-2.5" /> LOCAL
                   </span>
                 )}
                 {isYouTube && (
-                  <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.2 text-3xs font-bold text-rose-400">
+                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.2 text-3xs font-bold text-rose-400">
                     <Youtube className="w-2.5 h-2.5" /> YT
                   </span>
                 )}
@@ -273,25 +273,28 @@ export const TrackRow = memo(function TrackRow({
 
           {/* Favorite Toggle */}
           {showFavorite && (
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
               onClick={(e) => {
                 e.stopPropagation();
                 actions.toggleFavorite?.(track.id);
               }}
               aria-label={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               <Heart
                 className={cn('h-4 w-4', track.isFavorite ? 'fill-rose-500 text-rose-500' : '')}
               />
-            </button>
+            </IconButton>
           )}
 
           {/* More Options Context Menu Trigger */}
           {showMoreOptions && (
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
               onClick={(e) => {
                 e.stopPropagation();
                 openContextMenuGlobal(e, {
@@ -300,10 +303,9 @@ export const TrackRow = memo(function TrackRow({
                 });
               }}
               aria-label="Track options"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               <MoreVertical className="h-4 w-4" />
-            </button>
+            </IconButton>
           )}
         </div>
       )}

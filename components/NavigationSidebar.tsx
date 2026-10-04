@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
 import { getArtistsAggregate } from '@/lib/store/libraryIndex';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
+import { IconButton } from '@/components/ui';
 import { TABS, TabItem } from '@/lib/nav/tabs';
 import { prefetchViewChunk } from '@/lib/nav/viewLoaders';
 import { motion } from 'motion/react';
@@ -93,7 +94,7 @@ export function NavigationSidebar() {
         aria-current={isActive ? 'page' : undefined}
         aria-label={`${item.label}${item.shortcut ? ` (Shortcut: ${item.shortcut})` : ''}${item.badge !== undefined ? ` [${item.badge}]` : ''}`}
         title={isCollapsed ? `${item.label}${item.shortcut ? ` (Key: ${item.shortcut})` : ''}` : undefined}
-        className={`group relative flex w-full items-center rounded-xl text-xs font-semibold transition-colors duration-150 ${
+        className={`focus-ring hit-44 group relative flex w-full items-center rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer ${
           isCollapsed
             ? 'justify-center p-3'
             : 'justify-between px-3 py-2.5'
@@ -175,29 +176,30 @@ export function NavigationSidebar() {
         {/* Top: Header & Discover Navigation (Independently scrollable) */}
         <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden scrollbar-spotify space-y-3.5 pr-0.5 pb-2">
           {/* Navigation Header & Collapse Control */}
-          <div className="flex items-center justify-between px-1.5 py-1 shrink-0">
+          <div className={`flex items-center shrink-0 ${isCollapsed ? 'justify-center py-1' : 'justify-between px-3 py-1.5'}`}>
             {!isCollapsed && (
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Main / Discover
               </span>
             )}
-            <button
+            <IconButton
               type="button"
               id="btn-toggle-left-sidebar"
+              size={isCollapsed ? 'icon' : 'sm'}
+              variant="ghost"
               onClick={() => actions.toggleLeftSidebar()}
               aria-label={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Navigation Sidebar'}
               aria-expanded={!isCollapsed}
-              title={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Sidebar'}
-              className={`flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800/80 hover:text-white transition-colors duration-150 active:scale-95 ${
-                isCollapsed ? 'mx-auto' : ''
-              }`}
-            >
-              {isCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4 text-orange-400" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
+              tooltip={isCollapsed ? 'Expand Navigation Sidebar' : 'Collapse Sidebar'}
+              className={isCollapsed ? 'h-10 w-10 mx-auto flex items-center justify-center rounded-xl hover:bg-slate-900/80' : ''}
+              icon={
+                isCollapsed ? (
+                  <PanelLeftOpen className="h-4 w-4 text-orange-400" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                )
+              }
+            />
           </div>
 
           {/* Discover Nav Items */}

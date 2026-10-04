@@ -5,10 +5,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useSensors, useSensor, PointerSensor, TouchSensor } from '@dnd-kit/core';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { FullScreenZenScrubber, FullScreenMainScrubber } from './FullScreenScrubberLeaf';
+import { FullScreenZenScrubber } from './FullScreenScrubberLeaf';
+import { SeekBar } from './SeekBar';
+import { VolumeSlider } from './VolumeSlider';
 import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { notify } from '@/lib/toast';
-import { Dialog } from '@/components/ui/Dialog';
+import { Dialog, Spinner, Button, IconButton, SegmentedControl } from '@/components/ui';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
@@ -330,25 +332,28 @@ function FullScreenPlayerModal() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="secondary"
               onClick={() => actions.toggleBackgroundMode(false)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 text-xs font-bold text-white transition-colors cursor-pointer"
+              leftIcon={<Maximize2 className="h-4 w-4 text-emerald-400" />}
             >
-              <Maximize2 className="h-4 w-4 text-emerald-400" />
               <span>Exit Background Mode</span>
-            </button>
-            <button
+            </Button>
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Close Fullscreen Player"
               onClick={() => {
                 actions.toggleBackgroundMode(false);
                 actions.toggleFullPlayer(false);
               }}
-              className="p-2 rounded-xl border border-white/10 text-white/60 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
               title="Close Fullscreen Player"
             >
               <X className="h-4 w-4" />
-            </button>
+            </IconButton>
           </div>
         </header>
 
@@ -376,7 +381,8 @@ function FullScreenPlayerModal() {
             <button
               type="button"
               onClick={() => actions.toggleShuffle()}
-              className={`p-2 transition-colors cursor-pointer ${
+              aria-label="Shuffle"
+              className={`focus-ring hit-44 p-2 transition-colors cursor-pointer rounded-xl ${
                 shuffle ? 'text-emerald-400' : 'text-white/30 hover:text-white'
               }`}
               title="Shuffle"
@@ -387,7 +393,8 @@ function FullScreenPlayerModal() {
             <button
               type="button"
               onClick={() => actions.prevTrack()}
-              className="p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95"
+              aria-label="Previous Track"
+              className="focus-ring hit-44 p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95 rounded-xl"
               title="Previous Track"
             >
               <SkipBack className="h-7 w-7" />
@@ -396,7 +403,8 @@ function FullScreenPlayerModal() {
             <button
               type="button"
               onClick={() => actions.togglePlayPause()}
-              className="flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400 bg-emerald-500 text-black shadow-none hover:bg-emerald-400 transition-transform active:scale-95 cursor-pointer"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="focus-ring hit-44 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400 bg-emerald-500 text-black shadow-none hover:bg-emerald-400 transition-transform active:scale-95 cursor-pointer"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -409,7 +417,8 @@ function FullScreenPlayerModal() {
             <button
               type="button"
               onClick={() => actions.nextTrack()}
-              className="p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95"
+              aria-label="Next Track"
+              className="focus-ring hit-44 p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95 rounded-xl"
               title="Next Track"
             >
               <SkipForward className="h-7 w-7" />
@@ -418,7 +427,8 @@ function FullScreenPlayerModal() {
             <button
               type="button"
               onClick={() => actions.cycleRepeat()}
-              className={`p-2 transition-colors cursor-pointer ${
+              aria-label="Repeat"
+              className={`focus-ring hit-44 p-2 transition-colors cursor-pointer rounded-xl ${
                 repeatMode !== 'off' ? 'text-emerald-400' : 'text-white/30 hover:text-white'
               }`}
               title="Repeat"
@@ -432,14 +442,15 @@ function FullScreenPlayerModal() {
         <footer className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between text-xs font-mono text-white/40 gap-2">
           <span>OLED DISPLAY PROTOCOL • BATTERY CONSERVATION LEVEL: MAX</span>
           <div className="flex items-center gap-4">
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onClick={() => actions.toggleMute()}
-              className="flex items-center gap-1 hover:text-white transition-colors"
+              leftIcon={isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             >
-              {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               <span>{isMuted ? 'Muted' : `${Math.round(volume * 100)}%`}</span>
-            </button>
+            </Button>
             <span>{audioFormatInfo.label}</span>
           </div>
         </footer>
@@ -465,8 +476,9 @@ function FullScreenPlayerModal() {
           type="button"
           {...physics.buttonSpring}
           onClick={() => actions.toggleFullPlayer(false)}
-          className="flex items-center gap-2 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-500 transition-colors shadow-md group shrink-0 cursor-pointer"
+          className="focus-ring hit-44 flex items-center gap-2 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-500 transition-colors shadow-md group shrink-0 cursor-pointer"
           title="Minimize Stage (Esc)"
+          aria-label="Minimize Stage"
         >
           <ChevronDown className="h-4 w-4 text-orange-400 group-hover:translate-y-0.5 transition-transform" />
           <span className="hidden sm:inline">Minimize</span>
@@ -491,7 +503,7 @@ function FullScreenPlayerModal() {
                 key={mode.id}
                 type="button"
                 onClick={() => setStageMode(mode.id)}
-                className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors cursor-pointer select-none ${
+                className={`focus-ring hit-44 relative flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors cursor-pointer select-none ${
                   isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                 }`}
               >
@@ -513,71 +525,76 @@ function FullScreenPlayerModal() {
 
         {/* Mobile Hamburger Button (md:hidden) */}
         <div className="flex md:hidden items-center gap-2">
-          <button
+          <IconButton
+            type="button"
+            size="sm"
+            variant={showMobileMenu ? 'soft' : 'secondary'}
+            aria-label="Open Mobile Controls Hamburger"
             onClick={() => setShowMobileMenu((prev) => !prev)}
-            className={`flex h-9 w-9 items-center justify-center rounded-full border shadow-md transition-all active:scale-95 ${
-              showMobileMenu
-                ? 'border-orange-500 bg-orange-500/20 text-orange-400'
-                : 'border-slate-700/60 bg-slate-900/90 text-slate-200 hover:bg-slate-800'
-            }`}
+            className="rounded-full"
             title="Open Mobile Controls Hamburger"
           >
             {showMobileMenu ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
+          </IconButton>
         </div>
 
         {/* Desktop Utility Header Controls (Hidden on Mobile) */}
         <div className="hidden md:flex relative items-center gap-2">
           {/* Run in Background (OLED Minimal & Extreme Battery Saver) */}
-          <button
+          <Button
+            type="button"
+            size="xs"
+            variant="success"
             onClick={() => actions.toggleBackgroundMode(true)}
-            className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-400 hover:bg-emerald-500/20 hover:border-emerald-500/60 transition-all shadow-md active:scale-95 cursor-pointer"
+            className="rounded-full"
             title="Run in Background (OLED Minimal & Extreme Battery Saver)"
+            leftIcon={<Moon className="h-3.5 w-3.5" />}
           >
-            <Moon className="h-3.5 w-3.5" />
             <span>Background</span>
-          </button>
+          </Button>
 
           {/* Smart Song Assistant */}
-          <button
+          <Button
+            type="button"
+            size="xs"
+            variant="soft"
             onClick={() => actions.openSongAssistant(track)}
-            className="flex items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 text-xs font-bold text-orange-400 hover:bg-orange-500/20 hover:border-orange-500/60 transition-all shadow-md active:scale-95"
+            className="rounded-full"
             title="Open Smart Song Assistant (Diff & Karaoke Preview)"
+            leftIcon={<Sparkles className="h-3.5 w-3.5" />}
           >
-            <Sparkles className="h-3.5 w-3.5" />
             <span>Smart Assistant</span>
-          </button>
+          </Button>
 
           {/* Queue Drawer Button */}
-          <button
+          <Button
+            type="button"
+            size="xs"
+            variant={showQueueDrawer ? 'soft' : 'secondary'}
             onClick={() => setShowQueueDrawer(!showQueueDrawer)}
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-all shadow-md active:scale-95 ${
-              showQueueDrawer
-                ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-orange-500/10'
-                : 'border-slate-700/60 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-600'
-            }`}
+            className="rounded-full"
             title="Toggle Queue Drawer (Q)"
+            leftIcon={<ListMusic className="h-4 w-4" />}
           >
-            <ListMusic className="h-4 w-4" />
             <span>Queue</span>
             <span className="rounded-full bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-orange-400">
               {queue.length}
             </span>
-          </button>
+          </Button>
 
           {/* Hamburger Utility Dropdown Toggle */}
           <div className="relative">
-            <button
+            <IconButton
+              type="button"
+              size="sm"
+              variant={showUtilityDropdown ? 'soft' : 'secondary'}
+              aria-label="Utility Menu"
               onClick={() => setShowUtilityDropdown((prev) => !prev)}
-              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all active:scale-95 ${
-                showUtilityDropdown
-                  ? 'border-orange-500 bg-orange-500/20 text-orange-400'
-                  : 'border-slate-700/60 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-500'
-              }`}
+              className="rounded-full"
               title="Utility Menu"
             >
               <MoreVertical className="h-4 w-4" />
-            </button>
+            </IconButton>
 
             {/* Utility Dropdown Panel */}
             <AnimatePresence>
@@ -593,21 +610,25 @@ function FullScreenPlayerModal() {
                     <span className="font-bold uppercase tracking-wider text-2xs text-slate-400">
                       Studio Utilities
                     </span>
-                    <button
+                    <IconButton
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Close Studio Utilities"
                       onClick={() => setShowUtilityDropdown(false)}
-                      className="text-slate-400 hover:text-white"
                     >
                       <X className="h-3.5 w-3.5" />
-                    </button>
+                    </IconButton>
                   </div>
 
                   {/* Audio Spec Inspector */}
                   <button
+                    type="button"
                     onClick={() => {
                       setShowSpecModal(true);
                       setShowUtilityDropdown(false);
                     }}
-                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold transition-all ${audioFormatInfo.color} hover:opacity-90`}
+                    className={`focus-ring hit-44 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold transition-all ${audioFormatInfo.color} hover:opacity-90`}
                   >
                     <div className="flex items-center gap-2">
                       <Info className="h-3.5 w-3.5" />
@@ -618,11 +639,12 @@ function FullScreenPlayerModal() {
 
                   {/* Run in Background Action */}
                   <button
+                    type="button"
                     onClick={() => {
                       actions.toggleBackgroundMode(true);
                       setShowUtilityDropdown(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-emerald-300 hover:bg-emerald-500/20 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-emerald-300 hover:bg-emerald-500/20 transition-all font-semibold"
                   >
                     <div className="flex items-center gap-2">
                       <Moon className="h-3.5 w-3.5 text-emerald-400" />
@@ -638,26 +660,25 @@ function FullScreenPlayerModal() {
                     <span className="text-2xs font-semibold text-slate-400 flex items-center gap-1">
                       <Clock className="h-3 w-3 text-orange-400" /> Sleep Timer
                     </span>
-                    <div className="grid grid-cols-4 gap-1">
-                      {[null, 15, 30, 60].map((mins) => (
-                        <button
-                          key={mins ?? 'off'}
-                          onClick={() => {
-                            actions.setAudioSettings({
-                              sleepTimerDuration: mins,
-                              sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
-                            });
-                          }}
-                          className={`rounded-lg py-1 text-2xs font-bold transition-all ${
-                            audioSettings.sleepTimerDuration === mins
-                              ? 'bg-orange-500 text-slate-950 font-extrabold'
-                              : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
-                          }`}
-                        >
-                          {mins ? `${mins}m` : 'Off'}
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      size="xs"
+                      fullWidth
+                      aria-label="Sleep Timer"
+                      value={String(audioSettings.sleepTimerDuration ?? 'off')}
+                      onChange={(val) => {
+                        const mins = val === 'off' ? null : Number(val);
+                        actions.setAudioSettings({
+                          sleepTimerDuration: mins,
+                          sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
+                        });
+                      }}
+                      options={[
+                        { value: 'off', label: 'Off' },
+                        { value: '15', label: '15m' },
+                        { value: '30', label: '30m' },
+                        { value: '60', label: '60m' },
+                      ]}
+                    />
                   </div>
 
                   {/* Playback Pitch Speed Options */}
@@ -665,30 +686,27 @@ function FullScreenPlayerModal() {
                     <span className="text-2xs font-semibold text-slate-400 flex items-center gap-1">
                       <Gauge className="h-3 w-3 text-purple-400" /> Pitch Speed
                     </span>
-                    <div className="grid grid-cols-5 gap-1">
-                      {[0.5, 0.8, 1.0, 1.25, 1.5].map((spd) => (
-                        <button
-                          key={spd}
-                          onClick={() => actions.setPlaybackSpeed(spd)}
-                          className={`rounded-lg py-1 text-2xs font-bold transition-all ${
-                            audioSettings.playbackSpeed === spd
-                              ? 'bg-purple-500 text-white font-extrabold'
-                              : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
-                          }`}
-                        >
-                          {spd}x
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      size="xs"
+                      fullWidth
+                      aria-label="Pitch Speed"
+                      value={String(audioSettings.playbackSpeed)}
+                      onChange={(val) => actions.setPlaybackSpeed(Number(val))}
+                      options={[0.5, 0.8, 1.0, 1.25, 1.5].map((spd) => ({
+                        value: String(spd),
+                        label: `${spd}x`,
+                      }))}
+                    />
                   </div>
 
                   {/* Smart Identifier Action */}
                   <button
+                    type="button"
                     onClick={() => {
                       actions.openSongAssistant(track);
                       setShowUtilityDropdown(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl bg-orange-500/10 border border-orange-500/30 px-3 py-2 text-orange-300 hover:bg-orange-500/20 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-orange-500/10 border border-orange-500/30 px-3 py-2 text-orange-300 hover:bg-orange-500/20 transition-all font-semibold"
                   >
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-3.5 w-3.5 text-orange-400" />
@@ -701,11 +719,12 @@ function FullScreenPlayerModal() {
 
                   {/* Add to Playlist Action */}
                   <button
+                    type="button"
                     onClick={() => {
                       actions.openAddToPlaylistModal(track);
                       setShowUtilityDropdown(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
                   >
                     <div className="flex items-center gap-2">
                       <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
@@ -718,11 +737,12 @@ function FullScreenPlayerModal() {
 
                   {/* Equalizer Quick Launcher */}
                   <button
+                    type="button"
                     onClick={() => {
                       setShowEqModal(true);
                       setShowUtilityDropdown(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
                   >
                     <div className="flex items-center gap-2">
                       <Sliders className="h-3.5 w-3.5 text-orange-400" />
@@ -735,19 +755,20 @@ function FullScreenPlayerModal() {
 
                   {/* Download ID3 MP3 */}
                   <button
+                    type="button"
                     onClick={() => {
                       handleDownload();
                       setShowUtilityDropdown(false);
                     }}
                     disabled={isDownloading}
-                    className="flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
                   >
                     <div className="flex items-center gap-2">
                       <Download className="h-3.5 w-3.5 text-cyan-400" />
                       <span>Export ID3 Tagged Audio</span>
                     </div>
                     {isDownloading ? (
-                      <RefreshCw className="h-3.5 w-3.5 text-cyan-400 animate-spin" />
+                      <Spinner size="xs" className="text-cyan-400" />
                     ) : (
                       <span className="text-2xs uppercase font-mono text-slate-400">MP3</span>
                     )}
@@ -755,11 +776,12 @@ function FullScreenPlayerModal() {
 
                   {/* Inspect Audio Spec Sheet */}
                   <button
+                    type="button"
                     onClick={() => {
                       setShowSpecModal(true);
                       setShowUtilityDropdown(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
                   >
                     <div className="flex items-center gap-2">
                       <Info className="h-3.5 w-3.5 text-emerald-400" />
@@ -789,46 +811,42 @@ function FullScreenPlayerModal() {
               <span className="text-xs font-black uppercase tracking-wider text-orange-400 flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" /> Stage Controls
               </span>
-              <button
+              <IconButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-label="Close Stage Controls"
                 onClick={() => setShowMobileMenu(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg bg-slate-900 border border-slate-800"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </IconButton>
             </div>
 
             {/* Stage View Selector Tabs */}
             <div className="space-y-1.5">
               <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">View Mode</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => { setStageMode('art'); setShowMobileMenu(false); }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all border ${
-                    stageMode === 'art'
-                      ? 'border-orange-500 bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/20'
-                      : 'border-slate-800 bg-slate-900/90 text-slate-300'
-                  }`}
-                >
-                  <Disc className="h-3.5 w-3.5" /> Art & Specs
-                </button>
-                <button
-                  onClick={() => { setStageMode('lyrics'); setShowMobileMenu(false); }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all border ${
-                    stageMode === 'lyrics'
-                      ? 'border-orange-500 bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/20'
-                      : 'border-slate-800 bg-slate-900/90 text-slate-300'
-                  }`}
-                >
-                  <Mic2 className="h-3.5 w-3.5" /> Karaoke Lyrics
-                </button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                fullWidth
+                aria-label="View Mode"
+                value={stageMode}
+                onChange={(val) => {
+                  setStageMode(val);
+                  setShowMobileMenu(false);
+                }}
+                options={[
+                  { value: 'art', label: 'Art & Specs', icon: <Disc className="h-3.5 w-3.5" /> },
+                  { value: 'lyrics', label: 'Karaoke Lyrics', icon: <Mic2 className="h-3.5 w-3.5" /> },
+                ]}
+              />
             </div>
 
             {/* Quick Actions Row */}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
+                type="button"
                 onClick={() => { setShowQueueDrawer(true); setShowMobileMenu(false); }}
-                className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
+                className="focus-ring hit-44 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
               >
                 <span className="flex items-center gap-2">
                   <ListMusic className="h-4 w-4 text-orange-400" /> Queue
@@ -839,19 +857,21 @@ function FullScreenPlayerModal() {
               </button>
 
               <button
+                type="button"
                 onClick={() => { setShowEqModal(true); setShowMobileMenu(false); }}
-                className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
+                className="focus-ring hit-44 flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
               >
                 <Sliders className="h-4 w-4 text-purple-400" /> 10-Band EQ
               </button>
 
               {/* Mobile Smart Assistant Button */}
               <button
+                type="button"
                 onClick={() => {
                   actions.openSongAssistant(track);
                   setShowMobileMenu(false);
                 }}
-                className="flex items-center justify-between col-span-2 rounded-xl border border-orange-500/40 bg-orange-500/10 px-3 py-2.5 text-xs font-bold text-orange-300 hover:bg-orange-500/20"
+                className="focus-ring hit-44 flex items-center justify-between col-span-2 rounded-xl border border-orange-500/40 bg-orange-500/10 px-3 py-2.5 text-xs font-bold text-orange-300 hover:bg-orange-500/20"
               >
                 <span className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-orange-400" /> ✨ Smart Song Assistant
@@ -861,11 +881,12 @@ function FullScreenPlayerModal() {
 
               {/* Mobile Run in Background Action */}
               <button
+                type="button"
                 onClick={() => {
                   actions.toggleBackgroundMode(true);
                   setShowMobileMenu(false);
                 }}
-                className="flex items-center justify-between col-span-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
+                className="focus-ring hit-44 flex items-center justify-between col-span-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20"
               >
                 <span className="flex items-center gap-2">
                   <Moon className="h-4 w-4 text-emerald-400" /> Run in Background (OLED Minimal)
@@ -879,26 +900,25 @@ function FullScreenPlayerModal() {
               <span className="text-2xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <Clock className="h-3 w-3 text-orange-400" /> Sleep Timer
               </span>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[null, 15, 30, 60].map((mins) => (
-                  <button
-                    key={mins ?? 'off'}
-                    onClick={() => {
-                      actions.setAudioSettings({
-                        sleepTimerDuration: mins,
-                        sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
-                      });
-                    }}
-                    className={`rounded-xl py-2 text-xs font-bold transition-all ${
-                      audioSettings.sleepTimerDuration === mins
-                        ? 'bg-orange-500 text-slate-950 font-extrabold'
-                        : 'bg-slate-900 border border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {mins ? `${mins}m` : 'Off'}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                size="sm"
+                fullWidth
+                aria-label="Sleep Timer"
+                value={String(audioSettings.sleepTimerDuration ?? 'off')}
+                onChange={(val) => {
+                  const mins = val === 'off' ? null : Number(val);
+                  actions.setAudioSettings({
+                    sleepTimerDuration: mins,
+                    sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
+                  });
+                }}
+                options={[
+                  { value: 'off', label: 'Off' },
+                  { value: '15', label: '15m' },
+                  { value: '30', label: '30m' },
+                  { value: '60', label: '60m' },
+                ]}
+              />
             </div>
 
             {/* Pitch Speed Selector */}
@@ -906,35 +926,35 @@ function FullScreenPlayerModal() {
               <span className="text-2xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <Gauge className="h-3 w-3 text-purple-400" /> Pitch & Speed
               </span>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[0.5, 0.8, 1.0, 1.25, 1.5].map((spd) => (
-                  <button
-                    key={spd}
-                    onClick={() => actions.setPlaybackSpeed(spd)}
-                    className={`rounded-xl py-2 text-xs font-bold transition-all ${
-                      audioSettings.playbackSpeed === spd
-                        ? 'bg-purple-500 text-white font-extrabold shadow-md shadow-purple-500/20'
-                        : 'bg-slate-900 border border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {spd}x
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                size="sm"
+                fullWidth
+                aria-label="Pitch & Speed"
+                value={String(audioSettings.playbackSpeed)}
+                onChange={(val) => actions.setPlaybackSpeed(Number(val))}
+                options={[0.5, 0.8, 1.0, 1.25, 1.5].map((spd) => ({
+                  value: String(spd),
+                  label: `${spd}x`,
+                }))}
+              />
             </div>
 
             {/* Audio Specs Button & Download */}
             <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
               <button
+                type="button"
                 onClick={() => { setShowSpecModal(true); setShowMobileMenu(false); }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${audioFormatInfo.color}`}
+                className={`focus-ring hit-44 flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${audioFormatInfo.color}`}
               >
                 <Info className="h-3.5 w-3.5" />
                 <span>{audioFormatInfo.label}</span>
               </button>
 
               {track && (
-                <button
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="success"
                   onClick={async () => {
                     if (isDownloading) return;
                     setIsDownloading(true);
@@ -948,11 +968,10 @@ function FullScreenPlayerModal() {
                       setIsDownloading(false);
                     }
                   }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 text-xs font-bold text-emerald-400"
+                  leftIcon={<Download className="h-3.5 w-3.5" />}
                 >
-                  <Download className="h-3.5 w-3.5" />
                   <span>{downloadSuccess ? 'Exported!' : 'Export MP3'}</span>
-                </button>
+                </Button>
               )}
             </div>
           </motion.div>
@@ -1010,7 +1029,7 @@ function FullScreenPlayerModal() {
                   }`}
                   style={{
                     boxShadow: `0 0 80px ${dynamicColors.glowIntense || 'rgba(249,115,22,0.8)'}`,
-                    backgroundColor: dynamicColors.primary || '#f97316',
+                    backgroundColor: dynamicColors.primary || 'var(--accent, #f97316)',
                   }}
                 />
 
@@ -1086,17 +1105,17 @@ function FullScreenPlayerModal() {
                   </p>
                 </div>
 
-                <button
+                <IconButton
+                  type="button"
+                  size="lg"
+                  variant={track.isFavorite ? 'danger' : 'secondary'}
+                  aria-label="Favorite Track"
                   onClick={() => actions.toggleFavorite(track.id)}
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition-all active:scale-90 shadow-md ${
-                    track.isFavorite
-                      ? 'border-rose-500/80 bg-rose-500/20 text-rose-400 shadow-rose-500/20'
-                      : 'border-slate-700/60 bg-slate-900/80 text-slate-400 hover:text-white hover:border-slate-500'
-                  }`}
+                  className="shrink-0"
                   title="Favorite Track"
                 >
                   <Heart className={`h-6 w-6 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-                </button>
+                </IconButton>
               </div>
 
               {/* Acoustic Metadata Vibe Badges */}
@@ -1140,16 +1159,19 @@ function FullScreenPlayerModal() {
                         </p>
                       </div>
                     </div>
-                    <button
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="danger"
                       onClick={() => {
                         actions.removeFromQueue(nextTrackObj.id);
                         notify.info(`Skipped upcoming track: ${nextTrackObj.title}`);
                       }}
-                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:text-white hover:bg-rose-500/20 transition-all shrink-0"
+                      className="shrink-0"
                       title="Skip this upcoming song from queue"
                     >
                       Skip Up Next
-                    </button>
+                    </Button>
                   </div>
                 );
               })()}
@@ -1213,7 +1235,10 @@ function FullScreenPlayerModal() {
                       }}
                     />
                   </label>
-                  <button
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="soft"
                     onClick={async () => {
                       const { autoFixTrackAudio } = await import('@/lib/audio/mediaInspector');
                       notify.info('Auto-Fixing Track', `Repairing audio headers and format for "${track.title}"...`);
@@ -1224,45 +1249,52 @@ function FullScreenPlayerModal() {
                         notify.error('Fix Failed', res.message);
                       }
                     }}
-                    className="rounded-lg bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border border-orange-500/40 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                    leftIcon={<Wrench className="w-3.5 h-3.5" />}
                   >
-                    <Wrench className="w-3.5 h-3.5" />
                     Auto-Fix Song
-                  </button>
+                  </Button>
                 </>
               )}
-              <button
+              <Button
+                type="button"
+                size="xs"
+                variant="danger"
                 onClick={() => actions.openMediaInspector()}
-                className="rounded-lg bg-red-500/20 hover:bg-red-500/40 text-red-200 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                leftIcon={<Activity className="w-3.5 h-3.5" />}
               >
-                <Activity className="w-3.5 h-3.5" />
                 Inspect Health
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => {
                   actions.toggleFullPlayer(false);
                   actions.setActiveTab('settings');
                 }}
-                className="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors"
                 title="View Full Playback & Demuxer Diagnostics Logs in Settings"
+                leftIcon={<Terminal className="w-3.5 h-3.5 text-orange-400" />}
               >
-                <Terminal className="w-3.5 h-3.5 text-orange-400" />
                 Diagnostics Logs
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {/* Precision Interactive Seek Scrub Bar (isolated leaf) */}
-        <FullScreenMainScrubber duration={duration} />
+        <SeekBar duration={duration} variant="fullscreen" showTimeLabels />
 
         {/* Tactile Master Deck Playback Controls */}
         <div className="flex items-center justify-between w-full max-w-4xl mx-auto pt-1">
           {/* Left Actions: Volume Toggle */}
           <div className="flex items-center gap-2 relative">
-            <button
+            <IconButton
+              type="button"
+              size="md"
+              variant="secondary"
+              aria-label="Volume Control"
               onClick={() => setShowVolumeSlider((prev) => !prev)}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-500 transition-all active:scale-95"
+              className="rounded-full"
               title="Volume Control"
             >
               {isMuted || volume === 0 ? (
@@ -1270,26 +1302,12 @@ function FullScreenPlayerModal() {
               ) : (
                 <Volume2 className="h-4 w-4 text-orange-400" />
               )}
-            </button>
+            </IconButton>
 
             {/* Popout Volume Slider */}
             {showVolumeSlider && (
               <div className="absolute left-12 bottom-0 z-30 flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-2 shadow-xl">
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value={isMuted ? 0 : volume}
-                  onChange={(e) => {
-                    actions.setVolume(parseFloat(e.target.value));
-                    if (isMuted) actions.toggleMute();
-                  }}
-                  className="w-24 accent-orange-500 cursor-pointer"
-                />
-                <span className="text-2xs font-mono font-bold text-slate-300 w-8">
-                  {Math.round((isMuted ? 0 : volume) * 100)}%
-                </span>
+                <VolumeSlider size="sm" sliderClassName="w-24" showPercentage />
               </div>
             )}
           </div>
@@ -1301,7 +1319,8 @@ function FullScreenPlayerModal() {
               type="button"
               {...physics.iconButtonSpring}
               onClick={() => actions.toggleShuffle()}
-              className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+              aria-label="Toggle Shuffle"
+              className={`focus-ring hit-44 relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                 shuffle
                   ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-md shadow-orange-500/20'
                   : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -1317,7 +1336,8 @@ function FullScreenPlayerModal() {
               type="button"
               {...physics.iconButtonSpring}
               onClick={() => actions.prevTrack()}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white transition-colors shadow-md cursor-pointer"
+              aria-label="Previous Track"
+              className="focus-ring hit-44 flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white transition-colors shadow-md cursor-pointer"
               title="Previous Track"
             >
               <SkipBack className="h-5 w-5 fill-current" />
@@ -1328,7 +1348,8 @@ function FullScreenPlayerModal() {
               type="button"
               {...physics.playButtonSpring}
               onClick={() => actions.togglePlayPause()}
-              className="group relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-amber-400 text-slate-950 font-black shadow-[0_0_50px_var(--track-accent-glow-intense,#f97316)] cursor-pointer"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="focus-ring hit-44 group relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-amber-400 text-slate-950 font-black shadow-[0_0_50px_var(--track-accent-glow-intense,var(--accent, #f97316))] cursor-pointer"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -1343,7 +1364,8 @@ function FullScreenPlayerModal() {
               type="button"
               {...physics.iconButtonSpring}
               onClick={() => actions.nextTrack()}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white transition-colors shadow-md cursor-pointer"
+              aria-label="Next Track"
+              className="focus-ring hit-44 flex h-12 w-12 items-center justify-center rounded-full border border-slate-700/60 bg-slate-900/90 text-slate-200 hover:text-white transition-colors shadow-md cursor-pointer"
               title="Next Track"
             >
               <SkipForward className="h-5 w-5 fill-current" />
@@ -1354,7 +1376,8 @@ function FullScreenPlayerModal() {
               type="button"
               {...physics.iconButtonSpring}
               onClick={() => actions.cycleRepeatMode()}
-              className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+              aria-label={`Repeat: ${repeatMode}`}
+              className={`focus-ring hit-44 relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                 repeatMode !== 'off'
                   ? 'border-orange-500 bg-orange-500/20 text-orange-400 shadow-md shadow-orange-500/20'
                   : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -1378,7 +1401,8 @@ function FullScreenPlayerModal() {
               onClick={() => {
                 if (track) actions.openAddToPlaylistModal(track);
               }}
-              className="flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white hover:border-slate-500 transition-colors shadow-md cursor-pointer"
+              aria-label="Add to Playlist"
+              className="focus-ring hit-44 flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/80 px-3 py-2 text-xs font-bold text-slate-200 hover:text-white hover:border-slate-500 transition-colors shadow-md cursor-pointer"
               title="Add to Playlist"
             >
               <FolderPlus className="h-4 w-4 text-orange-400" />
@@ -1419,14 +1443,16 @@ function FullScreenPlayerModal() {
                     {queue.length}
                   </span>
                 </div>
-                <button
+                <IconButton
                   type="button"
+                  size="sm"
+                  variant="secondary"
                   onClick={() => setShowQueueDrawer(false)}
                   aria-label="Close queue drawer"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="rounded-full"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </IconButton>
               </div>
 
               {/* Polished, accessible unified QueueList */}

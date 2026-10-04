@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { PageShell, PageHeader, Button, IconButton, SegmentedControl, Select, Input, Dialog } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 import { AiTaskSidebarWidget } from '@/components/ai/AiTaskSidebarWidget';
@@ -201,60 +202,30 @@ export function AiMagicView() {
   };
 
   return (
-    <div className="relative space-y-6">
+    <PageShell>
       {/* One-shot Neural Bloom Glow Ring (T13c.1) */}
       <div className="ai-glow-ring pointer-events-none" aria-hidden="true" />
 
       {/* Header Info & Neural Task Monitor Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        <div className="lg:col-span-2 flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-orange-400" />
-              <h2 className="text-base font-bold text-white">Gemini Acoustic Intelligence & AI Magic</h2>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Distributed Map-Reduce playlist generation, acoustic feature extraction, dynamic rules & vibe discovery.
-            </p>
-          </div>
-
-          {/* Mode Switcher Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5 p-1 mt-4 rounded-xl bg-slate-950 border border-slate-800">
-            <button
-              onClick={() => setMagicMode('sharded_playlist')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                magicMode === 'sharded_playlist'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Parallel Auto-Playlist</span>
-            </button>
-            <button
-              onClick={() => setMagicMode('dynamic_rules')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                magicMode === 'dynamic_rules'
-                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Filter className="w-3.5 h-3.5 text-purple-400" />
-              <span>Dynamic Smart Rules</span>
-            </button>
-            <button
-              onClick={() => setMagicMode('vibe_search')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                magicMode === 'vibe_search'
-                  ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Search className="w-3.5 h-3.5 text-orange-400" />
-              <span>Semantic Vibe Search</span>
-            </button>
-          </div>
-        </div>
+        <PageHeader
+          className="lg:col-span-2 flex flex-col justify-between"
+          icon={<Sparkles className="h-5 w-5 text-orange-400" />}
+          title="Acoustic Intelligence & AI Magic"
+          subtitle="Parallel AI playlist generation, acoustic feature extraction, dynamic rules & vibe discovery."
+          tabs={
+            <SegmentedControl
+              aria-label="AI Magic Mode"
+              value={magicMode}
+              onChange={(val) => setMagicMode(val)}
+              options={[
+                { value: 'sharded_playlist', label: 'Parallel Auto-Playlist', icon: <Layers className="w-3.5 h-3.5 text-orange-400" /> },
+                { value: 'dynamic_rules', label: 'Dynamic Smart Rules', icon: <Filter className="w-3.5 h-3.5 text-orange-400" /> },
+                { value: 'vibe_search', label: 'Semantic Vibe Search', icon: <Search className="w-3.5 h-3.5 text-orange-400" /> },
+              ]}
+            />
+          }
+        />
 
         {/* Dedicated AI Engine & Task Monitor Box */}
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3.5 flex flex-col justify-center">
@@ -271,10 +242,10 @@ export function AiMagicView() {
       )}
 
       {magicMode === 'dynamic_rules' && (
-        <div className="rounded-3xl border border-purple-500/30 bg-gradient-to-br from-slate-900/90 via-slate-950 to-purple-950/20 p-5 space-y-5 shadow-2xl animate-fadeIn">
+        <div className="rounded-3xl border border-slate-800/80 bg-slate-900/50 p-5 space-y-5 shadow-xl animate-fadeIn">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-purple-400 font-bold text-sm">
+              <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
                 <Filter className="h-5 w-5" />
                 <span>Dynamic Rule-Based Smart Playlist Engine</span>
               </div>
@@ -283,98 +254,97 @@ export function AiMagicView() {
               </p>
             </div>
 
-            <div className="flex items-center gap-1 rounded-xl bg-slate-950 border border-slate-800 p-1">
-              <button
-                onClick={() => setRuleMatchMode('all')}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                  ruleMatchMode === 'all'
-                    ? 'bg-purple-600 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Match ALL (AND)
-              </button>
-              <button
-                onClick={() => setRuleMatchMode('any')}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                  ruleMatchMode === 'any'
-                    ? 'bg-purple-600 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Match ANY (OR)
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="Rule Match Mode"
+              value={ruleMatchMode}
+              onChange={(val) => setRuleMatchMode(val)}
+              options={[
+                { value: 'all', label: 'Match ALL (AND)' },
+                { value: 'any', label: 'Match ANY (OR)' },
+              ]}
+            />
           </div>
 
           <div className="space-y-3">
             {smartRules.map((rule) => (
               <div
                 key={rule.id}
-                className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-3"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-950/80 p-3"
               >
-                <select
+                <Select
+                  size="sm"
+                  aria-label="Rule field"
                   value={rule.field}
                   onChange={(e) => updateRule(rule.id, { field: e.target.value as any })}
-                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white outline-none"
-                >
-                  <option value="bpm">BPM Tempo</option>
-                  <option value="energy">Energy %</option>
-                  <option value="genre">Genre</option>
-                  <option value="artist">Artist</option>
-                  <option value="album">Album</option>
-                  <option value="year">Release Year</option>
-                  <option value="isFavorite">Is Favorite</option>
-                  <option value="hasLyrics">Has Synced Lyrics</option>
-                </select>
+                  options={[
+                    { value: 'bpm', label: 'BPM Tempo' },
+                    { value: 'energy', label: 'Energy %' },
+                    { value: 'genre', label: 'Genre' },
+                    { value: 'artist', label: 'Artist' },
+                    { value: 'album', label: 'Album' },
+                    { value: 'year', label: 'Release Year' },
+                    { value: 'isFavorite', label: 'Is Favorite' },
+                    { value: 'hasLyrics', label: 'Has Synced Lyrics' },
+                  ]}
+                />
 
-                <select
+                <Select
+                  size="sm"
+                  aria-label="Rule operator"
                   value={rule.operator}
                   onChange={(e) => updateRule(rule.id, { operator: e.target.value as any })}
-                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white outline-none"
-                >
-                  <option value="greaterThan">&gt;= (greater or equal)</option>
-                  <option value="lessThan">&lt;= (less or equal)</option>
-                  <option value="contains">contains</option>
-                  <option value="equals">equals</option>
-                  <option value="notEquals">does not equal</option>
-                </select>
+                  options={[
+                    { value: 'greaterThan', label: '>= (greater or equal)' },
+                    { value: 'lessThan', label: '<= (less or equal)' },
+                    { value: 'contains', label: 'contains' },
+                    { value: 'equals', label: 'equals' },
+                    { value: 'notEquals', label: 'does not equal' },
+                  ]}
+                />
 
-                <input
+                <Input
                   type="text"
+                  size="sm"
                   placeholder="Filter value..."
+                  aria-label="Rule filter value"
                   value={String(rule.value)}
                   onChange={(e) => updateRule(rule.id, { value: e.target.value })}
-                  className="flex-1 min-w-[120px] rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white placeholder-slate-600 outline-none"
+                  className="flex-1 min-w-[120px]"
                 />
 
                 {smartRules.length > 1 && (
-                  <button
+                  <IconButton
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Remove rule condition"
+                    tooltip="Remove condition"
                     onClick={() => removeRule(rule.id)}
-                    className="p-2 text-slate-500 hover:text-rose-400 rounded-lg hover:bg-slate-900"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                    className="text-slate-500 hover:text-rose-400"
+                    icon={<X className="h-4 w-4" />}
+                  />
                 )}
               </div>
             ))}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={addRule}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-purple-400"
+                leftIcon={<Plus className="h-4 w-4 text-orange-400" />}
               >
-                <Plus className="h-4 w-4" />
                 <span>Add Rule Condition</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 onClick={handleCreateRulePlaylist}
-                className="flex items-center gap-2 rounded-2xl bg-purple-600 hover:bg-purple-500 px-6 py-2.5 text-xs font-bold text-white shadow-xl shadow-purple-600/30 active:scale-95 transition-all"
+                leftIcon={<Filter className="h-4 w-4" />}
               >
-                <Filter className="h-4 w-4" />
                 <span>Build Smart Rule Playlist</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -389,30 +359,32 @@ export function AiMagicView() {
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed">
-            Describe the musical texture, BPM feeling, atmospheric mood, or setting in plain English. Gemini analyzes energy profiles, spectral data, and genres to find the exact sonic match.
+            Describe the musical texture, BPM feeling, atmospheric mood, or setting in plain English. AI analyzes energy profiles, spectral data, and genres to find the exact sonic match.
           </p>
 
           {/* Input Bar */}
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
-              <input
+              <Input
                 type="text"
+                aria-label="Semantic Vibe Search Query"
                 placeholder="e.g. 'Chill lo-fi beats with rain ambience for deep coding'..."
                 value={vibeQuery}
                 onChange={(e) => setVibeQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSemanticVibeSearch()}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
               />
             </div>
 
-            <button
+            <Button
+              variant="primary"
+              size="md"
               onClick={() => handleSemanticVibeSearch()}
               disabled={isSearchingVibe || !vibeQuery.trim()}
-              className="flex items-center justify-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md active:scale-95 transition-all disabled:opacity-50"
+              isLoading={isSearchingVibe}
+              leftIcon={<Sparkles className="h-4 w-4" />}
             >
-              <Sparkles className={`h-4 w-4 ${isSearchingVibe ? 'animate-spin' : ''}`} />
               <span>{isSearchingVibe ? 'Analyzing Audio...' : 'Discover'}</span>
-            </button>
+            </Button>
           </div>
 
           {/* Quick Presets */}
@@ -420,11 +392,12 @@ export function AiMagicView() {
             {presetVibes.map((p) => (
               <button
                 key={p.label}
+                type="button"
                 onClick={() => {
                   setVibeQuery(p.prompt);
                   handleSemanticVibeSearch(p.prompt);
                 }}
-                className="rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-[11px] text-slate-300 hover:border-orange-500/40 hover:text-white transition-colors"
+                className="focus-ring hit-44 rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-[11px] text-slate-300 hover:border-orange-500/40 hover:text-white transition-colors cursor-pointer"
               >
                 {p.label}
               </button>
@@ -445,20 +418,22 @@ export function AiMagicView() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     onClick={handleQueueAllVibes}
-                    className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+                    leftIcon={<ListPlus className="h-3.5 w-3.5 text-orange-400" />}
                   >
-                    <ListPlus className="h-3.5 w-3.5 text-orange-400" />
                     <span>Queue All</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="soft"
                     onClick={() => setIsPlaylistModalOpen(true)}
-                    className="flex items-center gap-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 text-orange-300 border border-orange-500/30 px-3 py-1.5 text-xs font-semibold transition-colors"
+                    leftIcon={<BookmarkPlus className="h-3.5 w-3.5 text-orange-400" />}
                   >
-                    <BookmarkPlus className="h-3.5 w-3.5 text-orange-400" />
                     <span>Save to Playlist</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -495,16 +470,18 @@ export function AiMagicView() {
                         <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-2xs font-bold text-orange-400">
                           {Math.round(typeof res.score === 'number' ? res.score : (res.similarityScore || 0.9) * 100)}%
                         </span>
-                        <button
+                        <IconButton
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Add ${track.title} to Playlist`}
+                          tooltip="Add to Playlist"
                           onClick={(e) => {
                             e.stopPropagation();
                             actions.openAddToPlaylistModal(track);
                           }}
-                          title="Add to Playlist"
-                          className="rounded-lg p-1.5 text-slate-400 hover:text-orange-400 hover:bg-slate-800 transition-colors"
-                        >
-                          <ListPlus className="h-4 w-4" />
-                        </button>
+                          className="text-slate-400 hover:text-orange-400"
+                          icon={<ListPlus className="h-4 w-4" />}
+                        />
                       </div>
                     </div>
                   );
@@ -521,114 +498,107 @@ export function AiMagicView() {
       )}
 
       {/* Save Vibe Results to Playlist Modal */}
-      {isPlaylistModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <BookmarkPlus className="h-5 w-5 text-orange-400" />
-                <h3 className="text-base font-bold text-white">
-                  {selectedTrackForPlaylist
-                    ? `Save "${selectedTrackForPlaylist.title}" to Playlist`
-                    : 'Save Classified Vibes to Playlist'}
-                </h3>
-              </div>
-              <button
-                onClick={() => {
-                  setIsPlaylistModalOpen(false);
-                  setSelectedTrackForPlaylist(null);
-                }}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-400">
-              {selectedTrackForPlaylist
-                ? `Add this track to an existing playlist or create a new one.`
-                : `Add all ${vibeResults.length} suggested tracks to an existing playlist or create a new playlist instantly.`}
-            </p>
-
-            {/* Frequently Added Suggestion Chip */}
-            {frequentPlaylist && (
-              <div className="flex items-center justify-between p-3 rounded-xl border border-amber-500/30 bg-amber-500/10">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
-                    <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                    <span>Frequently Added (Active in last 5m)</span>
-                  </div>
-                  <p className="text-xs font-bold text-white truncate mt-0.5">{frequentPlaylist.name}</p>
+      <Dialog
+        isOpen={isPlaylistModalOpen}
+        onClose={() => {
+          setIsPlaylistModalOpen(false);
+          setSelectedTrackForPlaylist(null);
+        }}
+        title={
+          selectedTrackForPlaylist
+            ? `Save "${selectedTrackForPlaylist.title}" to Playlist`
+            : 'Save Classified Vibes to Playlist'
+        }
+        description={
+          selectedTrackForPlaylist
+            ? `Add this track to an existing playlist or create a new one.`
+            : `Add all ${vibeResults.length} suggested tracks to an existing playlist or create a new playlist instantly.`
+        }
+        size="md"
+      >
+        <div className="space-y-4">
+          {/* Frequently Added Suggestion Chip */}
+          {frequentPlaylist && (
+            <div className="flex items-center justify-between p-3 rounded-xl border border-amber-500/30 bg-amber-500/10">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                  <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <span>Frequently Added (Active in last 5m)</span>
                 </div>
-                <button
-                  onClick={() => handleSaveToExistingPlaylist(frequentPlaylist.id)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition-all active:scale-95 shrink-0"
-                >
-                  Quick Add
-                </button>
+                <p className="text-xs font-bold text-white truncate mt-0.5">{frequentPlaylist.name}</p>
               </div>
-            )}
-
-            {/* Create New Playlist Section */}
-            <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-3.5 space-y-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-orange-300">
-                Create New Playlist
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="e.g. 'Late Night Coding Vibes'..."
-                  value={newPlaylistName}
-                  onChange={(e) => setNewPlaylistName(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleCreateAndSavePlaylist()}
-                  className="flex-1 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
-                />
-                <button
-                  onClick={handleCreateAndSavePlaylist}
-                  disabled={!newPlaylistName.trim()}
-                  className="flex items-center gap-1 rounded-lg bg-orange-500 hover:bg-orange-600 px-3.5 py-2 text-xs font-bold text-slate-950 transition-all disabled:opacity-50"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>Create & Save</span>
-                </button>
-              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => handleSaveToExistingPlaylist(frequentPlaylist.id)}
+              >
+                Quick Add
+              </Button>
             </div>
+          )}
 
-            {/* Existing Playlists List */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Or Select Existing Playlist ({playlists.length})
-              </label>
-              <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
-                {playlists.map((pl) => (
-                  <div
-                    key={pl.id}
-                    onClick={() => handleSaveToExistingPlaylist(pl.id)}
-                    className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-orange-500/40 hover:bg-slate-800/80 transition-all group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-orange-400 group-hover:bg-orange-500 group-hover:text-slate-950 transition-colors">
-                        <Music2 className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-white group-hover:text-orange-400">
-                          {pl.name}
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                          {pl.trackIds?.length || 0} tracks
-                        </p>
-                      </div>
+          {/* Create New Playlist Section */}
+          <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-3.5 space-y-2">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-orange-300">
+              Create New Playlist
+            </label>
+            <div className="flex gap-2">
+              <Input
+                type="text"
+                size="sm"
+                aria-label="New playlist name"
+                placeholder="e.g. 'Late Night Coding Vibes'..."
+                value={newPlaylistName}
+                onChange={(e) => setNewPlaylistName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCreateAndSavePlaylist()}
+                className="flex-1"
+              />
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={handleCreateAndSavePlaylist}
+                disabled={!newPlaylistName.trim()}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                <span>Create & Save</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* Existing Playlists List */}
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Or Select Existing Playlist ({playlists.length})
+            </label>
+            <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
+              {playlists.map((pl) => (
+                <div
+                  key={pl.id}
+                  onClick={() => handleSaveToExistingPlaylist(pl.id)}
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-orange-500/40 hover:bg-slate-800/80 transition-all group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-orange-400 group-hover:bg-orange-500 group-hover:text-slate-950 transition-colors">
+                      <Music2 className="h-4 w-4" />
                     </div>
-                    <span className="text-xs font-semibold text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                      Add Tracks →
-                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-white group-hover:text-orange-400">
+                        {pl.name}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {pl.trackIds?.length || 0} tracks
+                      </p>
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <span className="text-xs font-semibold text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                    Add Tracks →
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      )}
-    </div>
+      </Dialog>
+    </PageShell>
   );
 }

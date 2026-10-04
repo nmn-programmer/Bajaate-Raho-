@@ -15,6 +15,7 @@ import {
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
 import { SmartIdArtworkPicker } from './SmartIdArtworkPicker';
+import { PageShell, PageHeader, EmptyState, Spinner, Checkbox, Button, Input } from '@/components/ui';
 import { animIndex } from '@/lib/motion/stagger';
 import {
   Sparkles,
@@ -403,63 +404,56 @@ export function SmartIdentificationView() {
   };
 
   return (
-    <div id="smart-identification-view" className="relative space-y-6 pb-12">
+    <PageShell id="smart-identification-view" className="pb-12">
       {/* T13c.2 — Tagging Scan Sweep Accent Line */}
       <div className="tagging-scan-sweep pointer-events-none absolute left-0 top-0 w-full h-[2px] z-50 bg-gradient-to-r from-transparent via-orange-400 to-transparent" aria-hidden="true" />
 
       {/* Top Header & Stat Banner */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400">
-              <Sparkles className="h-5 w-5" />
+      <PageHeader
+        icon={<Sparkles className="h-5 w-5" />}
+        title="Smart Identification Studio"
+        subtitle="YouTube Music Innertube · Spotify Web Catalog · Apple Music 1400px Masters · LRCLIB Synced LRC"
+        actions={
+          <>
+            <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800/90 rounded-xl px-3 py-1.5 text-xs text-slate-300 shadow-sm">
+              <Database className="h-3.5 w-3.5 text-orange-400" />
+              <span>Cache:</span>
+              <span className="font-mono font-bold text-white tabular-nums">{cacheCount}</span>
+              <Button
+                id="btn-clear-smartid-cache"
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={handleClearCache}
+                title="Clear Local Cache"
+                leftIcon={<Trash2 className="h-3 w-3" />}
+                className="text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 h-6 px-1.5"
+              >
+                <span className="text-2xs font-semibold">Clear</span>
+              </Button>
             </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Smart Identification Studio
-              </h1>
-              <p className="text-xs text-slate-400">
-                YouTube Music Innertube · Spotify Web Catalog · Apple Music 1400px Masters · LRCLIB Synced LRC
-              </p>
-            </div>
-          </div>
-        </div>
 
-        {/* Global Stats and Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800/90 rounded-xl px-3 py-1.5 text-xs text-slate-300 shadow-sm">
-            <Database className="h-3.5 w-3.5 text-orange-400" />
-            <span>Cache:</span>
-            <span className="font-mono font-bold text-white">{cacheCount}</span>
-            <button
-              id="btn-clear-smartid-cache"
+            <Button
               type="button"
-              onClick={handleClearCache}
-              title="Clear Local Cache"
-              className="flex items-center gap-1 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-md px-1.5 py-0.5 ml-1 transition-colors cursor-pointer active:scale-95"
+              variant="primary"
+              size="md"
+              onClick={handleBatchIdentify}
+              disabled={isIdentifying || checkedTrackIds.size === 0}
+              isLoading={isIdentifying}
+              leftIcon={<Zap className="h-4 w-4 fill-current" />}
             >
-              <Trash2 className="h-3 w-3" />
-              <span className="text-2xs font-semibold">Clear</span>
-            </button>
-          </div>
-
-          <button
-            onClick={handleBatchIdentify}
-            disabled={isIdentifying || checkedTrackIds.size === 0}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-orange-500/10 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
-          >
-            <Zap className="h-4 w-4 fill-current" />
-            <span>Batch Identify ({checkedTrackIds.size})</span>
-          </button>
-        </div>
-      </div>
+              <span>Batch Identify ({checkedTrackIds.size})</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Batch Progress Bar if Active */}
       {batchProgress && (
         <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-4 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-orange-300">
             <span className="flex items-center gap-2">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin text-orange-400" />
+              <Spinner size="xs" className="text-orange-400" />
               Resolving via YouTube Music, Spotify & Apple Music...
             </span>
             <span>
@@ -480,19 +474,21 @@ export function SmartIdentificationView() {
         {/* Left Column (5 Cols): Track Queue & Search Filter */}
         <div className="lg:col-span-5 space-y-4">
           <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-              <input
-                type="text"
-                value={searchFilter}
-                onChange={(e) => setSearchFilter(e.target.value)}
-                placeholder="Filter library tracks..."
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
-              />
-            </div>
+            <Input
+              type="text"
+              size="sm"
+              leftIcon={<Search className="h-4 w-4" />}
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              placeholder="Filter library tracks..."
+              aria-label="Filter library tracks"
+            />
 
             <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-              <button
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
                 onClick={() => {
                   if (checkedTrackIds.size === displayedTracks.length) {
                     setCheckedTrackIds(new Set());
@@ -500,35 +496,36 @@ export function SmartIdentificationView() {
                     setCheckedTrackIds(new Set(displayedTracks.map((t) => t.id)));
                   }
                 }}
-                className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                leftIcon={
+                  checkedTrackIds.size > 0 && checkedTrackIds.size === displayedTracks.length ? (
+                    <CheckSquare className="h-4 w-4 text-orange-400" />
+                  ) : (
+                    <Square className="h-4 w-4 text-slate-500" />
+                  )
+                }
               >
-                {checkedTrackIds.size > 0 && checkedTrackIds.size === displayedTracks.length ? (
-                  <CheckSquare className="h-4 w-4 text-orange-400" />
-                ) : (
-                  <Square className="h-4 w-4 text-slate-500" />
-                )}
                 <span>Select All ({displayedTracks.length})</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                type="button"
+                size="xs"
+                variant={filterDirtyOnly ? 'soft' : 'ghost'}
                 onClick={() => setFilterDirtyOnly(!filterDirtyOnly)}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                  filterDirtyOnly
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
               >
                 <span>Needs Tagging Only</span>
-              </button>
+              </Button>
             </div>
           </div>
 
           {/* Track List Items */}
           <div className="space-y-1.5 max-h-[640px] overflow-y-auto scrollbar-spotify pr-1">
             {displayedTracks.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500 rounded-2xl border border-dashed border-slate-800">
-                No tracks found matching filter.
-              </div>
+              <EmptyState
+                compact
+                icon={<Search className="h-5 w-5" />}
+                title="No tracks found matching filter"
+              />
             ) : (
               displayedTracks.map((track, trackIdx) => {
                 const isSelected = track.id === activeTrack?.id;
@@ -630,14 +627,17 @@ export function SmartIdentificationView() {
                   </div>
                 </div>
 
-                <button
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="md"
                   onClick={() => handleIdentifyActiveTrack(true)}
                   disabled={isIdentifying}
-                  className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                  isLoading={isIdentifying}
+                  leftIcon={<Sparkles className="h-4 w-4" />}
                 >
-                  <Sparkles className={`h-4 w-4 ${isIdentifying ? 'animate-spin' : ''}`} />
                   <span>{isIdentifying ? 'Identifying...' : 'Identify Track'}</span>
-                </button>
+                </Button>
               </div>
 
               {/* Sequential Pipeline Stepper */}
@@ -728,11 +728,10 @@ export function SmartIdentificationView() {
                     <div className="space-y-2 text-xs">
                       {/* Title Diff */}
                       <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={selectedFields.title}
-                          onChange={(e) => setSelectedFields({ ...selectedFields, title: e.target.checked })}
-                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                          onCheckedChange={(checked) => setSelectedFields({ ...selectedFields, title: checked })}
+                          aria-label="Overwrite title tag"
                         />
                         <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Title</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -747,11 +746,10 @@ export function SmartIdentificationView() {
 
                       {/* Artist Diff */}
                       <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={selectedFields.artist}
-                          onChange={(e) => setSelectedFields({ ...selectedFields, artist: e.target.checked })}
-                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                          onCheckedChange={(checked) => setSelectedFields({ ...selectedFields, artist: checked })}
+                          aria-label="Overwrite artist tag"
                         />
                         <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Artist</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -766,11 +764,10 @@ export function SmartIdentificationView() {
 
                       {/* Album Diff */}
                       <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={selectedFields.album}
-                          onChange={(e) => setSelectedFields({ ...selectedFields, album: e.target.checked })}
-                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                          onCheckedChange={(checked) => setSelectedFields({ ...selectedFields, album: checked })}
+                          aria-label="Overwrite album tag"
                         />
                         <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Album</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -785,11 +782,10 @@ export function SmartIdentificationView() {
 
                       {/* Year & Genre Diff */}
                       <div className="flex items-center gap-3 p-2 rounded-lg bg-slate-900/60 border border-slate-800/60">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={selectedFields.year}
-                          onChange={(e) => setSelectedFields({ ...selectedFields, year: e.target.checked })}
-                          className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-orange-500 focus:ring-0 cursor-pointer"
+                          onCheckedChange={(checked) => setSelectedFields({ ...selectedFields, year: checked })}
+                          aria-label="Overwrite year and genre tags"
                         />
                         <div className="w-16 shrink-0 text-slate-500 font-semibold uppercase text-2xs">Year / Genre</div>
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -864,21 +860,25 @@ export function SmartIdentificationView() {
 
                   {/* Action Buttons: Apply & Embed */}
                   <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-                    <button
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
                       onClick={handleApplyResult}
-                      className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-white transition-colors cursor-pointer"
+                      leftIcon={<CheckCircle2 className="h-4 w-4 text-emerald-400" />}
                     >
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                       <span>Apply to Library</span>
-                    </button>
+                    </Button>
 
-                    <button
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
                       onClick={handleSaveAndEmbedId3}
-                      className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
+                      leftIcon={<Save className="h-4 w-4" />}
                     >
-                      <Save className="h-4 w-4" />
                       <span>Embed & Save to Disk</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -899,12 +899,12 @@ export function SmartIdentificationView() {
                   </span>
                   {isSearchingManual && <span className="text-2xs text-orange-400 animate-pulse">Searching...</span>}
                 </div>
-                <input
+                <Input
                   type="text"
                   value={manualQuery}
                   onChange={(e) => handleManualSearchChange(e.target.value)}
                   placeholder="Type song title or artist to manually query..."
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                  aria-label="Direct Search Sandbox"
                 />
 
                 {manualResults.length > 0 && (
@@ -938,12 +938,14 @@ export function SmartIdentificationView() {
               </div>
             </div>
           ) : (
-            <div className="p-12 text-center text-xs text-slate-500 rounded-2xl border border-dashed border-slate-800">
-              Select a track from the library to inspect and run Smart Identification.
-            </div>
+            <EmptyState
+              icon={<Sparkles className="h-6 w-6" />}
+              title="No track selected"
+              description="Select a track from the library to inspect and run Smart Identification."
+            />
           )}
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 }

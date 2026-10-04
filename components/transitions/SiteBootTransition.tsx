@@ -1,33 +1,42 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
-import { Disc3, Radio, Sparkles, Volume2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export function SiteBootTransition() {
   const physics = useMotionPhysics();
   const [isVisible, setIsVisible] = useState(false);
+  const [allowPointerThrough, setAllowPointerThrough] = useState(false);
   const [bootPhase, setBootPhase] = useState<'dropping' | 'spinning' | 'blooming' | 'complete'>('dropping');
   const [statusText, setStatusText] = useState('Initializing Bajaate Raho! Audio Engine...');
 
+  const dismiss = useCallback(() => {
+    setIsVisible(false);
+  }, []);
+
   useEffect(() => {
     try {
-      const hasBooted = sessionStorage.getItem('bajaate_boot_completed');
-      if (!hasBooted) {
-        sessionStorage.setItem('bajaate_boot_completed', 'true');
-        setIsVisible(true);
+      if (typeof window === 'undefined') return;
+      const hasBootedEver = localStorage.getItem('br_boot_seen');
+      if (!hasBootedEver) {
+        localStorage.setItem('br_boot_seen', 'true');
+        if (!physics.isReducedMotion && physics.enableBootAnimation) {
+          setIsVisible(true);
+        }
       }
     } catch {
       // Storage unavailable in sandbox/incognito
     }
-  }, []);
+  }, [physics.isReducedMotion, physics.enableBootAnimation]);
 
   useEffect(() => {
     // Listener for manual replay triggered from Settings
     const handleReplay = () => {
       setBootPhase('dropping');
       setStatusText('Initializing Bajaate Raho! Audio Engine...');
+      setAllowPointerThrough(false);
       setIsVisible(true);
     };
 
@@ -35,34 +44,54 @@ export function SiteBootTransition() {
     return () => window.removeEventListener('replay-boot-animation', handleReplay);
   }, []);
 
+  // Keyboard accessibility for Skip (Escape, Enter)
   useEffect(() => {
     if (!isVisible) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        dismiss();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isVisible, dismiss]);
+
+  // Capped at 1.4s maximum total duration (P14c / PF-08)
+  useEffect(() => {
+    if (!isVisible) return;
+
+    // Pointer events pass through to content underneath after 300ms
+    const tPointer = setTimeout(() => {
+      setAllowPointerThrough(true);
+    }, 300);
+
+    const speed = Math.max(0.5, physics.speed);
 
     const t1 = setTimeout(() => {
       setBootPhase('spinning');
       setStatusText('Calibrating 10-Band DSP & Synced Lyrics...');
-    }, 600 / physics.speed);
+    }, Math.min(400, 350 / speed));
 
     const t2 = setTimeout(() => {
       setBootPhase('blooming');
       setStatusText('Harmonic Springs & Physics Ready');
-    }, 1400 / physics.speed);
+    }, Math.min(800, 750 / speed));
 
     const t3 = setTimeout(() => {
       setBootPhase('complete');
-      setTimeout(() => setIsVisible(false), 450 / physics.speed);
-    }, 2200 / physics.speed);
+      setTimeout(() => setIsVisible(false), Math.min(300, 250 / speed));
+    }, Math.min(1150, 1100 / speed));
 
     return () => {
+      clearTimeout(tPointer);
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
     };
-  }, [isVisible, physics.speed]);
+  }, [isVisible, physics.speed, dismiss]);
 
   if (!isVisible || physics.isReducedMotion || !physics.enableBootAnimation) return null;
-
-  const archetype = physics.bootAnimationArchetype;
 
   return (
     <AnimatePresence>
@@ -70,43 +99,36 @@ export function SiteBootTransition() {
         <motion.div
           id="site-boot-overlay"
           initial={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.04, filter: 'blur(8px)' }}
-          transition={{ duration: 0.45 / physics.speed, ease: 'easeInOut' }}
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-2xl text-white select-none"
+          exit={{ opacity: 0, scale: 1.02 }}
+          transition={{ duration: 0.25, ease: 'easeInOut' }}
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-xl text-white select-none ${
+            allowPointerThrough ? 'pointer-events-none' : ''
+          }`}
+          aria-live="polite"
+          role="status"
         >
-          {/* Skip Button */}
-          <motion.button
+          {/* Skip Button - always interactive */}
+          <button
             type="button"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            onClick={() => setIsVisible(false)}
-            className="absolute top-6 right-6 flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-3.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-white hover:border-slate-700 transition-colors shadow-lg cursor-pointer"
+            onClick={dismiss}
+            aria-label="Skip boot transition (Press Escape or Enter)"
+            className="pointer-events-auto absolute top-6 right-6 flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/90 px-3.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-white hover:border-slate-700 transition-colors shadow-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
           >
             <span>Skip</span>
+            <kbd className="hidden sm:inline-block px-1 py-0.2 text-3xs font-mono text-slate-400 bg-slate-800 rounded border border-slate-700">
+              Esc
+            </kbd>
             <X className="h-3.5 w-3.5" />
-          </motion.button>
+          </button>
 
           {/* Background Ambient Plasma Glow */}
-          <motion.div
-            initial={{ scale: 1, opacity: 0.15 }}
-            animate={{
-              scale: [1, 1.25, 1],
-              opacity: [0.15, 0.35, 0.15],
-            }}
-            transition={{
-              duration: 3 / physics.speed,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-            className="pointer-events-none absolute -inset-[100px] rounded-full bg-gradient-to-tr from-orange-500/20 via-rose-500/15 to-amber-500/20 blur-3xl"
-          />
+          <div className="pointer-events-none absolute -inset-[100px] rounded-full bg-gradient-to-tr from-orange-500/15 via-rose-500/10 to-amber-500/15 blur-3xl opacity-30" />
 
-          {/* Archetype: Vinyl Needle Drop (Standardized Official Ceremony) */}
-          <div className="relative flex flex-col items-center">
-            {/* Vinyl Disc with Gravitational Drop & Rotation */}
+          {/* Archetype: Vinyl Needle Drop */}
+          <div className="relative flex flex-col items-center pointer-events-none">
+            {/* Vinyl Disc with Drop & Rotation */}
             <motion.div
-              initial={{ y: -280, scale: 0.4, rotate: -75, opacity: 0 }}
+              initial={{ y: -160, scale: 0.6, rotate: -45, opacity: 0 }}
               animate={{
                 y: 0,
                 scale: 1,
@@ -114,82 +136,61 @@ export function SiteBootTransition() {
                 rotate: bootPhase === 'spinning' || bootPhase === 'blooming' ? 360 : 0,
               }}
               transition={{
-                y: { type: 'spring', stiffness: 280, damping: 15, mass: 1.2 },
-                scale: { type: 'spring', stiffness: 260, damping: 18 },
+                y: { type: 'spring', stiffness: 320, damping: 20 },
+                scale: { type: 'spring', stiffness: 300, damping: 22 },
                 rotate:
                   bootPhase === 'spinning' || bootPhase === 'blooming'
-                    ? { repeat: Infinity, duration: 2.2 / physics.speed, ease: 'linear' }
-                    : { type: 'spring', stiffness: 200, damping: 20 },
+                    ? { repeat: Infinity, duration: 2.0 / physics.speed, ease: 'linear' }
+                    : { type: 'spring', stiffness: 220, damping: 22 },
               }}
-              className="relative flex h-48 w-48 sm:h-56 sm:w-56 items-center justify-center rounded-full bg-gradient-to-tr from-stone-950 via-slate-900 to-stone-950 p-2 shadow-[0_0_60px_rgba(249,115,22,0.35)] border border-slate-700/80"
+              className="relative flex h-40 w-40 sm:h-48 sm:w-48 items-center justify-center rounded-full bg-gradient-to-tr from-stone-950 via-slate-900 to-stone-950 p-2 shadow-[0_0_40px_rgba(249,115,22,0.3)] border border-slate-700/80"
             >
               {/* Vinyl Grooves */}
               <div className="absolute inset-2 rounded-full border border-slate-700/40" />
               <div className="absolute inset-5 rounded-full border border-slate-800/50" />
               <div className="absolute inset-8 rounded-full border border-slate-700/40" />
-              <div className="absolute inset-12 rounded-full border border-slate-800/60" />
 
               {/* Disc Center Label */}
-              <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-amber-400 p-1 shadow-inner">
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-950 shadow-md">
-                  <div className="h-2 w-2 rounded-full bg-slate-300" />
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 via-rose-500 to-amber-400 p-1 shadow-inner">
+                <div className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-950 shadow-md">
+                  <div className="h-1.5 w-1.5 rounded-full bg-slate-300" />
                 </div>
               </div>
-
-              {/* Grooves Sheen */}
-              <div className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-tr from-transparent via-white/5 to-transparent" />
             </motion.div>
 
-            {/* Tonearm Swing with Physical Spring */}
+            {/* Tonearm Swing */}
             <motion.div
-              initial={{ rotate: -55, opacity: 0 }}
+              initial={{ rotate: -45, opacity: 0 }}
               animate={{
-                rotate: bootPhase === 'dropping' ? -35 : -8,
+                rotate: bootPhase === 'dropping' ? -28 : -6,
                 opacity: 1,
               }}
               transition={{
                 type: 'spring',
-                stiffness: 220,
-                damping: 18,
-                delay: 0.35,
+                stiffness: 260,
+                damping: 20,
+                delay: 0.2,
               }}
               style={{ originX: 0.9, originY: 0.1 }}
-              className="absolute -right-4 -top-8 w-28 h-44 pointer-events-none"
+              className="absolute -right-3 -top-6 w-24 h-36 pointer-events-none"
             >
-              {/* Pivot Base */}
-              <div className="absolute top-2 right-4 h-6 w-6 rounded-full bg-slate-700 border-2 border-slate-500 shadow-md" />
-              {/* Arm Stem */}
-              <div className="absolute top-4 right-6 w-1 h-32 bg-gradient-to-b from-slate-400 via-slate-500 to-slate-600 rounded-full shadow" />
-              {/* Stylus Cartridge */}
-              <div className="absolute top-34 right-4 w-4 h-6 bg-orange-500 rounded shadow-md border border-orange-400" />
+              <div className="absolute top-2 right-4 h-5 w-5 rounded-full bg-slate-700 border-2 border-slate-500 shadow-md" />
+              <div className="absolute top-4 right-6 w-1 h-28 bg-gradient-to-b from-slate-400 via-slate-500 to-slate-600 rounded-full shadow" />
+              <div className="absolute top-28 right-4 w-3.5 h-5 bg-orange-500 rounded shadow-md border border-orange-400" />
             </motion.div>
-
-            {/* Acoustic Ripple Rings upon needle drop */}
-            {(bootPhase === 'spinning' || bootPhase === 'blooming') && (
-              <motion.div
-                initial={{ scale: 0.8, opacity: 0.8 }}
-                animate={{ scale: 2.2, opacity: 0 }}
-                transition={{
-                  repeat: Infinity,
-                  duration: 1.4 / physics.speed,
-                  ease: 'easeOut',
-                }}
-                className="pointer-events-none absolute h-48 w-48 rounded-full border-2 border-orange-500/40"
-              />
-            )}
           </div>
 
           {/* Brand Headline & Status Message */}
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.25, type: 'spring', stiffness: 260, damping: 22 }}
-            className="mt-8 flex flex-col items-center text-center px-4"
+            transition={{ delay: 0.15, duration: 0.2 }}
+            className="mt-6 flex flex-col items-center text-center px-4 pointer-events-none"
           >
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-300 to-amber-300">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-rose-300 to-amber-300">
               Bajaate Raho!
             </h1>
-            <div className="mt-2 flex items-center gap-2 font-mono text-xs font-medium text-slate-400">
+            <div className="mt-1.5 flex items-center gap-2 font-mono text-xs font-medium text-slate-400">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-500" />
@@ -199,13 +200,13 @@ export function SiteBootTransition() {
           </motion.div>
 
           {/* Kinetic Progress Bar */}
-          <div className="mt-6 w-64 sm:w-80 h-1.5 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+          <div className="mt-4 w-56 sm:w-64 h-1 rounded-full bg-slate-900 border border-slate-800 overflow-hidden pointer-events-none">
             <motion.div
               initial={{ width: '0%' }}
               animate={{
-                width: bootPhase === 'dropping' ? '30%' : bootPhase === 'spinning' ? '70%' : '100%',
+                width: bootPhase === 'dropping' ? '35%' : bootPhase === 'spinning' ? '75%' : '100%',
               }}
-              transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 26 }}
               className="h-full bg-gradient-to-r from-orange-500 via-rose-500 to-amber-400"
             />
           </div>

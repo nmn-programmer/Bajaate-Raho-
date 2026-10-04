@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
-import { Dialog } from '@/components/ui/Dialog';
+import { Dialog, Checkbox, Button, IconButton, SearchInput } from '@/components/ui';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors } from '@/lib/audio/colorExtractor';
@@ -534,13 +534,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
               </div>
             </div>
 
-            <button
+            <IconButton
+              size="sm"
+              variant="ghost"
               onClick={handleClose}
               aria-label="Close Smart Song Assistant modal"
-              className="rounded-full p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
+              tooltip="Close modal"
+              icon={<X className="h-5 w-5" />}
+            />
           </div>
 
           {/* 5-STEP WIZARD PROGRESS BAR */}
@@ -611,15 +612,18 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                     </p>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="md"
                     onClick={handleRunSmartIdentification}
                     disabled={isSmartIdentifying}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-4 py-2.5 text-xs font-black text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all shrink-0 disabled:opacity-50"
+                    isLoading={isSmartIdentifying}
+                    leftIcon={<Sparkles className="h-4 w-4" />}
+                    className="shrink-0"
                   >
-                    <Sparkles className={`h-4 w-4 ${isSmartIdentifying ? 'animate-spin' : ''}`} />
-                    <span>{isSmartIdentifying ? 'Resolving Pipeline...' : 'Run Auto ID Now'}</span>
-                  </button>
+                    {isSmartIdentifying ? 'Resolving Pipeline...' : 'Run Auto ID Now'}
+                  </Button>
                 </div>
               </div>
 
@@ -634,11 +638,10 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                    <input
-                      type="text"
+                    <SearchInput
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
+                      onClear={() => setSearchQuery('')}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -646,18 +649,21 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                         }
                       }}
                       placeholder="Search by artist, title, or keywords (e.g. 'Arijit Singh Kesariya' or 'Dua Lipa Levitating')..."
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                      aria-label="Search public music catalogs"
                     />
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="md"
                     onClick={() => handleSearchCandidates()}
                     disabled={isSearchingCandidates}
-                    className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 border border-slate-700 transition-colors shrink-0 disabled:opacity-50"
+                    isLoading={isSearchingCandidates}
+                    leftIcon={<Search className="h-3.5 w-3.5" />}
+                    className="shrink-0"
                   >
-                    <Search className={`h-3.5 w-3.5 ${isSearchingCandidates ? 'animate-spin' : ''}`} />
-                    <span>{isSearchingCandidates ? 'Searching...' : 'Search'}</span>
-                  </button>
+                    {isSearchingCandidates ? 'Searching...' : 'Search'}
+                  </Button>
                 </div>
 
                 {/* Candidate List */}
@@ -708,32 +714,32 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
                           <div className="flex items-center gap-2 shrink-0">
                             {candidate.previewAudioUrl && (
-                              <button
+                              <IconButton
                                 type="button"
+                                size="sm"
+                                variant={playingPreviewCandidateId === candidate.id ? 'primary' : 'secondary'}
                                 onClick={() => toggleCandidateAudioPreview(candidate)}
-                                className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
-                                  playingPreviewCandidateId === candidate.id
-                                    ? 'border-orange-500 bg-orange-500 text-slate-950'
-                                    : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
-                                }`}
-                                title="Play 30s Audio Preview"
-                              >
-                                {playingPreviewCandidateId === candidate.id ? (
-                                  <Pause className="h-4 w-4" />
-                                ) : (
-                                  <Play className="h-4 w-4 fill-current ml-0.5" />
-                                )}
-                              </button>
+                                aria-label="Play 30s Audio Preview"
+                                tooltip="Play 30s Audio Preview"
+                                icon={
+                                  playingPreviewCandidateId === candidate.id ? (
+                                    <Pause className="h-4 w-4" />
+                                  ) : (
+                                    <Play className="h-4 w-4 fill-current ml-0.5" />
+                                  )
+                                }
+                              />
                             )}
 
-                            <button
+                            <Button
                               type="button"
+                              size="sm"
+                              variant="primary"
                               onClick={() => handleProceedWithCandidate(candidate)}
-                              className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95"
+                              rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
                             >
-                              <span>Select & Enrich</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
+                              Select & Enrich
+                            </Button>
                           </div>
                         </div>
                       ))}
@@ -834,14 +840,15 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                       <ImageIcon className="h-4 w-4 text-orange-400" />
                       Studio Artwork ({result.artwork?.dimensions || '1400x1400'})
                     </span>
-                    <button
+                    <Button
                       type="button"
+                      size="xs"
+                      variant="ghost"
                       onClick={handleToggleThemePreview}
-                      className="text-[11px] font-bold text-orange-400 hover:underline flex items-center gap-1"
+                      leftIcon={<Palette className="h-3 w-3 text-orange-400" />}
                     >
-                      <Palette className="h-3 w-3" />
                       {isPreviewingTheme ? 'Reset Theme' : 'Preview Theme Glow'}
-                    </button>
+                    </Button>
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -887,23 +894,25 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
               {/* Navigation Footer */}
               <div className="flex items-center justify-between pt-2">
-                <button
+                <Button
                   type="button"
+                  size="md"
+                  variant="secondary"
                   onClick={() => setStep(1)}
-                  className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300 transition-colors"
+                  leftIcon={<ArrowLeft className="h-4 w-4" />}
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Back to Search</span>
-                </button>
+                  Back to Search
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  size="md"
+                  variant="primary"
                   onClick={() => setStep(5)}
-                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 px-6 py-2.5 text-xs font-black text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+                  rightIcon={<ArrowRight className="h-4 w-4" />}
                 >
-                  <span>Continue to Apply Tags</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                  Continue to Apply Tags
+                </Button>
               </div>
             </motion.div>
           )}
@@ -943,11 +952,10 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                         <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
                           {field.label}
                         </span>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={Boolean(selectedFields[field.key])}
-                          onChange={() => toggleField(field.key)}
-                          className="h-4 w-4 rounded accent-orange-500"
+                          onCheckedChange={() => toggleField(field.key)}
+                          aria-label={`Apply ${field.label}`}
                         />
                       </div>
                       <span className="text-xs font-bold text-slate-200 truncate">
@@ -960,24 +968,27 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
               {/* Commit Action */}
               <div className="flex items-center justify-between pt-2">
-                <button
+                <Button
                   type="button"
+                  size="md"
+                  variant="secondary"
                   onClick={() => setStep(4)}
-                  className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-300 transition-colors"
+                  leftIcon={<ArrowLeft className="h-4 w-4" />}
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Back to Preview</span>
-                </button>
+                  Back to Preview
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  size="md"
+                  variant="primary"
                   onClick={handleApplyUpdates}
                   disabled={isCommitting || selectedCount === 0}
-                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 px-6 py-3 text-xs font-black text-slate-950 shadow-lg shadow-emerald-500/25 active:scale-95 transition-all disabled:opacity-50"
+                  isLoading={isCommitting}
+                  leftIcon={<Check className="h-4 w-4" />}
                 >
-                  <Check className={`h-4 w-4 ${isCommitting ? 'animate-spin' : ''}`} />
-                  <span>{isCommitting ? 'Saving Tags to Vault...' : `Apply & Save ${selectedCount} Fields`}</span>
-                </button>
+                  {isCommitting ? 'Saving Tags to Vault...' : `Apply & Save ${selectedCount} Fields`}
+                </Button>
               </div>
             </motion.div>
           )}

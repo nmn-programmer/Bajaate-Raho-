@@ -4,10 +4,8 @@ import React, { useState, useMemo, useRef, useCallback } from 'react';
 import { Track } from '@/types/audio';
 import { ArtistAggregate } from '@/lib/store/libraryIndex';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { Sheet } from '@/components/ui/Sheet';
-import { ArtworkImage } from '@/components/ui/ArtworkImage';
+import { Sheet, ArtworkImage, BatchSelectionDock, Button, SearchInput, SegmentedControl } from '@/components/ui';
 import { TrackRow } from '@/components/ui/track/TrackRow';
-import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePressToSelect } from '@/lib/hooks/usePressToSelect';
 import { notify } from '@/lib/toast';
@@ -288,25 +286,29 @@ export function ArtistTracksSheet({
 
           {/* Play & Shuffle Actions */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="md"
               onClick={handlePlayAll}
               disabled={filteredAndSortedTracks.length === 0}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 px-4 py-2 text-xs sm:text-sm font-bold shadow-md transition-all active:scale-95 disabled:opacity-50 cursor-pointer min-h-[44px]"
+              leftIcon={<Play className="w-4 h-4 fill-current" />}
+              className="flex-1 sm:flex-none"
             >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Play All</span>
-            </button>
+              Play All
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={handleShuffleAll}
               disabled={filteredAndSortedTracks.length === 0}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 text-xs sm:text-sm font-bold border border-slate-700 transition-all active:scale-95 disabled:opacity-50 cursor-pointer min-h-[44px]"
+              leftIcon={<Shuffle className="w-4 h-4" />}
+              className="flex-1 sm:flex-none"
             >
-              <Shuffle className="w-4 h-4" />
-              <span>Shuffle</span>
-            </button>
+              Shuffle
+            </Button>
           </div>
         </div>
 
@@ -314,52 +316,30 @@ export function ArtistTracksSheet({
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-4 py-3 border-b border-slate-800/80 bg-slate-950/40 shrink-0">
           {/* Search Box */}
           <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
+            <SearchInput
               placeholder={`Filter ${artist.tracks.length} songs...`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full rounded-xl border border-slate-800 bg-slate-900/90 pl-8 pr-7 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500/60 focus:outline-none min-h-[40px]"
+              onClear={() => setQuery('')}
+              aria-label={`Filter ${artist.artist} tracks`}
             />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
           </div>
 
           {/* Sort Selector */}
           <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto">
             <span className="text-2xs text-slate-400 font-bold uppercase hidden sm:inline">Sort:</span>
-            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1">
-              {(
-                [
-                  { id: 'plays', label: 'Popular', icon: Flame },
-                  { id: 'title', label: 'Title', icon: ArrowUpDown },
-                  { id: 'album', label: 'Album', icon: Disc },
-                  { id: 'duration', label: 'Duration', icon: Clock },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSortBy(opt.id)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-2xs font-semibold transition-colors cursor-pointer ${
-                    sortBy === opt.id
-                      ? 'bg-orange-500 text-slate-950 font-bold shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <opt.icon className="w-3 h-3" />
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="Sort artist tracks"
+              value={sortBy}
+              onChange={(val) => setSortBy(val)}
+              options={[
+                { value: 'plays', label: 'Popular', icon: <Flame className="w-3 h-3" /> },
+                { value: 'title', label: 'Title', icon: <ArrowUpDown className="w-3 h-3" /> },
+                { value: 'album', label: 'Album', icon: <Disc className="w-3 h-3" /> },
+                { value: 'duration', label: 'Duration', icon: <Clock className="w-3 h-3" /> },
+              ]}
+            />
           </div>
         </div>
 
@@ -372,7 +352,7 @@ export function ArtistTracksSheet({
                 key={alb}
                 type="button"
                 onClick={() => setSelectedAlbum(alb)}
-                className={`px-3 py-1 rounded-lg text-2xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`focus-ring hit-44 px-3 py-1 rounded-lg text-2xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   selectedAlbum === alb
                     ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40 font-bold'
                     : 'bg-slate-800/70 text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent'

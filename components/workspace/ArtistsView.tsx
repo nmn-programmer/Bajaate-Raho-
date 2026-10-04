@@ -11,6 +11,18 @@ import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { desktopBridge } from '@/lib/native/desktopBridge';
 import { notify } from '@/lib/toast';
 import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
+import {
+  PageShell,
+  PageHeader,
+  SectionHeader,
+  EmptyState,
+  Button,
+  IconButton,
+  SearchInput,
+  Select,
+  SegmentedControl,
+  Checkbox,
+} from '@/components/ui';
 import { ArtistGridSkeleton, ArtistListSkeleton, SongListSkeleton } from '@/components/ui/GranularSkeleton';
 import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
@@ -159,14 +171,10 @@ function ArtistTrackRowItem({
         </div>
 
         {/* Select Checkbox */}
-        <input
-          type="checkbox"
+        <Checkbox
           checked={isSelected}
-          onChange={(e) => {
-            e.stopPropagation();
-            actions.selectionToggle('artist', track.id, idx);
-          }}
-          className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
+          onCheckedChange={() => actions.selectionToggle('artist', track.id, idx)}
+          aria-label={`Select ${track.title}`}
         />
 
         {/* Number or Play/Pause Trigger */}
@@ -212,20 +220,27 @@ function ArtistTrackRowItem({
           {formatDurationSafe(track.duration)}
         </span>
 
-        <button
+        <IconButton
+          size="xs"
+          variant="ghost"
           type="button"
+          aria-label={track.isFavorite ? `Remove ${track.title} from favorites` : `Favorite ${track.title}`}
+          title="Favorite"
           onClick={(e) => {
             e.stopPropagation();
             actions.toggleFavorite(track.id);
           }}
-          className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
-          title="Favorite"
+          className="hover:text-rose-400"
         >
           <Heart className={`h-3.5 w-3.5 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-        </button>
+        </IconButton>
 
-        <button
+        <IconButton
+          size="xs"
+          variant="ghost"
           type="button"
+          aria-label={`More options for ${track.title}`}
+          title="More options"
           onClick={(e) => {
             e.stopPropagation();
             openContextMenuGlobal(e, {
@@ -233,11 +248,9 @@ function ArtistTrackRowItem({
               track,
             });
           }}
-          className="p-1 text-slate-500 hover:text-white transition-colors"
-          title="More options"
         >
           <MoreVertical className="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       </div>
     </div>
   );
@@ -695,35 +708,25 @@ export function ArtistsView() {
   // =========================================================================
   if (!currentArtist) {
     return (
-      <div className={`${uiTokens.spacing.sectionGap} pb-20 animate-in fade-in duration-200`}>
+      <PageShell className={`${uiTokens.spacing.sectionGap} pb-20 animate-in fade-in duration-200`}>
         {/* 1. Header & Hero Metrics Banner */}
-        <section className={`relative overflow-hidden ${uiTokens.surfaces.hero}`}>
-          {/* Subtle Ambient Radial Lighting */}
-          <div className="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-orange-500/10 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-rose-500/10 blur-3xl" />
-
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
-              <div className={`flex items-center gap-2 ${uiTokens.typography.kicker}`}>
-                <Users className="h-4 w-4" />
-                <span>DISCOGRAPHY CATALOG</span>
-              </div>
-              <h1 className={uiTokens.typography.display}>
-                Music Artists & Creators
-              </h1>
-              <p className={uiTokens.typography.displaySub}>
-                Explore your complete library organized by performer. Jump into full discographies,
-                browse album collections, or launch instant smart radio mixes.
-              </p>
-            </div>
-
-            {/* Quick Stats Grid */}
+        <PageHeader
+          variant="hero"
+          kicker={
+            <>
+              <Users className="h-4 w-4" />
+              <span>Discography Catalog</span>
+            </>
+          }
+          title="Music Artists & Creators"
+          subtitle="Explore your complete library organized by performer. Jump into full discographies, browse album collections, or launch instant smart radio mixes."
+          actions={
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4 shrink-0">
               <div className="rounded-2xl border border-slate-800/80 bg-slate-950/60 p-3 sm:p-4 text-center">
                 <span className="block text-xl sm:text-2xl font-black text-white font-mono tabular-nums">
                   {metrics.totalArtists}
                 </span>
-                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-medium text-slate-400">
                   Artists
                 </span>
               </div>
@@ -731,7 +734,7 @@ export function ArtistsView() {
                 <span className="block text-xl sm:text-2xl font-black text-orange-400 font-mono tabular-nums">
                   {metrics.totalTracks}
                 </span>
-                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-medium text-slate-400">
                   Tracks
                 </span>
               </div>
@@ -739,7 +742,7 @@ export function ArtistsView() {
                 <span className="block text-xl sm:text-2xl font-black text-rose-400 font-mono tabular-nums">
                   {metrics.totalHours}h
                 </span>
-                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-medium text-slate-400">
                   Runtime
                 </span>
               </div>
@@ -747,81 +750,53 @@ export function ArtistsView() {
                 <span className="block text-xs sm:text-sm font-bold text-white truncate max-w-[90px] mx-auto">
                   {metrics.topArtist ? metrics.topArtist.artist : '—'}
                 </span>
-                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-medium text-slate-400">
                   Top Artist
                 </span>
               </div>
             </div>
-          </div>
-        </section>
+          }
+        />
 
         {/* 2. Interactive Control Bar (Search, Genre Chips, Sort & View Mode) */}
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
+            <div className="flex-1 max-w-md">
+              <SearchInput
                 placeholder="Search artists, genres, or albums..."
                 value={searchFilter}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="w-full rounded-2xl border border-slate-800 bg-slate-900/80 pl-10 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-orange-500/60 focus:outline-none focus:ring-1 focus:ring-orange-500/30 transition-all"
+                onClear={() => handleSearchChange('')}
               />
-              {searchFilter && (
-                <button
-                  type="button"
-                  onClick={() => handleSearchChange('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
-                  title="Clear search"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
             </div>
 
             {/* Sort Selector & View Mode Switcher */}
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-xs text-slate-300">
-                <ArrowUpDown className="h-3.5 w-3.5 text-orange-400 shrink-0" />
-                <select
+              <div className="w-44">
+                <Select
+                  size="sm"
+                  aria-label="Sort artists by"
                   value={sortBy}
                   onChange={(e) => handleSortChange(e.target.value as any)}
-                  className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
                 >
-                  <option value="trackCount" className="bg-slate-900">Most Tracks</option>
-                  <option value="playCount" className="bg-slate-900">Most Played</option>
-                  <option value="name" className="bg-slate-900">Alphabetical (A-Z)</option>
-                  <option value="recent" className="bg-slate-900">Recently Added</option>
-                </select>
+                  <option value="trackCount">Most Tracks</option>
+                  <option value="playCount">Most Played</option>
+                  <option value="name">Alphabetical (A-Z)</option>
+                  <option value="recent">Recently Added</option>
+                </Select>
               </div>
 
-              <div className="flex items-center rounded-2xl border border-slate-800 bg-slate-900/80 p-1">
-                <button
-                  type="button"
-                  onClick={() => handleViewModeChange('grid')}
-                  className={`rounded-xl p-1.5 transition-colors ${
-                    viewMode === 'grid'
-                      ? 'bg-orange-500 text-slate-950 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                  title="Grid view"
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleViewModeChange('list')}
-                  className={`rounded-xl p-1.5 transition-colors ${
-                    viewMode === 'list'
-                      ? 'bg-orange-500 text-slate-950 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                  title="List view"
-                >
-                  <List className="h-4 w-4" />
-                </button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                aria-label="View Mode"
+                value={viewMode}
+                onChange={(val) => handleViewModeChange(val)}
+                options={[
+                  { value: 'grid', label: 'Grid', icon: <LayoutGrid className="h-4 w-4" /> },
+                  { value: 'list', label: 'List', icon: <List className="h-4 w-4" /> },
+                ]}
+              />
             </div>
           </div>
 
@@ -835,7 +810,7 @@ export function ArtistsView() {
                     key={genre}
                     type="button"
                     onClick={() => handleGenreChange(genre)}
-                    className={`whitespace-nowrap rounded-xl px-3 py-1 text-xs font-semibold transition-all ${
+                    className={`focus-ring hit-44 whitespace-nowrap rounded-xl px-3 py-1 text-xs font-semibold transition-all ${
                       isSelected
                         ? 'bg-orange-500 text-slate-950 font-bold shadow-md shadow-orange-500/20'
                         : 'bg-slate-900/60 border border-slate-800/80 text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -858,56 +833,50 @@ export function ArtistsView() {
           )
         ) : tracks.length === 0 ? (
           /* Empty Library Onboarding State */
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 py-16 px-6 text-center space-y-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-orange-500/10 border border-orange-500/20 text-orange-400 shadow-xl">
-              <Users className="h-8 w-8" />
-            </div>
-            <div className="space-y-1.5 max-w-md">
-              <h3 className="text-lg font-extrabold text-white">No Music in Your Library Yet</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Scan your local music folder or import audio tracks to automatically index your artists, albums, and discographies.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
+          <EmptyState
+            icon={<Users className="h-6 w-6" />}
+            title="No Music in Your Library Yet"
+            description="Scan your local music folder or import audio tracks to automatically index your artists, albums, and discographies."
+            action={
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<FolderOpen className="h-4 w-4" />}
                 onClick={handleOpenFolderPicker}
-                className="flex items-center gap-2 rounded-2xl bg-orange-500 hover:bg-orange-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 transition-all shadow-lg shadow-orange-500/20 active:scale-95"
               >
-                <FolderOpen className="h-4 w-4" />
-                <span>Scan Music Folder</span>
-              </button>
-              <button
-                type="button"
+                Scan Music Folder
+              </Button>
+            }
+            secondaryAction={
+              <Button
+                variant="secondary"
+                size="md"
+                leftIcon={<UploadCloud className="h-4 w-4 text-orange-400" />}
                 onClick={() => document.getElementById('hidden-file-input')?.click()}
-                className="flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-white transition-all active:scale-95"
               >
-                <UploadCloud className="h-4 w-4 text-orange-400" />
-                <span>Import Audio Files</span>
-              </button>
-            </div>
-          </div>
+                Import Audio Files
+              </Button>
+            }
+          />
         ) : filteredArtists.length === 0 ? (
           /* Filter Mismatch Empty State */
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-800/80 bg-slate-900/40 py-16 text-center space-y-3">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-800 text-slate-500">
-              <User className="h-7 w-7" />
-            </div>
-            <p className="text-base font-bold text-white">No artists match your criteria</p>
-            <p className="text-xs text-slate-400 max-w-sm">
-              Try clearing your search query, selecting another genre, or resetting the alphabetical jump filter.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                handleSearchChange('');
-                handleGenreChange('ALL');
-              }}
-              className="mt-2 rounded-xl bg-orange-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-orange-400 transition-colors shadow-md shadow-orange-500/20"
-            >
-              Reset All Filters
-            </button>
-          </div>
+          <EmptyState
+            icon={<User className="h-6 w-6" />}
+            title="No artists match your criteria"
+            description="Try clearing your search query, selecting another genre, or resetting the alphabetical jump filter."
+            action={
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  handleSearchChange('');
+                  handleGenreChange('ALL');
+                }}
+              >
+                Reset All Filters
+              </Button>
+            }
+          />
         ) : !isTransitionPending && isStorageLoaded && viewMode === 'grid' ? (
           /* Virtualized Grid View Mode */
           <div
@@ -1141,7 +1110,7 @@ export function ArtistsView() {
             </div>
           </div>
         ) : null}
-      </div>
+      </PageShell>
     );
   }
 
@@ -1154,7 +1123,7 @@ export function ArtistsView() {
   const currentArtistArt = currentArtist.coverArt || generateProceduralCoverArt(currentArtist.artist, 'Artist');
 
   return (
-    <div className="space-y-7 pb-24 animate-in fade-in duration-200">
+    <PageShell className="space-y-7 pb-24 animate-in fade-in duration-200">
       {/* 1. Atmospheric Hero Header */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-slate-900/95 p-5 sm:p-8 md:p-10 shadow-2xl">
         {/* Dynamic Art Backdrop Glow */}
@@ -1167,14 +1136,15 @@ export function ArtistsView() {
         <div className="relative z-10 space-y-6">
           {/* Breadcrumb Back Button */}
           <div>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => actions.clearSelectedArtist()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 px-3 py-1.5 text-xs font-bold text-slate-300 hover:text-white transition-colors border border-slate-700/60 shadow-sm"
+              leftIcon={<ChevronLeft className="h-4 w-4" />}
             >
-              <ChevronLeft className="h-4 w-4" />
               <span>Back to All Artists</span>
-            </button>
+            </Button>
           </div>
 
           {/* Artist Bio & Visual Lockup */}
@@ -1200,7 +1170,7 @@ export function ArtistsView() {
                 <span>VERIFIED ARTIST PROFILE</span>
               </div>
 
-              <h1 className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tight truncate max-w-full">
+              <h1 className={`${uiTokens.typography.display} text-2xl sm:text-4xl md:text-5xl truncate max-w-full`}>
                 {currentArtist.artist}
               </h1>
 
@@ -1226,8 +1196,10 @@ export function ArtistsView() {
           {/* Comprehensive Action Toolbar */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-3 border-t border-slate-800/80">
             {/* Play / Pause All */}
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="md"
               onClick={() => {
                 if (isSelectedArtistCurrentlyPlaying) {
                   actions.togglePlayPause();
@@ -1235,79 +1207,73 @@ export function ArtistsView() {
                   handlePlayArtist(currentArtist, false);
                 }
               }}
-              className="flex items-center gap-2 rounded-2xl bg-orange-500 hover:bg-orange-400 px-4 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-slate-950 transition-all shadow-md shadow-orange-500/20 active:scale-95"
-            >
-              {isSelectedArtistCurrentlyPlaying ? (
-                <>
+              leftIcon={
+                isSelectedArtistCurrentlyPlaying ? (
                   <Pause className="h-4 w-4 fill-current" />
-                  <span>Pause</span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <Play className="h-4 w-4 fill-current ml-0.5" />
-                  <span>Play All</span>
-                </>
-              )}
-            </button>
+                )
+              }
+            >
+              <span>{isSelectedArtistCurrentlyPlaying ? 'Pause' : 'Play All'}</span>
+            </Button>
 
             {/* Shuffle Play */}
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => handlePlayArtist(currentArtist, true)}
-              className="flex items-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-700 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-white transition-all border border-slate-700/80 active:scale-95"
+              leftIcon={<Shuffle className="h-4 w-4 text-orange-400" />}
             >
-              <Shuffle className="h-4 w-4 text-orange-400" />
               <span>Shuffle</span>
-            </button>
+            </Button>
 
             {/* Artist Radio */}
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={handleStartArtistRadio}
-              className="flex items-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-700 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-amber-300 transition-all border border-slate-700/80 active:scale-95"
               title={`Create dynamic artist radio for ${currentArtist.artist}`}
+              leftIcon={<Radio className="h-4 w-4 text-amber-400" />}
+              className="text-amber-300"
             >
-              <Radio className="h-4 w-4 text-amber-400" />
               <span>Artist Radio</span>
-            </button>
+            </Button>
 
             {/* Add All to Queue */}
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => handleEnqueueArtist(currentArtist)}
-              className="flex items-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-700 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-white transition-all border border-slate-700/80 active:scale-95"
+              leftIcon={<ListPlus className="h-4 w-4 text-slate-400" />}
             >
-              <ListPlus className="h-4 w-4 text-slate-400" />
               <span>Add to Queue</span>
-            </button>
+            </Button>
 
             {/* Favorite All */}
-            <button
+            <Button
               type="button"
+              variant={areAllFavorites ? 'danger' : 'secondary'}
+              size="md"
               onClick={handleToggleFavoriteAll}
-              className={`flex items-center gap-2 rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold transition-all border active:scale-95 ${
-                areAllFavorites
-                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30'
-                  : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700/80'
-              }`}
+              leftIcon={<Heart className={`h-4 w-4 ${areAllFavorites ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />}
             >
-              <Heart className={`h-4 w-4 ${areAllFavorites ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
               <span>{areAllFavorites ? 'Favorited' : 'Favorite All'}</span>
-            </button>
+            </Button>
 
             {/* Download All / Offline */}
-            <button
+            <Button
               type="button"
+              variant={areAllOffline ? 'success' : 'secondary'}
+              size="md"
               onClick={handleCacheAllOffline}
-              className={`flex items-center gap-2 rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold transition-all border active:scale-95 ${
-                areAllOffline
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
-                  : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700/80'
-              }`}
+              leftIcon={<Download className={`h-4 w-4 ${areAllOffline ? 'text-emerald-400' : 'text-slate-400'}`} />}
             >
-              <Download className={`h-4 w-4 ${areAllOffline ? 'text-emerald-400' : 'text-slate-400'}`} />
               <span>{areAllOffline ? 'Saved Offline' : 'Save Offline'}</span>
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -1315,15 +1281,11 @@ export function ArtistsView() {
       {/* 2. Top Popular Tracks Leaderboard */}
       {topArtistTracks.length > 0 && (
         <section className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4.5 w-4.5 text-orange-400" />
-              <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-                Popular Tracks
-              </h2>
-            </div>
-            <span className="text-xs text-slate-500">Ranked by plays</span>
-          </div>
+          <SectionHeader
+            icon={<TrendingUp className="h-4.5 w-4.5" />}
+            title="Popular Tracks"
+            action={<span className="text-xs text-slate-500">Ranked by plays</span>}
+          />
 
           <div className="space-y-1.5 rounded-3xl border border-slate-800/80 bg-slate-900/60 p-2.5 sm:p-4">
             {topArtistTracks.map((track, idx) => {
@@ -1391,26 +1353,31 @@ export function ArtistsView() {
                       {track.playCount || 0} plays
                     </span>
 
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
                       type="button"
+                      aria-label={track.isFavorite ? `Remove ${track.title} from favorites` : `Favorite ${track.title}`}
+                      title="Toggle favorite"
                       onClick={(e) => {
                         e.stopPropagation();
                         actions.toggleFavorite(track.id);
                       }}
-                      className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors"
-                      title="Toggle favorite"
+                      className="hover:text-rose-400"
                     >
                       <Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-                    </button>
+                    </IconButton>
 
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
                       type="button"
-                      onClick={(e) => openContextMenuGlobal(e, { type: 'track', track })}
-                      className="p-1.5 text-slate-500 hover:text-white transition-colors"
+                      aria-label={`More options for ${track.title}`}
                       title="More options"
+                      onClick={(e) => openContextMenuGlobal(e, { type: 'track', track })}
                     >
                       <MoreVertical className="h-4 w-4" />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               );
@@ -1422,15 +1389,11 @@ export function ArtistsView() {
       {/* 3. Discography Albums / Releases Shelf */}
       {artistAlbums.length > 0 && (
         <section className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Disc className="h-4.5 w-4.5 text-orange-400" />
-              <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-                Albums & Releases
-              </h2>
-            </div>
-            <span className="text-xs text-slate-500 tabular-nums">{artistAlbums.length} collections</span>
-          </div>
+          <SectionHeader
+            icon={<Disc className="h-4.5 w-4.5" />}
+            title="Albums & Releases"
+            action={<span className="text-xs text-slate-500 tabular-nums">{artistAlbums.length} collections</span>}
+          />
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-3.5">
             {artistAlbums.map((album) => {
@@ -1475,34 +1438,20 @@ export function ArtistsView() {
       {/* 4. Complete Interactive Tracklist */}
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-              All Tracks by {currentArtist.artist}
-            </h2>
-            <p className="text-xs text-slate-400">
-              Select tracks to add to playlists, cache offline, or queue
-            </p>
-          </div>
+          <SectionHeader
+            title={`All Tracks by ${currentArtist.artist}`}
+            description="Select tracks to add to playlists, cache offline, or queue"
+          />
 
           {/* Track Search Box */}
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
+          <div className="w-full sm:w-64">
+            <SearchInput
+              size="sm"
               placeholder="Filter songs..."
               value={trackSearch}
-              onChange={(e) => setTrackSearch(e.target.value)}
-              className="w-full rounded-xl border border-slate-800 bg-slate-900/80 pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:border-orange-500/60 focus:outline-none"
+              onChange={setTrackSearch}
+              onClear={() => setTrackSearch('')}
             />
-            {trackSearch && (
-              <button
-                type="button"
-                onClick={() => setTrackSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-white"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
           </div>
         </div>
 
@@ -1523,15 +1472,13 @@ export function ArtistsView() {
           {/* Table Header */}
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <div className="flex items-center gap-3">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={
                   filteredArtistTracks.length > 0 &&
                   filteredArtistTracks.every((t) => selectedTrackIds.includes(t.id))
                 }
-                onChange={handleToggleSelectAll}
-                className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
-                title="Select all"
+                onCheckedChange={() => handleToggleSelectAll()}
+                aria-label="Select all tracks"
               />
               <span className="w-5 text-center">#</span>
               <span>Title</span>
@@ -1593,6 +1540,6 @@ export function ArtistsView() {
           )}
         </div>
       </section>
-    </div>
+    </PageShell>
   );
 }

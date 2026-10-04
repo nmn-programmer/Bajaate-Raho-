@@ -13,7 +13,9 @@ import {
   CleanupPlan,
 } from '@/lib/audio/dedupActions';
 import { audioStorage } from '@/lib/storage/indexedDb';
+import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { notify } from '@/lib/toast';
+import { Button, Select, SegmentedControl, Dialog } from '@/components/ui';
 import {
   Copy,
   Trash2,
@@ -32,7 +34,6 @@ import {
   Filter,
   ArrowUpDown,
   Info,
-  Loader2,
   EyeOff,
 } from 'lucide-react';
 
@@ -96,12 +97,12 @@ export function DuplicateManagerSection({
     };
   }, []);
 
-  // Check undo availability
+  // Check undo availability (visibility aware)
   useEffect(() => {
-    const interval = setInterval(() => {
+    const dispose = setVisibleInterval(() => {
       setCanUndo(hasActiveUndo());
     }, 1000);
-    return () => clearInterval(interval);
+    return dispose;
   }, []);
 
   // Compute duplicate clusters
@@ -252,25 +253,28 @@ export function DuplicateManagerSection({
         {/* Global Action & Undo */}
         <div className="flex items-center gap-2.5 flex-wrap">
           {canUndo && (
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="soft"
               onClick={handleUndo}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all active:scale-95 cursor-pointer animate-pulse"
+              leftIcon={<RotateCcw className="h-4 w-4" />}
+              className="animate-pulse"
             >
-              <RotateCcw className="h-4 w-4" />
               <span>Undo Last Cleanup</span>
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
             type="button"
+            variant="accent"
+            size="md"
             disabled={visibleClusters.length === 0 || globalPlan.removeIds.length === 0}
             onClick={() => setConfirmModalPlan(globalPlan)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold shadow-lg shadow-orange-500/20 transition-all active:scale-95 cursor-pointer"
+            leftIcon={<Sparkles className="h-4 w-4" />}
           >
-            <Sparkles className="h-4 w-4 text-orange-200" />
             <span>Keep Recommended in All Groups</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -298,52 +302,32 @@ export function DuplicateManagerSection({
 
       {/* Filter & Sort Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1 mr-1">
             <Filter className="h-3.5 w-3.5" /> Filter:
           </span>
-          <button
-            type="button"
-            onClick={() => setFilterType('all')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              filterType === 'all'
-                ? 'bg-orange-500 text-white'
-                : 'bg-slate-800 text-slate-300 hover:text-white'
-            }`}
-          >
-            All ({rawClusters.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType('same_duration')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              filterType === 'same_duration'
-                ? 'bg-orange-500 text-white'
-                : 'bg-slate-800 text-slate-300 hover:text-white'
-            }`}
-          >
-            Same Duration
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType('different_format')}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              filterType === 'different_format'
-                ? 'bg-orange-500 text-white'
-                : 'bg-slate-800 text-slate-300 hover:text-white'
-            }`}
-          >
-            Different Bitrate/Format
-          </button>
+          <SegmentedControl
+            size="sm"
+            aria-label="Filter duplicate clusters"
+            value={filterType}
+            onChange={(val) => setFilterType(val)}
+            options={[
+              { value: 'all', label: `All (${rawClusters.length})` },
+              { value: 'same_duration', label: 'Same Duration' },
+              { value: 'different_format', label: 'Different Bitrate/Format' },
+            ]}
+          />
 
           {ignoredClusterIds.size > 0 && (
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onClick={handleResetIgnored}
-              className="text-xs text-orange-400 hover:text-orange-300 underline ml-2 cursor-pointer"
+              className="text-orange-400 hover:text-orange-300 underline"
             >
               Restore {ignoredClusterIds.size} skipped
-            </button>
+            </Button>
           )}
         </div>
 
@@ -351,15 +335,17 @@ export function DuplicateManagerSection({
           <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
             <ArrowUpDown className="h-3.5 w-3.5" /> Sort:
           </span>
-          <select
+          <Select
+            size="sm"
+            aria-label="Sort duplicate clusters"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
-            className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-semibold focus:outline-none focus:border-orange-500"
-          >
-            <option value="space">Most Reclaimable Space</option>
-            <option value="copies">Most Duplicate Copies</option>
-            <option value="name">Title & Artist (A–Z)</option>
-          </select>
+            options={[
+              { value: 'space', label: 'Most Reclaimable Space' },
+              { value: 'copies', label: 'Most Duplicate Copies' },
+              { value: 'name', label: 'Title & Artist (A–Z)' },
+            ]}
+          />
         </div>
       </div>
 
@@ -436,23 +422,25 @@ export function DuplicateManagerSection({
 
                       {/* Group Action Buttons */}
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        <button
+                        <Button
                           type="button"
+                          size="xs"
+                          variant="secondary"
                           onClick={() => handleIgnoreCluster(cluster)}
-                          className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                           title="Skip this group for this session"
+                          leftIcon={<EyeOff className="h-3 w-3" />}
                         >
-                          <EyeOff className="h-3 w-3" />
                           <span>Skip</span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          size="xs"
+                          variant="danger"
                           onClick={() => setConfirmModalPlan(groupPlan)}
-                          className="flex items-center gap-1 text-[11px] font-bold text-rose-300 hover:text-white bg-rose-950/30 hover:bg-rose-600 border border-rose-500/30 hover:border-rose-600 px-3 py-1 rounded-lg transition-all active:scale-95 cursor-pointer"
+                          leftIcon={<Trash2 className="h-3 w-3" />}
                         >
-                          <Trash2 className="h-3 w-3" />
                           <span>Remove Others</span>
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
@@ -563,22 +551,21 @@ export function DuplicateManagerSection({
       )}
 
       {/* CONFIRMATION MODAL */}
-      {confirmModalPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="relative w-full max-w-xl rounded-3xl border border-rose-500/30 bg-slate-950 p-6 sm:p-7 shadow-2xl space-y-5 text-white">
-            {/* Modal Header */}
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 shrink-0">
-                <Trash2 className="h-6 w-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-black text-white">Confirm Duplicate Track Cleanup</h3>
-                <p className="text-xs text-rose-200/90 font-medium">
-                  Safely clean {confirmModalPlan.removeIds.length} redundant track copies across {confirmModalPlan.groupPlans.length} groups
-                </p>
-              </div>
-            </div>
-
+      <Dialog
+        isOpen={Boolean(confirmModalPlan)}
+        onClose={() => {
+          if (!isExecuting) setConfirmModalPlan(null);
+        }}
+        title="Confirm Duplicate Track Cleanup"
+        description={
+          confirmModalPlan
+            ? `Safely clean ${confirmModalPlan.removeIds.length} redundant track copies across ${confirmModalPlan.groupPlans.length} groups`
+            : undefined
+        }
+        size="lg"
+      >
+        {confirmModalPlan && (
+          <div className="space-y-4">
             {/* Metrics Breakdown */}
             <div className="grid grid-cols-3 gap-3 bg-slate-900/80 p-3.5 rounded-2xl border border-slate-800 text-xs">
               <div>
@@ -618,7 +605,7 @@ export function DuplicateManagerSection({
               <button
                 type="button"
                 onClick={() => setIsDetailsExpanded(!isDetailsExpanded)}
-                className="w-full flex items-center justify-between p-3 text-xs font-bold text-slate-300 hover:text-white transition-colors cursor-pointer"
+                className="focus-ring hit-44 w-full flex items-center justify-between p-3 text-xs font-bold text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
                 <span>Preview tracks to be removed ({confirmModalPlan.removeIds.length})</span>
                 {isDetailsExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -647,36 +634,27 @@ export function DuplicateManagerSection({
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="md"
                 disabled={isExecuting}
                 onClick={() => setConfirmModalPlan(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition-all cursor-pointer"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isExecuting}
+              </Button>
+              <Button
+                variant="dangerSolid"
+                size="md"
+                isLoading={isExecuting}
+                leftIcon={<Trash2 className="h-4 w-4" />}
                 onClick={handleConfirmExecute}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-950/80 transition-all active:scale-95 cursor-pointer"
               >
-                {isExecuting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Removing...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="h-4 w-4" />
-                    <span>Remove {confirmModalPlan.removeIds.length} Copies</span>
-                  </>
-                )}
-              </button>
+                {isExecuting ? 'Removing...' : `Remove ${confirmModalPlan.removeIds.length} Copies`}
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
     </div>
   );
 }

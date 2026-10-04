@@ -5,7 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { GeminiFeatureId, ThinkingPreference } from '@/types/audio';
 import { parseModelId } from '@/lib/ai/gemini/modelId';
 import { notify } from '@/lib/toast';
-import { Dialog } from '@/components/ui';
+import { Dialog, Button, IconButton } from '@/components/ui';
 import { ModelCatalogList } from './ModelCatalogList';
 import { ModelIdBuilder } from './ModelIdBuilder';
 import { FeatureOverrides } from './FeatureOverrides';
@@ -164,14 +164,15 @@ export function ModelPickerModal({
           </div>
         </div>
 
-        <button
+        <IconButton
           type="button"
+          size="md"
+          variant="secondary"
           aria-label="Close model picker dialog"
+          tooltip="Close model picker dialog"
           onClick={handleAttemptClose}
-          className="w-11 h-11 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-100 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+          icon={<X className="w-4 h-4" />}
+        />
       </div>
 
       {/* Discard Confirmation Bar */}
@@ -179,20 +180,22 @@ export function ModelPickerModal({
         <div className="p-3 bg-amber-500/15 border-b border-amber-500/30 text-xs text-amber-300 flex items-center justify-between gap-2 px-5 animate-in slide-in-from-top-1 duration-150">
           <span>You have unsaved changes. Discard them?</span>
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="primary"
               onClick={onClose}
-              className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:brightness-110"
             >
               Discard
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="xs"
+              variant="secondary"
               onClick={() => setConfirmDiscard(false)}
-              className="px-2.5 py-1 rounded-lg border border-border bg-card text-xs hover:bg-muted"
             >
               Keep editing
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -249,7 +252,7 @@ export function ModelPickerModal({
                 role="radio"
                 aria-checked={draftThinking === opt.id}
                 onClick={() => setDraftThinking(opt.id as ThinkingPreference)}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`focus-ring hit-44 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   draftThinking === opt.id
                     ? 'bg-orange-500/20 border-orange-500 text-orange-200 shadow-sm ring-1 ring-orange-500/40'
                     : 'bg-slate-950 hover:bg-slate-900 border-slate-800 text-slate-400'
@@ -282,7 +285,7 @@ export function ModelPickerModal({
           <button
             type="button"
             onClick={() => setShowDetails(!showDetails)}
-            className="flex items-center justify-between w-full text-xs font-semibold text-slate-400 hover:text-slate-200 cursor-pointer"
+            className="focus-ring hit-44 flex items-center justify-between w-full text-xs font-semibold text-slate-400 hover:text-slate-200 cursor-pointer rounded-lg"
           >
             <span className="flex items-center gap-1.5">
               <Info className="w-3.5 h-3.5 text-orange-400" />
@@ -322,23 +325,27 @@ export function ModelPickerModal({
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <button
+          <Button
             type="button"
+            size="md"
+            variant="secondary"
             onClick={handleAttemptClose}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition-all cursor-pointer"
+            className="flex-1 sm:flex-none"
           >
             Cancel
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="md"
+            variant="primary"
             onClick={handleSave}
             disabled={!parsedDraft.valid}
-            className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:brightness-110 text-slate-950 font-extrabold text-xs shadow-lg shadow-orange-500/20 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer"
+            leftIcon={<Check className="w-4 h-4" />}
+            className="flex-1 sm:flex-none"
           >
-            <Check className="w-4 h-4" />
             Save Model
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

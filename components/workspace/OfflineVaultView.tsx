@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
-import { VirtualizedTrackList, BatchSelectionDock, Button, uiTokens } from '@/components/ui';
+import { VirtualizedTrackList, BatchSelectionDock, Button, IconButton, EmptyState, uiTokens, PageShell, PageHeader, Checkbox } from '@/components/ui';
 import { animIndex } from '@/lib/motion/stagger';
 import {
   Download,
@@ -91,46 +91,27 @@ export function OfflineVaultView() {
   };
 
   return (
-    <div className={`${uiTokens.spacing.sectionGap} pb-20`}>
+    <PageShell className={uiTokens.spacing.sectionGap}>
       {/* Header Info */}
-      <section data-anim="card" style={animIndex(0)} className={`relative overflow-hidden ${uiTokens.surfaces.hero}`}>
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-xl">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider">
-              <Download className="h-4 w-4" />
-              <span>OFFLINE AUDIO REPOSITORY</span>
-            </div>
-            <h1 className={uiTokens.typography.display}>
-              Offline Audio Vault
-            </h1>
-            <p className={uiTokens.typography.displaySub}>
-              Audio blobs, high-resolution artwork, and synchronized lyrics stored persistently in IndexedDB on your device for zero-network offline playback.
-            </p>
-            {/* Storage Meter Bar (T13c.5) */}
-            <div className="pt-2 max-w-md">
-              <div className="flex justify-between text-2xs font-mono text-slate-400 mb-1">
-                <span>IndexedDB Storage Capacity</span>
-                <span className="text-emerald-400 font-bold">{approxCacheMb} MB / {cacheQuotaMb} MB</span>
-              </div>
-              <div className="w-full bg-slate-900/90 rounded-full h-2 overflow-hidden border border-slate-800">
-                <div
-                  data-anim="meter"
-                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full origin-left"
-                  style={{
-                    '--fill': storageFillRatio,
-                    transform: `scaleX(${storageFillRatio})`,
-                  } as React.CSSProperties}
-                />
-              </div>
-            </div>
-          </div>
-
+      <PageHeader
+        variant="hero"
+        data-anim="card"
+        style={animIndex(0)}
+        kicker={
+          <>
+            <Download className="h-4 w-4 text-emerald-400" />
+            <span className="text-emerald-400">Offline Audio Repository</span>
+          </>
+        }
+        title="Offline Audio Vault"
+        subtitle="Audio blobs, high-resolution artwork, and synchronized lyrics stored persistently in IndexedDB on your device for zero-network offline playback."
+        actions={
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-center">
               <span className="block text-xl font-extrabold text-emerald-400 font-mono tabular-nums">
                 {cachedTracks.length} Songs
               </span>
-              <span className="text-[11px] font-mono text-slate-400">
+              <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                 ~{approxCacheMb} MB Stored
               </span>
             </div>
@@ -146,8 +127,26 @@ export function OfflineVaultView() {
               </Button>
             )}
           </div>
+        }
+      >
+        {/* Storage Meter Bar (T13c.5) */}
+        <div className="max-w-md">
+          <div className="flex justify-between text-2xs font-mono text-slate-400 mb-1 tabular-nums">
+            <span>IndexedDB Storage Capacity</span>
+            <span className="text-emerald-400 font-bold">{approxCacheMb} MB / {cacheQuotaMb} MB</span>
+          </div>
+          <div className="w-full bg-slate-900/90 rounded-full h-2 overflow-hidden border border-slate-800">
+            <div
+              data-anim="meter"
+              className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full origin-left"
+              style={{
+                '--fill': storageFillRatio,
+                transform: `scaleX(${storageFillRatio})`,
+              } as React.CSSProperties}
+            />
+          </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* PWA Installation & Offline Guide Banner */}
       <div data-anim="card" style={animIndex(1)} className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-950/30 to-slate-900/60 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -193,24 +192,24 @@ export function OfflineVaultView() {
       <div className={`${uiTokens.surfaces.panel} space-y-3`}>
         <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider pb-2 border-b border-slate-800/80">
           <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={cachedTracks.length > 0 && selectedTrackIds.length === cachedTracks.length}
-              onChange={handleToggleSelectAll}
-              className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
-              title="Select all"
+              onCheckedChange={() => handleToggleSelectAll()}
+              aria-label="Select all offline tracks"
             />
             <span>Cached Offline Tracks ({cachedTracks.length})</span>
           </div>
           {cachedTracks.length > 0 && (
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onClick={handleClearAllOffline}
-              className="text-[11px] text-rose-400 hover:text-rose-300 hover:underline flex items-center gap-1 cursor-pointer"
+              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+              className="text-rose-400 hover:text-rose-300"
             >
-              <Trash2 className="h-3.5 w-3.5" />
               <span>Purge Offline Storage</span>
-            </button>
+            </Button>
           )}
         </div>
 
@@ -224,43 +223,39 @@ export function OfflineVaultView() {
             onSelectTrack={(track) => actions.playTrack(track, cachedTracks)}
             rightAction={(track) => (
               <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={selectedTrackIds.includes(track.id)}
-                  onChange={(e) => {
-                    e.stopPropagation();
-                    actions.selectionToggle('offline', track.id);
-                  }}
-                  className="rounded border-slate-700 text-orange-500 focus:ring-0 cursor-pointer"
+                  onCheckedChange={() => actions.selectionToggle('offline', track.id)}
+                  aria-label={`Select ${track.title}`}
                 />
                 <span className="hidden sm:flex items-center gap-1 text-2xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
                   <CheckCircle2 className="h-3 w-3" /> VAULT
                 </span>
-                <button
+                <IconButton
                   type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Remove ${track.title} from offline cache`}
+                  tooltip="Remove from offline cache"
                   onClick={(e) => {
                     e.stopPropagation();
                     actions.removeTrackOffline(track.id);
                     notify.info('Track removed from offline cache');
                   }}
-                  title="Remove from offline cache"
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                  className="text-slate-500 hover:text-rose-400"
+                  icon={<Trash2 className="h-4 w-4" />}
+                />
               </div>
             )}
           />
         ) : (
-          <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center space-y-2">
-            <WifiOff className="mx-auto h-10 w-10 text-slate-600 mb-2" />
-            <p className="text-base font-bold text-slate-200">No tracks saved in offline vault</p>
-            <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-              Tap the download button on any song in your library, playlists, or artist profiles to store it in IndexedDB for internet-free playback.
-            </p>
-          </div>
+          <EmptyState
+            icon={<WifiOff className="h-6 w-6" />}
+            title="No tracks saved in offline vault"
+            description="Tap the download button on any song in your library, playlists, or artist profiles to store it in IndexedDB for internet-free playback."
+          />
         )}
       </div>
-    </div>
+    </PageShell>
   );
 }

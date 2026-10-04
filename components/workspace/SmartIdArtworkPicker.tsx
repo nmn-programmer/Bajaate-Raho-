@@ -53,7 +53,7 @@ export function SmartIdArtworkPicker({
               key={`${art.url}-${idx}`}
               type="button"
               onClick={() => onSelect(art)}
-              className={`group relative flex flex-col items-center p-2 rounded-xl border text-left transition-all cursor-pointer ${
+              className={`focus-ring hit-44 group relative flex flex-col items-center p-2 rounded-xl border text-left transition-all cursor-pointer ${
                 isSelected
                   ? 'bg-orange-500/10 border-orange-500/80 ring-1 ring-orange-500/50 shadow-md shadow-orange-500/10'
                   : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60'

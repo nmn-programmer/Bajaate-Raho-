@@ -4,7 +4,7 @@ import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
-import { Dialog } from '@/components/ui';
+import { Dialog, PageShell, PageHeader, Button, IconButton, Input, Field } from '@/components/ui';
 import { ModelSummaryCard } from '@/components/ai/model-picker';
 import { animIndex } from '@/lib/motion/stagger';
 import {
@@ -216,52 +216,53 @@ export function ApiKeyManagerView() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageShell>
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <div>
+      <PageHeader
+        icon={<ShieldCheck className="h-5 w-5" />}
+        title="Gemini API Key Load Balancer & Resilience Vault"
+        subtitle="Uniform Workload Distribution across all configured keys with automatic rate limit & quota failover."
+        actions={
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-orange-400" />
-            <h2 className="text-base font-bold text-white">Gemini API Key Load Balancer & Resilience Vault</h2>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Uniform Workload Distribution across all configured keys with automatic rate limit & quota failover.
-          </p>
-        </div>
+            {totalConfiguredKeys > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={handleTestAllKeys}
+                disabled={isTestingAll}
+                leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${isTestingAll ? 'animate-spin text-orange-400' : ''}`} />}
+              >
+                <span>{isTestingAll ? 'Verifying...' : 'Verify All Keys'}</span>
+              </Button>
+            )}
 
-        <div className="flex items-center gap-2">
-          {totalConfiguredKeys > 0 && (
-            <button
-              onClick={handleTestAllKeys}
-              disabled={isTestingAll}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors disabled:opacity-50"
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={handleExportJson}
+              leftIcon={<Download className="h-3.5 w-3.5" />}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isTestingAll ? 'animate-spin text-orange-400' : ''}`} />
-              <span>{isTestingAll ? 'Verifying...' : 'Verify All Keys'}</span>
-            </button>
-          )}
+              <span>Export JSON</span>
+            </Button>
 
-          <button
-            onClick={handleExportJson}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export JSON</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setJsonImportText('');
-              setJsonExportString('');
-              setShowJsonModal(true);
-            }}
-            className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md transition-all"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Import JSON</span>
-          </button>
-        </div>
-      </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                setJsonImportText('');
+                setJsonExportString('');
+                setShowJsonModal(true);
+              }}
+              leftIcon={<Upload className="h-3.5 w-3.5" />}
+            >
+              <span>Import JSON</span>
+            </Button>
+          </div>
+        }
+      />
 
       {/* Uniform Distribution Active Badge */}
       {isUniformBalancingActive ? (
@@ -315,41 +316,49 @@ export function ApiKeyManagerView() {
         </div>
 
         <div className="flex flex-col sm:flex-row items-center gap-2">
-          <input
-            type="password"
-            placeholder="AIzaSy... (Leave empty to use pre-configured internal server engine)"
-            value={primaryKeyInput}
-            onChange={(e) => setPrimaryKeyInput(e.target.value)}
-            className="flex-1 w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-          />
+          <Field htmlFor="api-mgr-primary-key" label="Primary Gemini API Key" hideLabel className="flex-1 w-full">
+            <Input
+              id="api-mgr-primary-key"
+              type="password"
+              placeholder="AIzaSy... (Leave empty to use pre-configured internal server engine)"
+              value={primaryKeyInput}
+              onChange={(e) => setPrimaryKeyInput(e.target.value)}
+            />
+          </Field>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
+            <Button
+              size="md"
+              variant="secondary"
               onClick={handleSavePrimaryKey}
-              className="flex-1 sm:flex-none rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 transition-colors"
+              className="flex-1 sm:flex-none"
             >
               Save Key
-            </button>
-            <button
+            </Button>
+            <Button
+              size="md"
+              variant="primary"
               onClick={() => handleTestKey(primaryKeyInput)}
               disabled={testingKeyId === 'primary' || !primaryKeyInput}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 transition-colors disabled:opacity-50"
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${testingKeyId === 'primary' ? 'animate-spin' : ''}`} />}
+              className="flex-1 sm:flex-none"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${testingKeyId === 'primary' ? 'animate-spin' : ''}`} />
               <span>Test Ping</span>
-            </button>
+            </Button>
             {apiKeyConfig.primaryKey && (
-              <button
+              <Button
+                size="md"
+                variant="danger"
                 onClick={async () => {
                   await actions.clearPrimaryKey();
                   setPrimaryKeyInput('');
                 }}
                 title="Delete Primary API Key"
-                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2.5 text-xs font-bold text-rose-300 transition-colors"
+                leftIcon={<Trash2 className="h-3.5 w-3.5 text-rose-400" />}
+                className="flex-1 sm:flex-none"
               >
-                <Trash2 className="h-3.5 w-3.5 text-rose-400" />
                 <span>Delete Key</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -366,13 +375,14 @@ export function ApiKeyManagerView() {
           </div>
           <div className="flex items-center gap-2">
             {(apiKeyConfig.fallbackKeys.length > 0 || apiKeyConfig.primaryKey) && (
-              <button
+              <Button
+                size="xs"
+                variant="danger"
                 onClick={() => setShowClearModal(true)}
-                className="flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-400 transition-colors"
+                leftIcon={<Trash2 className="h-3 w-3" />}
               >
-                <Trash2 className="h-3 w-3" />
                 <span>Clear All Keys</span>
-              </button>
+              </Button>
             )}
             <span className="text-xs font-mono font-bold text-orange-400">
               {apiKeyConfig.fallbackKeys.length} Additional Keys
@@ -408,52 +418,59 @@ export function ApiKeyManagerView() {
 
                 {/* Priority Controls & Actions */}
                 <div className="flex items-center gap-1.5">
-                  <button
+                  <Button
+                    size="xs"
+                    variant="soft"
                     onClick={async () => {
                       await actions.setAsDefaultApiKey(fb.id);
                       setPrimaryKeyInput(fb.key);
                     }}
                     title="Make this key your Primary API key"
-                    className="flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-2.5 py-1 text-[11px] font-bold text-orange-400 transition-colors"
+                    leftIcon={<Star className="h-3 w-3 fill-orange-400 text-orange-400" />}
                   >
-                    <Star className="h-3 w-3 fill-orange-400 text-orange-400" />
                     <span className="hidden sm:inline">Set Primary</span>
-                  </button>
+                  </Button>
 
-                  <button
+                  <IconButton
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Test connectivity for ${fb.label}`}
+                    tooltip="Test Key Connectivity"
                     onClick={() => handleTestKey(fb.key, fb.id)}
                     disabled={isTesting}
-                    title="Test Key Connectivity"
-                    className="p-1.5 text-slate-400 hover:text-orange-400 transition-colors"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${isTesting ? 'animate-spin text-orange-400' : ''}`} />
-                  </button>
+                    className="hover:text-orange-400"
+                    icon={<RefreshCw className={`h-4 w-4 ${isTesting ? 'animate-spin text-orange-400' : ''}`} />}
+                  />
 
-                  <button
+                  <IconButton
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Move key ${fb.label} up`}
+                    tooltip="Move Up"
                     onClick={() => handleMoveKey(idx, 'up')}
                     disabled={idx === 0}
-                    title="Move Up"
-                    className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
+                    icon={<ArrowUp className="h-4 w-4" />}
+                  />
 
-                  <button
+                  <IconButton
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Move key ${fb.label} down`}
+                    tooltip="Move Down"
                     onClick={() => handleMoveKey(idx, 'down')}
                     disabled={idx === apiKeyConfig.fallbackKeys.length - 1}
-                    title="Move Down"
-                    className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30"
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </button>
+                    icon={<ArrowDown className="h-4 w-4" />}
+                  />
 
-                  <button
+                  <IconButton
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Delete key ${fb.label}`}
+                    tooltip="Delete Key"
                     onClick={() => actions.removeFallbackKey(fb.id)}
-                    title="Delete Key"
-                    className="p-1.5 text-slate-400 hover:text-rose-400 transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    className="hover:text-rose-400"
+                    icon={<Trash2 className="h-4 w-4" />}
+                  />
                 </div>
               </div>
             );
@@ -464,28 +481,34 @@ export function ApiKeyManagerView() {
         <div className="pt-3 border-t border-slate-800">
           <p className="text-xs font-bold text-slate-400 mb-2">Add New API Key to Load Balancer Pool</p>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input
-              type="text"
-              placeholder="Key Label (e.g. Gemini Key 2 / Secondary Account)"
-              value={newFallbackLabel}
-              onChange={(e) => setNewFallbackLabel(e.target.value)}
-              className="sm:col-span-4 rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-            />
-            <input
-              type="password"
-              placeholder="AIzaSy..."
-              value={newFallbackKey}
-              onChange={(e) => setNewFallbackKey(e.target.value)}
-              className="sm:col-span-6 rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-            />
-            <button
+            <Field htmlFor="api-mgr-fallback-label" label="Key Label" hideLabel className="sm:col-span-4">
+              <Input
+                id="api-mgr-fallback-label"
+                type="text"
+                placeholder="Key Label (e.g. Gemini Key 2 / Secondary Account)"
+                value={newFallbackLabel}
+                onChange={(e) => setNewFallbackLabel(e.target.value)}
+              />
+            </Field>
+            <Field htmlFor="api-mgr-fallback-key" label="API Key" hideLabel className="sm:col-span-6">
+              <Input
+                id="api-mgr-fallback-key"
+                type="password"
+                placeholder="AIzaSy..."
+                value={newFallbackKey}
+                onChange={(e) => setNewFallbackKey(e.target.value)}
+              />
+            </Field>
+            <Button
+              variant="primary"
+              size="md"
               onClick={handleAddFallback}
               disabled={!newFallbackKey.trim()}
-              className="sm:col-span-2 flex items-center justify-center gap-1 rounded-xl bg-orange-500 hover:bg-orange-600 px-3 py-2.5 text-xs font-bold text-slate-950 disabled:opacity-50"
+              leftIcon={<Plus className="h-4 w-4" />}
+              className="sm:col-span-2"
             >
-              <Plus className="h-4 w-4" />
               <span>Add Key</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -538,124 +561,119 @@ export function ApiKeyManagerView() {
       </div>
 
       {/* JSON Import/Export Modal */}
-      {showJsonModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-orange-400" />
-                API Keys JSON Configuration
-              </h3>
-              <button
-                onClick={() => setShowJsonModal(false)}
-                className="text-xs text-slate-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            {jsonExportString ? (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-400">
-                  Export your configured Gemini and failover API keys as a JSON file or copy to clipboard:
-                </p>
-                <textarea
-                  readOnly
-                  value={jsonExportString}
-                  rows={6}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-orange-300 focus:outline-none"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(jsonExportString);
-                      notify.success('Copied to clipboard', 'API Key configuration copied.');
-                    }}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-bold text-white transition-all"
-                  >
-                    <span>Copy JSON</span>
-                  </button>
-                  <button
-                    onClick={handleDownloadJsonFile}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 transition-all"
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Download .json</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json,text/plain"
-                  onChange={handleFilePicked}
-                  className="hidden"
-                />
-
-                {/* File Drop & Browse Zone */}
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragOver(true);
+      <Dialog
+        isOpen={showJsonModal}
+        onClose={() => setShowJsonModal(false)}
+        title="API Keys JSON Configuration"
+        description="Export or import your configured Gemini and failover API keys"
+        size="lg"
+      >
+        <div className="space-y-4">
+          {jsonExportString ? (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-400">
+                Export your configured Gemini and failover API keys as a JSON file or copy to clipboard:
+              </p>
+              <textarea
+                readOnly
+                value={jsonExportString}
+                rows={6}
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-orange-300 focus:outline-none"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() => {
+                    navigator.clipboard.writeText(jsonExportString);
+                    notify.success('Copied to clipboard', 'API Key configuration copied.');
                   }}
-                  onDragLeave={() => setIsDragOver(false)}
-                  onDrop={handleDropFile}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition-all ${
-                    isDragOver
-                      ? 'border-orange-500 bg-orange-500/10'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-orange-500/50 hover:bg-slate-900'
-                  }`}
                 >
-                  <FileJson className="h-7 w-7 mx-auto text-orange-400 mb-1.5" />
-                  <p className="text-xs font-bold text-white">
-                    Drop JSON key config here or <span className="text-orange-400 underline">Browse File</span>
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Select a .json file exported from another device or backup
-                  </p>
+                  <span>Copy JSON</span>
+                </Button>
+                <Button
+                  variant="accent"
+                  size="md"
+                  onClick={handleDownloadJsonFile}
+                  leftIcon={<Download className="h-4 w-4" />}
+                >
+                  <span>Download .json</span>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json,text/plain"
+                onChange={handleFilePicked}
+                className="hidden"
+              />
+
+              {/* File Drop & Browse Zone */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={handleDropFile}
+                onClick={() => fileInputRef.current?.click()}
+                className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition-all ${
+                  isDragOver
+                    ? 'border-orange-500 bg-orange-500/10'
+                    : 'border-slate-800 bg-slate-950/60 hover:border-orange-500/50 hover:bg-slate-900'
+                }`}
+              >
+                <FileJson className="h-7 w-7 mx-auto text-orange-400 mb-1.5" />
+                <p className="text-xs font-bold text-white">
+                  Drop JSON key config here or <span className="text-orange-400 underline">Browse File</span>
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Select a .json file exported from another device or backup
+                </p>
+              </div>
+
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-slate-800" />
                 </div>
-
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-slate-800" />
-                  </div>
-                  <div className="relative flex justify-center text-2xs uppercase">
-                    <span className="bg-slate-900 px-2 text-slate-500 font-bold">Or paste raw text</span>
-                  </div>
-                </div>
-
-                <textarea
-                  placeholder='{ "primaryKey": "...", "fallbackKeys": [...] }'
-                  value={jsonImportText}
-                  onChange={(e) => setJsonImportText(e.target.value)}
-                  rows={5}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-                />
-
-                <div className="flex justify-end gap-2 pt-1">
-                  <button
-                    onClick={() => setShowJsonModal(false)}
-                    className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleImportJson}
-                    disabled={!jsonImportText.trim()}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50 transition-all shadow-md shadow-orange-500/20"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Apply JSON Config</span>
-                  </button>
+                <div className="relative flex justify-center text-2xs uppercase">
+                  <span className="bg-slate-900 px-2 text-slate-500 font-bold">Or paste raw text</span>
                 </div>
               </div>
-            )}
-          </div>
+
+              <textarea
+                placeholder='{ "primaryKey": "...", "fallbackKeys": [...] }'
+                value={jsonImportText}
+                onChange={(e) => setJsonImportText(e.target.value)}
+                rows={5}
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
+              />
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowJsonModal(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="accent"
+                  size="sm"
+                  onClick={handleImportJson}
+                  disabled={!jsonImportText.trim()}
+                  leftIcon={<Upload className="h-3.5 w-3.5" />}
+                >
+                  <span>Apply JSON Config</span>
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </Dialog>
       {/* Clear Keys Confirmation Dialog */}
       <Dialog
         isOpen={showClearModal}
@@ -664,25 +682,27 @@ export function ApiKeyManagerView() {
         description="Are you sure you want to delete all stored API keys? This action cannot be undone."
       >
         <div className="flex items-center justify-end gap-2 pt-4">
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setShowClearModal(false)}
-            className="rounded-xl px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="dangerSolid"
+            size="sm"
             onClick={() => {
               actions.clearAllApiKeys();
               setPrimaryKeyInput('');
               setShowClearModal(false);
               notify.success('Keys Cleared', 'All stored API keys have been removed.');
             }}
-            className="rounded-xl bg-rose-500 hover:bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition-all"
           >
             Delete All
-          </button>
+          </Button>
         </div>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

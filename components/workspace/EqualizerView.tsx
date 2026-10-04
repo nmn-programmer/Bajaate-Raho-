@@ -3,6 +3,7 @@
 import React, { useState, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { PageShell, PageHeader, Badge, Slider, Switch, Input, Button, IconButton } from '@/components/ui';
 import { DEFAULT_EQ_PRESETS, EQ_FREQUENCIES } from '@/lib/audio/audioEngine';
 import { notify } from '@/lib/toast';
 import { animIndex } from '@/lib/motion/stagger';
@@ -98,7 +99,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         onDoubleClick={handleDoubleClick}
         onClick={() => {}}
         title="Double-click to reset band to 0dB"
-        className={`px-1.5 py-0.5 rounded-md text-2xs sm:text-[11px] font-mono font-bold transition-all ${
+        className={`focus-ring hit-44 px-1.5 py-0.5 rounded-lg text-2xs sm:text-[11px] font-mono font-bold transition-all ${
           isPositive
             ? 'text-orange-400 bg-orange-500/10 border border-orange-500/20'
             : isNegative
@@ -110,15 +111,17 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
       </button>
 
       {/* Granular Step Up Button */}
-      <button
+      <IconButton
         type="button"
+        size="icon-xs"
+        variant="ghost"
+        aria-label={`Increase ${freqLabel}Hz by 1dB`}
+        tooltip={`Increase ${freqLabel}Hz by 1dB`}
         onClick={() => onChange(idx, Math.min(12, gain + 1))}
         disabled={gain >= 12}
-        className="text-slate-400 hover:text-orange-400 disabled:opacity-20 p-0.5 rounded transition-colors touch-manipulation"
-        title={`Increase ${freqLabel}Hz by 1dB`}
-      >
-        <Plus className="h-3 w-3" />
-      </button>
+        className="text-slate-400 hover:text-orange-400 disabled:opacity-20"
+        icon={<Plus className="h-3 w-3" />}
+      />
 
       {/* Pointer & Touch Draggable Track */}
       <div
@@ -179,15 +182,17 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
       </div>
 
       {/* Granular Step Down Button */}
-      <button
+      <IconButton
         type="button"
+        size="icon-xs"
+        variant="ghost"
+        aria-label={`Decrease ${freqLabel}Hz by 1dB`}
+        tooltip={`Decrease ${freqLabel}Hz by 1dB`}
         onClick={() => onChange(idx, Math.max(-12, gain - 1))}
         disabled={gain <= -12}
-        className="text-slate-400 hover:text-pink-400 disabled:opacity-20 p-0.5 rounded transition-colors touch-manipulation"
-        title={`Decrease ${freqLabel}Hz by 1dB`}
-      >
-        <Minus className="h-3 w-3" />
-      </button>
+        className="text-slate-400 hover:text-pink-400 disabled:opacity-20"
+        icon={<Minus className="h-3 w-3" />}
+      />
 
       {/* Frequency Label */}
       <span data-anim="label" className="text-2xs sm:text-[11px] font-mono font-bold text-slate-300">
@@ -289,75 +294,63 @@ export function EqualizerView() {
   const bassBoostVal = settings.bassBoostDb || 0;
 
   return (
-    <div className="space-y-5 max-w-full overflow-hidden">
+    <PageShell className="space-y-5 max-w-full overflow-hidden">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Sliders className="h-5 w-5 text-orange-400" />
-            <h2 className="text-base font-extrabold text-white">Studio 10-Band Graphic Equalizer</h2>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Biquad IIR filter bank with dynamic zero-DSP hardware bypass when flat.
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                isDspActive
-                  ? 'bg-orange-500/10 text-orange-400 border border-orange-500/30'
-                  : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-              }`}
+      <PageHeader
+        icon={<Sliders className="h-5 w-5" />}
+        title="Studio 10-Band Graphic Equalizer"
+        badge={
+          <Badge variant={isDspActive ? 'accent' : 'success'} dot>
+            {isDspActive ? '10-Band DSP Active' : '0 IIR Operations (Hardware Direct)'}
+          </Badge>
+        }
+        subtitle="Biquad IIR filter bank with dynamic zero-DSP hardware bypass when flat."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={handleResetFlat}
+              title="Reset all bands to 0 dB"
+              leftIcon={<RotateCcw className="h-3.5 w-3.5 text-orange-400" />}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${isDspActive ? 'bg-orange-400 animate-pulse' : 'bg-emerald-400'}`} />
-              {isDspActive ? '10-Band DSP Active' : '0 IIR Operations (Hardware Direct / C-State Sleep)'}
-            </span>
+              <span>Reset Flat</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={handleInvertCurve}
+              title="Invert EQ curve"
+              leftIcon={<Zap className="h-3.5 w-3.5 text-pink-400" />}
+            >
+              <span className="hidden sm:inline">Invert</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={handleRandomizeCurve}
+              title="Randomize EQ curve"
+              leftIcon={<Dices className="h-3.5 w-3.5 text-purple-400" />}
+            >
+              <span className="hidden sm:inline">Random</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant={settings.equalizerEnabled ? 'accent' : 'secondary'}
+              onClick={() => actions.toggleEqualizer(!settings.equalizerEnabled)}
+            >
+              {settings.equalizerEnabled ? 'EQ ENABLED' : 'EQ BYPASS'}
+            </Button>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleResetFlat}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
-            title="Reset all bands to 0 dB"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-orange-400" />
-            <span>Reset Flat</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleInvertCurve}
-            className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
-            title="Invert EQ curve"
-          >
-            <Zap className="h-3.5 w-3.5 text-pink-400" />
-            <span className="hidden sm:inline">Invert</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRandomizeCurve}
-            className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
-            title="Randomize EQ curve"
-          >
-            <Dices className="h-3.5 w-3.5 text-purple-400" />
-            <span className="hidden sm:inline">Random</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => actions.toggleEqualizer(!settings.equalizerEnabled)}
-            className={`rounded-xl px-4 py-1.5 text-xs font-extrabold transition-all shadow-md ${
-              settings.equalizerEnabled
-                ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-orange-500/20'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
-            }`}
-          >
-            {settings.equalizerEnabled ? 'EQ ENABLED' : 'EQ BYPASS'}
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Preset Selector Chips - Horizontal Scrolling Row */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
@@ -369,41 +362,45 @@ export function EqualizerView() {
 
           <div className="flex items-center gap-2">
             {!showSavePresetInput ? (
-              <button
+              <Button
                 type="button"
+                size="xs"
+                variant="soft"
                 onClick={() => setShowSavePresetInput(true)}
-                className="flex items-center gap-1 text-[11px] font-bold text-orange-400 hover:text-orange-300 transition-colors bg-orange-500/10 border border-orange-500/30 px-2 py-0.5 rounded-lg"
+                leftIcon={<Save className="h-3 w-3" />}
               >
-                <Save className="h-3 w-3" />
                 <span>Save Custom</span>
-              </button>
+              </Button>
             ) : (
               <div className="flex items-center gap-1">
-                <input
+                <Input
                   type="text"
+                  size="sm"
                   placeholder="Preset name..."
                   value={customPresetName}
                   onChange={(e) => setCustomPresetName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveCustomPreset()}
-                  className="rounded-lg border border-orange-500/60 bg-slate-950 px-2 py-0.5 text-xs text-white placeholder-slate-500 outline-none w-32"
+                  className="w-32"
                   autoFocus
                 />
-                <button
+                <IconButton
                   type="button"
+                  size="icon-xs"
+                  variant="primary"
                   onClick={handleSaveCustomPreset}
                   aria-label="Save custom preset"
-                  className="p-1 rounded-lg bg-orange-500 text-slate-950 font-bold hover:bg-orange-400"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                </button>
-                <button
+                  tooltip="Save custom preset"
+                  icon={<Check className="h-3.5 w-3.5" />}
+                />
+                <IconButton
                   type="button"
+                  size="icon-xs"
+                  variant="secondary"
                   onClick={() => setShowSavePresetInput(false)}
                   aria-label="Cancel custom preset creation"
-                  className="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white"
-                >
-                  ✕
-                </button>
+                  tooltip="Cancel"
+                  icon={<span>✕</span>}
+                />
               </div>
             )}
             <span className="text-[11px] text-slate-400 font-mono">
@@ -428,22 +425,24 @@ export function EqualizerView() {
                 <button
                   type="button"
                   onClick={() => actions.setEqualizerPreset(custom.id)}
-                  className="flex items-center gap-1"
+                  className="focus-ring hit-44 flex items-center gap-1"
                 >
                   <Sparkles className="h-3 w-3" />
                   <span>{custom.name}</span>
                 </button>
-                <button
+                <IconButton
                   type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`Delete custom preset ${custom.name}`}
+                  tooltip="Delete custom preset"
                   onClick={(e) => {
                     e.stopPropagation();
                     actions.deleteCustomEqPreset(custom.id);
                   }}
-                  className="opacity-60 group-hover:opacity-100 hover:text-red-400 p-0.5 rounded transition-opacity"
-                  title="Delete custom preset"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                  className="opacity-60 group-hover:opacity-100 hover:text-red-400"
+                  icon={<Trash2 className="h-3 w-3" />}
+                />
               </div>
             );
           })}
@@ -452,18 +451,15 @@ export function EqualizerView() {
           {DEFAULT_EQ_PRESETS.map((preset) => {
             const isActive = settings.equalizerPreset === preset.id;
             return (
-              <button
+              <Button
                 type="button"
                 key={preset.id}
+                size="sm"
+                variant={isActive ? 'primary' : 'secondary'}
                 onClick={() => actions.setEqualizerPreset(preset.id)}
-                className={`whitespace-nowrap shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                  isActive
-                    ? 'bg-orange-500 text-slate-950 font-extrabold shadow-md shadow-orange-500/20'
-                    : 'bg-slate-950/80 border border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
               >
                 {preset.name}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -484,9 +480,9 @@ export function EqualizerView() {
           <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-20 sm:h-24 overflow-visible">
             <defs>
               <linearGradient id="eqSmoothGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f97316" stopOpacity="0.45" />
+                <stop offset="0%" stopColor="var(--accent, #f97316)" stopOpacity="0.45" />
                 <stop offset="60%" stopColor="#f43f5e" stopOpacity="0.15" />
-                <stop offset="100%" stopColor="#f97316" stopOpacity="0.0" />
+                <stop offset="100%" stopColor="var(--accent, #f97316)" stopOpacity="0.0" />
               </linearGradient>
             </defs>
 
@@ -510,7 +506,7 @@ export function EqualizerView() {
               />
             )}
             <linearGradient id="eqLineGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#f97316" />
+              <stop offset="0%" stopColor="var(--accent, #f97316)" />
               <stop offset="50%" stopColor="#fb7185" />
               <stop offset="100%" stopColor="#f43f5e" />
             </linearGradient>
@@ -523,7 +519,7 @@ export function EqualizerView() {
                 cy={pt.y}
                 r="4.5"
                 fill="#0f172a"
-                stroke="#f97316"
+                stroke="var(--accent, #f97316)"
                 strokeWidth="2.5"
                 className="transition-all hover:scale-150"
               />
@@ -568,16 +564,16 @@ export function EqualizerView() {
             Analog low-shelf boost at 80Hz for deep sub-bass impact without mid-frequency distortion.
           </p>
           <div className="space-y-1">
-            <input
-              type="range"
+            <Slider
+              aria-label="Sub-Bass Punch dB"
               min={0}
               max={12}
               step={1}
               value={bassBoostVal}
-              onChange={(e) => actions.setBassBoost(parseInt(e.target.value))}
-              className="w-full accent-orange-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
+              tone="accent"
+              onChange={(val) => actions.setBassBoost(val)}
             />
-            <div className="flex justify-between text-2xs font-mono text-slate-500">
+            <div className="flex justify-between text-2xs font-mono text-slate-500 tabular-nums">
               <span>0 dB (Off)</span>
               <span>+6 dB</span>
               <span>+12 dB (Max)</span>
@@ -592,17 +588,17 @@ export function EqualizerView() {
               <Volume2 className="h-5 w-5 text-emerald-400" />
               <h3 className="text-sm font-bold text-white">Loudness Normalization</h3>
             </div>
-            <input
-              type="checkbox"
+            <Switch
+              aria-label="Toggle Loudness Normalization"
               checked={settings.volumeNormalization}
-              onChange={(e) => actions.toggleVolumeNormalization(e.target.checked)}
-              className="cursor-pointer accent-emerald-500 h-4 w-4"
+              tone="emerald"
+              onCheckedChange={(checked) => actions.toggleVolumeNormalization(checked)}
             />
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
             Maintains steady track output at broadcast target (-14 LUFS) to prevent sudden loudness jumps.
           </p>
-          <div className="rounded-xl bg-slate-950/80 p-2 text-center text-xs font-mono text-emerald-400 font-bold border border-emerald-950">
+          <div className="rounded-xl bg-slate-950/80 p-2 text-center text-xs font-mono text-emerald-400 font-bold border border-emerald-950 tabular-nums">
             Target Output: -14.0 LUFS
           </div>
         </div>
@@ -614,11 +610,11 @@ export function EqualizerView() {
               <MicOff className="h-5 w-5 text-pink-400" />
               <h3 className="text-sm font-bold text-white">Karaoke Vocal Canceller</h3>
             </div>
-            <input
-              type="checkbox"
+            <Switch
+              aria-label="Toggle Karaoke Vocal Canceller"
               checked={settings.karaokeVocalSuppressor}
-              onChange={(e) => actions.toggleKaraoke(e.target.checked)}
-              className="cursor-pointer accent-pink-500 h-4 w-4"
+              tone="pink"
+              onCheckedChange={(checked) => actions.toggleKaraoke(checked)}
             />
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
@@ -633,6 +629,6 @@ export function EqualizerView() {
           </div>
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 }

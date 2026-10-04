@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Switch, SettingRow, Button, SegmentedControl } from '@/components/ui';
 import { Zap, Activity, Layers, Cpu, CheckCircle2, Monitor, Gauge } from 'lucide-react';
 import { notify } from '@/lib/toast';
 
@@ -103,20 +104,17 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
             </div>
           </div>
 
-          <button
+          <Button
             type="button"
+            variant={isBatterySaver ? 'primary' : 'secondary'}
+            size="md"
             onClick={toggleBatterySaver}
             aria-pressed={isBatterySaver}
             aria-label="Toggle Power & Battery Saver Mode"
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer shadow-md ${
-              isBatterySaver
-                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20 ring-2 ring-amber-400'
-                : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
-            }`}
+            leftIcon={<Zap className="h-4 w-4" />}
           >
-            <Zap className="h-4 w-4" />
             <span>{isBatterySaver ? 'Battery Saver Enabled' : 'Enable Battery Saver'}</span>
-          </button>
+          </Button>
         </div>
 
         {/* Feature Impact Breakdown Matrix */}
@@ -154,111 +152,134 @@ export function PerformanceSection({ audioDiagnostics }: PerformanceSectionProps
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
 
           {/* Backdrop Blur */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Backdrop Blur</p>
-              <p className="text-2xs text-slate-400">Glassmorphism GPU blur effects</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-blur"
-              checked={customization.enableBackdropBlur !== false && !customization.disableBlur && !isBatterySaver}
-              disabled={isBatterySaver}
-              onChange={(e) => actions.setCustomization({ enableBackdropBlur: e.target.checked, disableBlur: !e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="Backdrop Blur"
+            description="Glassmorphism GPU blur effects"
+            control={
+              <Switch
+                id="pref-enable-blur"
+                size="sm"
+                aria-label="Backdrop Blur"
+                checked={customization.enableBackdropBlur !== false && !customization.disableBlur && !isBatterySaver}
+                disabled={isBatterySaver}
+                onCheckedChange={(checked) => actions.setCustomization({ enableBackdropBlur: checked, disableBlur: !checked })}
+              />
+            }
+          />
 
           {/* Ambient Glow */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Ambient Glow Aura</p>
-              <p className="text-2xs text-slate-400">Colored drop-shadows & aura</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-ambient-glow"
-              checked={customization.enableAmbientGlow !== false && !customization.disableAmbientGlow && !isBatterySaver}
-              disabled={isBatterySaver}
-              onChange={(e) => actions.setCustomization({ enableAmbientGlow: e.target.checked, disableAmbientGlow: !e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="Ambient Glow Aura"
+            description="Colored drop-shadows & aura"
+            control={
+              <Switch
+                id="pref-enable-ambient-glow"
+                size="sm"
+                aria-label="Ambient Glow Aura"
+                checked={customization.enableAmbientGlow !== false && !customization.disableAmbientGlow && !isBatterySaver}
+                disabled={isBatterySaver}
+                onCheckedChange={(checked) => actions.setCustomization({ enableAmbientGlow: checked, disableAmbientGlow: !checked })}
+              />
+            }
+          />
 
           {/* Transition Animations */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">View Transition Animations</p>
-              <p className="text-2xs text-slate-400">Motion page & modal enter/exit</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-transitions"
-              checked={customization.enableTransitionAnimations !== false && !customization.reduceMotion && !isBatterySaver}
-              disabled={isBatterySaver}
-              onChange={(e) => actions.setCustomization({ enableTransitionAnimations: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="View Transition Animations"
+            description="Motion page & modal enter/exit"
+            control={
+              <Switch
+                id="pref-enable-transitions"
+                size="sm"
+                aria-label="View Transition Animations"
+                checked={customization.enableTransitionAnimations !== false && !customization.reduceMotion && !isBatterySaver}
+                disabled={isBatterySaver}
+                onCheckedChange={(checked) => actions.setCustomization({ enableTransitionAnimations: checked })}
+              />
+            }
+          />
 
           {/* 3D Parallax */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">3D Tilt & Parallax</p>
-              <p className="text-2xs text-slate-400">Card tilt & depth effects</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-parallax"
-              checked={customization.enableParallax !== false && !customization.disableParallax && !isBatterySaver}
-              disabled={isBatterySaver}
-              onChange={(e) => actions.setCustomization({ enableParallax: e.target.checked, disableParallax: !e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="3D Tilt & Parallax"
+            description="Card tilt & depth effects"
+            control={
+              <Switch
+                id="pref-enable-parallax"
+                size="sm"
+                aria-label="3D Tilt and Parallax"
+                checked={customization.enableParallax !== false && !customization.disableParallax && !isBatterySaver}
+                disabled={isBatterySaver}
+                onCheckedChange={(checked) => actions.setCustomization({ enableParallax: checked, disableParallax: !checked })}
+              />
+            }
+          />
 
           {/* Background Pre-caching */}
-          <div className="p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-xs font-bold text-white">Background Pre-Caching</p>
-              <p className="text-2xs text-slate-400">Fetches upcoming tracks ahead</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-bg-sync"
-              checked={customization.backgroundSyncEnabled !== false && !isBatterySaver}
-              disabled={isBatterySaver}
-              onChange={(e) => actions.setCustomization({ backgroundSyncEnabled: e.target.checked })}
-              className="cursor-pointer accent-orange-500 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="compact"
+            title="Background Pre-Caching"
+            description="Fetches upcoming track ahead"
+            control={
+              <Switch
+                id="pref-enable-bg-sync"
+                size="sm"
+                aria-label="Background Pre-Caching"
+                checked={customization.backgroundSyncEnabled !== false && !isBatterySaver}
+                disabled={isBatterySaver}
+                onCheckedChange={(checked) => actions.setCustomization({ backgroundSyncEnabled: checked })}
+              />
+            }
+          />
+
+          {/* Smart Pre-cache Network Policy */}
+          <SettingRow
+            variant="compact"
+            title="Smart Pre-Cache Policy"
+            description="Pre-caches next 1 track at 60% playback; respects Save-Data, battery <30%, and metered connections."
+            control={
+              <SegmentedControl
+                size="xs"
+                value={customization.smartPrecachePolicy || 'wifi_only'}
+                onChange={(val) => actions.setCustomization({ smartPrecachePolicy: val as 'off' | 'wifi_only' | 'always' })}
+                options={[
+                  { value: 'off', label: 'Off' },
+                  { value: 'wifi_only', label: 'Wi-Fi Only' },
+                  { value: 'always', label: 'Always' },
+                ]}
+              />
+            }
+          />
 
           {/* Wayland 120Hz High-Refresh Mode */}
-          <div className="p-3.5 rounded-xl border border-teal-500/30 bg-teal-950/20 flex items-center justify-between">
-            <div className="pr-3">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs font-bold text-teal-300">Wayland 120Hz Mode</p>
-                <span className="text-2xs px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-300 font-semibold border border-teal-500/30">Niri / Linux</span>
-              </div>
-              <p className="text-2xs text-slate-400">Bypasses 2.8K blur fill-rate bottlenecks for locked 120 FPS</p>
-            </div>
-            <input
-              type="checkbox"
-              id="pref-enable-wayland-120hz"
-              checked={Boolean(customization.waylandHighRefreshMode)}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                actions.setCustomization({ waylandHighRefreshMode: checked });
-                notify.info(
-                  checked ? 'Wayland 120Hz Mode Enabled' : 'Wayland 120Hz Mode Disabled',
-                  checked
-                    ? 'GPU raster surfaces locked for high-refresh 120 FPS Wayland compositing.'
-                    : 'Standard glassmorphism backdrop-blur restored.'
-                );
-              }}
-              className="cursor-pointer accent-teal-400 h-4 w-4"
-            />
-          </div>
+          <SettingRow
+            variant="teal"
+            title="Wayland 120Hz Mode"
+            badge={<span className="text-2xs px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-300 font-semibold border border-teal-500/30">Niri / Linux</span>}
+            description="Bypasses 2.8K blur fill-rate bottlenecks for locked 120 FPS"
+            control={
+              <Switch
+                id="pref-enable-wayland-120hz"
+                size="sm"
+                tone="teal"
+                aria-label="Wayland 120Hz Mode"
+                checked={Boolean(customization.waylandHighRefreshMode)}
+                onCheckedChange={(checked) => {
+                  actions.setCustomization({ waylandHighRefreshMode: checked });
+                  notify.info(
+                    checked ? 'Wayland 120Hz Mode Enabled' : 'Wayland 120Hz Mode Disabled',
+                    checked
+                      ? 'GPU raster surfaces locked for high-refresh 120 FPS Wayland compositing.'
+                      : 'Standard glassmorphism backdrop-blur restored.'
+                  );
+                }}
+              />
+            }
+          />
         </div>
       </div>
 

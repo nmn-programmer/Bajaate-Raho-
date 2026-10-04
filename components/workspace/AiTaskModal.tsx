@@ -2,8 +2,7 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { Dialog } from '@/components/ui/Dialog';
-import { Button } from '@/components/ui/Button';
+import { Dialog, Button, IconButton, EmptyState, Spinner } from '@/components/ui';
 import {
   Sparkles,
   CheckCircle2,
@@ -92,13 +91,15 @@ export function AiTaskModal() {
             </div>
           </div>
 
-          <button
+          <IconButton
             id="close-ai-task-modal-btn"
+            size="sm"
+            variant="ghost"
             onClick={() => actions.closeAiTaskModal()}
-            className="rounded-xl p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
-          >
-            <X className="h-5 w-5" />
-          </button>
+            aria-label="Close AI Task Monitor"
+            tooltip="Close AI Task Monitor"
+            icon={<X className="h-5 w-5" />}
+          />
         </div>
 
         {/* Scrollable Content */}
@@ -212,18 +213,21 @@ export function AiTaskModal() {
                     <span className="text-[11px] text-amber-300/80">
                       Add extra API keys for seamless automatic failover rotation.
                     </span>
-                    <button
+                    <Button
                       id="ai-modal-open-settings-keys-btn"
+                      type="button"
+                      size="xs"
+                      variant="primary"
                       onClick={() => {
                         actions.setActiveTab('settings');
                         actions.closeAiTaskModal();
                       }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-black text-xs font-bold hover:bg-amber-400 transition-colors shadow-md shadow-amber-500/20 shrink-0"
+                      leftIcon={<KeyRound className="h-3.5 w-3.5" />}
+                      rightIcon={<ArrowRight className="h-3 w-3" />}
+                      className="shrink-0"
                     >
-                      <KeyRound className="h-3.5 w-3.5" />
-                      <span>Configure Keys in Settings</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
+                      Configure Keys in Settings
+                    </Button>
                   </div>
                 )}
               </div>
@@ -253,9 +257,11 @@ export function AiTaskModal() {
             </div>
 
             {aiTaskHistory.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-xs text-slate-400">
-                No recent AI tasks executed in this session yet.
-              </div>
+              <EmptyState
+                compact
+                title="No recent AI tasks"
+                description="No recent AI tasks executed in this session yet."
+              />
             ) : (
               <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                 {aiTaskHistory.map((task) => (
@@ -269,7 +275,7 @@ export function AiTaskModal() {
                       ) : task.status === 'failed' ? (
                         <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
                       ) : (
-                        <RefreshCw className="h-4 w-4 text-orange-400 animate-spin shrink-0" />
+                        <Spinner size="md" className="text-orange-400" />
                       )}
                       <div className="min-w-0">
                         <p className="font-bold text-white truncate">{task.name}</p>
@@ -298,16 +304,18 @@ export function AiTaskModal() {
 
         {/* Footer actions */}
         <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-          <button
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
             onClick={() => {
               actions.setActiveTab('settings');
               actions.closeAiTaskModal();
             }}
-            className="text-slate-400 hover:text-white flex items-center gap-1.5 font-medium transition-colors"
+            leftIcon={<KeyRound className="h-3.5 w-3.5" />}
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>Manage API Keys</span>
-          </button>
+            Manage API Keys
+          </Button>
           <Button
             id="close-ai-task-modal-done-btn"
             type="button"

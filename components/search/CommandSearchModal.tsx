@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
 import { getArtistsAggregate, ArtistAggregate } from '@/lib/store/libraryIndex';
-import { Dialog } from '@/components/ui/Dialog';
+import { Dialog, IconButton, Button, Kbd, Input } from '@/components/ui';
 import { buildSearchIndex, searchTracks, highlightMatches, HighlightSegment } from '@/lib/search/index';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { getGlobalAudioElement } from '@/lib/store/core';
@@ -106,13 +106,13 @@ function HighlightedText({ text, query, className = '' }: { text: string; query:
       {segments.map((seg, i) =>
         seg.isMatch ? (
           <mark
-            key={i}
+            key={`match-${i}-${seg.text}`}
             className="bg-orange-500/30 text-orange-300 font-semibold px-0.5 rounded-sm mx-0.5 not-italic"
           >
             {seg.text}
           </mark>
         ) : (
-          <span key={i}>{seg.text}</span>
+          <span key={`plain-${i}-${seg.text}`}>{seg.text}</span>
         )
       )}
     </span>
@@ -559,41 +559,42 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       >
         {/* Search Input Bar (Accessible Combobox) */}
         <div className="flex items-center border-b border-slate-800/80 px-3.5 sm:px-4 py-3 sm:py-3.5 gap-2.5 sm:gap-3 bg-slate-950/70">
-          <Search className="h-5 w-5 text-orange-400 shrink-0" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded={isOpen}
-            aria-controls="command-search-results"
-            aria-activedescendant={activeSelectedId}
-            aria-autocomplete="list"
-            aria-label="Search tracks, artists, playlists and commands"
-            placeholder="Search songs, artists, playlists, or commands (Ctrl+K)..."
-            value={rawInput}
-            onChange={(e) => setRawInput(e.target.value)}
-            className="flex-1 bg-transparent text-sm sm:text-base text-white placeholder-slate-500 focus:outline-none min-h-[44px]"
-          />
+          <div className="flex-1 min-w-0">
+            <Input
+              ref={inputRef}
+              type="text"
+              role="combobox"
+              aria-expanded={isOpen}
+              aria-controls="command-search-results"
+              aria-activedescendant={activeSelectedId}
+              aria-autocomplete="list"
+              aria-label="Search tracks, artists, playlists and commands"
+              placeholder="Search songs, artists, playlists, or commands (Ctrl+K)..."
+              value={rawInput}
+              onChange={(e) => setRawInput(e.target.value)}
+              leftAddon={<Search className="h-5 w-5 text-orange-400" aria-hidden="true" />}
+              className="border-transparent bg-transparent text-sm sm:text-base"
+            />
+          </div>
 
           {rawInput && (
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
               onClick={() => {
                 setRawInput('');
                 setDebouncedQuery('');
                 inputRef.current?.focus();
               }}
               aria-label="Clear search input"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800/80 transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
+              tooltip="Clear search input"
+              icon={<X className="h-4 w-4" />}
+            />
           )}
 
           <div className="hidden sm:flex items-center gap-1 text-2xs text-slate-400 font-mono">
-            <kbd className="rounded border border-slate-700/80 bg-slate-800/90 px-1.5 py-0.5 text-slate-300">
-              ESC
-            </kbd>
+            <Kbd>ESC</Kbd>
             <span>to close</span>
           </div>
         </div>
@@ -605,13 +606,14 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
               <Clock className="w-3.5 h-3.5 text-orange-400" />
               <span>Recent Searches</span>
             </div>
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onClick={clearRecentSearches}
-              className="text-2xs text-slate-500 hover:text-orange-400 underline transition-colors cursor-pointer py-1 px-1.5"
             >
               Clear
-            </button>
+            </Button>
           </div>
         )}
 
@@ -619,17 +621,18 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
         {!debouncedQuery.trim() && recentSearches.length > 0 && (
           <div className="flex flex-wrap gap-1.5 p-3 bg-slate-950/20 border-b border-slate-800/40 max-h-24 overflow-y-auto">
             {recentSearches.map((term) => (
-              <button
+              <Button
                 key={term}
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => {
                   setRawInput(term);
                   setDebouncedQuery(term);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                <span>{term}</span>
-              </button>
+                {term}
+              </Button>
             ))}
           </div>
         )}
@@ -685,7 +688,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                           });
                         }}
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
-                        className={`w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer min-h-[48px] ${
+                        className={`focus-ring hit-44 w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer min-h-[48px] ${
                           isSelected
                             ? 'bg-orange-500/15 border border-orange-500/40 text-white shadow-sm'
                             : 'hover:bg-slate-800/60 border border-transparent text-slate-200'
@@ -805,7 +808,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         {/* Right Badge / Action Key Cue */}
                         <div className="shrink-0 flex items-center gap-1.5 text-slate-400">
                           {isSelected && (
-                            <span className="hidden sm:inline-flex items-center gap-1 text-2xs font-mono bg-orange-500/20 text-orange-300 border border-orange-500/30 px-2 py-0.5 rounded-md">
+                            <span className="hidden sm:inline-flex items-center gap-1 text-2xs font-mono bg-orange-500/20 text-orange-300 border border-orange-500/30 px-2 py-0.5 rounded-lg">
                               <CornerDownLeft className="h-3 w-3" /> Select
                             </span>
                           )}

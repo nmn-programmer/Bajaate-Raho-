@@ -93,6 +93,40 @@ export const uiTokens = {
     fast: 'transition-all duration-150 ease-out',
     activeScale: 'active:scale-95 transition-transform',
   },
+
+  /**
+   * Canonical Z-Index Hierarchy (T15.10)
+   */
+  zIndex: {
+    sticky: 'z-30',
+    dock: 'z-40',
+    player: 'z-45',
+    sheet: 'z-55',
+    modal: 'z-60',
+    popover: 'z-70',
+    toast: 'z-80',
+  },
+
+  /**
+   * Accent & Focus Token Helpers (T15.1)
+   */
+  accent: {
+    bg: 'bg-orange-500 hover:bg-orange-400',
+    text: 'text-orange-400',
+    border: 'border-orange-500/40',
+    surface: 'bg-orange-500/15',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950',
+  },
+
+  /**
+   * Standardized PageShell & PageHeader Layout Tokens (T15.3 / T15.5)
+   */
+  layout: {
+    pageShell: 'w-full space-y-6 pb-20 select-none',
+    pageHeaderDefault: 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-4 sm:p-5 shadow-lg backdrop-blur-md',
+    pageHeaderHero: 'relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/95 via-slate-900/75 to-slate-950 p-5 sm:p-7 shadow-2xl backdrop-blur-xl',
+    pageHeaderCompact: 'flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 sm:px-4 sm:py-3 shadow-md backdrop-blur-md',
+  },
 } as const;
 
 export type UiTokens = typeof uiTokens;

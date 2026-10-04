@@ -4,7 +4,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
-import { Dialog } from '@/components/ui/Dialog';
+import { Dialog, Button, IconButton, Spinner, Input, Field } from '@/components/ui';
 import {
   Youtube,
   Link,
@@ -16,7 +16,6 @@ import {
   AlertCircle,
   Clock,
   Music,
-  Loader2,
   ExternalLink,
   Edit3,
 } from 'lucide-react';
@@ -189,47 +188,41 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
             </div>
           </div>
 
-          <button
+          <IconButton
             type="button"
             id="btn-close-youtube-modal"
+            size="sm"
+            variant="secondary"
             onClick={handleModalClose}
             aria-label="Close dialog"
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-all"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+            tooltip="Close dialog"
+            icon={<X className="h-4 w-4" aria-hidden="true" />}
+          />
         </div>
 
         {/* URL Input Form */}
         <form onSubmit={handleFetchMetadata} className="space-y-4">
-          <div className="space-y-2">
-            <label htmlFor="youtube-url-input" className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-              YouTube or YouTube Music Link
-            </label>
-            <div className="relative">
-              <Link className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                id="youtube-url-input"
-                type="text"
-                value={inputUrl}
-                onChange={(e) => setInputUrl(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
-                disabled={isLoading}
-                className={`w-full rounded-2xl bg-slate-950/80 border py-3 pl-10 pr-24 text-xs font-medium text-white placeholder-slate-500 focus:outline-none transition-all ${
-                  isValidUrl === true
-                    ? 'border-emerald-500/80 focus:ring-2 focus:ring-emerald-500/20'
-                    : isValidUrl === false
-                    ? 'border-rose-500/80 focus:ring-2 focus:ring-rose-500/20'
-                    : 'border-slate-800 focus:border-red-500/80 focus:ring-2 focus:ring-red-500/20'
-                }`}
-              />
-              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {inputUrl ? (
+          <Field
+            label="YouTube or YouTube Music Link"
+            htmlFor="youtube-url-input"
+            error={errorMessage || undefined}
+          >
+            <Input
+              ref={inputRef}
+              id="youtube-url-input"
+              type="text"
+              value={inputUrl}
+              onChange={(e) => setInputUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
+              disabled={isLoading}
+              leftAddon={<Link className="h-4 w-4" aria-hidden="true" />}
+              rightAddon={
+                inputUrl ? (
                   <button
                     type="button"
                     onClick={() => setInputUrl('')}
-                    className="p-1.5 text-slate-400 hover:text-white transition-colors"
+                    aria-label="Clear YouTube URL"
+                    className="focus-ring hit-44 p-1.5 text-slate-400 hover:text-white transition-colors pointer-events-auto cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -237,22 +230,21 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
                   <button
                     type="button"
                     onClick={handlePasteClipboard}
-                    className="px-2.5 py-1 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-[11px] font-bold text-slate-300 transition-colors"
+                    className="focus-ring hit-44 px-2.5 py-1 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-[11px] font-bold text-slate-300 transition-colors pointer-events-auto cursor-pointer"
                   >
                     Paste
                   </button>
-                )}
-              </div>
-            </div>
-
-            {/* Error message */}
-            {errorMessage && (
-              <div className="flex items-center gap-1.5 text-xs text-rose-400 mt-1">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
-          </div>
+                )
+              }
+              className={
+                isValidUrl === true
+                  ? 'border-emerald-500/80'
+                  : isValidUrl === false
+                  ? 'border-rose-500/80'
+                  : undefined
+              }
+            />
+          </Field>
 
           {/* Quick Demo Pre-fills */}
           {!extractedTrack && !isLoading && (
@@ -260,16 +252,17 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
               <span className="text-[11px] font-medium text-slate-500">Quick Test Samples:</span>
               <div className="flex flex-wrap gap-1.5">
                 {sampleUrls.map((sample) => (
-                  <button
+                  <Button
                     key={sample.label}
                     type="button"
+                    size="xs"
+                    variant="outline"
                     onClick={() => {
                       setInputUrl(sample.url);
                     }}
-                    className="rounded-xl border border-slate-800/80 bg-slate-900/60 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-orange-500/40 hover:bg-orange-500/10 hover:text-orange-300 transition-all"
                   >
                     {sample.label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -280,7 +273,7 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
             <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
               <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                 <span className="flex items-center gap-2 text-rose-400">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Spinner size="md" />
                   {statusMessage}
                 </span>
                 <span className="font-mono text-slate-400">Step {currentStep} of 3</span>
@@ -324,25 +317,23 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
 
                 {/* Metadata Fields with Quick-Edit */}
                 <div className="flex-1 space-y-2 min-w-0">
-                  <div>
-                    <label className="text-2xs uppercase font-bold text-slate-500">Track Title</label>
-                    <input
+                  <Field label="Track Title" htmlFor="yt-edit-title">
+                    <Input
+                      id="yt-edit-title"
                       type="text"
                       value={editedTitle}
                       onChange={(e) => setEditedTitle(e.target.value)}
-                      className="w-full rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs font-bold text-white focus:border-orange-500 focus:outline-none"
                     />
-                  </div>
+                  </Field>
 
-                  <div>
-                    <label className="text-2xs uppercase font-bold text-slate-500">Artist / Channel</label>
-                    <input
+                  <Field label="Artist / Channel" htmlFor="yt-edit-artist">
+                    <Input
+                      id="yt-edit-artist"
                       type="text"
                       value={editedArtist}
                       onChange={(e) => setEditedArtist(e.target.value)}
-                      className="w-full rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs font-medium text-slate-300 focus:border-orange-500 focus:outline-none"
                     />
-                  </div>
+                  </Field>
                 </div>
               </div>
 
@@ -369,64 +360,62 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
           <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             {!extractedTrack ? (
               <>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="md"
                   onClick={onClose}
-                  className="rounded-2xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-all active:scale-95"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
+                  variant="accent"
+                  size="md"
+                  isLoading={isLoading}
                   disabled={!inputUrl.trim() || isValidUrl === false || isLoading}
-                  className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 via-rose-500 to-orange-500 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-500/20 hover:opacity-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
+                  leftIcon={<Sparkles className="h-4 w-4" />}
                 >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Extracting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4" />
-                      <span>Fetch Track Info</span>
-                    </>
-                  )}
-                </button>
+                  {isLoading ? 'Extracting...' : 'Fetch Track Info'}
+                </Button>
               </>
             ) : (
               <>
-                <button
+                <Button
                   type="button"
+                  size="sm"
+                  variant="secondary"
                   onClick={resetForm}
-                  className="rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-2 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition-all active:scale-95"
                 >
                   New Link
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  size="sm"
+                  variant="secondary"
                   onClick={() => handleConfirmImport(false, false)}
-                  className="flex items-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700 hover:text-white transition-all active:scale-95"
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add Only</span>
-                </button>
-                <button
+                  Add Only
+                </Button>
+                <Button
                   type="button"
+                  size="sm"
+                  variant="soft"
                   onClick={() => handleConfirmImport(false, true)}
-                  className="flex items-center gap-1.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-all active:scale-95"
+                  leftIcon={<Sparkles className="h-3.5 w-3.5" />}
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Add & Import Another</span>
-                </button>
-                <button
+                  Add & Import Another
+                </Button>
+                <Button
                   type="button"
+                  size="sm"
+                  variant="primary"
                   onClick={() => handleConfirmImport(true, false)}
-                  className="flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-500 to-orange-500 px-4 py-2 text-xs font-extrabold text-white shadow-lg shadow-red-500/25 hover:opacity-95 transition-all active:scale-95"
+                  leftIcon={<Play className="h-3.5 w-3.5 fill-current" />}
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>Import & Play</span>
-                </button>
+                  Import & Play
+                </Button>
               </>
             )}
           </div>

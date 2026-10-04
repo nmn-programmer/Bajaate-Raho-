@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
+import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
 
 export interface DialogProps {
   isOpen: boolean;
@@ -13,6 +14,9 @@ export interface DialogProps {
   title?: string;
   description?: string;
   ariaLabel?: string;
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  footer?: React.ReactNode;
+  closeOnOverlayClick?: boolean;
   children: React.ReactNode;
   className?: string;
   overlayClassName?: string;
@@ -22,12 +26,23 @@ export interface DialogProps {
   restoreFocus?: boolean;
 }
 
+const dialogSizeClasses: Record<NonNullable<DialogProps['size']>, string> = {
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-lg',
+  xl: 'max-w-xl',
+  '2xl': 'max-w-2xl',
+};
+
 export function Dialog({
   isOpen,
   onClose,
   title,
   description,
   ariaLabel,
+  size = 'lg',
+  footer,
+  closeOnOverlayClick = true,
   children,
   className,
   overlayClassName,
@@ -41,6 +56,7 @@ export function Dialog({
   const titleId = title ? `${dialogId}-title` : undefined;
   const descId = description ? `${dialogId}-desc` : undefined;
   const contentRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     setMounted(true);
@@ -64,7 +80,7 @@ export function Dialog({
             overlayClassName
           )}
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
+            if (closeOnOverlayClick && e.target === e.currentTarget) {
               onClose();
             }
           }}
@@ -78,12 +94,13 @@ export function Dialog({
             aria-label={!titleId ? (ariaLabel || 'Dialog') : undefined}
             tabIndex={-1}
             onKeyDown={handleKeyDown}
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 10 }}
+            animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 10 }}
+            transition={reduceMotion ? { duration: 0.1 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
-              'relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-6 text-slate-100 outline-none focus:outline-none',
+              'relative w-full bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-5 sm:p-6 text-slate-100 outline-none focus:outline-none max-h-[90dvh] flex flex-col',
+              dialogSizeClasses[size],
               className
             )}
           >
@@ -92,14 +109,14 @@ export function Dialog({
                 type="button"
                 onClick={onClose}
                 aria-label={closeButtonAriaLabel}
-                className="absolute top-4 right-4 p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 transition-colors cursor-pointer z-10"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             )}
 
             {title && (
-              <div className="mb-4 pr-6">
+              <div className="mb-4 pr-8 shrink-0">
                 <h2 id={titleId} className="text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
                   {title}
                 </h2>
@@ -111,7 +128,15 @@ export function Dialog({
               </div>
             )}
 
-            {children}
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-spotify">
+              {children}
+            </div>
+
+            {footer && (
+              <div className="mt-5 pt-4 border-t border-slate-800/80 flex items-center justify-end gap-2 shrink-0">
+                {footer}
+              </div>
+            )}
           </motion.div>
         </div>
       )}

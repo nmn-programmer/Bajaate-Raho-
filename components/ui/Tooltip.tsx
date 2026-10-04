@@ -6,10 +6,11 @@ import { AnimatePresence, motion } from 'motion/react';
 
 export interface TooltipProps {
   content: React.ReactNode;
-  children: React.ReactElement<any>;
+  children: React.ReactElement<Record<string, unknown>>;
   side?: 'top' | 'bottom' | 'left' | 'right';
   className?: string;
   delayMs?: number;
+  disabled?: boolean;
 }
 
 export function Tooltip({
@@ -18,12 +19,14 @@ export function Tooltip({
   side = 'top',
   className,
   delayMs = 250,
+  disabled = false,
 }: TooltipProps) {
   const [isVisible, setIsVisible] = useState(false);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const id = useId();
 
   const show = () => {
+    if (disabled) return;
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => setIsVisible(true), delayMs);
   };
@@ -34,8 +37,15 @@ export function Tooltip({
   };
 
   useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isVisible) {
+      if (e.key === 'Escape') {
         hide();
       }
     };
@@ -58,12 +68,14 @@ export function Tooltip({
       onFocus={show}
       onBlur={hide}
     >
-      {React.cloneElement(children, {
-        'aria-describedby': isVisible ? id : undefined,
-      })}
+      {React.isValidElement(children)
+        ? React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+            'aria-describedby': isVisible && !disabled ? id : undefined,
+          })
+        : children}
 
       <AnimatePresence>
-        {isVisible && content && (
+        {isVisible && !disabled && content && (
           <motion.div
             id={id}
             role="tooltip"
@@ -72,7 +84,7 @@ export function Tooltip({
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.12 }}
             className={cn(
-              'absolute z-50 px-2 py-1 text-[11px] font-medium text-white bg-slate-900 border border-slate-700/80 rounded-md shadow-xl pointer-events-none whitespace-nowrap',
+              'hidden [@media(hover:hover)_and_(pointer:fine)]:block absolute z-70 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 border border-slate-700/80 rounded-lg shadow-xl pointer-events-none whitespace-nowrap',
               sideClasses[side],
               className
             )}

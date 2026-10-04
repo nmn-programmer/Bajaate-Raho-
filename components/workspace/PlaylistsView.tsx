@@ -43,7 +43,22 @@ import { motion, Reorder } from 'motion/react';
 
 import { DeletePlaylistModal } from '@/components/modals/DeletePlaylistModal';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
-import { VirtualizedTrackList, BatchSelectionDock, Button, Dialog } from '@/components/ui';
+import {
+  VirtualizedTrackList,
+  BatchSelectionDock,
+  Button,
+  IconButton,
+  Input,
+  SearchInput,
+  Select,
+  SegmentedControl,
+  Field,
+  Dialog,
+  EmptyState,
+  PageShell,
+  PageHeader,
+  Checkbox,
+} from '@/components/ui';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
 import { getTrackMap } from '@/lib/store/libraryIndex';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
@@ -135,14 +150,10 @@ function PlaylistTrackRowItem({
         </div>
 
         {isSelectionActive && (
-          <input
-            type="checkbox"
+          <Checkbox
             checked={isSelected}
-            onChange={(e) => {
-              e.stopPropagation();
-              actions.selectionToggle('playlist', tr.id, idx);
-            }}
-            className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer shrink-0"
+            aria-label={`Select ${tr.title}`}
+            onCheckedChange={() => actions.selectionToggle('playlist', tr.id, idx)}
           />
         )}
 
@@ -170,45 +181,56 @@ function PlaylistTrackRowItem({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-        <button
+      <div className="flex items-center gap-1.5 shrink-0">
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={() => actions.generateSimilarVibePlaylist(tr)}
-          className="hidden sm:flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-2xs font-bold text-amber-400 hover:text-white"
+          className="hidden sm:inline-flex text-amber-400"
+          leftIcon={<Radio className="h-3 w-3" />}
           title="Auto-generate AI playlist of similar vibe from this song"
         >
-          <Radio className="h-3 w-3" />
-          <span>Vibe Radio</span>
-        </button>
+          Vibe Radio
+        </Button>
 
         <span className="text-xs font-mono text-slate-500 mr-1">
           {formatDuration(tr.duration)}
         </span>
 
-        <button
+        <IconButton
+          size="xs"
+          variant="ghost"
+          aria-label="Move up"
+          title="Move up"
           onClick={() => handleMoveTrackOrder(idx, 'up')}
           disabled={idx === 0}
-          className="hidden sm:block p-1.5 text-slate-500 hover:text-white disabled:opacity-30 rounded hover:bg-slate-900"
-          title="Move up"
+          className="hidden sm:inline-flex"
         >
           <ArrowUp className="h-4 w-4" />
-        </button>
+        </IconButton>
 
-        <button
+        <IconButton
+          size="xs"
+          variant="ghost"
+          aria-label="Move down"
+          title="Move down"
           onClick={() => handleMoveTrackOrder(idx, 'down')}
           disabled={idx === selectedPlaylistTracks.length - 1}
-          className="hidden sm:block p-1.5 text-slate-500 hover:text-white disabled:opacity-30 rounded hover:bg-slate-900"
-          title="Move down"
+          className="hidden sm:inline-flex"
         >
           <ArrowDown className="h-4 w-4" />
-        </button>
+        </IconButton>
 
-        <button
-          onClick={() => handleRemoveTrackFromPlaylist(tr.id)}
-          className="p-1.5 text-slate-500 hover:text-rose-400 rounded hover:bg-slate-900"
+        <IconButton
+          size="xs"
+          variant="ghost"
+          aria-label="Remove from playlist"
           title="Remove from playlist"
+          onClick={() => handleRemoveTrackFromPlaylist(tr.id)}
+          className="hover:text-rose-400"
         >
           <Trash2 className="h-4 w-4" />
-        </button>
+        </IconButton>
       </div>
     </Reorder.Item>
   );
@@ -548,64 +570,64 @@ export function PlaylistsView() {
   }, [tracks, deferredTrackSearch]);
 
   return (
-    <div className="space-y-6">
+    <PageShell>
       {/* Top Header Bar (Hidden when playlist is open for maximum focus) */}
       {!selectedPlaylist && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 shadow-lg animate-in fade-in">
-          <div>
-            <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
-              <ListMusic className="h-5 w-5 text-orange-400" />
-              <span>Playlists</span>
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Custom mixes, natural language AI curation, dynamic smart rules & import-export
-            </p>
-          </div>
+        <PageHeader
+          icon={<ListMusic className="h-5 w-5" />}
+          title="Playlists"
+          subtitle="Custom mixes, natural language AI curation, dynamic smart rules & import-export"
+          actions={
+            <>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                accept=".m3u,.m3u8,.pls,.json"
+                multiple
+                className="hidden"
+              />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileUpload}
-              accept=".m3u,.m3u8,.pls,.json"
-              multiple
-              className="hidden"
-            />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                leftIcon={<Upload className="h-4 w-4 text-orange-400" />}
+                title="Import .M3U, .PLS, or .JSON playlist"
+              >
+                <span>Import File</span>
+              </Button>
 
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition-all cursor-pointer"
-              title="Import .M3U, .PLS, or .JSON playlist"
-            >
-              <Upload className="h-4 w-4 text-orange-400" />
-              <span>Import File</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setNewPlaylistName('');
-                setNewPlaylistDesc('');
-                setEditCoverUrl('');
-                setShowCreateModal(true);
-              }}
-              className="flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>New Playlist</span>
-            </button>
-          </div>
-        </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setNewPlaylistName('');
+                  setNewPlaylistDesc('');
+                  setEditCoverUrl('');
+                  setShowCreateModal(true);
+                }}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                <span>New Playlist</span>
+              </Button>
+            </>
+          }
+        />
       )}
 
       {/* Navigation Tabs (Hidden when playlist is open) */}
       {!selectedPlaylist && (
         <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3 overflow-x-auto scrollbar-none">
           <button
+            type="button"
             onClick={() => {
               setActiveTab('all');
               setSelectedPlaylistId(null);
             }}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
               activeTab === 'all' && !selectedPlaylistId
                 ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
                 : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
@@ -616,11 +638,12 @@ export function PlaylistsView() {
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setActiveTab('ai_prompt');
               setSelectedPlaylistId(null);
             }}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
               activeTab === 'ai_prompt'
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md shadow-emerald-500/20'
                 : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
@@ -631,11 +654,12 @@ export function PlaylistsView() {
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setActiveTab('rules');
               setSelectedPlaylistId(null);
             }}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
               activeTab === 'rules'
                 ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
                 : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
@@ -674,28 +698,16 @@ export function PlaylistsView() {
               </p>
             </div>
 
-            <div className="flex items-center gap-1 rounded-xl bg-slate-950 border border-slate-800 p-1">
-              <button
-                onClick={() => setRuleMatchMode('all')}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                  ruleMatchMode === 'all'
-                    ? 'bg-purple-600 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Match ALL (AND)
-              </button>
-              <button
-                onClick={() => setRuleMatchMode('any')}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                  ruleMatchMode === 'any'
-                    ? 'bg-purple-600 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Match ANY (OR)
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="Rule Match Mode"
+              value={ruleMatchMode}
+              onChange={(val) => setRuleMatchMode(val)}
+              options={[
+                { value: 'all', label: 'Match ALL (AND)' },
+                { value: 'any', label: 'Match ANY (OR)' },
+              ]}
+            />
           </div>
 
           {/* 1-Click Smart Rule Presets */}
@@ -713,7 +725,7 @@ export function PlaylistsView() {
                     setSmartRules(preset.rules ? [...preset.rules] : []);
                     notify.success(`Loaded Preset: ${preset.name}`);
                   }}
-                  className="rounded-2xl border border-purple-500/20 bg-slate-900/60 hover:bg-purple-900/20 hover:border-purple-500/50 p-3 text-left transition-all group cursor-pointer"
+                  className="focus-ring hit-44 rounded-2xl border border-purple-500/20 bg-slate-900/60 hover:bg-purple-900/20 hover:border-purple-500/50 p-3 text-left transition-all group cursor-pointer"
                 >
                   <p className="text-xs font-bold text-white group-hover:text-purple-300 transition-colors">
                     {preset.name}
@@ -732,71 +744,87 @@ export function PlaylistsView() {
                 key={rule.id}
                 className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-3"
               >
-                <select
-                  value={rule.field}
-                  onChange={(e) => updateRule(rule.id, { field: e.target.value as any })}
-                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white outline-none"
-                >
-                  <option value="genre">Genre</option>
-                  <option value="artist">Artist</option>
-                  <option value="album">Album</option>
-                  <option value="title">Title</option>
-                  <option value="year">Release Year</option>
-                  <option value="bpm">BPM Tempo</option>
-                  <option value="energy">Energy %</option>
-                  <option value="format">Audio Format (FLAC/WAV/MP3)</option>
-                  <option value="playCount">Play Count</option>
-                  <option value="isFavorite">Is Favorite</option>
-                  <option value="hasLyrics">Has Synced Lyrics</option>
-                </select>
+                <div className="w-44">
+                  <Select
+                    size="sm"
+                    aria-label="Rule field"
+                    value={rule.field}
+                    onChange={(e) => updateRule(rule.id, { field: e.target.value as any })}
+                  >
+                    <option value="genre">Genre</option>
+                    <option value="artist">Artist</option>
+                    <option value="album">Album</option>
+                    <option value="title">Title</option>
+                    <option value="year">Release Year</option>
+                    <option value="bpm">BPM Tempo</option>
+                    <option value="energy">Energy %</option>
+                    <option value="format">Audio Format (FLAC/WAV/MP3)</option>
+                    <option value="playCount">Play Count</option>
+                    <option value="isFavorite">Is Favorite</option>
+                    <option value="hasLyrics">Has Synced Lyrics</option>
+                  </Select>
+                </div>
 
-                <select
-                  value={rule.operator}
-                  onChange={(e) => updateRule(rule.id, { operator: e.target.value as any })}
-                  className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white outline-none"
-                >
-                  <option value="contains">contains</option>
-                  <option value="equals">equals</option>
-                  <option value="notEquals">does not equal</option>
-                  <option value="greaterThan">&gt;= (greater or equal)</option>
-                  <option value="lessThan">&lt;= (less or equal)</option>
-                </select>
+                <div className="w-40">
+                  <Select
+                    size="sm"
+                    aria-label="Rule operator"
+                    value={rule.operator}
+                    onChange={(e) => updateRule(rule.id, { operator: e.target.value as any })}
+                  >
+                    <option value="contains">contains</option>
+                    <option value="equals">equals</option>
+                    <option value="notEquals">does not equal</option>
+                    <option value="greaterThan">&gt;= (greater or equal)</option>
+                    <option value="lessThan">&lt;= (less or equal)</option>
+                  </Select>
+                </div>
 
-                <input
-                  type="text"
-                  placeholder="Filter value..."
-                  value={String(rule.value)}
-                  onChange={(e) => updateRule(rule.id, { value: e.target.value })}
-                  className="flex-1 min-w-[120px] rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-white placeholder-slate-600 outline-none"
-                />
+                <div className="flex-1 min-w-[140px]">
+                  <Input
+                    size="sm"
+                    type="text"
+                    placeholder="Filter value..."
+                    value={String(rule.value)}
+                    onChange={(e) => updateRule(rule.id, { value: e.target.value })}
+                  />
+                </div>
 
                 {smartRules.length > 1 && (
-                  <button
+                  <IconButton
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Remove rule condition"
+                    title="Remove rule condition"
                     onClick={() => removeRule(rule.id)}
-                    className="p-2 text-slate-500 hover:text-rose-400 rounded-lg hover:bg-slate-900"
+                    className="hover:text-rose-400"
                   >
                     <X className="h-4 w-4" />
-                  </button>
+                  </IconButton>
                 )}
               </div>
             ))}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={addRule}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-3 py-2 text-xs font-bold text-purple-400"
+                leftIcon={<Plus className="h-4 w-4 text-purple-400" />}
               >
-                <Plus className="h-4 w-4" />
                 <span>Add Rule Condition</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                type="button"
+                variant="purple"
+                size="md"
                 onClick={handleCreateRulePlaylist}
-                className="flex items-center gap-2 rounded-2xl bg-purple-600 hover:bg-purple-500 px-6 py-2.5 text-xs font-bold text-white shadow-xl shadow-purple-600/30 active:scale-95 transition-all"
+                leftIcon={<Filter className="h-4 w-4" />}
               >
-                <Filter className="h-4 w-4" />
                 <span>Build Smart Rule Playlist</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -814,12 +842,13 @@ export function PlaylistsView() {
           {/* Selected Playlist Top Banner */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-800/80 bg-slate-900/40 p-5 shadow-xl">
             <div className="flex items-center gap-4">
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setSelectedPlaylistId(null)}
-                className="rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-xs font-bold text-slate-300 hover:text-white transition-colors"
               >
                 ← Back
-              </button>
+              </Button>
 
               {/* Cover Art (Custom or Songs Thumbnail Grid View) */}
               <div className="relative h-20 w-20 sm:h-24 sm:w-24 rounded-2xl overflow-hidden border border-slate-700 shadow-2xl shrink-0 group">
@@ -829,9 +858,10 @@ export function PlaylistsView() {
                   className="h-full w-full object-cover"
                 />
                 <button
+                  type="button"
                   onClick={handleOpenEditModal}
                   aria-label="Edit playlist name, description, and cover art"
-                  className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity"
+                  className="focus-ring absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity"
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
@@ -894,33 +924,38 @@ export function PlaylistsView() {
 
             {/* Actions Bar */}
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              <button
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => handlePlayPlaylist(selectedPlaylist, false)}
                 disabled={selectedPlaylistTracks.length === 0}
-                className="flex items-center gap-2 rounded-2xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all disabled:opacity-50"
+                leftIcon={<Play className="h-4 w-4 fill-current" />}
               >
-                <Play className="h-4 w-4 fill-current" />
                 <span>Play All</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => handlePlayPlaylist(selectedPlaylist, true)}
                 disabled={selectedPlaylistTracks.length === 0}
-                className="flex items-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-white transition-all disabled:opacity-50"
+                leftIcon={<Shuffle className="h-4 w-4 text-orange-400" />}
               >
-                <Shuffle className="h-4 w-4 text-orange-400" />
                 <span>Shuffle</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowAddTrackModal(true)}
-                className="flex items-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 transition-all"
+                leftIcon={<Plus className="h-4 w-4 text-emerald-400" />}
               >
-                <Plus className="h-4 w-4 text-emerald-400" />
                 <span>Add Songs</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                variant={selectedTrackIds.length > 0 ? 'soft' : 'secondary'}
+                size="sm"
                 onClick={() => {
                   if (selectedTrackIds.length === selectedPlaylistTracks.length) {
                     actions.selectionClear();
@@ -928,57 +963,52 @@ export function PlaylistsView() {
                     actions.selectionSelectAll('playlist', selectedPlaylistTracks.map((t) => t.id));
                   }
                 }}
-                className={`flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold transition-all ${
-                  selectedTrackIds.length > 0
-                    ? 'border-orange-500 bg-orange-500/20 text-orange-300'
-                    : 'border-slate-800 bg-slate-950 hover:bg-slate-800 text-slate-300'
-                }`}
+                leftIcon={<CheckCircle className="h-4 w-4 text-orange-400" />}
               >
-                <CheckCircle className="h-4 w-4 text-orange-400" />
                 <span>{selectedTrackIds.length > 0 ? `${selectedTrackIds.length} Selected` : 'Select'}</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                variant={selectedPlaylist.isOfflineAvailable ? 'success' : 'secondary'}
+                size="sm"
                 onClick={() => actions.togglePlaylistOffline(selectedPlaylist.id)}
-                className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all ${
-                  selectedPlaylist.isOfflineAvailable
-                    ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-400'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-                }`}
                 title="Cache all tracks in IndexedDB for offline play"
+                leftIcon={<CheckCircle className="h-4 w-4" />}
               >
-                <CheckCircle className="h-4 w-4" />
                 <span className="hidden sm:inline">Offline Vault</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowExportModal(true)}
-                className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300 transition-all"
+                leftIcon={<Download className="h-4 w-4 text-orange-400" />}
               >
-                <Download className="h-4 w-4 text-orange-400" />
                 <span>Export</span>
-              </button>
+              </Button>
 
               {remoteDrives.length > 0 && (
-                <button
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => actions.syncPlaylistToRemote(selectedPlaylist.id)}
-                  className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950 hover:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300 transition-all"
                   title="Sync playlist JSON definition to remote storage"
+                  leftIcon={<HardDrive className="h-4 w-4 text-cyan-400" />}
                 >
-                  <HardDrive className="h-4 w-4 text-cyan-400" />
                   <span className="hidden sm:inline">Remote Sync</span>
-                </button>
+                </Button>
               )}
 
               {!(selectedPlaylist.isSystem || selectedPlaylist.isFavorites || selectedPlaylist.id === 'pl-favorites') && (
-                <button
+                <Button
+                  variant="danger"
+                  size="sm"
                   onClick={() => setPlaylistToDelete(selectedPlaylist)}
-                  className="flex items-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2.5 text-xs font-bold text-rose-400 transition-all"
                   title="Delete playlist"
+                  leftIcon={<Trash2 className="h-4 w-4" />}
                 >
-                  <Trash2 className="h-4 w-4" />
                   <span>Delete</span>
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -1000,12 +1030,10 @@ export function PlaylistsView() {
           {selectedPlaylistTracks.length > 0 && (
             <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={selectedTrackIds.length === selectedPlaylistTracks.length && selectedPlaylistTracks.length > 0}
-                  onChange={selectAllTracks}
-                  className="rounded border-slate-700 bg-slate-900 text-orange-500 focus:ring-0 cursor-pointer"
-                  title="Select All Tracks"
+                  onCheckedChange={() => selectAllTracks()}
+                  aria-label="Select all tracks"
                 />
                 <span>Select All ({selectedPlaylistTracks.length})</span>
               </div>
@@ -1015,11 +1043,12 @@ export function PlaylistsView() {
 
           {/* Playlist Track Table */}
           {selectedPlaylistTracks.length === 0 ? (
-            <div className="p-12 text-center bg-slate-950/40 rounded-3xl border border-slate-800/80">
-              <Music className="mx-auto h-10 w-10 text-slate-600 mb-3" />
-              <p className="text-base font-bold text-slate-300">Playlist is empty</p>
-              <p className="text-xs text-slate-500 mt-1">Tap &quot;Add Songs&quot; to pick tracks from your library.</p>
-            </div>
+            <EmptyState
+              compact
+              icon={<Music className="h-6 w-6" />}
+              title="Playlist is empty"
+              description='Tap "Add Songs" to pick tracks from your library.'
+            />
           ) : (
             <Reorder.Group
               axis="y"
@@ -1049,51 +1078,47 @@ export function PlaylistsView() {
         /* Playlist Grid Overview */
         <div className="space-y-4">
           {playlists.length <= 1 && playlists.every((p) => p.trackIds.length === 0) && (
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 p-10 sm:p-14 text-center space-y-5">
-              <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-purple-500/10 border border-purple-500/20 text-purple-400 shadow-xl shadow-purple-500/10">
-                <ListMusic className="h-8 w-8" />
-              </div>
-              <div>
-                <h3 className="text-base sm:text-lg font-black text-white">No playlists created yet</h3>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
-                  Craft your custom track collections, build dynamic BPM rule mixes, or generate instant vibe playlists with AI.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(true)}
-                  className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>Create Playlist</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('ai_prompt')}
-                  className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>AI Smart Playlist</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('rules')}
-                  className="flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-4 py-2.5 text-xs font-bold text-purple-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Filter className="h-4 w-4" />
-                  <span>Dynamic Rule Mix</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Upload className="h-4 w-4 text-slate-400" />
-                  <span>Import .M3U</span>
-                </button>
-              </div>
-            </div>
+            <EmptyState
+              icon={<ListMusic className="h-6 w-6" />}
+              title="No playlists created yet"
+              description="Craft your custom track collections, build dynamic BPM rule mixes, or generate instant vibe playlists with AI."
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    leftIcon={<Plus className="h-4 w-4" />}
+                    onClick={() => setShowCreateModal(true)}
+                  >
+                    Create Playlist
+                  </Button>
+                  <Button
+                    variant="success"
+                    size="md"
+                    leftIcon={<Sparkles className="h-4 w-4" />}
+                    onClick={() => setActiveTab('ai_prompt')}
+                  >
+                    AI Smart Playlist
+                  </Button>
+                  <Button
+                    variant="purple"
+                    size="md"
+                    leftIcon={<Filter className="h-4 w-4" />}
+                    onClick={() => setActiveTab('rules')}
+                  >
+                    Dynamic Rule Mix
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    leftIcon={<Upload className="h-4 w-4 text-slate-400" />}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Import .M3U
+                  </Button>
+                </div>
+              }
+            />
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1183,44 +1208,48 @@ export function PlaylistsView() {
                   <span className="font-mono">{count} Tracks</span>
 
                   <div className="flex items-center gap-1" role="group" aria-label="Playlist quick actions" onClick={(e) => e.stopPropagation()}>
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant={pl.isPinned ? 'soft' : 'ghost'}
                       onClick={() => actions.togglePinPlaylist(pl.id)}
                       aria-label={pl.isPinned ? `Unpin ${pl.name} from Home` : `Pin ${pl.name} to Home`}
-                      className={`p-1.5 rounded-lg transition-colors ${
-                        pl.isPinned
-                          ? 'text-orange-400 bg-orange-500/10 hover:bg-orange-500/20'
-                          : 'text-slate-500 hover:text-white hover:bg-slate-800'
-                      }`}
                       title={pl.isPinned ? 'Unpin from Home' : 'Pin to Home'}
                     >
                       {pl.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                    </button>
+                    </IconButton>
 
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
                       onClick={() => actions.duplicatePlaylist(pl.id)}
                       aria-label={`Duplicate ${pl.name}`}
-                      className="p-1.5 text-slate-500 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
                       title="Duplicate playlist"
                     >
                       <Copy className="h-4 w-4" />
-                    </button>
+                    </IconButton>
 
-                    <button
+                    <IconButton
+                      size="xs"
+                      variant="ghost"
                       onClick={() => actions.exportPlaylistFile(pl.id, 'm3u')}
-                      className="p-1.5 text-slate-500 hover:text-orange-400 rounded-lg hover:bg-slate-800 transition-colors"
+                      aria-label={`Export ${pl.name} as .M3U`}
                       title="Export .M3U"
+                      className="hover:text-orange-400"
                     >
                       <Download className="h-4 w-4" />
-                    </button>
+                    </IconButton>
 
                     {!(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') ? (
-                      <button
+                      <IconButton
+                        size="xs"
+                        variant="ghost"
                         onClick={() => setPlaylistToDelete(pl)}
-                        className="p-1.5 text-slate-500 hover:text-rose-400 rounded-lg hover:bg-slate-800 transition-colors"
+                        aria-label={`Delete ${pl.name}`}
                         title="Delete playlist"
+                        className="hover:text-rose-400"
                       >
                         <Trash2 className="h-4 w-4" />
-                      </button>
+                      </IconButton>
                     ) : (
                       <span
                         className="p-1.5 text-slate-600 rounded-lg cursor-not-allowed opacity-60"
@@ -1246,71 +1275,47 @@ export function PlaylistsView() {
         description="Organize your tracks into custom collections"
       >
         <div className="space-y-4 pt-1">
-          <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-              Playlist Name
-            </label>
-            <input
+          <Field label="Playlist Name">
+            <Input
               type="text"
               placeholder="e.g. Summer Roadtrip 2026"
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
-              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-              Description
-            </label>
+          <Field label="Description">
             <textarea
               rows={2}
               placeholder="What vibe is this collection for?"
               value={newPlaylistDesc}
               onChange={(e) => setNewPlaylistDesc(e.target.value)}
-              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none resize-none"
+              className="focus-ring w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none resize-none"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               Cover Art Style
             </label>
-            <div className="flex items-center gap-2 mb-2">
-              <button
-                type="button"
-                onClick={() => setEditCoverMode('custom')}
-                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  editCoverMode === 'custom'
-                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                <ImageIcon className="h-3.5 w-3.5" />
-                <span>Custom Image URL</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setEditCoverMode('collated')}
-                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  editCoverMode === 'collated'
-                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                <Grid2X2 className="h-3.5 w-3.5" />
-                <span>4-Quadrant Art Grid</span>
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              fullWidth
+              aria-label="Cover Art Style"
+              value={editCoverMode}
+              onChange={(val) => setEditCoverMode(val)}
+              options={[
+                { value: 'custom', label: 'Custom Image URL', icon: <ImageIcon className="h-3.5 w-3.5" /> },
+                { value: 'collated', label: '4-Quadrant Art Grid', icon: <Grid2X2 className="h-3.5 w-3.5" /> },
+              ]}
+            />
 
             {editCoverMode === 'custom' && (
-              <input
+              <Input
                 type="url"
                 placeholder="https://images.unsplash.com/..."
                 value={editCoverUrl}
                 onChange={(e) => setEditCoverUrl(e.target.value)}
-                className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 outline-none"
               />
             )}
           </div>
@@ -1343,69 +1348,45 @@ export function PlaylistsView() {
         description="Update playlist name, description, and high-resolution cover art"
       >
         <div className="space-y-4 pt-1">
-          <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-              Name
-            </label>
-            <input
+          <Field label="Name">
+            <Input
               type="text"
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
-              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-              Description
-            </label>
+          <Field label="Description">
             <textarea
               rows={2}
               value={newPlaylistDesc}
               onChange={(e) => setNewPlaylistDesc(e.target.value)}
-              className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none resize-none focus:border-orange-500"
+              className="focus-ring w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs text-white outline-none resize-none focus:border-orange-500"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               Cover Art Mode
             </label>
-            <div className="flex items-center gap-2 mb-2">
-              <button
-                type="button"
-                onClick={() => setEditCoverMode('custom')}
-                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  editCoverMode === 'custom'
-                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                <ImageIcon className="h-3.5 w-3.5" />
-                <span>Custom Image</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setEditCoverMode('collated')}
-                className={`flex-1 rounded-xl p-2 border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  editCoverMode === 'collated'
-                    ? 'bg-orange-500/20 border-orange-500 text-orange-400'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                <Grid2X2 className="h-3.5 w-3.5" />
-                <span>Collated Grid</span>
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              fullWidth
+              aria-label="Cover Art Mode"
+              value={editCoverMode}
+              onChange={(val) => setEditCoverMode(val)}
+              options={[
+                { value: 'custom', label: 'Custom Image', icon: <ImageIcon className="h-3.5 w-3.5" /> },
+                { value: 'collated', label: 'Collated Grid', icon: <Grid2X2 className="h-3.5 w-3.5" /> },
+              ]}
+            />
 
             {editCoverMode === 'custom' && (
-              <input
+              <Input
                 type="url"
                 placeholder="Image URL (e.g. https://...)"
                 value={editCoverUrl}
                 onChange={(e) => setEditCoverUrl(e.target.value)}
-                className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
               />
             )}
           </div>
@@ -1445,7 +1426,7 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'm3u');
               setShowExportModal(false);
             }}
-            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U Standard</p>
             <p className="text-2xs text-slate-500">Universal audio playlist</p>
@@ -1457,7 +1438,7 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'm3u8');
               setShowExportModal(false);
             }}
-            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U8 UTF-8</p>
             <p className="text-2xs text-slate-500">Unicode metadata support</p>
@@ -1469,7 +1450,7 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'pls');
               setShowExportModal(false);
             }}
-            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.PLS Shoutcast</p>
             <p className="text-2xs text-slate-500">PLS format specification</p>
@@ -1481,7 +1462,7 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'json');
               setShowExportModal(false);
             }}
-            className="rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
           >
             <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.JSON Crate</p>
             <p className="text-2xs text-slate-500">Structured AI rules</p>
@@ -1498,16 +1479,12 @@ export function PlaylistsView() {
         className="max-w-xl max-h-[85vh] flex flex-col"
       >
         <div className="space-y-4 pt-1 flex-1 min-h-0 flex flex-col">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-            <input
-              type="text"
-              placeholder="Search by song name or artist..."
-              value={trackSearchQuery}
-              onChange={(e) => setTrackSearchQuery(e.target.value)}
-              className="w-full rounded-2xl bg-slate-950 border border-slate-800 pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none"
-            />
-          </div>
+          <SearchInput
+            placeholder="Search by song name or artist..."
+            value={trackSearchQuery}
+            onChange={setTrackSearchQuery}
+            onClear={() => setTrackSearchQuery('')}
+          />
 
           <div className="flex-1 overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-950/40">
             <VirtualizedTrackList
@@ -1552,7 +1529,7 @@ export function PlaylistsView() {
                 type="button"
                 key={pl.id}
                 onClick={() => handleBatchAddToTargetPlaylist(pl.id)}
-                className="w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-all text-left group cursor-pointer"
+                className="focus-ring hit-44 w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-all text-left group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
@@ -1585,6 +1562,6 @@ export function PlaylistsView() {
           }}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

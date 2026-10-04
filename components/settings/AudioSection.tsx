@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
+import { Switch, Slider, SettingRow, SegmentedControl, Button } from '@/components/ui';
 import {
   Volume2,
   Sliders,
@@ -36,34 +37,15 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
   return (
     <div className="space-y-4">
       {/* Subtab Toggle */}
-      <div className="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-xl p-1 w-fit">
-        <button
-          type="button"
-          onClick={() => setSubTab('dsp')}
-          aria-pressed={subTab === 'dsp'}
-          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            subTab === 'dsp'
-              ? 'bg-orange-500 text-white shadow-md'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Volume2 className="h-3.5 w-3.5" />
-          <span>Playback & ReplayGain DSP</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('eq')}
-          aria-pressed={subTab === 'eq'}
-          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            subTab === 'eq'
-              ? 'bg-orange-500 text-white shadow-md'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Sliders className="h-3.5 w-3.5" />
-          <span>10-Band Graphic EQ</span>
-        </button>
-      </div>
+      <SegmentedControl
+        value={subTab}
+        onChange={setSubTab}
+        aria-label="Audio settings mode"
+        options={[
+          { value: 'dsp', label: 'Playback & ReplayGain DSP', icon: <Volume2 className="h-3.5 w-3.5" /> },
+          { value: 'eq', label: '10-Band Graphic EQ', icon: <Sliders className="h-3.5 w-3.5" /> },
+        ]}
+      />
 
       {subTab === 'dsp' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -102,18 +84,16 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
                     : audioSettings.sleepTimerDuration === opt.secs;
 
                 return (
-                  <button
+                  <Button
                     key={opt.label}
                     type="button"
+                    size="sm"
+                    variant={isSelected ? 'primary' : 'secondary'}
                     onClick={() => actions.setSleepTimer(opt.secs)}
-                    className={`rounded-xl py-2 text-xs font-bold transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20 font-black'
-                        : 'bg-slate-950/80 border border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white'
-                    }`}
+                    className="w-full"
                   >
                     {opt.label}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -136,61 +116,45 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
               </span>
             </div>
 
-            <div className="grid grid-cols-5 gap-2">
-              {[0.75, 1.0, 1.25, 1.5, 2.0].map((speed) => {
-                const isSelected = (audioSettings.playbackSpeed || 1.0) === speed;
-                return (
-                  <button
-                    key={speed}
-                    type="button"
-                    onClick={() => actions.setPlaybackSpeed(speed)}
-                    className={`rounded-xl py-2 text-xs font-bold transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md'
-                        : 'bg-slate-950/80 border border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    {speed}x
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              aria-label="Playback Speed"
+              fullWidth
+              value={String(audioSettings.playbackSpeed || 1.0)}
+              onChange={(val) => actions.setPlaybackSpeed(parseFloat(val))}
+              options={[0.75, 1.0, 1.25, 1.5, 2.0].map((speed) => ({
+                value: String(speed),
+                label: `${speed}x`,
+              }))}
+            />
           </div>
 
           {/* ReplayGain Normalization */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Volume2 className="h-4 w-4 text-orange-400" />
-                <h3 className="text-sm font-bold text-white">ReplayGain Volume Normalization</h3>
-              </div>
-              <input
-                type="checkbox"
+          <SettingRow
+            icon={<Volume2 className="h-4 w-4 text-orange-400" />}
+            title="ReplayGain Volume Normalization"
+            description={`Maintains steady listening volume at broadcast standard (${audioSettings.targetLUFS || -14.0} LUFS) across high-res lossless and standard files.`}
+            control={
+              <Switch
                 id="pref-volume-norm"
+                aria-label="ReplayGain Volume Normalization"
                 checked={audioSettings.volumeNormalization}
-                onChange={(e) => actions.toggleVolumeNormalization(e.target.checked)}
-                className="cursor-pointer accent-orange-500 h-4 w-4"
+                onCheckedChange={(checked) => actions.toggleVolumeNormalization(checked)}
               />
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Maintains steady listening volume at broadcast standard ({audioSettings.targetLUFS || -14.0} LUFS) across high-res lossless and standard files.
-            </p>
+            }
+          >
             {audioSettings.volumeNormalization && (
-              <div className="pt-2 border-t border-slate-800/60 space-y-1">
+              <div className="pt-2 border-t border-slate-800/60 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Target Loudness:</span>
                   <span className="font-mono font-bold text-orange-400">{audioSettings.targetLUFS || -14.0} LUFS</span>
                 </div>
-                <input
-                  type="range"
+                <Slider
+                  aria-label="Target Loudness LUFS"
                   min={-24}
                   max={-8}
                   step={0.5}
                   value={audioSettings.targetLUFS || -14.0}
-                  onChange={(e) =>
-                    actions.setAudioSettings({ targetLUFS: parseFloat(e.target.value) })
-                  }
-                  className="w-full cursor-pointer accent-orange-500"
+                  onChange={(val) => actions.setAudioSettings({ targetLUFS: val })}
                 />
                 <div className="flex justify-between text-2xs text-slate-500 font-mono">
                   <span>-24 LUFS (Dynamic)</span>
@@ -199,135 +163,117 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
                 </div>
               </div>
             )}
-          </div>
+          </SettingRow>
 
           {/* Audio Crossfade Duration */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-orange-400" />
-                <h3 className="text-sm font-bold text-white">Audio Crossfade</h3>
-              </div>
+          <SettingRow
+            icon={<SlidersHorizontal className="h-4 w-4 text-orange-400" />}
+            title="Audio Crossfade"
+            description="Smooth DJ transition overlap time when switching between consecutive tracks."
+            control={
               <span className="text-xs font-mono font-bold text-orange-400">
                 {customization.crossfadeDuration || 1.5}s
               </span>
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Smooth DJ transition overlap time when switching between consecutive tracks.
-            </p>
-            <input
-              type="range"
+            }
+          >
+            <Slider
+              aria-label="Audio Crossfade Duration"
               min={0}
               max={10}
               step={0.5}
               value={customization.crossfadeDuration || 1.5}
-              onChange={(e) => actions.setCustomization({ crossfadeDuration: parseFloat(e.target.value) })}
-              className="w-full cursor-pointer accent-orange-500"
+              onChange={(val) => actions.setCustomization({ crossfadeDuration: val })}
             />
-          </div>
+          </SettingRow>
 
           {/* Smart Pre-buffering */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">Smart Pre-buffering</h3>
-              </div>
-              <input
-                type="checkbox"
+          <SettingRow
+            icon={<Activity className="h-4 w-4 text-emerald-400" />}
+            title="Smart Pre-buffering"
+            description="Reduces latency during track transitions by pre-buffering upcoming audio data in the background."
+            control={
+              <Switch
                 id="pref-gapless"
+                aria-label="Smart Pre-buffering"
+                tone="emerald"
                 checked={audioSettings.gaplessPlayback}
-                onChange={(e) =>
-                  actions.setAudioSettings({ gaplessPlayback: e.target.checked })
+                onCheckedChange={(checked) =>
+                  actions.setAudioSettings({ gaplessPlayback: checked })
                 }
-                className="cursor-pointer accent-emerald-500 h-4 w-4"
               />
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Reduces latency during track transitions by pre-buffering upcoming audio data in the background.
-            </p>
+            }
+          >
             {audioSettings.gaplessPlayback && (
-              <div className="pt-2 border-t border-slate-800/60 space-y-1">
+              <div className="pt-2 border-t border-slate-800/60 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Lookahead Buffer:</span>
                   <span className="font-mono font-bold text-emerald-400">
                     {audioSettings.preBufferSeconds || 5}s
                   </span>
                 </div>
-                <input
-                  type="range"
+                <Slider
+                  aria-label="Lookahead Buffer Seconds"
+                  tone="emerald"
                   min={2}
                   max={15}
                   step={1}
                   value={audioSettings.preBufferSeconds || 5}
-                  onChange={(e) =>
-                    actions.setAudioSettings({ preBufferSeconds: parseInt(e.target.value, 10) })
+                  onChange={(val) =>
+                    actions.setAudioSettings({ preBufferSeconds: Math.round(val) })
                   }
-                  className="w-full cursor-pointer accent-emerald-500"
                 />
               </div>
             )}
-          </div>
+          </SettingRow>
 
           {/* Auto Lyrics Fetching */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-amber-400" />
-                <h3 className="text-sm font-bold text-white">Auto-Fetch Synchronized Lyrics</h3>
-              </div>
-              <input
-                type="checkbox"
+          <SettingRow
+            icon={<Sparkles className="h-4 w-4 text-amber-400" />}
+            title="Auto-Fetch Synchronized Lyrics"
+            description="Automatically fetches synchronized LRC lyrics from AI engine when starting playback."
+            control={
+              <Switch
                 id="pref-auto-lyrics"
+                aria-label="Auto-Fetch Synchronized Lyrics"
+                tone="amber"
                 checked={customization.autoFetchLyrics}
-                onChange={(e) => actions.setCustomization({ autoFetchLyrics: e.target.checked })}
-                className="cursor-pointer accent-amber-500 h-4 w-4"
+                onCheckedChange={(checked) => actions.setCustomization({ autoFetchLyrics: checked })}
               />
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Automatically fetches synchronized LRC lyrics from AI engine when starting playback.
-            </p>
-          </div>
+            }
+          />
 
           {/* Endless Radio Mode */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Radio className="h-4 w-4 text-amber-400" />
-                <h3 className="text-sm font-bold text-white">Endless Radio Mode</h3>
-              </div>
-              <input
-                type="checkbox"
+          <SettingRow
+            icon={<Radio className="h-4 w-4 text-amber-400" />}
+            title="Endless Radio Mode"
+            description="Discovers and queues acoustically matching songs when the queue reaches the end."
+            control={
+              <Switch
                 id="pref-endless-radio"
+                aria-label="Endless Radio Mode"
+                tone="amber"
                 checked={isEndlessRadioEnabled}
-                onChange={(e) => actions.toggleEndlessRadio(e.target.checked)}
-                className="cursor-pointer accent-amber-500 h-4 w-4"
+                onCheckedChange={(checked) => actions.toggleEndlessRadio(checked)}
               />
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Discovers and queues acoustically matching songs when the queue reaches the end.
-            </p>
-          </div>
+            }
+          />
 
           {/* Karaoke Vocal Canceller */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3 md:col-span-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-pink-400" />
-                <h3 className="text-sm font-bold text-white">Karaoke Vocal Suppressor</h3>
-              </div>
-              <input
-                type="checkbox"
+          <SettingRow
+            className="md:col-span-2"
+            icon={<Activity className="h-4 w-4 text-pink-400" />}
+            title="Karaoke Vocal Suppressor"
+            description="Real-time center-channel stereo phase cancellation to attenuate lead vocals for sing-along practice."
+            control={
+              <Switch
                 id="pref-karaoke"
+                aria-label="Karaoke Vocal Suppressor"
+                tone="pink"
                 checked={audioSettings.karaokeVocalSuppressor}
-                onChange={(e) => actions.toggleKaraoke(e.target.checked)}
-                className="cursor-pointer accent-pink-500 h-4 w-4"
+                onCheckedChange={(checked) => actions.toggleKaraoke(checked)}
               />
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Real-time center-channel stereo phase cancellation to attenuate lead vocals for sing-along practice.
-            </p>
-          </div>
+            }
+          />
         </div>
       ) : (
         <EqualizerView />

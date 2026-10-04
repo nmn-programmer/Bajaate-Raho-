@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Switch, SettingRow, SegmentedControl } from '@/components/ui';
 import { Sun, Moon, Sparkles, Palette, Smartphone, Eye, Activity, Sliders, Check } from 'lucide-react';
 
 export function AppearanceSection() {
@@ -21,50 +22,22 @@ export function AppearanceSection() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 max-w-lg">
-          <button
-            type="button"
-            onClick={() => actions.setCustomization({ colorMode: 'dark' })}
-            aria-pressed={
-              customization.colorMode === 'dark' ||
-              (!customization.colorMode && customization.colorMode !== 'light' && customization.colorMode !== 'adaptive')
+        <div className="max-w-lg">
+          <SegmentedControl
+            aria-label="Display Color Mode"
+            fullWidth
+            value={
+              customization.colorMode === 'light' || customization.colorMode === 'adaptive'
+                ? customization.colorMode
+                : 'dark'
             }
-            className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all cursor-pointer ${
-              customization.colorMode === 'dark' ||
-              (!customization.colorMode && customization.colorMode !== 'light' && customization.colorMode !== 'adaptive')
-                ? 'border-orange-500 bg-orange-500/15 text-white shadow-md'
-                : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            <Moon className="h-4 w-4 text-slate-300" />
-            <span>Dark</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => actions.setCustomization({ colorMode: 'light' })}
-            aria-pressed={customization.colorMode === 'light'}
-            className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all cursor-pointer ${
-              customization.colorMode === 'light'
-                ? 'border-orange-500 bg-orange-500/15 text-orange-400 font-bold shadow-md'
-                : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sun className="h-4 w-4 text-amber-400" />
-            <span>Light</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => actions.setCustomization({ colorMode: 'adaptive' })}
-            aria-pressed={customization.colorMode === 'adaptive'}
-            className={`flex items-center justify-center gap-2 rounded-xl p-3 border font-semibold text-xs transition-all cursor-pointer ${
-              customization.colorMode === 'adaptive'
-                ? 'border-orange-500 bg-orange-500/15 text-orange-400 font-bold shadow-md'
-                : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles className="h-4 w-4 text-purple-400 animate-pulse" />
-            <span>Adaptive</span>
-          </button>
+            onChange={(val) => actions.setCustomization({ colorMode: val })}
+            options={[
+              { value: 'dark', label: 'Dark', icon: <Moon className="h-4 w-4 text-slate-300" /> },
+              { value: 'light', label: 'Light', icon: <Sun className="h-4 w-4 text-amber-400" /> },
+              { value: 'adaptive', label: 'Adaptive', icon: <Sparkles className="h-4 w-4 text-purple-400 animate-pulse" /> },
+            ]}
+          />
         </div>
       </div>
 
@@ -83,14 +56,14 @@ export function AppearanceSection() {
             {
               id: 'adaptive_atmosphere',
               name: 'Adaptive Artwork',
-              primary: 'var(--track-accent-color, #f97316)',
+              primary: 'var(--track-accent-color, var(--accent, #f97316))',
               secondary: 'var(--track-accent-secondary, #f43f5e)',
               isDynamic: true,
             },
-            { id: 'orange_flame', name: 'Bajaate Flame', primary: '#f97316', secondary: '#ef4444' },
+            { id: 'orange_flame', name: 'Bajaate Flame', primary: 'var(--accent, #f97316)', secondary: '#ef4444' },
             { id: 'cyberpunk', name: 'Neon Cyberpunk', primary: '#06b6d4', secondary: '#ec4899' },
             { id: 'oled_black', name: 'Deep OLED Black', primary: '#f43f5e', secondary: '#881337' },
-            { id: 'sunset_gold', name: 'Sunset Glow', primary: '#eab308', secondary: '#f97316' },
+            { id: 'sunset_gold', name: 'Sunset Glow', primary: '#eab308', secondary: 'var(--accent, #f97316)' },
             { id: 'emerald_night', name: 'Emerald Night', primary: '#10b981', secondary: '#06b6d4' },
           ].map((th) => {
             const isSelected = (customization.theme || 'orange_flame') === th.id;
@@ -100,7 +73,7 @@ export function AppearanceSection() {
                 type="button"
                 onClick={() => actions.setCustomization({ theme: th.id as any })}
                 aria-pressed={isSelected}
-                className={`flex flex-col items-center gap-2 rounded-2xl p-3 border transition-all cursor-pointer ${
+                className={`focus-ring hit-44 flex flex-col items-center gap-2 rounded-2xl p-3 border transition-all cursor-pointer ${
                   isSelected
                     ? 'border-orange-500 bg-orange-500/10 shadow-lg shadow-orange-500/20 ring-1 ring-orange-500'
                     : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
@@ -148,7 +121,7 @@ export function AppearanceSection() {
                 key={sp.id}
                 type="button"
                 onClick={() => actions.setCustomization({ ambientTransitionSpeed: sp.id as any })}
-                className={`flex flex-col items-start gap-1 rounded-xl p-3 border text-left transition-all cursor-pointer ${
+                className={`focus-ring hit-44 flex flex-col items-start gap-1 rounded-xl p-3 border text-left transition-all cursor-pointer ${
                   isSelected
                     ? 'border-orange-500 bg-orange-500/15 text-white shadow-md ring-1 ring-orange-500/40'
                     : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white hover:border-slate-700'
@@ -192,7 +165,7 @@ export function AppearanceSection() {
             id="pref-scrubber-waveform"
             onClick={() => actions.setCustomization({ scrubberStyle: 'waveform' })}
             aria-pressed={(customization.scrubberStyle || 'waveform') === 'waveform'}
-            className={`flex flex-col gap-3 rounded-2xl p-4 border text-left transition-all cursor-pointer relative ${
+            className={`focus-ring hit-44 flex flex-col gap-3 rounded-2xl p-4 border text-left transition-all cursor-pointer relative ${
               (customization.scrubberStyle || 'waveform') === 'waveform'
                 ? 'border-orange-500 bg-orange-500/10 shadow-lg shadow-orange-500/10 ring-1 ring-orange-500'
                 : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
@@ -240,7 +213,7 @@ export function AppearanceSection() {
             id="pref-scrubber-linear"
             onClick={() => actions.setCustomization({ scrubberStyle: 'linear' })}
             aria-pressed={customization.scrubberStyle === 'linear'}
-            className={`flex flex-col gap-3 rounded-2xl p-4 border text-left transition-all cursor-pointer relative ${
+            className={`focus-ring hit-44 flex flex-col gap-3 rounded-2xl p-4 border text-left transition-all cursor-pointer relative ${
               customization.scrubberStyle === 'linear'
                 ? 'border-orange-500 bg-orange-500/10 shadow-lg shadow-orange-500/10 ring-1 ring-orange-500'
                 : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
@@ -273,50 +246,41 @@ export function AppearanceSection() {
       {/* Tactile & Screen Interaction Settings */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Screen Wake Lock API */}
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Eye className="h-4 w-4 text-emerald-400" />
-              <h3 className="text-sm font-bold text-white">Keep Screen Awake</h3>
-            </div>
-            <input
-              type="checkbox"
+        <SettingRow
+          icon={<Eye className="h-4 w-4 text-emerald-400" />}
+          title="Keep Screen Awake"
+          description="Prevents smartphone display from dimming or turning off during audio playback."
+          control={
+            <Switch
               id="pref-keep-screen-awake"
+              tone="emerald"
+              aria-label="Keep Screen Awake"
               checked={customization.keepScreenAwake}
-              onChange={(e) => {
-                const val = e.target.checked;
+              onCheckedChange={(val) => {
                 actions.setCustomization({ keepScreenAwake: val });
                 if (val && 'wakeLock' in navigator) {
                   (navigator as any).wakeLock.request('screen').catch(() => {});
                 }
               }}
-              className="cursor-pointer accent-emerald-500 h-4 w-4"
             />
-          </div>
-          <p className="text-xs text-slate-400">
-            Prevents smartphone display from dimming or turning off during audio playback.
-          </p>
-        </div>
+          }
+        />
 
         {/* Tactile Haptic Feedback */}
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Smartphone className="h-4 w-4 text-pink-400" />
-              <h3 className="text-sm font-bold text-white">Tactile Haptic Vibrations</h3>
-            </div>
-            <input
-              type="checkbox"
+        <SettingRow
+          icon={<Smartphone className="h-4 w-4 text-pink-400" />}
+          title="Tactile Haptic Vibrations"
+          description="Triggers subtle smartphone vibration pulses when tapping play, pause, or seeking."
+          control={
+            <Switch
               id="pref-haptic-feedback"
+              tone="pink"
+              aria-label="Tactile Haptic Vibrations"
               checked={customization.hapticFeedback}
-              onChange={(e) => actions.setCustomization({ hapticFeedback: e.target.checked })}
-              className="cursor-pointer accent-pink-500 h-4 w-4"
+              onCheckedChange={(checked) => actions.setCustomization({ hapticFeedback: checked })}
             />
-          </div>
-          <p className="text-xs text-slate-400">
-            Triggers subtle smartphone vibration pulses when tapping play, pause, or seeking.
-          </p>
-        </div>
+          }
+        />
       </div>
     </div>
   );

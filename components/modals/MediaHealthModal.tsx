@@ -20,6 +20,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Dialog, Spinner, Button, IconButton, SegmentedControl } from '@/components/ui';
 import {
   diagnoseTrackHealth,
   autoFixTrackAudio,
@@ -174,25 +175,16 @@ export function MediaHealthModal() {
     return diagnostics;
   }, [diagnostics, filter]);
 
-  if (!isMediaInspectorOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) {
-            actions.closeMediaInspector();
-          }
-        }}
-      >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="relative w-full max-w-4xl max-h-[85vh] flex flex-col bg-slate-900/95 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-100"
-        >
+    <Dialog
+      isOpen={isMediaInspectorOpen}
+      onClose={() => actions.closeMediaInspector()}
+      size="2xl"
+      showCloseButton={false}
+      ariaLabel="Media Health & Inspector Panel"
+      className="max-w-4xl max-h-[85vh] p-0 flex flex-col overflow-hidden"
+    >
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {/* Top Header */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/80">
             <div className="flex items-center gap-3">
@@ -212,13 +204,14 @@ export function MediaHealthModal() {
               </div>
             </div>
 
-            <button
+            <IconButton
+              size="sm"
+              variant="ghost"
               onClick={() => actions.closeMediaInspector()}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-              title="Close (Esc)"
-            >
-              <X className="w-5 h-5" />
-            </button>
+              aria-label="Close (Esc)"
+              tooltip="Close (Esc)"
+              icon={<X className="w-5 h-5" />}
+            />
           </div>
 
           {/* Health Metrics & Actions Bar */}
@@ -266,59 +259,42 @@ export function MediaHealthModal() {
 
           {/* Action Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-b border-slate-800 bg-slate-900/40">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  filter === 'all'
-                    ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/20'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                All Tracks ({summary.total})
-              </button>
-
-              <button
-                onClick={() => setFilter('unhealthy')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  filter === 'unhealthy'
-                    ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/20'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Needs Repair ({summary.warnings + summary.corrupt})
-              </button>
-
-              <button
-                onClick={() => setFilter('repaired')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  filter === 'repaired'
-                    ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Repaired
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="Diagnostics Filter"
+              value={filter}
+              onChange={(val) => setFilter(val)}
+              options={[
+                { value: 'all', label: `All Tracks (${summary.total})` },
+                { value: 'unhealthy', label: `Needs Repair (${summary.warnings + summary.corrupt})` },
+                { value: 'repaired', label: 'Repaired' },
+              ]}
+            />
 
             <div className="flex items-center gap-2">
-              <button
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
                 onClick={runFullScan}
                 disabled={isScanning || isFixingAll}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-all disabled:opacity-50"
+                isLoading={isScanning}
+                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
                 Scan Health
-              </button>
+              </Button>
 
-              <button
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
                 onClick={handleFixAllUnhealthy}
                 disabled={isFixingAll || isScanning || summary.warnings + summary.corrupt === 0}
-                className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs font-bold shadow-lg shadow-orange-500/20 flex items-center gap-1.5 transition-all disabled:opacity-50"
+                isLoading={isFixingAll}
+                leftIcon={<Wrench className="w-3.5 h-3.5" />}
               >
-                <Wrench className="w-3.5 h-3.5" />
                 Auto-Fix All Unhealthy
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -345,7 +321,7 @@ export function MediaHealthModal() {
           <div className="flex-1 overflow-y-auto p-6 space-y-3">
             {isScanning ? (
               <div className="flex flex-col items-center justify-center py-16 text-center text-slate-400">
-                <RefreshCw className="w-8 h-8 text-orange-400 animate-spin mb-3" />
+                <Spinner size="lg" className="text-orange-400 mb-3" />
                 <p className="text-sm font-semibold text-slate-200">Analyzing Media Container Headers & Codecs...</p>
                 <p className="text-xs text-slate-500 mt-1">Checking ALAC, CAF, FLAC, WAV, & MIME type integrity</p>
               </div>
@@ -445,28 +421,28 @@ export function MediaHealthModal() {
                         {/* Action Buttons */}
                         <div className="flex items-center gap-2">
                           {trackObj && (
-                            <button
+                            <IconButton
+                              size="sm"
+                              variant="secondary"
                               onClick={() => actions.playTrack(trackObj)}
-                              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                              title="Test Play Track"
-                            >
-                              <Play className="w-4 h-4 fill-current" />
-                            </button>
+                              aria-label="Test Play Track"
+                              tooltip="Test Play Track"
+                              icon={<Play className="w-4 h-4 fill-current" />}
+                            />
                           )}
 
                           {diag.health !== 'healthy' && !diag.repaired && (
-                            <button
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="primary"
                               onClick={() => handleFixSingleTrack(diag)}
                               disabled={isFixing}
-                              className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-orange-500/20 disabled:opacity-50"
+                              isLoading={isFixing}
+                              leftIcon={<Wrench className="w-3.5 h-3.5" />}
                             >
-                              {isFixing ? (
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Wrench className="w-3.5 h-3.5" />
-                              )}
                               Auto-Fix
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -496,28 +472,29 @@ export function MediaHealthModal() {
               <span>Transcoder converts unsupported ALAC/CAF files into standardized 320kbps MP3 or 16-bit WAV Blobs.</span>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                size="sm"
+                variant="secondary"
                 onClick={() => {
                   actions.closeMediaInspector();
                   actions.setActiveTab('settings');
                 }}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold transition-colors flex items-center gap-1.5"
-                title="View Full Diagnostics Logs in Settings"
+                leftIcon={<Terminal className="w-3.5 h-3.5 text-orange-400" />}
               >
-                <Terminal className="w-3.5 h-3.5 text-orange-400" />
                 Playback Logs
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
                 onClick={() => actions.closeMediaInspector()}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition-colors"
               >
                 Close Inspector
-              </button>
+              </Button>
             </div>
           </div>
-        </motion.div>
       </div>
-    </AnimatePresence>
+    </Dialog>
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { PageShell, PageHeader, SectionHeader, Badge, Select, SettingRow, Switch, Button, IconButton, SegmentedControl, Input, Field, Dialog } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import { RemoteDriveConfig } from '@/types/audio';
 import {
@@ -230,23 +231,14 @@ export function RemoteDrivesView() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageShell>
       {/* Device Hard Drive Music Folders (Zero Browser Storage) */}
-      <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-500/10 via-slate-900/90 to-rose-500/10 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <FolderPlus className="h-5 w-5 text-orange-400" />
-              <h3 className="text-sm font-extrabold text-white">Device Music Folders (Direct Disk Streaming)</h3>
-              <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-2xs font-bold text-emerald-300">
-                Zero Browser Storage
-              </span>
-            </div>
-            <p className="text-xs text-slate-300 max-w-2xl">
-              Connect folders directly from your local hard drive or external SSD. Audio files stream in real-time with zero browser memory bloat, and tag edits are written directly back to physical files on disk!
-            </p>
-          </div>
-
+      <PageHeader
+        icon={<FolderPlus className="h-5 w-5" />}
+        title="Device Music Folders & Remote Drives"
+        badge={<Badge variant="success">Zero Browser Storage</Badge>}
+        subtitle="Connect folders directly from your local hard drive, SSD, S3, or WebDAV. Audio files stream in real-time with zero browser memory bloat, and tag edits write back to physical files on disk."
+        actions={
           <div className="flex items-center gap-2.5">
             <input
               ref={fileInputRef}
@@ -257,24 +249,28 @@ export function RemoteDrivesView() {
               className="hidden"
             />
 
-            <button
+            <Button
+              type="button"
+              variant="accent"
+              size="md"
               onClick={() => actions.importDeviceMusicFolder()}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-orange-500/25 active:scale-95 transition-all"
+              leftIcon={<FolderPlus className="h-4 w-4" />}
             >
-              <FolderPlus className="h-4 w-4" />
               <span>Connect Device Folder</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-all active:scale-95"
+              leftIcon={<Music className="h-4 w-4 text-slate-400" />}
             >
-              <Music className="h-4 w-4 text-slate-400" />
               <span>Select Files</span>
-            </button>
+            </Button>
           </div>
-        </div>
-
+        }
+      >
         {/* List of Connected Device Folders */}
         {localFolders.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
@@ -303,7 +299,7 @@ export function RemoteDrivesView() {
                             <button
                               type="button"
                               onClick={() => actions.openPlaylist(syncedPlaylist.id)}
-                              className="shrink-0 flex items-center gap-1 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30 px-1.5 py-0.5 text-2xs font-semibold hover:bg-sky-500/30 cursor-pointer"
+                              className="focus-ring hit-44 shrink-0 flex items-center gap-1 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30 px-1.5 py-0.5 text-2xs font-semibold hover:bg-sky-500/30 cursor-pointer"
                               title="Click to open synced playlist"
                             >
                               <FolderCheck className="h-2.5 w-2.5" />
@@ -318,8 +314,10 @@ export function RemoteDrivesView() {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <button
+                      <Button
                         type="button"
+                        size="xs"
+                        variant="soft"
                         onClick={() => {
                           setFolderToPlaylistTarget(folder);
                           setFolderPlaylistName(folder.name);
@@ -327,29 +325,31 @@ export function RemoteDrivesView() {
                           setFolderPlaylistSort('filename');
                         }}
                         title="Create Playlist from this folder"
-                        className="flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 px-2.5 py-1 text-[11px] font-bold text-orange-300 transition-colors cursor-pointer"
+                        leftIcon={<ListPlus className="h-3 w-3 text-orange-400" />}
                       >
-                        <ListPlus className="h-3 w-3 text-orange-400" />
                         <span>Make Playlist</span>
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         type="button"
+                        size="xs"
+                        variant="secondary"
                         onClick={() => actions.rescanDeviceMusicFolder(folder.id)}
                         title="Rescan folder for changes or new tracks"
-                        className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors cursor-pointer"
+                        leftIcon={<RefreshCw className="h-3 w-3 text-orange-400" />}
                       >
-                        <RefreshCw className="h-3 w-3 text-orange-400" />
                         <span>Rescan</span>
-                      </button>
-                      <button
+                      </Button>
+                      <IconButton
                         type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Disconnect folder ${folder.name}`}
+                        tooltip="Disconnect folder from library"
                         onClick={() => actions.removeDeviceMusicFolder(folder.id)}
-                        title="Disconnect folder from library"
-                        className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        className="text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                      />
                     </div>
                   </div>
                 </div>
@@ -357,49 +357,48 @@ export function RemoteDrivesView() {
             })}
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {/* Header Info */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <HardDrive className="h-5 w-5 text-orange-400" />
-            <h2 className="text-base font-bold text-white">Connected Remote & Local Audio Drives</h2>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Stream directly with range headers and scan ID3 metadata on the fly from WebDAV, S3, SFTP, SMB, and Local Mounts.
-          </p>
-        </div>
+        <SectionHeader
+          icon={<HardDrive className="h-5 w-5" />}
+          title="Connected Remote & Local Audio Drives"
+          description="Stream directly with range headers and scan ID3 metadata on the fly from WebDAV, S3, SFTP, SMB, and Local Mounts."
+        />
 
         <div className="flex items-center gap-2">
-          <button
+          <Button
+            variant="soft"
+            size="sm"
             onClick={() => {
               setWalkthroughStep(1);
               setTestStatus('idle');
               setTestLogs([]);
               setShowWalkthroughModal(true);
             }}
-            className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-gradient-to-r from-orange-500/20 via-orange-500/10 to-rose-500/20 hover:from-orange-500/30 hover:to-rose-500/30 px-3.5 py-2 text-xs font-bold text-orange-300 shadow-lg shadow-orange-500/10 active:scale-95 transition-all"
+            leftIcon={<Sparkles className="h-4 w-4 text-orange-400 animate-pulse" />}
           >
-            <Sparkles className="h-4 w-4 text-orange-400 animate-pulse" />
             <span>Setup Walkthrough</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setShowHelpGuide(!showHelpGuide)}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300 transition-all"
+            leftIcon={<HelpCircle className="h-4 w-4 text-orange-400" />}
           >
-            <HelpCircle className="h-4 w-4 text-orange-400" />
             <span>{showHelpGuide ? 'Hide Setup Guide' : 'Drive Setup Guide'}</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="accent"
+            size="sm"
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+            leftIcon={<Plus className="h-4 w-4" />}
           >
-            <Plus className="h-4 w-4" />
             <span>Add Remote Drive</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -419,55 +418,18 @@ export function RemoteDrivesView() {
           </div>
 
           {/* Guide Tabs */}
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setActiveHelpTab('webdav')}
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                activeHelpTab === 'webdav'
-                  ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
-                  : 'bg-slate-900/80 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <Server className="h-3.5 w-3.5" />
-              <span>WebDAV (Nextcloud/NAS)</span>
-            </button>
-
-            <button
-              onClick={() => setActiveHelpTab('s3')}
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                activeHelpTab === 's3'
-                  ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
-                  : 'bg-slate-900/80 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              <span>Amazon S3 / R2 / MinIO</span>
-            </button>
-
-            <button
-              onClick={() => setActiveHelpTab('local')}
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                activeHelpTab === 'local'
-                  ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
-                  : 'bg-slate-900/80 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              <span>Local Directory / SSD</span>
-            </button>
-
-            <button
-              onClick={() => setActiveHelpTab('sftp')}
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                activeHelpTab === 'sftp'
-                  ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
-                  : 'bg-slate-900/80 text-slate-400 hover:text-white border border-slate-800'
-              }`}
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>SFTP / SSH Server</span>
-            </button>
-          </div>
+          <SegmentedControl
+            size="sm"
+            aria-label="Drive Setup Guide Tabs"
+            value={activeHelpTab}
+            onChange={(val) => setActiveHelpTab(val)}
+            options={[
+              { value: 'webdav', label: 'WebDAV (Nextcloud/NAS)', icon: <Server className="h-3.5 w-3.5" /> },
+              { value: 's3', label: 'Amazon S3 / R2 / MinIO', icon: <Cloud className="h-3.5 w-3.5" /> },
+              { value: 'local', label: 'Local Directory / SSD', icon: <FolderOpen className="h-3.5 w-3.5" /> },
+              { value: 'sftp', label: 'SFTP / SSH Server', icon: <Lock className="h-3.5 w-3.5" /> },
+            ]}
+          />
 
           {/* Guide Tab Content */}
           <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 text-xs text-slate-300 space-y-2">
@@ -589,22 +551,25 @@ export function RemoteDrivesView() {
 
               {/* Drive Action Buttons */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                <button
+                <Button
+                  size="sm"
+                  variant="secondary"
                   onClick={() => actions.syncRemoteDrive(drive.id)}
                   disabled={isSyncing}
-                  className="flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors disabled:opacity-50"
+                  leftIcon={<RefreshCw className={`h-3.5 w-3.5 text-orange-400 ${isSyncing ? 'animate-spin' : ''}`} />}
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 text-orange-400 ${isSyncing ? 'animate-spin' : ''}`} />
                   <span>Rescan ID3</span>
-                </button>
+                </Button>
 
-                <button
+                <IconButton
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Remove drive ${drive.name}`}
+                  tooltip="Remove Drive"
                   onClick={() => actions.deleteRemoteDrive(drive.id)}
-                  title="Remove Drive"
-                  className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                  className="text-slate-500 hover:text-rose-400"
+                  icon={<Trash2 className="h-4 w-4" />}
+                />
               </div>
             </div>
           );
@@ -612,186 +577,168 @@ export function RemoteDrivesView() {
       </div>
 
       {/* Add Drive Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <HardDrive className="h-5 w-5 text-orange-400" />
-                Connect Remote Audio Storage
-              </h3>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-xs text-slate-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
+      <Dialog
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title="Connect Remote Audio Storage"
+        description="Configure remote server endpoint and credentials"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="space-y-3">
+            <Field htmlFor="new-drive-name" label="Drive Name">
+              <Input
+                id="new-drive-name"
+                type="text"
+                placeholder="e.g. Home TrueNAS / MinIO FLACs"
+                value={newDrive.name}
+                onChange={(e) => setNewDrive({ ...newDrive, name: e.target.value })}
+              />
+            </Field>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-400 mb-1">Drive Name</label>
-                <input
+            <Field htmlFor="new-drive-protocol" label="Protocol Type">
+              <Select
+                id="new-drive-protocol"
+                value={newDrive.type}
+                onChange={(e) => setNewDrive({ ...newDrive, type: e.target.value as any })}
+                options={[
+                  { value: 'webdav', label: 'WebDAV (Nextcloud / ownCloud / Synology)' },
+                  { value: 's3', label: 'S3 Compatible (AWS / MinIO / Cloudflare R2 / Wasabi)' },
+                  { value: 'sftp', label: 'SFTP / SSH Server' },
+                  { value: 'smb', label: 'SMB / CIFS (Windows Share / Samba)' },
+                  { value: 'local_dir', label: 'Local Directory API (Direct File System Access)' },
+                ]}
+              />
+            </Field>
+
+            <Field htmlFor="new-drive-url" label="Server Endpoint URL / Host">
+              <Input
+                id="new-drive-url"
+                type="text"
+                placeholder="https://nas.local:5005/music or s3.us-east-1.amazonaws.com"
+                value={newDrive.baseUrl}
+                onChange={(e) => setNewDrive({ ...newDrive, baseUrl: e.target.value })}
+              />
+            </Field>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field htmlFor="new-drive-user" label="Username / Access Key">
+                <Input
+                  id="new-drive-user"
                   type="text"
-                  placeholder="e.g. Home TrueNAS / MinIO FLACs"
-                  value={newDrive.name}
-                  onChange={(e) => setNewDrive({ ...newDrive, name: e.target.value })}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+                  value={newDrive.username}
+                  onChange={(e) => setNewDrive({ ...newDrive, username: e.target.value })}
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-400 mb-1">Protocol Type</label>
-                <select
-                  value={newDrive.type}
-                  onChange={(e) => setNewDrive({ ...newDrive, type: e.target.value as any })}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
-                >
-                  <option value="webdav">WebDAV (Nextcloud / ownCloud / Synology)</option>
-                  <option value="s3">S3 Compatible (AWS / MinIO / Cloudflare R2 / Wasabi)</option>
-                  <option value="sftp">SFTP / SSH Server</option>
-                  <option value="smb">SMB / CIFS (Windows Share / Samba)</option>
-                  <option value="local_dir">Local Directory API (Direct File System Access)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-400 mb-1">Server Endpoint URL / Host</label>
-                <input
-                  type="text"
-                  placeholder="https://nas.local:5005/music or s3.us-east-1.amazonaws.com"
-                  value={newDrive.baseUrl}
-                  onChange={(e) => setNewDrive({ ...newDrive, baseUrl: e.target.value })}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+              </Field>
+              <Field htmlFor="new-drive-pass" label="Password / Secret">
+                <Input
+                  id="new-drive-pass"
+                  type="password"
+                  value={newDrive.password}
+                  onChange={(e) => setNewDrive({ ...newDrive, password: e.target.value })}
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-400 mb-1">Username / Access Key</label>
-                  <input
-                    type="text"
-                    value={newDrive.username}
-                    onChange={(e) => setNewDrive({ ...newDrive, username: e.target.value })}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-400 mb-1">Password / Secret</label>
-                  <input
-                    type="password"
-                    value={newDrive.password}
-                    onChange={(e) => setNewDrive({ ...newDrive, password: e.target.value })}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleAddDrive}
-                disabled={!newDrive.name}
-                className="rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
-              >
-                Connect & Scan
-              </button>
+              </Field>
             </div>
           </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowAddModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleAddDrive}
+              disabled={!newDrive.name}
+            >
+              Connect & Scan
+            </Button>
+          </div>
         </div>
-      )}
+      </Dialog>
 
       {/* Create Playlist from Folder Modal (FOL-02 / T12.6) */}
-      {folderToPlaylistTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-950 p-6 space-y-4 shadow-2xl text-white">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <ListPlus className="h-5 w-5 text-orange-400" />
-                Create Playlist from Folder
-              </h3>
-              <button
-                type="button"
-                onClick={() => setFolderToPlaylistTarget(null)}
-                className="text-xs text-slate-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
+      <Dialog
+        isOpen={Boolean(folderToPlaylistTarget)}
+        onClose={() => setFolderToPlaylistTarget(null)}
+        title="Create Playlist from Folder"
+        description="Convert local folder structure into an audio playlist"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="space-y-3">
+            <Field htmlFor="folder-playlist-name" label="Playlist Name">
+              <Input
+                id="folder-playlist-name"
+                type="text"
+                placeholder="e.g. My Folder Playlist"
+                value={folderPlaylistName}
+                onChange={(e) => setFolderPlaylistName(e.target.value)}
+              />
+            </Field>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-400 mb-1">Playlist Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. My Folder Playlist"
-                  value={folderPlaylistName}
-                  onChange={(e) => setFolderPlaylistName(e.target.value)}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
-                />
-              </div>
+            <Field htmlFor="folder-playlist-sort" label="Track Ordering">
+              <Select
+                id="folder-playlist-sort"
+                value={folderPlaylistSort}
+                onChange={(e) => setFolderPlaylistSort(e.target.value as any)}
+                aria-label="Track Ordering"
+                options={[
+                  { value: 'filename', label: 'Filename / Path (Natural sort)' },
+                  { value: 'trackNumber', label: 'Track Number (ID3 tag)' },
+                  { value: 'dateAdded', label: 'Date Added / File Modified' },
+                ]}
+              />
+            </Field>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-400 mb-1">Track Ordering</label>
-                <select
-                  value={folderPlaylistSort}
-                  onChange={(e) => setFolderPlaylistSort(e.target.value as any)}
-                  className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
-                >
-                  <option value="filename">Filename / Path (Natural sort)</option>
-                  <option value="trackNumber">Track Number (ID3 tag)</option>
-                  <option value="dateAdded">Date Added / File Modified</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-                <div>
-                  <p className="text-xs font-bold text-white">Keep in Sync</p>
-                  <p className="text-2xs text-slate-400">Automatically update when folder is rescanned</p>
-                </div>
-                <input
-                  type="checkbox"
+            <SettingRow
+              variant="compact"
+              title="Keep in Sync"
+              description="Automatically update when folder is rescanned"
+              control={
+                <Switch
+                  size="sm"
                   checked={folderPlaylistSync}
-                  onChange={(e) => setFolderPlaylistSync(e.target.checked)}
-                  className="h-4 w-4 rounded text-orange-500 focus:ring-orange-500 border-slate-700 bg-slate-950 cursor-pointer"
+                  onCheckedChange={setFolderPlaylistSync}
+                  aria-label="Keep in Sync"
                 />
-              </div>
-            </div>
+              }
+            />
+          </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setFolderToPlaylistTarget(null)}
-                className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (folderToPlaylistTarget) {
-                    await actions.createPlaylistFromFolder(folderToPlaylistTarget, {
-                      name: folderPlaylistName,
-                      keepInSync: folderPlaylistSync,
-                      sortBy: folderPlaylistSort,
-                    });
-                    setFolderToPlaylistTarget(null);
-                  }
-                }}
-                className="rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2 text-xs font-bold text-slate-950 shadow-md transition-all active:scale-95"
-              >
-                Create Playlist
-              </button>
-            </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setFolderToPlaylistTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={async () => {
+                if (folderToPlaylistTarget) {
+                  await actions.createPlaylistFromFolder(folderToPlaylistTarget, {
+                    name: folderPlaylistName,
+                    keepInSync: folderPlaylistSync,
+                    sortBy: folderPlaylistSort,
+                  });
+                  setFolderToPlaylistTarget(null);
+                }
+              }}
+            >
+              Create Playlist
+            </Button>
           </div>
         </div>
-      )}
-    </div>
+      </Dialog>
+    </PageShell>
   );
 }

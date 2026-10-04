@@ -213,9 +213,9 @@ export function WaveformScrubber({
         <defs>
           {/* Radiant Dynamic Gradient for Played Bars */}
           <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="var(--track-accent-color, #f97316)" />
+            <stop offset="0%" stopColor="var(--track-accent-color, var(--accent, #f97316))" />
             <stop offset="60%" stopColor="var(--track-accent-secondary, #f43f5e)" />
-            <stop offset="100%" stopColor="var(--track-accent-glow, #fb923c)" />
+            <stop offset="100%" stopColor="var(--track-accent-glow, var(--accent-strong, #fb923c))" />
           </linearGradient>
 
           {/* Mask for Played portion */}
@@ -273,7 +273,7 @@ export function WaveformScrubber({
       {/* Floating Hover Time Tooltip */}
       {showTimeTooltip && hoverPosition && interactive && (
         <div
-          className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-slate-900/95 border border-slate-700/80 px-2 py-0.5 text-[11px] font-mono font-bold text-white shadow-xl backdrop-blur-md z-30"
+          className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-lg bg-slate-900/95 border border-slate-700/80 px-2 py-0.5 text-[11px] font-mono font-bold text-white shadow-xl backdrop-blur-md z-30"
           style={{ left: `${hoverPosition.x}px` }}
         >
           {formatTime(hoverPosition.time)}

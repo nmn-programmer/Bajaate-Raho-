@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { PageShell, PageHeader, Badge } from '@/components/ui';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
+import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { motion } from 'motion/react';
 import {
   Palette,
@@ -80,9 +82,10 @@ export function SettingsView() {
     refreshStorageEstimate();
   }, []);
 
-  // Update Audio Diagnostics on interval
+  // Update Audio Diagnostics on interval (only active when performance or audio category is open, visibility aware)
   useEffect(() => {
-    const timer = setInterval(() => {
+    if (activeCategory !== 'performance' && activeCategory !== 'audio') return;
+    const updateDiag = () => {
       try {
         const diag = audioEngine.getAudioDiagnostics();
         if (diag) {
@@ -94,11 +97,13 @@ export function SettingsView() {
           });
         }
       } catch {}
-    }, 2500);
-    return () => clearInterval(timer);
-  }, []);
+    };
+    updateDiag();
+    const dispose = setVisibleInterval(updateDiag, 2500);
+    return dispose;
+  }, [activeCategory]);
 
-  // Sleep Timer Countdown State
+  // Sleep Timer Countdown State (only active when sleep timer is set, visibility aware)
   const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
 
   useEffect(() => {
@@ -111,8 +116,8 @@ export function SettingsView() {
       setRemainingSleepSeconds(remaining);
     };
     updateRemaining();
-    const interval = setInterval(updateRemaining, 1000);
-    return () => clearInterval(interval);
+    const dispose = setVisibleInterval(updateRemaining, 1000);
+    return dispose;
   }, [audioSettings.sleepTimerDuration, audioSettings.sleepTimerEndAt]);
 
   const categories = [
@@ -126,52 +131,45 @@ export function SettingsView() {
   ] as const;
 
   return (
-    <div className="space-y-6">
+    <PageShell>
       {/* 7-Category Navigation Tabs Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-white">App Settings & Audio Engine Hub</h2>
-            <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-2xs font-bold text-orange-400 border border-orange-500/30">
-              v5.1.0
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Granular controls for physics motion curves, visual atmospheres, DSP audio filters, AI keys, diagnostics logs, and offline storage.
-          </p>
-        </div>
-
-        <nav aria-label="Settings Categories" className="flex flex-wrap items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-xl p-1">
-          {categories.map((sec, secIdx) => {
-            const Icon = sec.icon;
-            const isActive = activeCategory === sec.id;
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                data-anim="pill"
-                onClick={() => setActiveCategory(sec.id)}
-                aria-pressed={isActive}
-                className={`relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer select-none ${
-                  isActive ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
-                }`}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="settings-active-tab-pill"
-                    transition={physics.tabIndicatorTransition}
-                    className="absolute inset-0 rounded-lg bg-gradient-to-r from-orange-500 to-rose-500 shadow-md"
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-1.5">
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{sec.label}</span>
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+      <PageHeader
+        title="App Settings & Audio Engine Hub"
+        badge={<Badge variant="accent">v5.2.0</Badge>}
+        subtitle="Granular controls for physics motion curves, visual atmospheres, DSP audio filters, AI keys, diagnostics logs, and offline storage."
+        tabs={
+          <nav aria-label="Settings Categories" className="flex flex-wrap items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-xl p-1 w-fit">
+            {categories.map((sec) => {
+              const Icon = sec.icon;
+              const isActive = activeCategory === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  data-anim="pill"
+                  onClick={() => setActiveCategory(sec.id)}
+                  aria-pressed={isActive}
+                  className={`focus-ring hit-44 relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer select-none ${
+                    isActive ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.div
+                      layoutId="settings-active-tab-pill"
+                      transition={physics.tabIndicatorTransition}
+                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-orange-500 to-rose-500 shadow-md"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{sec.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        }
+      />
 
       {/* Category Views */}
       {activeCategory === 'appearance' && <AppearanceSection />}
@@ -190,7 +188,7 @@ export function SettingsView() {
         />
       )}
       {activeCategory === 'diagnostics_logs' && <DiagnosticsLogsSection />}
-    </div>
+    </PageShell>
   );
 }
 export default SettingsView;

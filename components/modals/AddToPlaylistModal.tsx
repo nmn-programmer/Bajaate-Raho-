@@ -14,8 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { notify } from '@/lib/toast';
-import { Sheet } from '@/components/ui/Sheet';
-import { Button } from '@/components/ui/Button';
+import { Sheet, Button, Input, SearchInput } from '@/components/ui';
 
 export function AddToPlaylistModal() {
   const [isOpen, actions] = usePlayerStore((s) => s.isAddToPlaylistModalOpen);
@@ -132,14 +131,16 @@ export function AddToPlaylistModal() {
               <p className="text-[11px] text-slate-400 truncate">{targetTrack.artist}</p>
             </div>
             {quickPlaylist && (
-              <button
+              <Button
                 type="button"
+                size="xs"
+                variant="soft"
                 onClick={() => handleTogglePlaylist(quickPlaylist.id)}
-                className="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-orange-500/15 hover:bg-orange-500/25 text-orange-400 border border-orange-500/30 transition-colors cursor-pointer"
+                leftIcon={<Sparkles className="h-3 w-3" />}
+                className="shrink-0"
               >
-                <Sparkles className="h-3 w-3" />
-                <span>Quick: {quickPlaylist.name}</span>
-              </button>
+                Quick: {quickPlaylist.name}
+              </Button>
             )}
           </div>
         )}
@@ -147,50 +148,40 @@ export function AddToPlaylistModal() {
         {/* SEARCH & INLINE CREATION TOOLBAR */}
         <div className="space-y-2 shrink-0">
           {/* Search Input */}
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              id="search-playlists-filter-input"
-              type="text"
-              placeholder="Find playlist..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-2xl bg-slate-950/80 border border-slate-800 pl-10 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer p-1"
-                aria-label="Clear playlist search"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            id="search-playlists-filter-input"
+            placeholder="Find playlist..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+            aria-label="Find playlist"
+          />
 
           {/* Inline New Playlist Form */}
           <form onSubmit={handleCreateAndAdd} className="flex items-center gap-2">
             <div className="relative flex-1">
-              <FolderPlus className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
+              <Input
                 id="create-new-playlist-input"
                 type="text"
                 placeholder="New playlist name..."
                 value={newPlaylistName}
                 onChange={(e) => setNewPlaylistName(e.target.value)}
-                className="w-full rounded-2xl bg-slate-950/80 border border-slate-800 pl-10 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none transition-colors"
+                leftAddon={<FolderPlus className="h-4 w-4" />}
+                aria-label="New playlist name"
               />
             </div>
-            <button
+            <Button
               id="create-and-add-playlist-btn"
               type="submit"
+              variant="primary"
+              size="sm"
               disabled={!newPlaylistName.trim() || isCreating}
-              className="flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-2xl bg-orange-500 hover:bg-orange-400 disabled:opacity-40 text-slate-950 text-xs font-bold transition-all shrink-0 active:scale-95 shadow-md shadow-orange-500/20 cursor-pointer"
+              isLoading={isCreating}
+              leftIcon={<Plus className="h-3.5 w-3.5 stroke-[2.5]" />}
+              className="shrink-0"
             >
-              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-              <span>Create</span>
-            </button>
+              Create
+            </Button>
           </form>
         </div>
 
@@ -249,31 +240,26 @@ export function AddToPlaylistModal() {
                   </div>
 
                   {/* Toggle button */}
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant={hasAllTracks ? 'primary' : 'secondary'}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleTogglePlaylist(pl.id);
                     }}
                     aria-label={hasAllTracks ? `Remove from ${pl.name}` : `Add to ${pl.name}`}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-full text-xs font-bold transition-all shrink-0 active:scale-95 cursor-pointer ${
-                      hasAllTracks
-                        ? 'border border-emerald-500/50 bg-emerald-500 text-slate-950 shadow-sm'
-                        : 'border border-slate-700 bg-slate-800/90 text-slate-200 group-hover:border-orange-500/50 group-hover:text-white'
-                    }`}
-                  >
-                    {hasAllTracks ? (
-                      <>
+                    leftIcon={
+                      hasAllTracks ? (
                         <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                        <span>Added</span>
-                      </>
-                    ) : (
-                      <>
+                      ) : (
                         <Plus className="h-3.5 w-3.5" />
-                        <span>Add</span>
-                      </>
-                    )}
-                  </button>
+                      )
+                    }
+                    className="shrink-0"
+                  >
+                    {hasAllTracks ? 'Added' : 'Add'}
+                  </Button>
                 </div>
               );
             })

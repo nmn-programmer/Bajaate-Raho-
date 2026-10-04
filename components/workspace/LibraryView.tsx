@@ -10,6 +10,16 @@ import { getSortedTracks } from '@/lib/store/libraryIndex';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { BatchSelectionDock } from '@/components/ui/BatchSelectionDock';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Checkbox } from '@/components/ui/Checkbox';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { PageShell } from '@/components/ui/PageShell';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Dialog } from '@/components/ui/Dialog';
+import { Sheet } from '@/components/ui/Sheet';
 import { SongListSkeleton, SongGridSkeleton } from '@/components/ui/GranularSkeleton';
 import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
@@ -149,17 +159,16 @@ function LibraryTrackRowItem({
       {/* Checkbox */}
       {isSelectionActive && (
         <div
-          className="w-8 text-center shrink-0"
+          className="w-8 flex items-center justify-center shrink-0"
           onClick={(e) => {
             e.stopPropagation();
             actions.selectionToggle('library', track.id, idx);
           }}
         >
-          <input
-            type="checkbox"
+          <Checkbox
             checked={isSelected}
-            onChange={() => {}}
-            className="cursor-pointer accent-orange-500 rounded"
+            onCheckedChange={() => {}}
+            aria-label={`Select ${track.title}`}
           />
         </div>
       )}
@@ -209,14 +218,15 @@ function LibraryTrackRowItem({
 
       {/* Action Buttons */}
       <div className="w-12 text-right pr-2 flex items-center justify-end" role="group" aria-label="Track options" onClick={(e) => e.stopPropagation()}>
-        <button
+        <IconButton
+          size="xs"
+          variant="ghost"
           onClick={() => onOpenMenu(track)}
           aria-label={`More options for ${track.title}`}
-          className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
           title="More Options"
         >
           <MoreVertical className="h-4 w-4" />
-        </button>
+        </IconButton>
       </div>
     </div>
   );
@@ -306,24 +316,27 @@ function LibraryGridCardItem({
               actions.selectionToggle('library', track.id, idx);
             }}
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={isSelected}
-              onChange={() => {}}
-              className="cursor-pointer accent-orange-500 rounded h-4 w-4"
+              onCheckedChange={() => {}}
+              aria-label={`Select ${track.title}`}
             />
           </div>
         )}
 
-        <button
+        <IconButton
+          size="xs"
+          variant="solid"
+          aria-label={`More options for ${track.title}`}
+          title="More Options"
           onClick={(e) => {
             e.stopPropagation();
             onOpenMenu(track);
           }}
-          className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/80 text-white hover:bg-black cursor-pointer"
+          className="absolute top-2 right-2 bg-black/80 hover:bg-black"
         >
           <MoreVertical className="h-4 w-4" />
-        </button>
+        </IconButton>
 
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
@@ -663,11 +676,13 @@ export function LibraryView() {
   };
 
   return (
-    <div
+    <PageShell
+      fullHeight
+      bottomClearance={false}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`flex flex-col h-full space-y-4 relative transition-colors ${
+      className={`transition-colors ${
         isDragOver ? 'ring-2 ring-orange-500 ring-inset bg-orange-500/5 rounded-2xl' : ''
       }`}
     >
@@ -700,6 +715,54 @@ export function LibraryView() {
         className="hidden"
       />
 
+      {/* Canonical PageHeader */}
+      <PageHeader
+        icon={<Music className="h-5 w-5" />}
+        title="Audio Library"
+        subtitle="Browse, filter, tag, and organize your local and cloud music collection."
+        badge={
+          <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-2.5 py-0.5 text-2xs font-bold text-orange-300">
+            {sortedTracks.length} Tracks
+          </span>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+              title="Import audio files from your device"
+              leftIcon={<FolderPlus className="h-3.5 w-3.5 text-orange-400" />}
+            >
+              <span className="hidden sm:inline">Add Files</span>
+              <span className="sm:hidden">Add</span>
+            </Button>
+
+            <Button
+              variant="success"
+              size="sm"
+              onClick={handleOpenFolderSelect}
+              title="Connect local folder directly from your hard drive with zero browser memory usage"
+              leftIcon={<FolderOpen className="h-3.5 w-3.5 text-emerald-400" />}
+            >
+              <span className="hidden sm:inline">Add Folder</span>
+              <span className="sm:hidden">Folder</span>
+            </Button>
+
+            <Button
+              variant="purple"
+              size="sm"
+              onClick={handleShufflePlayAll}
+              disabled={sortedTracks.length === 0}
+              title="Shuffle & Play all tracks in current view"
+              leftIcon={<Shuffle className="h-3.5 w-3.5 text-purple-300" />}
+            >
+              <span>Shuffle & Play</span>
+            </Button>
+          </div>
+        }
+      />
+
       {/* Top Controls Bar (Compact, Modern, Glassmorphic) */}
       <div
         data-anim="bar"
@@ -713,99 +776,91 @@ export function LibraryView() {
             <span className="text-[11px] text-slate-400 hidden sm:inline">Tracks</span>
           </div>
 
-          <button
+          <Button
+            variant="soft"
+            size="sm"
             onClick={() => fileInputRef.current?.click()}
             title="Import audio files from your device"
-            className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 px-3 py-1.5 text-xs font-bold text-orange-300 transition-all active:scale-95 shadow-sm"
+            leftIcon={<FolderPlus className="h-3.5 w-3.5 text-orange-400" />}
           >
-            <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
             <span className="hidden sm:inline">Add Files</span>
             <span className="sm:hidden">Add</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="success"
+            size="sm"
             onClick={handleOpenFolderSelect}
             title="Connect local folder directly from your hard drive with zero browser memory usage"
-            className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all active:scale-95 shadow-sm cursor-pointer"
+            leftIcon={<FolderOpen className="h-3.5 w-3.5 text-emerald-400" />}
           >
-            <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Add Folder</span>
             <span className="sm:hidden">Folder</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="purple"
+            size="sm"
             onClick={handleShufflePlayAll}
             disabled={sortedTracks.length === 0}
             title="Shuffle & Play all tracks in current view"
-            className="flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-gradient-to-r from-purple-500/20 to-indigo-500/20 hover:from-purple-500/30 hover:to-indigo-500/30 px-3 py-1.5 text-xs font-bold text-purple-200 hover:text-white transition-all active:scale-95 shadow-md shadow-purple-500/10 disabled:opacity-50"
+            leftIcon={<Shuffle className="h-3.5 w-3.5 text-purple-300" />}
           >
-            <Shuffle className="h-3.5 w-3.5 text-purple-400" />
             <span>Shuffle & Play</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => actions.setActiveTab('drives')}
             title="Go to Drives & Storage to connect remote drives or local folders"
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-all active:scale-95 hidden md:flex"
+            leftIcon={<HardDrive className="h-3.5 w-3.5 text-slate-400" />}
+            className="hidden md:inline-flex"
           >
-            <HardDrive className="h-3.5 w-3.5 text-slate-400" />
             <span>Drives & Cloud</span>
-          </button>
+          </Button>
         </div>
 
         {/* Right Sort & View Controls */}
         <div className="flex items-center gap-2">
           {/* Quick Select All Toggle */}
-          <button
+          <Button
+            variant={selectedTaggingTrackIds.length > 0 ? 'soft' : 'secondary'}
+            size="sm"
             onClick={handleSelectAll}
             title={selectedTaggingTrackIds.length === sortedTracks.length ? 'Deselect All' : 'Select All Tracks'}
-            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all ${
-              selectedTaggingTrackIds.length > 0
-                ? 'border-orange-500/50 bg-orange-500/15 text-orange-300'
-                : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white'
-            }`}
+            leftIcon={<CheckCircle className={`h-3.5 w-3.5 ${selectedTaggingTrackIds.length > 0 ? 'text-orange-400' : 'text-slate-500'}`} />}
           >
-            <CheckCircle className={`h-3.5 w-3.5 ${selectedTaggingTrackIds.length > 0 ? 'text-orange-400' : 'text-slate-500'}`} />
             <span className="hidden sm:inline">{selectedTaggingTrackIds.length > 0 ? `${selectedTaggingTrackIds.length} Selected` : 'Select'}</span>
-          </button>
+          </Button>
 
           {/* Sort Dropdown */}
-          <div className="flex items-center gap-1 bg-slate-950/70 border border-slate-800/90 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 shadow-sm">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-            <select
+          <div className="w-36">
+            <Select
+              size="sm"
+              aria-label="Sort tracks by"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-transparent text-xs font-medium text-slate-200 outline-none cursor-pointer pr-1"
             >
-              <option value="title" className="bg-slate-900">Title</option>
-              <option value="artist" className="bg-slate-900">Artist</option>
-              <option value="bpm" className="bg-slate-900">BPM (Tempo)</option>
-              <option value="energy" className="bg-slate-900">Energy</option>
-              <option value="duration" className="bg-slate-900">Duration</option>
-            </select>
+              <option value="title">Title</option>
+              <option value="artist">Artist</option>
+              <option value="bpm">BPM (Tempo)</option>
+              <option value="energy">Energy</option>
+              <option value="duration">Duration</option>
+            </Select>
           </div>
 
           {/* View Mode Toggle */}
-          <div className="flex items-center border border-slate-800/90 rounded-xl bg-slate-950/70 p-0.5 shadow-sm">
-            <button
-              onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-lg transition-colors ${
-                viewMode === 'list' ? 'bg-slate-800 text-orange-400 shadow-sm' : 'text-slate-500 hover:text-white'
-              }`}
-              title="List View"
-            >
-              <List className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`p-1.5 rounded-lg transition-colors ${
-                viewMode === 'grid' ? 'bg-slate-800 text-orange-400 shadow-sm' : 'text-slate-500 hover:text-white'
-              }`}
-              title="Grid View"
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <SegmentedControl
+            size="sm"
+            aria-label="View Mode"
+            value={viewMode}
+            onChange={(val) => setViewMode(val)}
+            options={[
+              { value: 'list', label: 'List', icon: <List className="h-3.5 w-3.5" /> },
+              { value: 'grid', label: 'Grid', icon: <LayoutGrid className="h-3.5 w-3.5" /> },
+            ]}
+          />
         </div>
       </div>
 
@@ -929,68 +984,64 @@ export function LibraryView() {
 
       {/* Empty State */}
       {isStorageLoaded && sortedTracks.length === 0 && (!isAiProcessing || tracks.length > 0) && (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 p-10 sm:p-14 text-center space-y-5">
-          <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-orange-500/10 border border-orange-500/20 text-orange-400 shadow-xl shadow-orange-500/10">
-            {tracks.length === 0 ? <Music className="h-8 w-8" /> : <Search className="h-8 w-8" />}
-          </div>
-          <div>
-            <h3 className="text-base sm:text-lg font-black text-white">
-              {tracks.length === 0 ? 'No songs added yet' : 'No Tracks Matched Your Filters'}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
-              {tracks.length === 0
-                ? 'Your music library is clean and ready. Add your audio tracks, scan local music folders, or stream from your cloud drives.'
-                : `No results found for filter "${activeShelf}" or query "${searchQuery}".`}
-            </p>
-          </div>
-          {tracks.length === 0 ? (
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-orange-500/20 active:scale-95 transition-all cursor-pointer"
+        <EmptyState
+          icon={tracks.length === 0 ? <Music className="h-6 w-6" /> : <Search className="h-6 w-6" />}
+          title={tracks.length === 0 ? 'No songs added yet' : 'No Tracks Matched Your Filters'}
+          description={
+            tracks.length === 0
+              ? 'Your music library is clean and ready. Add your audio tracks, scan local music folders, or stream from your cloud drives.'
+              : `No results found for filter "${activeShelf}" or query "${searchQuery}".`
+          }
+          action={
+            tracks.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <Button
+                  variant="primary"
+                  size="md"
+                  leftIcon={<FolderPlus className="h-4 w-4" />}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Import Audio Files
+                </Button>
+                <Button
+                  variant="success"
+                  size="md"
+                  leftIcon={<FolderOpen className="h-4 w-4" />}
+                  onClick={handleOpenFolderSelect}
+                >
+                  Scan Music Folder
+                </Button>
+                <Button
+                  variant="danger"
+                  size="md"
+                  leftIcon={<Zap className="h-4 w-4" />}
+                  onClick={() => actions.toggleYouTubeImportModal(true)}
+                >
+                  Add Stream / YouTube
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  leftIcon={<HardDrive className="h-4 w-4 text-slate-400" />}
+                  onClick={() => actions.setActiveTab('drives')}
+                >
+                  Connect Drive
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  actions.setSearchQuery('');
+                  setActiveShelf('all');
+                }}
               >
-                <FolderPlus className="h-4 w-4" />
-                <span>Import Audio Files</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenFolderSelect}
-                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-300 active:scale-95 transition-all cursor-pointer"
-              >
-                <FolderOpen className="h-4 w-4" />
-                <span>Scan Music Folder</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => actions.toggleYouTubeImportModal(true)}
-                className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-4 py-2.5 text-xs font-bold text-rose-300 active:scale-95 transition-all cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Add Stream / YouTube</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => actions.setActiveTab('drives')}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 active:scale-95 transition-all cursor-pointer"
-              >
-                <HardDrive className="h-4 w-4 text-slate-400" />
-                <span>Connect Drive</span>
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                actions.setSearchQuery('');
-                setActiveShelf('all');
-              }}
-              className="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-orange-400 cursor-pointer"
-            >
-              Reset Filters & Search
-            </button>
-          )}
-        </div>
+                Reset Filters & Search
+              </Button>
+            )
+          }
+        />
       )}
 
       {/* Main Track List or Grid */}
@@ -999,15 +1050,14 @@ export function LibraryView() {
           {/* Header Row */}
           <div className="flex items-center border-b border-slate-800 bg-slate-950/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
             {selectedTaggingTrackIds.length > 0 && (
-              <div className="w-8 text-center shrink-0">
-                <input
-                  type="checkbox"
+              <div className="w-8 flex items-center justify-center shrink-0">
+                <Checkbox
                   checked={
                     sortedTracks.length > 0 &&
                     selectedTaggingTrackIds.length === sortedTracks.length
                   }
-                  onChange={handleSelectAll}
-                  className="cursor-pointer accent-orange-500 rounded"
+                  onCheckedChange={() => handleSelectAll()}
+                  aria-label="Select all tracks"
                 />
               </div>
             )}
@@ -1095,17 +1145,16 @@ export function LibraryView() {
                     {/* Checkbox */}
                     {selectedTaggingTrackIds.length > 0 && (
                       <div
-                        className="w-8 text-center shrink-0"
+                        className="w-8 flex items-center justify-center shrink-0"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleToggleSelect(track.id, idx, (e.nativeEvent as any).altKey);
                         }}
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={isSelected}
-                          onChange={() => {}}
-                          className="cursor-pointer accent-orange-500 rounded"
+                          onCheckedChange={() => {}}
+                          aria-label={`Select ${track.title}`}
                         />
                       </div>
                     )}
@@ -1155,17 +1204,18 @@ export function LibraryView() {
 
                     {/* Action Buttons */}
                     <div className="w-12 text-right pr-2 flex items-center justify-end" role="group" aria-label="Track options" onClick={(e) => e.stopPropagation()}>
-                      <button
+                      <IconButton
+                        size="xs"
+                        variant="ghost"
                         onClick={() => {
                           setActiveMenuTrack(track);
                           setShowPlaylistSubmenu(false);
                         }}
                         aria-label={`More options for ${track.title}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
                         title="More Options"
                       >
                         <MoreVertical className="h-4 w-4" />
-                      </button>
+                      </IconButton>
                     </div>
                   </div>
                 );
@@ -1260,16 +1310,20 @@ export function LibraryView() {
                             decoding="async"
                             className="h-full w-full object-cover transition-transform group-hover:scale-105"
                           />
-                          <button
+                          <IconButton
+                            size="xs"
+                            variant="solid"
+                            aria-label={`More options for ${track.title}`}
+                            title="More Options"
                             onClick={(e) => {
                               e.stopPropagation();
                               setActiveMenuTrack(track);
                               setShowPlaylistSubmenu(false);
                             }}
-                            className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/80 text-white hover:bg-black"
+                            className="absolute top-2 right-2 bg-black/80 hover:bg-black"
                           >
                             <MoreVertical className="h-4 w-4" />
-                          </button>
+                          </IconButton>
                           <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
                               <Play className="h-5 w-5 fill-current ml-0.5" />
@@ -1297,15 +1351,15 @@ export function LibraryView() {
       )}
 
       {/* Vertical Three-Dots (⋮) Song Action Modal Sheet */}
-      {activeMenuTrack && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn"
-          onClick={() => setActiveMenuTrack(null)}
-        >
-          <div
-            className="w-full sm:max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl animate-slideUp"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <Sheet
+        isOpen={Boolean(activeMenuTrack)}
+        onClose={() => setActiveMenuTrack(null)}
+        size="sm"
+        showCloseButton={false}
+        showHandle={true}
+      >
+        {activeMenuTrack && (
+          <div className="space-y-4">
             {/* Header info */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-3 min-w-0">
@@ -1321,12 +1375,14 @@ export function LibraryView() {
                   <p className="text-xs text-slate-400 truncate">{activeMenuTrack.artist}</p>
                 </div>
               </div>
-              <button
+              <IconButton
+                variant="ghost"
+                size="xs"
                 onClick={() => setActiveMenuTrack(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
+                aria-label="Close track menu"
+                tooltip="Close"
+                icon={<X className="h-4 w-4" />}
+              />
             </div>
 
             {/* Main Action Items List */}
@@ -1334,12 +1390,13 @@ export function LibraryView() {
               <div className="space-y-1 text-xs font-semibold text-slate-200">
                 {/* Play Next action */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.playNext(activeMenuTrack);
                     notify.success('Set as Play Next', activeMenuTrack.title);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 text-amber-300 transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 text-amber-300 transition-colors cursor-pointer"
                 >
                   <CornerDownRight className="h-4 w-4" />
                   <span>Play Next (Directly after current)</span>
@@ -1347,12 +1404,13 @@ export function LibraryView() {
 
                 {/* Add to Queue action */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.addToQueue(activeMenuTrack);
                     notify.success('Added to Queue', activeMenuTrack.title);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <ListMusic className="h-4 w-4 text-orange-400" />
                   <span>Add to Queue</span>
@@ -1361,6 +1419,7 @@ export function LibraryView() {
                 {/* Frequent Playlist Quick Add (Active under 5 min) */}
                 {frequentPlaylist && (
                   <button
+                    type="button"
                     onClick={() => {
                       const alreadyIn = frequentPlaylist.trackIds.includes(activeMenuTrack.id);
                       if (alreadyIn) {
@@ -1372,7 +1431,7 @@ export function LibraryView() {
                       }
                       setActiveMenuTrack(null);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-amber-300 font-bold transition-colors group"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-amber-300 font-bold transition-colors group cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <Zap className="h-4 w-4 text-amber-400 shrink-0 group-hover:scale-110 transition-transform" />
@@ -1386,11 +1445,12 @@ export function LibraryView() {
 
                 {/* Add to Playlist Submenu Trigger */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.openAddToPlaylistModal(activeMenuTrack);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
                     <ListPlus className="h-4 w-4 text-orange-400" />
@@ -1401,6 +1461,7 @@ export function LibraryView() {
 
                 {/* Favorite / Like */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.toggleFavorite(activeMenuTrack.id);
                     notify.success(
@@ -1409,7 +1470,7 @@ export function LibraryView() {
                     );
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <Heart
                     className={`h-4 w-4 ${
@@ -1421,11 +1482,12 @@ export function LibraryView() {
 
                 {/* Download audio file to device */}
                 <button
+                  type="button"
                   onClick={() => {
                     handleDownloadTrack(activeMenuTrack);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <Download className="h-4 w-4 text-emerald-400" />
                   <span>Download Audio File</span>
@@ -1433,11 +1495,12 @@ export function LibraryView() {
 
                 {/* Unified Smart Identifier */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.openSongAssistant(activeMenuTrack);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-orange-500/10 text-orange-400 hover:text-orange-300 transition-colors font-semibold"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-orange-500/10 text-orange-400 hover:text-orange-300 transition-colors font-semibold cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4 text-orange-400" />
                   <span>✨ Smart Identifier...</span>
@@ -1445,11 +1508,12 @@ export function LibraryView() {
 
                 {/* Smart Identification (Spotube Engine) */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.setActiveTab('tagging');
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 text-orange-400 font-semibold transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 text-orange-400 font-semibold transition-colors cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4 text-orange-400" />
                   <span>Smart Identification (5-Stage Pipeline)</span>
@@ -1457,11 +1521,12 @@ export function LibraryView() {
 
                 {/* Go to Artist Discography */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.openArtist(activeMenuTrack.artist);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-orange-500/10 text-slate-200 hover:text-white transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-orange-500/10 text-slate-200 hover:text-white transition-colors cursor-pointer"
                 >
                   <User className="h-4 w-4 text-orange-400" />
                   <span className="truncate">Go to Artist ({activeMenuTrack.artist})</span>
@@ -1469,11 +1534,12 @@ export function LibraryView() {
 
                 {/* View Song Information Details */}
                 <button
+                  type="button"
                   onClick={() => {
                     setShowTrackInfoModal(activeMenuTrack);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <Info className="h-4 w-4 text-cyan-400" />
                   <span>View Track Metadata & Specs</span>
@@ -1481,12 +1547,13 @@ export function LibraryView() {
 
                 {/* Delete Song from Library */}
                 <button
+                  type="button"
                   onClick={() => {
                     actions.deleteTrack(activeMenuTrack.id);
                     notify.success('Track removed from library', activeMenuTrack.title);
                     setActiveMenuTrack(null);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-rose-500/10 text-rose-400 transition-colors border-t border-slate-800/80 pt-2 mt-1"
+                  className="focus-ring hit-44 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-rose-500/10 text-rose-400 transition-colors border-t border-slate-800/80 pt-2 mt-1 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                   <span>Delete Song from Library</span>
@@ -1497,11 +1564,12 @@ export function LibraryView() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-xs">
                   <button
+                    type="button"
                     onClick={() => {
                       setShowPlaylistSubmenu(false);
                       setShowSubmenuNewPlaylistInput(false);
                     }}
-                    className="text-orange-400 font-bold hover:underline"
+                    className="focus-ring hit-44 text-orange-400 font-bold hover:underline cursor-pointer"
                   >
                     ‹ Back to Options
                   </button>
@@ -1523,6 +1591,7 @@ export function LibraryView() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-white truncate">{frequentPlaylist.name}</span>
                       <button
+                        type="button"
                         onClick={() => {
                           const alreadyIn = frequentPlaylist.trackIds.includes(activeMenuTrack.id);
                           if (alreadyIn) {
@@ -1534,7 +1603,7 @@ export function LibraryView() {
                           }
                           setActiveMenuTrack(null);
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all active:scale-95 ${
+                        className={`hit-44 focus-ring px-2.5 py-1 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
                           frequentPlaylist.trackIds.includes(activeMenuTrack.id)
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                             : 'bg-amber-500 text-slate-950 font-black hover:bg-amber-400'
@@ -1550,8 +1619,9 @@ export function LibraryView() {
                 <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-2 space-y-1.5">
                   {!showSubmenuNewPlaylistInput ? (
                     <button
+                      type="button"
                       onClick={() => setShowSubmenuNewPlaylistInput(true)}
-                      className="flex w-full items-center justify-between text-xs font-bold text-orange-400 hover:text-orange-300 transition-colors"
+                      className="focus-ring hit-44 flex w-full items-center justify-between text-xs font-bold text-orange-400 hover:text-orange-300 transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-1.5">
                         <Plus className="h-3.5 w-3.5" />
@@ -1561,23 +1631,27 @@ export function LibraryView() {
                     </button>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={submenuNewPlaylistName}
-                        onChange={(e) => setSubmenuNewPlaylistName(e.target.value)}
-                        placeholder="New playlist name..."
-                        className="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs text-white placeholder:text-slate-500 focus:border-orange-500 focus:outline-none"
-                        onKeyDown={async (e) => {
-                          if (e.key === 'Enter' && submenuNewPlaylistName.trim()) {
-                            const newPl = await actions.createPlaylist(submenuNewPlaylistName.trim(), '', [activeMenuTrack.id]);
-                            notify.success(`Created "${newPl.name}" and added track`);
-                            setSubmenuNewPlaylistName('');
-                            setShowSubmenuNewPlaylistInput(false);
-                            setActiveMenuTrack(null);
-                          }
-                        }}
-                      />
-                      <button
+                      <div className="flex-1">
+                        <Input
+                          size="sm"
+                          type="text"
+                          value={submenuNewPlaylistName}
+                          onChange={(e) => setSubmenuNewPlaylistName(e.target.value)}
+                          placeholder="New playlist name..."
+                          onKeyDown={async (e) => {
+                            if (e.key === 'Enter' && submenuNewPlaylistName.trim()) {
+                              const newPl = await actions.createPlaylist(submenuNewPlaylistName.trim(), '', [activeMenuTrack.id]);
+                              notify.success(`Created "${newPl.name}" and added track`);
+                              setSubmenuNewPlaylistName('');
+                              setShowSubmenuNewPlaylistInput(false);
+                              setActiveMenuTrack(null);
+                            }
+                          }}
+                        />
+                      </div>
+                      <Button
+                        variant="primary"
+                        size="xs"
                         onClick={async () => {
                           if (!submenuNewPlaylistName.trim()) return;
                           const newPl = await actions.createPlaylist(submenuNewPlaylistName.trim(), '', [activeMenuTrack.id]);
@@ -1586,10 +1660,9 @@ export function LibraryView() {
                           setShowSubmenuNewPlaylistInput(false);
                           setActiveMenuTrack(null);
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-orange-500 text-slate-950 font-bold text-xs hover:bg-orange-400 active:scale-95"
                       >
                         Add
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1601,6 +1674,7 @@ export function LibraryView() {
                     return (
                       <button
                         key={pl.id}
+                        type="button"
                         onClick={() => {
                           if (alreadyIn) {
                             actions.removeTrackFromPlaylist(pl.id, activeMenuTrack.id);
@@ -1611,7 +1685,7 @@ export function LibraryView() {
                           }
                           setActiveMenuTrack(null);
                         }}
-                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs transition-colors ${
+                        className={`focus-ring hit-44 flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs transition-colors cursor-pointer ${
                           alreadyIn
                             ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'
                             : 'hover:bg-slate-800 text-slate-200'
@@ -1626,154 +1700,118 @@ export function LibraryView() {
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </Sheet>
 
       {/* Batch Add to Playlist Modal */}
-      {showBatchPlaylistModal && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowBatchPlaylistModal(false)}
-        >
-          <div
-            className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white">Add Selected to Playlist</h3>
-              <button
-                onClick={() => setShowBatchPlaylistModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-full"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-1 max-h-56 overflow-y-auto">
-              {playlists.map((pl) => (
-                <button
-                  key={pl.id}
-                  onClick={() => {
-                    actions.addTrackToPlaylist(pl.id, selectedTaggingTrackIds);
-                    notify.success(`Added ${selectedTaggingTrackIds.length} tracks to ${pl.name}`);
-                    setShowBatchPlaylistModal(false);
-                    actions.setSelectedTaggingTracks([]);
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs hover:bg-slate-800 text-slate-200 font-semibold transition-colors"
-                >
-                  <span>{pl.name}</span>
-                  <span className="text-2xs text-slate-500 font-mono">({pl.trackIds.length})</span>
-                </button>
-              ))}
-            </div>
-          </div>
+      <Dialog
+        isOpen={showBatchPlaylistModal}
+        onClose={() => setShowBatchPlaylistModal(false)}
+        title="Add Selected to Playlist"
+        description={`Add ${selectedTaggingTrackIds.length} selected tracks to a playlist`}
+        size="sm"
+      >
+        <div className="space-y-1 max-h-56 overflow-y-auto">
+          {playlists.map((pl) => (
+            <button
+              key={pl.id}
+              type="button"
+              onClick={() => {
+                actions.addTrackToPlaylist(pl.id, selectedTaggingTrackIds);
+                notify.success(`Added ${selectedTaggingTrackIds.length} tracks to ${pl.name}`);
+                setShowBatchPlaylistModal(false);
+                actions.setSelectedTaggingTracks([]);
+              }}
+              className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs hover:bg-slate-800 text-slate-200 font-semibold transition-colors cursor-pointer"
+            >
+              <span>{pl.name}</span>
+              <span className="text-2xs text-slate-500 font-mono">({pl.trackIds.length})</span>
+            </button>
+          ))}
         </div>
-      )}
+      </Dialog>
 
       {/* Track Info Modal Details */}
-      {showTrackInfoModal && (
-        <div
-          className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setShowTrackInfoModal(null)}
-        >
-          <div
-            className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Info className="h-4 w-4 text-orange-400" />
-                Track Information & AI Specs
-              </h3>
-              <button
-                onClick={() => setShowTrackInfoModal(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <Dialog
+        isOpen={Boolean(showTrackInfoModal)}
+        onClose={() => setShowTrackInfoModal(null)}
+        title="Track Information & AI Specs"
+        description="Detailed audio metadata and DSP attributes"
+        size="md"
+      >
+        {showTrackInfoModal && (
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Title</span>
+              <span className="text-white font-semibold truncate block">{showTrackInfoModal.title}</span>
             </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Title</span>
-                <span className="text-white font-semibold truncate block">{showTrackInfoModal.title}</span>
-              </div>
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Artist</span>
-                <span className="text-white font-semibold truncate block">{showTrackInfoModal.artist}</span>
-              </div>
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Album</span>
-                <span className="text-white font-semibold truncate block">{showTrackInfoModal.album}</span>
-              </div>
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Tempo & BPM</span>
-                <span className="text-orange-400 font-mono font-bold">{showTrackInfoModal.bpm || 128} BPM</span>
-              </div>
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Energy Level</span>
-                <span className="text-pink-400 font-mono font-bold">{showTrackInfoModal.energy || 85}%</span>
-              </div>
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Musical Key</span>
-                <span className="text-rose-400 font-semibold">{showTrackInfoModal.musicalKey || 'G Minor'}</span>
-              </div>
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80 col-span-2">
-                <span className="text-slate-500 font-bold block text-2xs uppercase">Audio Storage Source</span>
-                <span className="font-mono text-slate-300 text-[11px] truncate block">{showTrackInfoModal.url}</span>
-              </div>
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Artist</span>
+              <span className="text-white font-semibold truncate block">{showTrackInfoModal.artist}</span>
+            </div>
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Album</span>
+              <span className="text-white font-semibold truncate block">{showTrackInfoModal.album}</span>
+            </div>
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Tempo & BPM</span>
+              <span className="text-orange-400 font-mono font-bold">{showTrackInfoModal.bpm || 128} BPM</span>
+            </div>
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Energy Level</span>
+              <span className="text-pink-400 font-mono font-bold">{showTrackInfoModal.energy || 85}%</span>
+            </div>
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Musical Key</span>
+              <span className="text-rose-400 font-semibold">{showTrackInfoModal.musicalKey || 'G Minor'}</span>
+            </div>
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80 col-span-2">
+              <span className="text-slate-500 font-bold block text-2xs uppercase">Audio Storage Source</span>
+              <span className="font-mono text-slate-300 text-[11px] truncate block">{showTrackInfoModal.url}</span>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
 
       {/* Batch Track Deletion Confirmation Modal */}
-      {showBatchDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 animate-fadeIn">
-          <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-slate-900 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2 text-rose-400">
-                <Trash2 className="h-5 w-5" />
-                <h3 className="text-sm font-extrabold text-white">
-                  Delete {selectedTaggingTrackIds.length} Selected Track{selectedTaggingTrackIds.length > 1 ? 's' : ''}?
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowBatchDeleteConfirm(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <Dialog
+        isOpen={showBatchDeleteConfirm}
+        onClose={() => setShowBatchDeleteConfirm(false)}
+        title={`Delete ${selectedTaggingTrackIds.length} Selected Track${selectedTaggingTrackIds.length > 1 ? 's' : ''}?`}
+        description="This action cannot be undone"
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Are you sure you want to permanently delete these <span className="font-bold text-rose-400">{selectedTaggingTrackIds.length}</span> selected tracks?
+            This action will purge them from:
+          </p>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to permanently delete these <span className="font-bold text-rose-400">{selectedTaggingTrackIds.length}</span> selected tracks?
-              This action will purge them from:
-            </p>
+          <ul className="text-xs text-slate-400 space-y-1.5 list-disc list-inside bg-slate-950/70 p-3 rounded-xl border border-slate-800 font-mono">
+            <li>Your persistent local library & IndexedDB storage</li>
+            <li>All custom, smart, & AI-generated playlists</li>
+            <li>Your offline cached audio vault</li>
+            <li>The active playback queue & history</li>
+          </ul>
 
-            <ul className="text-xs text-slate-400 space-y-1.5 list-disc list-inside bg-slate-950/70 p-3 rounded-xl border border-slate-800 font-mono">
-              <li>Your persistent local library & IndexedDB storage</li>
-              <li>All custom, smart, & AI-generated playlists</li>
-              <li>Your offline cached audio vault</li>
-              <li>The active playback queue & history</li>
-            </ul>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowBatchDeleteConfirm(false)}
-                className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBatchDeleteConfirmed}
-                className="rounded-xl border border-rose-500/50 bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-rose-600/30"
-              >
-                Permanently Delete All
-              </button>
-            </div>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowBatchDeleteConfirm(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={handleBatchDeleteConfirmed}
+            >
+              Permanently Delete All
+            </Button>
           </div>
         </div>
-      )}
-    </div>
+      </Dialog>
+    </PageShell>
   );
 }

@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Button, IconButton } from '@/components/ui';
 import { Play, X, RotateCcw, Timer } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 
 const AUTO_DISMISS_DURATION_MS = 10000;
 
@@ -12,10 +14,10 @@ export function ResumeLeftOffBanner() {
     lastLeftOffSession: s.lastLeftOffSession,
   }));
 
-  const [timeLeftMs, setTimeLeftMs] = useState(AUTO_DISMISS_DURATION_MS);
+  const [remainingSec, setRemainingSec] = useState(10);
   const [isHovered, setIsHovered] = useState(false);
+  const remainingTimeMsRef = useRef<number>(AUTO_DISMISS_DURATION_MS);
   const startTimeRef = useRef<number | null>(null);
-  const remainingTimeOnPauseRef = useRef<number>(AUTO_DISMISS_DURATION_MS);
 
   const isVisible = Boolean(
     lastLeftOffSession &&
@@ -23,32 +25,41 @@ export function ResumeLeftOffBanner() {
     lastLeftOffSession.currentTime > 2
   );
 
-  // 10-Second Auto-dismiss Countdown Timer with Hover Pause
+  // Auto-dismiss timeout + 1s text ticker (zero high-frequency setInterval)
   useEffect(() => {
     if (!isVisible) return;
+
     if (isHovered) {
-      startTimeRef.current = null;
+      if (startTimeRef.current !== null) {
+        const elapsed = performance.now() - startTimeRef.current;
+        remainingTimeMsRef.current = Math.max(0, remainingTimeMsRef.current - elapsed);
+        startTimeRef.current = null;
+      }
       return;
     }
 
     startTimeRef.current = performance.now();
-    const interval = setInterval(() => {
-      if (!startTimeRef.current) return;
-      const elapsed = performance.now() - startTimeRef.current;
-      const currentRemaining = Math.max(0, remainingTimeOnPauseRef.current - elapsed);
-      setTimeLeftMs(currentRemaining);
+    const currentRemaining = remainingTimeMsRef.current;
 
-      if (currentRemaining <= 0) {
-        clearInterval(interval);
-        actions.dismissLastLeftOffBanner();
+    const timeout = setTimeout(() => {
+      actions.dismissLastLeftOffBanner();
+    }, currentRemaining);
+
+    // Update remaining seconds display once per second
+    const disposeTicker = setVisibleInterval(() => {
+      if (startTimeRef.current !== null) {
+        const elapsed = performance.now() - startTimeRef.current;
+        const currentMs = Math.max(0, remainingTimeMsRef.current - elapsed);
+        setRemainingSec(Math.ceil(currentMs / 1000));
       }
-    }, 60);
+    }, 1000);
 
     return () => {
-      clearInterval(interval);
-      if (startTimeRef.current) {
+      clearTimeout(timeout);
+      disposeTicker();
+      if (startTimeRef.current !== null) {
         const elapsed = performance.now() - startTimeRef.current;
-        remainingTimeOnPauseRef.current = Math.max(0, remainingTimeOnPauseRef.current - elapsed);
+        remainingTimeMsRef.current = Math.max(0, remainingTimeMsRef.current - elapsed);
       }
     };
   }, [isVisible, isHovered, actions]);
@@ -92,8 +103,7 @@ export function ResumeLeftOffBanner() {
     }
   };
 
-  const secondsRemaining = Math.ceil(timeLeftMs / 1000);
-  const progressPercent = Math.max(0, Math.min(100, (timeLeftMs / AUTO_DISMISS_DURATION_MS) * 100));
+  const progressPercent = Math.max(0, Math.min(100, (remainingSec / 10) * 100));
 
   return (
     <AnimatePresence>
@@ -145,10 +155,10 @@ export function ResumeLeftOffBanner() {
                     ? 'bg-slate-800 text-slate-400 border border-slate-700'
                     : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
                 }`}
-                title={isHovered ? 'Timer paused on hover' : `Auto-closes in ${secondsRemaining}s`}
+                title={isHovered ? 'Timer paused on hover' : `Auto-closes in ${remainingSec}s`}
               >
                 <Timer className="h-2.5 w-2.5" />
-                <span>{isHovered ? 'Paused' : `${secondsRemaining}s`}</span>
+                <span>{isHovered ? 'Paused' : `${remainingSec}s`}</span>
               </span>
             </div>
 
@@ -161,29 +171,31 @@ export function ResumeLeftOffBanner() {
           </div>
 
           {/* Dismiss Button */}
-          <button
+          <IconButton
             type="button"
             id="btn-dismiss-resume-modal"
+            size="sm"
+            variant="ghost"
             onClick={() => actions.dismissLastLeftOffBanner()}
-            className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
-            title="Dismiss"
+            tooltip="Dismiss"
             aria-label="Dismiss resume prompt"
-          >
-            <X className="h-4 w-4" />
-          </button>
+            icon={<X className="h-4 w-4" />}
+          />
         </div>
 
         {/* Action Button */}
         <div className="relative z-10 mt-3 flex items-center gap-2">
-          <button
+          <Button
             type="button"
             id="btn-resume-playback-modal"
+            variant="primary"
+            size="sm"
             onClick={() => actions.resumeLastLeftOff()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 px-3.5 py-2 text-xs font-black text-white shadow-lg shadow-orange-500/25 transition-all hover:scale-[1.02] active:scale-98"
+            leftIcon={<Play className="h-3.5 w-3.5 fill-current" />}
+            className="w-full"
           >
-            <Play className="h-3.5 w-3.5 fill-current" />
-            <span>Resume Playing ({formatTime(currentTime)})</span>
-          </button>
+            Resume Playing ({formatTime(currentTime)})
+          </Button>
         </div>
 
         {/* 10-Second Auto-dismiss Progress Bar along bottom */}
@@ -195,7 +207,7 @@ export function ResumeLeftOffBanner() {
           aria-valuemax={100}
         >
           <div
-            className={`h-full transition-all ease-linear ${
+            className={`h-full transition-all duration-1000 ease-linear ${
               isHovered
                 ? 'bg-slate-500'
                 : 'bg-gradient-to-r from-orange-500 to-rose-500'
@@ -207,4 +219,3 @@ export function ResumeLeftOffBanner() {
     </AnimatePresence>
   );
 }
-

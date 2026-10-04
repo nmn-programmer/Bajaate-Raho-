@@ -174,6 +174,7 @@ export interface CustomizationSettings {
   enableTransitionAnimations?: boolean; // view/modal transition animations (default true)
   enableParallax?: boolean; // 3D tilts and parallax offsets (default true)
   backgroundSyncEnabled?: boolean; // remote-drive background sync & pre-caching (default true)
+  smartPrecachePolicy?: 'off' | 'wifi_only' | 'always'; // Smart Pre-cache policy (default 'wifi_only')
   powerSaverMode?: boolean; // unified battery & power saver preset
   waylandHighRefreshMode?: boolean; // 120Hz Wayland / CachyOS optimized rendering: bypasses heavy backdrop-blur during animations for locked 120 FPS
   disableBlur?: boolean; // legacy alias

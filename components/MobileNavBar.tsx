@@ -45,7 +45,7 @@ export function MobileNavBar() {
               onFocus={() => prefetchViewChunk(tab.id)}
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation ${
+              className={`focus-ring hit-44 relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation cursor-pointer ${
                 isActive ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -85,7 +85,7 @@ export function MobileNavBar() {
           onClick={() => setIsMoreOpen(true)}
           aria-label="More navigation destinations"
           aria-expanded={isMoreOpen}
-          className={`relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation ${
+          className={`focus-ring hit-44 relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation cursor-pointer ${
             isMoreActive ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-slate-200'
           }`}
         >

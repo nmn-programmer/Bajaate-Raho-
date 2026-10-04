@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { suggestNewer } from '@/lib/ai/gemini/modelId';
+import { Button, IconButton } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import { Sparkles, ArrowRight, X, BellOff } from 'lucide-react';
 
@@ -60,31 +61,34 @@ export function NewerModelBanner() {
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant="primary"
           onClick={handleSwitch}
-          className="px-3.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-slate-950 text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+          rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
         >
-          <span>Switch to {candidate}</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+          Switch to {candidate}
+        </Button>
 
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant="secondary"
           onClick={handleDismiss}
-          className="px-2.5 py-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 transition-all cursor-pointer"
         >
           Not now
-        </button>
+        </Button>
 
-        <button
+        <IconButton
           type="button"
+          size="sm"
+          variant="ghost"
           onClick={handleNeverRemind}
-          title="Never remind me about new model versions"
-          className="p-1.5 rounded-xl border border-transparent hover:border-slate-800 text-slate-400 hover:text-slate-100 transition-all cursor-pointer"
-        >
-          <BellOff className="w-3.5 h-3.5" />
-        </button>
+          aria-label="Never remind me about new model versions"
+          tooltip="Never remind me about new model versions"
+          icon={<BellOff className="w-3.5 h-3.5" />}
+        />
       </div>
     </div>
   );

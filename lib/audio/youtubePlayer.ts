@@ -1,6 +1,8 @@
 // YouTube IFrame Player Engine for Bajaate Raho!
 // Provides seamless synchronization between YouTube media stream and the application audio controller.
 
+import { setVisibleInterval } from '@/lib/utils/visibleInterval';
+
 type YTPlayerState = {
   isReady: boolean;
   isPlaying: boolean;
@@ -63,7 +65,7 @@ class YouTubePlayerManager {
   private startSyncTimer() {
     this.stopSyncTimer();
     const intervalMs = this.isBackgroundMode ? 1000 : 150;
-    this.syncInterval = setInterval(() => {
+    this.syncInterval = setVisibleInterval(() => {
       if (!this.player || !this.isPlayerReady) return;
       try {
         const curTime = this.player.getCurrentTime() || 0;
@@ -79,7 +81,11 @@ class YouTubePlayerManager {
 
   private stopSyncTimer() {
     if (this.syncInterval) {
-      clearInterval(this.syncInterval);
+      if (typeof this.syncInterval === 'function') {
+        this.syncInterval();
+      } else {
+        clearInterval(this.syncInterval);
+      }
       this.syncInterval = null;
     }
   }

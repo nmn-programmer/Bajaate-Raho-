@@ -3,15 +3,17 @@
 import React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
-import { Loader2 } from 'lucide-react';
+import { Spinner } from './Spinner';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 font-medium text-xs sm:text-sm transition-all select-none disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:scale-95 cursor-pointer whitespace-nowrap',
+  'inline-flex items-center justify-center gap-2 font-medium text-xs sm:text-sm transition-all select-none disabled:opacity-50 disabled:pointer-events-none hit-44 focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:scale-95 cursor-pointer whitespace-nowrap',
   {
     variants: {
       variant: {
         primary:
           'bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold shadow-md shadow-orange-500/20 border border-orange-400/40',
+        soft:
+          'bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30 shadow-sm',
         secondary:
           'bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-slate-700/60 shadow-sm hover:text-white',
         outline:
@@ -24,10 +26,14 @@ export const buttonVariants = cva(
           'bg-rose-600 hover:bg-rose-500 text-white font-bold shadow-md shadow-rose-600/20',
         success:
           'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 shadow-sm hover:text-emerald-200',
+        solid:
+          'bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold shadow-md shadow-orange-500/20 border border-orange-400/40',
         accent:
           'bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-slate-950 font-extrabold shadow-lg shadow-orange-500/25',
         purple:
           'bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 shadow-sm hover:text-purple-200',
+        subtle:
+          'bg-slate-800/50 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800',
       },
       size: {
         xs: 'h-7 px-2.5 text-[11px] rounded-lg gap-1.5',
@@ -52,20 +58,37 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   isLoading?: boolean;
+  leftIcon?: React.ReactNode;
+  rightIcon?: React.ReactNode;
+  fullWidth?: boolean;
+  fullWidthOnMobile?: boolean;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, type = 'button', isLoading, disabled, children, ...props }, ref) => {
+  ({ className, variant, size, type = 'button', isLoading, leftIcon, rightIcon, fullWidth, fullWidthOnMobile, disabled, children, ...props }, ref) => {
     return (
       <button
         ref={ref}
         type={type}
         disabled={disabled || isLoading}
-        className={cn(buttonVariants({ variant, size }), className)}
+        aria-busy={isLoading || undefined}
+        className={cn(
+          buttonVariants({ variant, size }),
+          fullWidth && 'w-full',
+          fullWidthOnMobile && 'w-full sm:w-auto',
+          className
+        )}
         {...props}
       >
-        {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-current shrink-0" aria-hidden="true" />}
+        {isLoading ? (
+          <Spinner size="sm" />
+        ) : (
+          leftIcon && <span className="inline-flex shrink-0" aria-hidden="true">{leftIcon}</span>
+        )}
         {children}
+        {!isLoading && rightIcon && (
+          <span className="inline-flex shrink-0" aria-hidden="true">{rightIcon}</span>
+        )}
       </button>
     );
   }

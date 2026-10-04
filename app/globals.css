@@ -4,6 +4,11 @@
 @theme {
   --text-2xs: 0.6875rem;
   --breakpoint-xs: 30rem;
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-accent-secondary: var(--accent-secondary);
 }
 
 @utility text-2xs {
@@ -63,6 +68,28 @@
   --track-accent-bg: radial-gradient(ellipse 80% 60% at 50% 12%, rgba(249, 115, 22, 0.38) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%);
   --track-accent-text: #ffffff;
 
+  /* Canonical Design System Accent Tokens (T15.1) */
+  --accent: var(--color-orange-500, var(--track-accent-color, #f97316));
+  --accent-hover: var(--color-orange-400, #fb923c);
+  --accent-strong: var(--color-orange-400, #fb923c);
+  --accent-contrast: #020617;
+  --accent-active: var(--color-orange-600, #ea580c);
+  --accent-secondary: var(--color-rose-500, var(--track-accent-secondary, #f43f5e));
+  --accent-fg: #080c14;
+  --accent-rgb: var(--track-accent-rgb, 249, 115, 22);
+  --accent-surface: var(--track-accent-surface, rgba(249, 115, 22, 0.14));
+  --accent-border: var(--track-accent-border, rgba(249, 115, 22, 0.32));
+  --accent-glow: var(--track-accent-glow, rgba(249, 115, 22, 0.45));
+
+  /* Canonical Z-Index Scale (T15.10) */
+  --z-sticky: 30;
+  --z-dock: 40;
+  --z-player: 45;
+  --z-sheet: 55;
+  --z-modal: 60;
+  --z-popover: 70;
+  --z-toast: 80;
+
   /* 1. Adaptive Track-Based Scrollbar Variables */
   --ambient-scrollbar-thumb: rgba(249, 115, 22, 0.45);
   --ambient-scrollbar-hover: #f97316;
@@ -73,6 +100,27 @@
   --ambient-border: rgba(249, 115, 22, 0.32);
   --ambient-surface: rgba(249, 115, 22, 0.14);
   --ambient-bg-gradient: radial-gradient(ellipse 80% 60% at 50% 12%, rgba(249, 115, 22, 0.38) 0%, rgba(244, 63, 94, 0.18) 45%, rgba(6, 9, 17, 0.96) 88%);
+}
+
+/* ========================================================================== */
+/* HIT AREA & UNIFIED FOCUS RING UTILITIES (P15-2 Design Law #2 & #3)         */
+/* ========================================================================== */
+.focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #020617, 0 0 0 4px color-mix(in srgb, var(--accent, #f97316) 70%, transparent);
+}
+
+@media (pointer: coarse) {
+  .hit-44 {
+    position: relative;
+  }
+  .hit-44::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -142,6 +190,10 @@ html[data-theme="orange_flame"] {
   --color-orange-400: #fb923c;
   --color-orange-600: #ea580c;
   --color-rose-500: #f43f5e;
+  --accent: #f97316;
+  --accent-hover: #fb923c;
+  --accent-active: #ea580c;
+  --accent-secondary: #f43f5e;
 }
 
 /* 2. Neon Cyberpunk (Cyan & Pink) */
@@ -152,6 +204,10 @@ html[data-theme="cyberpunk"] {
   --color-rose-500: #ec4899;
   --color-rose-400: #f472b6;
   --color-pink-500: #d946ef;
+  --accent: #06b6d4;
+  --accent-hover: #22d3ee;
+  --accent-active: #0891b2;
+  --accent-secondary: #ec4899;
 }
 
 /* 3. Deep OLED Black (True Dark & Rose) */
@@ -160,6 +216,10 @@ html[data-theme="oled_black"] {
   --color-orange-400: #fb7185;
   --color-orange-600: #e11d48;
   --color-rose-500: #e11d48;
+  --accent: #f43f5e;
+  --accent-hover: #fb7185;
+  --accent-active: #e11d48;
+  --accent-secondary: #e11d48;
 }
 html[data-color-mode="dark"][data-theme="oled_black"],
 html.dark[data-theme="oled_black"] {
@@ -176,6 +236,10 @@ html[data-theme="sunset_glow"] {
   --color-orange-400: #facc15;
   --color-orange-600: #ca8a04;
   --color-rose-500: #f97316;
+  --accent: #eab308;
+  --accent-hover: #facc15;
+  --accent-active: #ca8a04;
+  --accent-secondary: #f97316;
 }
 
 /* 5. Emerald Night (Emerald & Cyan) */
@@ -184,6 +248,10 @@ html[data-theme="emerald_night"] {
   --color-orange-400: #34d399;
   --color-orange-600: #059669;
   --color-rose-500: #06b6d4;
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-active: #059669;
+  --accent-secondary: #06b6d4;
 }
 
 /* 6. Adaptive Atmosphere Theme (Dynamic Track Artwork Extraction) */
@@ -193,6 +261,10 @@ html[data-theme="adaptive_atmosphere"] {
   --color-orange-600: var(--track-accent-color, #ea580c);
   --color-rose-500: var(--track-accent-secondary, #f43f5e);
   --color-pink-500: var(--track-accent-secondary, #ec4899);
+  --accent: var(--track-accent-color, #f97316);
+  --accent-hover: var(--track-accent-secondary, #fb923c);
+  --accent-active: var(--track-accent-color, #ea580c);
+  --accent-secondary: var(--track-accent-secondary, #f43f5e);
 }
 
 @layer base {
@@ -504,14 +576,31 @@ html[data-theme="adaptive_atmosphere"] {
 
 .reduce-motion .animate-spin-slow,
 .reduce-motion [class*="animate-wave-"],
+.reduce-motion [class*="animate-pulse"],
+.reduce-motion [class*="animate-ping"],
+.reduce-motion [class*="animate-bounce"],
+.reduce-motion [class*="animate-spin"],
 .battery-saver-active .animate-spin-slow,
 .battery-saver-active [class*="animate-wave-"],
 .battery-saver-active [class*="animate-spin"],
+.battery-saver-active [class*="animate-pulse"],
+.battery-saver-active [class*="animate-ping"],
+.battery-saver-active [class*="animate-bounce"],
 .window-hidden .animate-spin-slow,
 .window-hidden [class*="animate-wave-"],
-.window-hidden [class*="animate-spin"] {
-  animation: none !important;
-  animation-play-state: paused !important;
+.window-hidden [class*="animate-spin"],
+.window-hidden [class*="animate-pulse"],
+.window-hidden [class*="animate-ping"],
+.window-hidden [class*="animate-bounce"],
+.window-hidden *,
+.battery-saver-active *,
+.reduce-motion * {
+  &.animate-pulse,
+  &.animate-ping,
+  &.animate-bounce,
+  &.animate-spin-slow {
+    animation-play-state: paused !important;
+  }
 }
 
 /* Accessibility Focus Rings & Skip Link */

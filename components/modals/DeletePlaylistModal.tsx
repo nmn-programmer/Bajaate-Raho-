@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import { Dialog } from '@/components/ui/Dialog';
-import { Button } from '@/components/ui/Button';
+import { Dialog, Button, Input, Field } from '@/components/ui';
 
 interface DeletePlaylistModalProps {
   isOpen: boolean;
@@ -69,20 +68,17 @@ export function DeletePlaylistModal({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1.5">
-          <label htmlFor="delete-confirm-input" className="block text-xs font-semibold text-slate-300">
-            Confirmation Input
-          </label>
-          <input
+        <Field label="Confirmation Input" htmlFor="delete-confirm-input">
+          <Input
             id="delete-confirm-input"
             ref={inputRef}
             type="text"
             value={confirmText}
             onChange={(e) => setConfirmText(e.target.value)}
             placeholder="Type DELETE to confirm"
-            className="w-full rounded-2xl bg-slate-950 border border-slate-800 px-4 py-3 text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 transition-colors"
+            className="font-mono"
           />
-        </div>
+        </Field>
 
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800/80">
           <Button

@@ -29,6 +29,7 @@ import {
 } from '@/lib/audio/playbackDiagnostics';
 import { autoFixTrackAudio } from '@/lib/audio/mediaInspector';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { Spinner, Input, Field, Button, SegmentedControl } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import { Track } from '@/types/audio';
 import { generateLibraryMemoryReport, LibraryMemoryReport } from '@/lib/debug/libraryReport';
@@ -351,32 +352,35 @@ export function DiagnosticsLogsSection() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="secondary"
             onClick={handleCopyLogs}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+            leftIcon={copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? 'Copied!' : 'Copy Logs'}
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="secondary"
             onClick={handleDownloadReport}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+            leftIcon={<Download className="w-3.5 h-3.5" />}
           >
-            <Download className="w-3.5 h-3.5" />
             Export Report
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="danger"
             onClick={handleClearLogs}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors"
+            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
           >
-            <Trash2 className="w-3.5 h-3.5" />
             Clear
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -453,22 +457,26 @@ export function DiagnosticsLogsSection() {
         </p>
 
         <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={probeUrl}
-            onChange={(e) => setProbeUrl(e.target.value)}
-            placeholder="https://example.com/audio/song.m4a or http://drive-stream..."
-            className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-orange-500/60"
-          />
-          <button
+          <Field htmlFor="probe-stream-url" label="Stream URL to probe" hideLabel className="flex-1">
+            <Input
+              id="probe-stream-url"
+              type="text"
+              value={probeUrl}
+              onChange={(e) => setProbeUrl(e.target.value)}
+              placeholder="https://example.com/audio/song.m4a or http://drive-stream..."
+            />
+          </Field>
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             onClick={runUrlProbe}
             disabled={isProbing || !probeUrl.trim()}
-            className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            isLoading={isProbing}
+            leftIcon={<Play className="w-3.5 h-3.5" />}
           >
-            {isProbing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
             Probe Stream
-          </button>
+          </Button>
         </div>
 
         {probeResult && (
@@ -490,62 +498,30 @@ export function DiagnosticsLogsSection() {
 
       {/* Log Feed Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filter === 'all'
-                ? 'bg-orange-500 text-white shadow-md'
-                : 'bg-slate-800/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            All Logs ({summary.total})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('error')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filter === 'error'
-                ? 'bg-rose-500 text-white shadow-md'
-                : 'bg-slate-800/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            Errors Only ({summary.errors})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('warn')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filter === 'warn'
-                ? 'bg-amber-500 text-white shadow-md'
-                : 'bg-slate-800/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            Warnings ({summary.warnings})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('success')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filter === 'success'
-                ? 'bg-emerald-500 text-white shadow-md'
-                : 'bg-slate-800/80 text-slate-400 hover:text-white'
-            }`}
-          >
-            Repairs ({summary.successes})
-          </button>
-        </div>
+        <SegmentedControl
+          size="sm"
+          aria-label="Filter diagnostic logs"
+          value={filter}
+          onChange={(val) => setFilter(val)}
+          options={[
+            { value: 'all', label: `All Logs (${summary.total})` },
+            { value: 'error', label: `Errors Only (${summary.errors})` },
+            { value: 'warn', label: `Warnings (${summary.warnings})` },
+            { value: 'success', label: `Repairs (${summary.successes})` },
+          ]}
+        />
 
         <div className="relative w-full sm:w-64">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search diagnostics..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-orange-500/60"
-          />
+          <Field htmlFor="search-diagnostics" label="Search diagnostics" hideLabel>
+            <Input
+              id="search-diagnostics"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search diagnostics..."
+              leftIcon={<Search className="w-3.5 h-3.5" />}
+            />
+          </Field>
         </div>
       </div>
 
@@ -638,15 +614,17 @@ export function DiagnosticsLogsSection() {
 
                   <div className="flex items-center gap-2 shrink-0">
                     {log.canAutoFix ? (
-                      <button
+                      <Button
                         type="button"
+                        size="sm"
+                        variant="primary"
                         onClick={() => handleAutoFixFromLog(log)}
                         disabled={isFixing}
-                        className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-orange-500/20 disabled:opacity-50"
+                        isLoading={isFixing}
+                        leftIcon={<Wrench className="w-3.5 h-3.5" />}
                       >
-                        {isFixing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
                         Auto-Fix (Transcode)
-                      </button>
+                      </Button>
                     ) : (
                       <label className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-orange-500/20 cursor-pointer">
                         <FolderPlus className="w-3.5 h-3.5" />

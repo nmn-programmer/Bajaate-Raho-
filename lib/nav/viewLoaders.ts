@@ -80,11 +80,16 @@ export function warmAllViews(): void {
     };
 
     if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(warmTask, { timeout: 2000 });
+      (window as any).requestIdleCallback(warmTask, { timeout: 500 });
     } else {
-      setTimeout(warmTask, 600);
+      setTimeout(warmTask, 80);
     }
   };
+
+  // Immediately warm top 3 most frequented tabs
+  warmView('library');
+  warmView('artists');
+  warmView('playlists');
 
   scheduleNext();
 }

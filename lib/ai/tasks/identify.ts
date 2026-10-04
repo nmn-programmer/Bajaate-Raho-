@@ -119,7 +119,7 @@ Return strictly a valid JSON object matching the schema:
   "musicalKey": "A Minor",
   "mood": ["Energetic", "Catchy"],
   "lrcLyrics": "[00:04.20] First line of lyrics...",
-  "themeGradient": "linear-gradient(135deg, #f97316 0%, #e11d48 100%)",
+  "themeGradient": "linear-gradient(135deg, var(--accent, #f97316) 0%, #e11d48 100%)",
   "confidence": 95,
   "reasoning": "Identified via Google Search and verified AcoustID discography."
 }`;

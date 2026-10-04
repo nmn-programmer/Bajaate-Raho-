@@ -14,9 +14,9 @@ interface DynamicAmbientGlowProps {
 const emptySubscribe = () => () => {};
 
 function buildChromaticMesh(colors: DynamicThemeColors, isDeep = false): string {
-  const p = colors.primary || '#f97316';
+  const p = colors.primary || 'var(--accent, #f97316)';
   const s = colors.secondary || '#f43f5e';
-  const t = colors.tertiary || colors.secondary || '#fb923c';
+  const t = colors.tertiary || colors.secondary || 'var(--accent-strong, #fb923c)';
 
   const op1 = isDeep ? '48' : '36';
   const op2 = isDeep ? '32' : '22';

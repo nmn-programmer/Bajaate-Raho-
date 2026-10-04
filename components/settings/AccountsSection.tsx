@@ -5,7 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
-import { Dialog } from '@/components/ui';
+import { Dialog, Input, Field, Button, IconButton } from '@/components/ui';
 import { checkKey } from '@/lib/ai/gemini/keyCheck';
 import { ModelSummaryCard } from '@/components/ai/model-picker';
 import {
@@ -209,22 +209,26 @@ export function AccountsSection() {
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-800">
                 <span>{d.trackCount} Tracks Indexed</span>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="ghost"
                     onClick={() => actions.syncRemoteDrive(d.id)}
                     disabled={isAiProcessing}
-                    className="text-orange-400 hover:underline font-bold cursor-pointer"
+                    className="text-orange-400 hover:underline font-bold"
                   >
                     Sync
-                  </button>
-                  <button
+                  </Button>
+                  <IconButton
                     type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={`Delete drive ${d.name}`}
+                    tooltip="Delete drive"
                     onClick={() => actions.deleteRemoteDrive(d.id)}
-                    className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer"
-                    title="Delete drive"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    className="text-slate-500 hover:text-rose-400"
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                  />
                 </div>
               </div>
             </div>
@@ -251,22 +255,24 @@ export function AccountsSection() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="secondary"
               onClick={handleExportKeys}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/80 hover:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 transition-all cursor-pointer"
+              leftIcon={<Download className="h-3.5 w-3.5 text-orange-400" />}
             >
-              <Download className="h-3.5 w-3.5 text-orange-400" />
               <span>Backup JSON</span>
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
+              variant="danger"
               onClick={() => setShowClearKeysModal(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/80 hover:border-rose-500/40 hover:bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-400 transition-all cursor-pointer"
+              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
             >
-              <Trash2 className="h-3.5 w-3.5" />
               <span>Clear Keys</span>
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -302,30 +308,35 @@ export function AccountsSection() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-2">
-            <input
-              type="password"
-              placeholder="AIzaSy... (Leave blank to use pre-configured internal server engine)"
-              value={primaryKeyInput}
-              onChange={(e) => setPrimaryKeyInput(e.target.value)}
-              className="flex-1 w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-            />
+            <Field htmlFor="primary-gemini-key" label="Primary Gemini API Key" hideLabel className="flex-1 w-full">
+              <Input
+                id="primary-gemini-key"
+                type="password"
+                placeholder="AIzaSy... (Leave blank to use pre-configured internal server engine)"
+                value={primaryKeyInput}
+                onChange={(e) => setPrimaryKeyInput(e.target.value)}
+              />
+            </Field>
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="md"
                 onClick={handleSavePrimaryKey}
-                className="flex-1 sm:flex-none rounded-xl bg-orange-500 hover:bg-orange-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-md cursor-pointer transition-all"
+                className="flex-1 sm:flex-none"
               >
                 Save
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                size="md"
                 onClick={() => testApiKey(primaryKeyInput, 'primary')}
                 disabled={testingKeyIndex === 'primary'}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-300 cursor-pointer"
+                leftIcon={<RefreshCw className={`h-3 w-3 ${testingKeyIndex === 'primary' ? 'animate-spin' : ''}`} />}
               >
-                <RefreshCw className={`h-3 w-3 ${testingKeyIndex === 'primary' ? 'animate-spin' : ''}`} />
                 <span>Test</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -366,41 +377,47 @@ export function AccountsSection() {
                   </div>
 
                   <div className="flex items-center gap-1 self-end sm:self-center">
-                    <button
+                    <IconButton
                       type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Move key ${item.label} up`}
+                      tooltip="Move up"
                       onClick={() => actions.reorderFallbackKey(index, index - 1)}
                       disabled={index === 0}
-                      className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
-                      title="Move up"
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </button>
-                    <button
+                      icon={<ArrowUp className="h-3.5 w-3.5" />}
+                    />
+                    <IconButton
                       type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Move key ${item.label} down`}
+                      tooltip="Move down"
                       onClick={() => actions.reorderFallbackKey(index, index + 1)}
                       disabled={index === apiKeyConfig.fallbackKeys.length - 1}
-                      className="p-1.5 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
-                      title="Move down"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </button>
-                    <button
+                      icon={<ArrowDown className="h-3.5 w-3.5" />}
+                    />
+                    <IconButton
                       type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Test key ${item.label}`}
+                      tooltip="Test key"
                       onClick={() => testApiKey(item.key, index)}
                       disabled={testingKeyIndex === index}
-                      className="p-1.5 text-slate-400 hover:text-cyan-400 cursor-pointer"
-                      title="Test key"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${testingKeyIndex === index ? 'animate-spin' : ''}`} />
-                    </button>
-                    <button
+                      className="hover:text-cyan-400"
+                      icon={<RefreshCw className={`h-3.5 w-3.5 ${testingKeyIndex === index ? 'animate-spin' : ''}`} />}
+                    />
+                    <IconButton
                       type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Remove key ${item.label}`}
+                      tooltip="Remove key"
                       onClick={() => actions.removeFallbackApiKey(item.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
-                      title="Remove key"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      className="hover:text-rose-400"
+                      icon={<Trash2 className="h-3.5 w-3.5" />}
+                    />
                   </div>
                 </div>
               ))}
@@ -409,28 +426,34 @@ export function AccountsSection() {
 
           {/* Add Fallback Form */}
           <form onSubmit={handleAddFallbackKey} className="flex flex-col sm:flex-row gap-2 pt-1">
-            <input
-              type="text"
-              placeholder="Label (e.g. Project Beta Key)"
-              value={newFallbackLabelInput}
-              onChange={(e) => setNewFallbackLabelInput(e.target.value)}
-              className="sm:w-1/3 rounded-xl bg-slate-950 border border-slate-800 p-2 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-            />
-            <input
-              type="password"
-              placeholder="AIzaSy... Gemini API Key"
-              value={newFallbackKeyInput}
-              onChange={(e) => setNewFallbackKeyInput(e.target.value)}
-              className="flex-1 rounded-xl bg-slate-950 border border-slate-800 p-2 text-xs text-white placeholder-slate-600 focus:border-orange-500 focus:outline-none"
-            />
-            <button
+            <Field htmlFor="fallback-key-label" label="Fallback Key Label" hideLabel className="sm:w-1/3">
+              <Input
+                id="fallback-key-label"
+                type="text"
+                placeholder="Label (e.g. Project Beta Key)"
+                value={newFallbackLabelInput}
+                onChange={(e) => setNewFallbackLabelInput(e.target.value)}
+              />
+            </Field>
+            <Field htmlFor="fallback-key-secret" label="Fallback Gemini API Key" hideLabel className="flex-1">
+              <Input
+                id="fallback-key-secret"
+                type="password"
+                placeholder="AIzaSy... Gemini API Key"
+                value={newFallbackKeyInput}
+                onChange={(e) => setNewFallbackKeyInput(e.target.value)}
+              />
+            </Field>
+            <Button
               type="submit"
+              variant="secondary"
+              size="md"
               disabled={!newFallbackKeyInput.trim()}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-all shadow-md"
+              leftIcon={<Plus className="h-3.5 w-3.5" />}
+              className="bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-500/40"
             >
-              <Plus className="h-3.5 w-3.5" />
               <span>Add Key</span>
-            </button>
+            </Button>
           </form>
         </div>
       </div>
@@ -443,25 +466,27 @@ export function AccountsSection() {
         description="Are you sure you want to delete all stored API keys? This action cannot be undone."
       >
         <div className="flex items-center justify-end gap-2 pt-4">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setShowClearKeysModal(false)}
-            className="rounded-xl px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="dangerSolid"
+            size="sm"
             onClick={() => {
               actions.clearAllApiKeys();
               setPrimaryKeyInput('');
               setShowClearKeysModal(false);
               notify.success('Keys Cleared', 'All stored API keys have been removed.');
             }}
-            className="rounded-xl bg-rose-500 hover:bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition-all cursor-pointer"
           >
             Delete All
-          </button>
+          </Button>
         </div>
       </Dialog>
     </div>

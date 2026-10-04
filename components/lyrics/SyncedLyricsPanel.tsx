@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { searchLrclibWithArtistVerification, computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { subscribeCurrentTime, getCurrentTime } from '@/lib/store/core';
+import { Button, IconButton } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import {
   Sparkles,
@@ -358,7 +359,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
             Synced Lyrics
           </h3>
           {currentOffsetMs !== 0 && (
-            <span className="rounded-md border border-orange-500/40 bg-orange-500/10 px-1.5 py-0.5 text-2xs font-mono font-bold text-orange-400">
+            <span className="rounded-lg border border-orange-500/40 bg-orange-500/10 px-1.5 py-0.5 text-2xs font-mono font-bold text-orange-400">
               {formattedOffsetSign}{currentOffsetSec}s
             </span>
           )}
@@ -366,57 +367,53 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
         <div className="flex items-center gap-1 sm:gap-1.5">
           {/* Typography Size Toggle */}
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="secondary"
             onClick={handleFontSizeCycle}
             title={`Font size: ${fontSize.toUpperCase()} (Click to toggle)`}
-            className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 transition-colors"
+            leftIcon={<Type className="h-3 w-3 text-orange-400" />}
           >
-            <Type className="h-3 w-3 text-orange-400" />
             <span className="hidden sm:inline capitalize">{fontSize}</span>
-          </button>
+          </Button>
 
           {/* Focus Vocal Toggle */}
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant={focusVocalMode ? 'purple' : 'secondary'}
             onClick={toggleFocusVocalMode}
             title={focusVocalMode ? 'Disable Focus Vocal mode' : 'Enable Apple Music style Focus Vocal typography'}
-            className={`flex items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 py-1 text-[11px] font-semibold transition-all ${
-              focusVocalMode
-                ? 'border-purple-500/60 bg-purple-500/20 text-purple-300 shadow-sm shadow-purple-500/20'
-                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
-            }`}
+            leftIcon={<Eye className="h-3 w-3" />}
           >
-            <Eye className="h-3 w-3" />
             <span className="hidden sm:inline">Focus</span>
-          </button>
+          </Button>
 
           {lyrics.length > 0 && (
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant={showSyncControls ? 'soft' : 'secondary'}
               onClick={() => setShowSyncControls((prev) => !prev)}
               title="Toggle Karaoke Sync Nudge Calibration"
-              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all ${
-                showSyncControls
-                  ? 'border-orange-500/60 bg-orange-500/20 text-orange-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
-              }`}
+              leftIcon={<SlidersHorizontal className="h-3 w-3" />}
+              rightIcon={showSyncControls ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
             >
-              <SlidersHorizontal className="h-3 w-3" />
               <span>Nudge</span>
-              {showSyncControls ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="soft"
             onClick={handleFetchLyrics}
             title="Open Smart Song Assistant (LRCLIB & AI Synced Karaoke)"
-            className="flex items-center gap-1 rounded-lg border border-orange-500/40 bg-orange-500/10 px-2 py-1 text-[11px] font-semibold text-orange-400 hover:bg-orange-500/20 transition-all"
+            leftIcon={<Sparkles className="h-3 w-3" />}
           >
-            <Sparkles className="h-3 w-3" />
             <span className="hidden sm:inline">Smart Assistant</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -435,68 +432,81 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
           <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
             <div className="flex items-center gap-1">
-              <button
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => handleNudge(-1000)}
-                className="rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-mono font-bold text-slate-300 transition-colors"
+                className="font-mono"
                 title="Shift lyrics 1.0s earlier"
               >
                 -1.0s
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => handleNudge(-500)}
-                className="rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-mono font-bold text-slate-300 transition-colors"
+                className="font-mono"
                 title="Shift lyrics 0.5s earlier"
               >
                 -0.5s
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => handleNudge(-100)}
-                className="rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-mono font-bold text-slate-300 transition-colors"
+                className="font-mono"
                 title="Shift lyrics 0.1s earlier"
               >
                 -0.1s
-              </button>
+              </Button>
             </div>
 
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="secondary"
               onClick={handleResetNudge}
               disabled={currentOffsetMs === 0}
-              className="flex items-center gap-1 rounded-lg border border-slate-700/60 bg-slate-800/60 hover:bg-slate-800 disabled:opacity-40 text-slate-300 px-2.5 py-1 text-[11px] font-bold transition-all"
               title="Reset offset back to 0.0s"
+              leftIcon={<RotateCcw className="h-3 w-3 text-orange-400" />}
             >
-              <RotateCcw className="h-3 w-3 text-orange-400" />
               <span>Reset</span>
-            </button>
+            </Button>
 
             <div className="flex items-center gap-1">
-              <button
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => handleNudge(100)}
-                className="rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-mono font-bold text-slate-300 transition-colors"
+                className="font-mono"
                 title="Shift lyrics 0.1s later"
               >
                 +0.1s
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => handleNudge(500)}
-                className="rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-mono font-bold text-slate-300 transition-colors"
+                className="font-mono"
                 title="Shift lyrics 0.5s later"
               >
                 +0.5s
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={() => handleNudge(1000)}
-                className="rounded-lg border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-2 py-1 text-[11px] font-mono font-bold text-slate-300 transition-colors"
+                className="font-mono"
                 title="Shift lyrics 1.0s later"
               >
                 +1.0s
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -510,36 +520,40 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
               <FileText className="h-4 w-4 text-orange-400" />
               <span>Paste LRC Timed Lyrics</span>
             </span>
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Close manual LRC input"
               onClick={() => setShowManualLrcInput(false)}
-              className="p-1 rounded text-slate-500 hover:text-white"
             >
               <X className="h-4 w-4" />
-            </button>
+            </IconButton>
           </div>
           <textarea
             value={pastedLrcText}
             onChange={(e) => setPastedLrcText(e.target.value)}
             placeholder="[00:12.50] First synchronized lyric line&#10;[00:16.80] Second synchronized line..."
-            className="w-full h-24 rounded-xl border border-slate-800 bg-slate-900/80 p-2 text-xs font-mono text-slate-200 placeholder-slate-600 outline-none focus:border-orange-500/70"
+            className="focus-ring w-full h-24 rounded-xl border border-slate-800 bg-slate-900/80 p-2 text-xs font-mono text-slate-200 placeholder-slate-600 outline-none focus:border-orange-500/70"
           />
           <div className="flex justify-end gap-2">
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onClick={() => setShowManualLrcInput(false)}
-              className="px-3 py-1 text-xs text-slate-400 hover:text-white"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="xs"
+              variant="primary"
               onClick={handleSavePastedLrc}
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 px-3 py-1 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:brightness-110"
+              leftIcon={<Save className="h-3.5 w-3.5" />}
             >
-              <Save className="h-3.5 w-3.5" />
               <span>Apply Lyrics</span>
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -622,25 +636,28 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
                     <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                       {/* Copy Line Action */}
-                      <button
+                      <IconButton
                         type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Copy this lyric line"
                         onClick={(e) => handleCopyLine(e, line.text, idx)}
                         title="Copy this lyric line"
-                        className="p-1 rounded text-slate-400 hover:text-orange-400 hover:bg-slate-800 transition-colors"
                       >
                         {isCopied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                      </button>
+                      </IconButton>
 
                       {/* Snap/Align Line */}
-                      <button
+                      <Button
                         type="button"
+                        size="xs"
+                        variant="danger"
                         onClick={(e) => handleAlignLine(e, idx)}
                         title="Snap & Align this line to current audio position"
-                        className="flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-1.5 py-0.5 text-2xs font-bold text-rose-300 transition-colors"
+                        leftIcon={<Target className="h-3 w-3 text-rose-400" />}
                       >
-                        <Target className="h-3 w-3 text-rose-400" />
                         <span className="hidden sm:inline">Sync</span>
-                      </button>
+                      </Button>
 
                       <span className="text-2xs font-mono text-slate-500 hidden sm:inline">
                         {Math.floor(line.timeMs / 60000)}:
@@ -672,23 +689,25 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
           <div className="flex flex-col items-center justify-center h-48 text-center space-y-3.5">
             <p className="text-xs text-slate-400 font-medium">No synchronized lyrics loaded for this track.</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
+              <Button
                 type="button"
+                size="sm"
+                variant="primary"
                 onClick={handleFetchLyrics}
                 aria-label="Use Smart Assistant to generate synchronized lyrics"
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
+                leftIcon={<Sparkles className="h-3.5 w-3.5" />}
               >
-                <Sparkles className="h-3.5 w-3.5" />
                 <span>✨ Smart Assistant (Sync Lyrics)</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
+                variant="secondary"
                 onClick={() => setShowManualLrcInput((prev) => !prev)}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors"
+                leftIcon={<FileText className="h-3.5 w-3.5 text-orange-400" />}
               >
-                <FileText className="h-3.5 w-3.5 text-orange-400" />
                 <span>Paste LRC</span>
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -697,14 +716,16 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
       {/* Floating Apple Music / Spotify Style "Resume Auto-Scroll" Pill */}
       {isAutoScrollPaused && lyrics.length > 0 && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="primary"
             onClick={resumeAutoScroll}
-            className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white font-extrabold text-xs px-4 py-1.5 shadow-2xl shadow-orange-500/50 hover:brightness-110 active:scale-95 transition-all border border-orange-400/40"
+            className="rounded-full shadow-2xl"
+            leftIcon={<ArrowDown className="h-3.5 w-3.5 animate-bounce" />}
           >
-            <ArrowDown className="h-3.5 w-3.5 animate-bounce" />
             <span>Resume Auto-Scroll</span>
-          </button>
+          </Button>
         </div>
       )}
     </div>

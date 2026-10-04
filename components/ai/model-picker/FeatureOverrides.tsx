@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { GeminiFeatureId } from '@/types/audio';
+import { Switch, Select, Input, IconButton } from '@/components/ui';
 import { ChevronDown, ChevronUp, Sliders, Check } from 'lucide-react';
 
 interface FeatureOverridesProps {
@@ -37,7 +38,7 @@ export function FeatureOverrides({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-between w-full text-left cursor-pointer"
+        className="focus-ring hit-44 flex items-center justify-between w-full text-left cursor-pointer rounded-xl"
       >
         <div>
           <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
@@ -78,25 +79,26 @@ export function FeatureOverrides({
                 </div>
 
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-400 hover:text-slate-200 select-none">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 select-none">
+                    <Switch
+                      size="sm"
                       checked={!hasOverride}
-                      onChange={(e) => {
-                        if (e.target.checked) {
+                      aria-label={`Use default model for ${f.label}`}
+                      onCheckedChange={(checked) => {
+                        if (checked) {
                           onChangeOverride(f.id, null);
                         } else {
                           onChangeOverride(f.id, defaultModel);
                         }
                       }}
-                      className="w-3.5 h-3.5 rounded accent-orange-500 cursor-pointer"
                     />
-                    Use default
-                  </label>
+                    <span>Use default</span>
+                  </div>
 
                   {hasOverride && (
                     <div className="flex items-center gap-1.5">
-                      <select
+                      <Select
+                        aria-label={`Model override for ${f.label}`}
                         value={customFeature === f.id ? 'custom' : currentVal}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -108,7 +110,7 @@ export function FeatureOverrides({
                             onChangeOverride(f.id, val);
                           }
                         }}
-                        className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs font-mono text-orange-300 font-bold focus:outline-none focus:ring-1 focus:ring-orange-500"
+                        className="font-mono text-orange-300 font-bold"
                       >
                         {availableModels.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -116,29 +118,31 @@ export function FeatureOverrides({
                           </option>
                         ))}
                         <option value="custom">Custom ID...</option>
-                      </select>
+                      </Select>
 
                       {customFeature === f.id && (
                         <div className="flex items-center gap-1">
-                          <input
+                          <Input
                             type="text"
                             value={customInput}
                             onChange={(e) => setCustomInput(e.target.value)}
                             placeholder="model-id"
-                            className="w-28 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                            aria-label="Custom model ID"
+                            className="w-28 font-mono"
                           />
-                          <button
+                          <IconButton
                             type="button"
+                            size="sm"
+                            variant="primary"
                             onClick={() => {
                               if (customInput.trim()) {
                                 onChangeOverride(f.id, customInput.trim());
                                 setCustomFeature(null);
                               }
                             }}
-                            className="p-1 rounded-lg bg-orange-500 text-slate-950 hover:brightness-110 cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                          </button>
+                            aria-label="Confirm custom model ID"
+                            icon={<Check className="w-3.5 h-3.5" />}
+                          />
                         </div>
                       )}
                     </div>

@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { parseModelId, freeTierHint } from '@/lib/ai/gemini/modelId';
 import { ModelPickerModal } from './ModelPickerModal';
 import { NewerModelBanner } from './NewerModelBanner';
+import { Button } from '@/components/ui';
 import {
   Sparkles,
   Sliders,
@@ -115,14 +116,16 @@ export function ModelSummaryCard() {
           </div>
 
           <div className="flex items-center gap-2 w-full md:w-auto flex-shrink-0">
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="md"
               onClick={() => setIsModalOpen(true)}
-              className="w-full md:w-auto min-h-[44px] px-6 py-2.5 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:brightness-110 text-slate-950 font-extrabold text-xs shadow-lg shadow-orange-500/20 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              leftIcon={<Sliders className="w-4 h-4" />}
+              className="w-full md:w-auto"
             >
-              <Sliders className="w-4 h-4" />
               Change Model
-            </button>
+            </Button>
           </div>
         </div>
       </div>

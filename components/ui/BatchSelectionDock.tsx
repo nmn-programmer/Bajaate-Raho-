@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Sheet } from './Sheet';
 import { Button } from './Button';
+import { IconButton } from './IconButton';
 import { uiTokens } from '@/lib/ui/tokens';
 
 export interface BatchSelectionDockProps {
@@ -101,14 +102,16 @@ export function BatchSelectionDock({
                 </div>
 
                 {onToggleSelectAll && (
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="ghost"
                     onClick={onToggleSelectAll}
                     aria-label={allSelected ? 'Deselect all tracks' : 'Select all tracks'}
-                    className="text-[11px] font-bold text-slate-400 hover:text-white underline decoration-slate-600 transition-colors cursor-pointer px-1 py-1 shrink-0"
+                    className="underline decoration-slate-600 shrink-0"
                   >
                     {allSelected ? 'Deselect' : 'All'}
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -119,7 +122,7 @@ export function BatchSelectionDock({
                     type="button"
                     onClick={onPlay}
                     aria-label={`Play ${selectedCount} selected tracks`}
-                    className="flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-orange-500 text-slate-950 font-bold active:scale-95 transition-all cursor-pointer"
+                    className="focus-ring hit-44 flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-orange-500 text-slate-950 font-bold active:scale-95 transition-all cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     <span className="text-2xs font-extrabold mt-0.5 leading-none">Play</span>
@@ -131,7 +134,7 @@ export function BatchSelectionDock({
                     type="button"
                     onClick={onEnqueue}
                     aria-label="Queue selected tracks"
-                    className="flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-slate-800 text-slate-200 hover:text-white active:scale-95 transition-all cursor-pointer"
+                    className="focus-ring hit-44 flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-slate-800 text-slate-200 hover:text-white active:scale-95 transition-all cursor-pointer"
                   >
                     <ListPlus className="h-4 w-4 text-orange-400" aria-hidden="true" />
                     <span className="text-2xs font-semibold mt-0.5 leading-none">Queue</span>
@@ -143,7 +146,7 @@ export function BatchSelectionDock({
                     type="button"
                     onClick={onAddToPlaylist}
                     aria-label="Add selected tracks to playlist"
-                    className="hidden min-[420px]:flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-slate-800 text-slate-200 hover:text-white active:scale-95 transition-all cursor-pointer"
+                    className="focus-ring hit-44 hidden min-[420px]:flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-slate-800 text-slate-200 hover:text-white active:scale-95 transition-all cursor-pointer"
                   >
                     <FolderPlus className="h-4 w-4 text-amber-400" aria-hidden="true" />
                     <span className="text-2xs font-semibold mt-0.5 leading-none">Playlist</span>
@@ -154,21 +157,22 @@ export function BatchSelectionDock({
                   type="button"
                   onClick={() => setIsMoreSheetOpen(true)}
                   aria-label="More batch actions"
-                  className="flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white active:scale-95 transition-all cursor-pointer"
+                  className="focus-ring hit-44 flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white active:scale-95 transition-all cursor-pointer"
                 >
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   <span className="text-2xs font-semibold mt-0.5 leading-none">More</span>
                 </button>
 
-                <button
+                <IconButton
                   type="button"
+                  size="md"
+                  variant="secondary"
                   onClick={onClearSelection}
                   aria-label="Clear selection (Escape)"
                   title="Clear selection (Escape)"
-                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800/60 text-slate-400 hover:text-white transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+                </IconButton>
               </div>
 
               {/* Desktop (≥ 640px): Inline buttons */}
@@ -271,15 +275,17 @@ export function BatchSelectionDock({
                 )}
 
                 {/* Clear selection 44×44px button */}
-                <button
+                <IconButton
                   type="button"
+                  size="md"
+                  variant="secondary"
                   onClick={onClearSelection}
                   aria-label="Clear selection (Escape)"
                   title="Clear selection (Escape)"
-                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer ml-1"
+                  className="ml-1"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+                </IconButton>
               </div>
             </div>
           </motion.div>
@@ -298,88 +304,100 @@ export function BatchSelectionDock({
       >
         <div className="space-y-2 py-2">
           {onAddToPlaylist && (
-            <button
+            <Button
               type="button"
+              size="md"
+              variant="secondary"
               onClick={() => {
                 onAddToPlaylist();
                 setIsMoreSheetOpen(false);
               }}
-              className="flex w-full items-center gap-3 px-4 py-3 rounded-2xl bg-slate-950/60 hover:bg-slate-800/80 text-amber-400 font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full justify-start text-amber-400"
+              leftIcon={<FolderPlus className="h-5 w-5" aria-hidden="true" />}
             >
-              <FolderPlus className="h-5 w-5" aria-hidden="true" />
               <span>Add to Playlist</span>
-            </button>
+            </Button>
           )}
 
           {onSaveOffline && (
-            <button
+            <Button
               type="button"
+              size="md"
+              variant="secondary"
               onClick={() => {
                 onSaveOffline();
                 setIsMoreSheetOpen(false);
               }}
-              className="flex w-full items-center gap-3 px-4 py-3 rounded-2xl bg-slate-950/60 hover:bg-slate-800/80 text-emerald-400 font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full justify-start text-emerald-400"
+              leftIcon={<Download className="h-5 w-5" aria-hidden="true" />}
             >
-              <Download className="h-5 w-5" aria-hidden="true" />
               <span>Save to Offline Vault</span>
-            </button>
+            </Button>
           )}
 
           {onCreatePlaylist && (
-            <button
+            <Button
               type="button"
+              size="md"
+              variant="secondary"
               onClick={() => {
                 onCreatePlaylist();
                 setIsMoreSheetOpen(false);
               }}
-              className="flex w-full items-center gap-3 px-4 py-3 rounded-2xl bg-slate-950/60 hover:bg-slate-800/80 text-purple-300 font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full justify-start text-purple-300"
+              leftIcon={<Plus className="h-5 w-5" aria-hidden="true" />}
             >
-              <Plus className="h-5 w-5" aria-hidden="true" />
               <span>Create New Playlist</span>
-            </button>
+            </Button>
           )}
 
           {onTag && (
-            <button
+            <Button
               type="button"
+              size="md"
+              variant="secondary"
               onClick={() => {
                 onTag();
                 setIsMoreSheetOpen(false);
               }}
-              className="flex w-full items-center gap-3 px-4 py-3 rounded-2xl bg-slate-950/60 hover:bg-slate-800/80 text-amber-300 font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full justify-start text-amber-300"
+              leftIcon={<Tag className="h-5 w-5" aria-hidden="true" />}
             >
-              <Tag className="h-5 w-5" aria-hidden="true" />
               <span>Batch Edit Tags & Metadata</span>
-            </button>
+            </Button>
           )}
 
           {customActions?.map((act) => (
-            <button
+            <Button
               key={act.label}
               type="button"
+              size="md"
+              variant="secondary"
               onClick={() => {
                 act.onClick();
                 setIsMoreSheetOpen(false);
               }}
-              className="flex w-full items-center gap-3 px-4 py-3 rounded-2xl bg-slate-950/60 hover:bg-slate-800/80 text-slate-200 font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full justify-start"
+              leftIcon={act.icon}
             >
-              {act.icon}
               <span>{act.label}</span>
-            </button>
+            </Button>
           ))}
 
           {/* Delete Action with Inline Confirmation inside the Sheet */}
           {onDelete && (
             <div className="pt-2 border-t border-slate-800/80">
               {!isConfirmingDelete ? (
-                <button
+                <Button
                   type="button"
+                  size="md"
+                  variant="danger"
                   onClick={() => setIsConfirmingDelete(true)}
-                  className="flex w-full items-center gap-3 px-4 py-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-semibold text-sm transition-colors cursor-pointer"
+                  className="w-full justify-start"
+                  leftIcon={<Trash2 className="h-5 w-5" aria-hidden="true" />}
                 >
-                  <Trash2 className="h-5 w-5" aria-hidden="true" />
                   <span>Delete {selectedCount} Tracks...</span>
-                </button>
+                </Button>
               ) : (
                 <div className="p-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 space-y-3">
                   <div className="flex items-center gap-2 text-rose-400">

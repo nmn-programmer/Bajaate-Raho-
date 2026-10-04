@@ -202,7 +202,7 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
 
     // Trigger item entering choreography for the scene's duration
     setIsEntering(true);
-    const enterDurationMs = isCrossfade ? 160 : Math.round((scene?.enterMs || 360) / speed);
+    const enterDurationMs = isCrossfade ? 120 : Math.round((scene?.enterMs || 240) / speed);
     setTimeout(() => {
       setIsEntering(false);
     }, enterDurationMs);
@@ -272,7 +272,7 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
   return (
     <StageContext.Provider value={{ beginChoreography, isEntering }}>
       <AnimatePresence
-        mode="wait"
+        mode="popLayout"
         initial={false}
         onExitComplete={() => {
           resetScroll();

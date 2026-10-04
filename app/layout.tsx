@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { ServiceWorkerListener } from '@/components/ServiceWorkerListener';
+import { MotionEnvironmentProvider } from '@/lib/motion/MotionEnvironment';
 import { AppToaster } from '@/components/ui/AppToaster';
 import { INLINE_THEME_BOOTSTRAP_SCRIPT } from '@/lib/audio/themeStorage';
 import './globals.css';
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   other: {
     'msapplication-TileImage': '/icon-512.png',
-    'msapplication-TileColor': '#f97316',
+    'msapplication-TileColor': 'var(--accent, #f97316)',
   },
   openGraph: {
     title: 'Bajaate Raho! - AI Web Audio Player & Remote Library',
@@ -49,7 +50,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f97316',
+  themeColor: 'var(--accent, #f97316)',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -96,8 +97,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: INLINE_THEME_BOOTSTRAP_SCRIPT }}
         />
         <ServiceWorkerListener />
-        {children}
-        <AppToaster />
+        <MotionEnvironmentProvider>
+          {children}
+          <AppToaster />
+        </MotionEnvironmentProvider>
       </body>
     </html>
   );

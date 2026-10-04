@@ -73,6 +73,8 @@ export function useCurrentTime(): number {
   return useSyncExternalStore(subscribeCurrentTime, getCurrentTime, getCurrentTime);
 }
 
+export const usePlaybackTime = useCurrentTime;
+
 // Selector-based React hook to access state slice
 export function usePlayerStore<T = PlayerState>(
   selector?: (state: PlayerState) => T,

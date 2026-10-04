@@ -519,58 +519,15 @@ export function updateState(updater: Partial<PlayerState> | ((prev: PlayerState)
   emitChange();
 }
 
+import {
+  precacheUpcomingTrack,
+  cancelPrecache,
+  preCacheUpcomingTracks as precacheUpcomingTracksImpl,
+} from '@/lib/audio/precache';
+
+export { precacheUpcomingTrack, cancelPrecache };
 export function preCacheUpcomingTracks(currentTrack: Track, queue: Track[]) {
-  if (typeof window === 'undefined') return;
-  const currIdx = queue.findIndex((t) => t.id === currentTrack.id);
-  if (currIdx === -1) return;
-
-  const upcomingTracks: Track[] = [];
-  for (let offset = 1; offset <= 2; offset++) {
-    const nextIdx = (currIdx + offset) % queue.length;
-    const candidate = queue[nextIdx];
-    if (
-      candidate &&
-      candidate.url &&
-      !candidate.source?.includes('youtube') &&
-      !candidate.youtubeId &&
-      !globalState.cachedOfflineTrackIds.includes(candidate.id)
-    ) {
-      upcomingTracks.push(candidate);
-    }
-  }
-
-  if (upcomingTracks.length === 0) return;
-
-  const runCaching = () => {
-    upcomingTracks.forEach(async (t) => {
-      try {
-        const streamUrl = (t.source === 'youtube' || t.youtubeId) && (!t.url || !t.url.startsWith('blob:'))
-          ? `/api/youtube/stream?v=${t.youtubeId || t.id.replace('yt_', '')}`
-          : t.url;
-        if (!streamUrl) return;
-        const res = await fetch(streamUrl);
-        if (!res.ok) return;
-        const blob = await res.blob();
-        if (blob.size < 50000 || blob.type.startsWith('text/') || blob.type.includes('html') || blob.type.includes('json')) return;
-        await audioStorage.cacheTrackAudio(t.id, blob);
-        const updatedTrack = { ...t, isOfflineCached: true };
-        await audioStorage.updateTrack(updatedTrack);
-        const cachedIds = await audioStorage.getCachedTrackIds();
-        updateState((prev) => ({
-          tracks: prev.tracks.map((tr) => (tr.id === t.id ? updatedTrack : tr)),
-          cachedOfflineTrackIds: cachedIds,
-        }));
-      } catch {
-        // Silent background fallback
-      }
-    });
-  };
-
-  if ('requestIdleCallback' in window) {
-    (window as any).requestIdleCallback(runCaching, { timeout: 4000 });
-  } else {
-    setTimeout(runCaching, 2000);
-  }
+  precacheUpcomingTracksImpl(currentTrack, queue);
 }
 
 // Global reference for actions so slices can cross-invoke without circular dependency bottlenecks
@@ -588,7 +545,7 @@ export function setIsRehydratingStorage(val: boolean) {
 }
 
 let lastBgTimeEmit = 0;
-let hasPrebufferedUpcomingTrack = false;
+let hasPrecachedUpcomingTrack = false;
 
 export function getGlobalAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
@@ -659,6 +616,8 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     });
 
     globalAudioElement.addEventListener('seeking', () => {
+      cancelPrecache();
+      hasPrecachedUpcomingTrack = false;
       if (globalState.isPlaying) {
         updateState({ isBuffering: true });
       }
@@ -731,19 +690,10 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         });
       }
 
-      // Automated next-track pre-buffering when track reaches 90% threshold
-      if (dur > 10 && curTime / dur >= 0.90 && !hasPrebufferedUpcomingTrack) {
-        hasPrebufferedUpcomingTrack = true;
-        const qTrack = globalState.currentTrack;
-        const queue = globalState.queue;
-        if (qTrack && queue.length > 1) {
-          const currIdx = queue.findIndex((t) => t.id === qTrack.id);
-          const nextIdx = currIdx + 1 < queue.length ? currIdx + 1 : 0;
-          const nextTrack = queue[nextIdx];
-          if (nextTrack && nextTrack.url && nextTrack.source !== 'youtube' && !nextTrack.youtubeId) {
-            audioEngine.preBufferTrack(nextTrack.url);
-          }
-        }
+      // Automated next-track smart precaching when track reaches 60% threshold (P14c)
+      if (dur > 10 && curTime / dur >= 0.60 && !hasPrecachedUpcomingTrack) {
+        hasPrecachedUpcomingTrack = true;
+        precacheUpcomingTrack(globalState.currentTrack, globalState.queue).catch(silentCatch);
       }
 
       // Throttle session save to IndexedDB every 3 seconds while playing
@@ -761,7 +711,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
     globalAudioElement.addEventListener('play', () => {
       consecutiveErrorCount = 0;
-      hasPrebufferedUpcomingTrack = false;
+      hasPrecachedUpcomingTrack = false;
       mediaSessionManager.updateMetadata(globalState.currentTrack, true);
       updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     });

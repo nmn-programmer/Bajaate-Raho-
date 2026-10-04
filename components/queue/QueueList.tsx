@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { Track } from '@/types/audio';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SortableList } from '@/components/ui/sortable/SortableList';
+import { EmptyState, Button } from '@/components/ui';
 import { QueueRow } from './QueueRow';
 import {
   ListMusic,
@@ -103,26 +104,25 @@ export function QueueList({
 
   if (queue.length === 0 && !currentTrack) {
     return (
-      <div className={`flex flex-col items-center justify-center text-center p-6 space-y-4 my-auto h-full ${className}`}>
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400">
-          <ListMusic className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <div className="max-w-xs">
-          <h3 className="text-sm font-bold text-slate-200">Queue is empty</h3>
-          <p className="text-2xs text-slate-400 mt-1 leading-relaxed">
-            Play any song from your library or queue tracks to curate your upcoming listening session.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            actions.setActiveTab('library');
-            if (onClose) onClose();
-          }}
-          className="rounded-xl border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 px-4 py-2 text-xs font-bold text-orange-400 active:scale-95 transition-all cursor-pointer"
-        >
-          Browse Library
-        </button>
+      <div className={`flex flex-col items-center justify-center p-4 my-auto h-full ${className}`}>
+        <EmptyState
+          compact
+          icon={<ListMusic className="h-6 w-6" />}
+          title="Queue is empty"
+          description="Play any song from your library or queue tracks to curate your upcoming listening session."
+          action={
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => {
+                actions.setActiveTab('library');
+                if (onClose) onClose();
+              }}
+            >
+              Browse Library
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -151,57 +151,58 @@ export function QueueList({
 
         {/* Action Toolbar */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="secondary"
             onClick={() => actions.shuffleUpcoming()}
             disabled={upcomingTracks.length <= 1}
             aria-label="Shuffle upcoming tracks"
             title="Shuffle upcoming tracks (Fisher-Yates)"
-            className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 py-1.5 text-2xs font-semibold text-slate-200 hover:text-white hover:border-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            leftIcon={<Shuffle className="h-3 w-3 text-orange-400 shrink-0" aria-hidden="true" />}
           >
-            <Shuffle className="h-3 w-3 text-orange-400 shrink-0" aria-hidden="true" />
-            <span>Shuffle</span>
-          </button>
+            Shuffle
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="secondary"
             onClick={() => actions.clearUpcoming()}
             disabled={upcomingTracks.length === 0}
             aria-label="Clear upcoming tracks"
             title="Clear upcoming queue"
-            className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 py-1.5 text-2xs font-semibold text-slate-300 hover:text-rose-400 hover:border-rose-900/50 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            leftIcon={<Trash2 className="h-3 w-3 text-rose-400 shrink-0" aria-hidden="true" />}
           >
-            <Trash2 className="h-3 w-3 text-rose-400 shrink-0" aria-hidden="true" />
-            <span>Clear</span>
-          </button>
+            Clear
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="secondary"
             onClick={handleSaveQueueAsPlaylist}
             disabled={queue.length === 0}
             aria-label="Save queue as playlist"
             title="Save queue as a new playlist"
-            className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 py-1.5 text-2xs font-semibold text-slate-200 hover:text-amber-400 hover:border-amber-900/50 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            leftIcon={<FolderPlus className="h-3 w-3 text-amber-400 shrink-0" aria-hidden="true" />}
           >
-            <FolderPlus className="h-3 w-3 text-amber-400 shrink-0" aria-hidden="true" />
-            <span>Save</span>
-          </button>
+            Save
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant={isEndlessRadioEnabled ? 'soft' : 'secondary'}
             onClick={() => actions.toggleEndlessRadio()}
             aria-label={`Toggle Endless Radio, currently ${isEndlessRadioEnabled ? 'enabled' : 'disabled'}`}
             aria-pressed={isEndlessRadioEnabled}
             title="Endless Radio automatically recommends similar songs when queue ends"
-            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-2xs font-bold transition-all cursor-pointer ml-auto ${
-              isEndlessRadioEnabled
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-300'
-            }`}
+            leftIcon={<Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} aria-hidden="true" />}
+            className="ml-auto"
           >
-            <Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} aria-hidden="true" />
-            <span>Radio</span>
-          </button>
+            Radio
+          </Button>
         </div>
       </div>
 
@@ -261,13 +262,16 @@ export function QueueList({
               )}
             />
           ) : (
-            <div className="p-3.5 rounded-xl border border-dashed border-slate-800/80 bg-slate-900/30 text-center">
-              <p className="text-2xs text-slate-400">
-                {isEndlessRadioEnabled
-                  ? 'Endless Radio is active — matching songs will stream automatically when the current track finishes.'
-                  : 'No upcoming tracks. Queue will end after the current song.'}
-              </p>
-            </div>
+            <EmptyState
+              compact
+              title={isEndlessRadioEnabled ? 'Endless Radio Active' : 'No upcoming tracks'}
+              description={
+                isEndlessRadioEnabled
+                  ? 'Matching songs will stream automatically when the current track finishes.'
+                  : 'Queue will end after the current song.'
+              }
+              className="py-4 px-3 rounded-xl"
+            />
           )}
         </div>
 
@@ -279,7 +283,7 @@ export function QueueList({
               onClick={() => setIsHistoryExpanded(!isHistoryExpanded)}
               aria-expanded={isHistoryExpanded}
               aria-label={`Toggle playback history, ${historyTracks.length} tracks`}
-              className="flex w-full items-center justify-between px-1 py-1 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+              className="focus-ring hit-44 flex w-full items-center justify-between px-1 py-1 rounded-lg text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
             >
               <span className="text-2xs font-extrabold uppercase tracking-wider">
                 Previously Played ({historyTracks.length})

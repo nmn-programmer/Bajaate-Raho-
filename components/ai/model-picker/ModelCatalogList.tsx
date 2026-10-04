@@ -7,6 +7,7 @@ import {
   freeTierHint,
   compareVersions,
 } from '@/lib/ai/gemini/modelId';
+import { Button, SearchInput } from '@/components/ui';
 import {
   RefreshCw,
   Search,
@@ -157,7 +158,7 @@ export function ModelCatalogList({
         role="radio"
         aria-checked={isSelected}
         onClick={() => onSelectModel(model.id)}
-        className={`w-full text-left p-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 min-h-[56px] cursor-pointer ${
+        className={`focus-ring hit-44 w-full text-left p-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 min-h-[56px] cursor-pointer ${
           isSelected
             ? 'bg-orange-500/15 border-orange-500/60 shadow-lg shadow-orange-500/10 ring-1 ring-orange-500/30'
             : 'bg-slate-900/60 hover:bg-slate-900 border-slate-800/80 hover:border-slate-700'
@@ -235,29 +236,28 @@ export function ModelCatalogList({
           </p>
         </div>
 
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant="secondary"
           onClick={handleRefresh}
           disabled={isRefreshing || !hasKey}
+          isLoading={isRefreshing}
           title={hasKey ? 'Refresh live models from Google AI Studio' : 'Add API key to refresh catalog'}
-          className="px-2.5 py-1.5 rounded-xl border border-border bg-card/60 hover:bg-card text-xs font-semibold text-muted-foreground hover:text-foreground transition-all flex items-center gap-1.5 disabled:opacity-50"
+          leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-primary' : ''}`} />
           <span className="hidden sm:inline">{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-        </button>
+        </Button>
       </div>
 
       {totalRows > 8 && (
-        <div className="relative">
-          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter models by ID or name..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-        </div>
+        <SearchInput
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          placeholder="Filter models by ID or name..."
+          aria-label="Filter models by ID or name"
+        />
       )}
 
       {/* Group: Flash (Standard) */}

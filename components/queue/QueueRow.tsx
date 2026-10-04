@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Track } from '@/types/audio';
-import { ArtworkImage } from '@/components/ui/ArtworkImage';
+import { ArtworkImage, IconButton } from '@/components/ui';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { GripVertical, MoreVertical, CornerDownRight, X } from 'lucide-react';
 
@@ -82,7 +82,7 @@ export function QueueRow({
             onClick={(e) => e.stopPropagation()}
             aria-label={`Reorder ${track.title}`}
             title="Drag or use Space/Arrows to reorder"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-orange-400 focus-visible:text-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 cursor-grab active:cursor-grabbing touch-none select-none transition-colors -ml-1"
+            className="focus-ring hit-44 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-orange-400 focus-visible:text-orange-400 cursor-grab active:cursor-grabbing touch-none select-none transition-colors -ml-1"
           >
             <GripVertical className="h-4 w-4 pointer-events-none" aria-hidden="true" />
           </button>
@@ -150,46 +150,46 @@ export function QueueRow({
 
         {/* Play Next quick button (only when not current) */}
         {!isCurrent && onPlayNext && (
-          <button
+          <IconButton
             type="button"
+            size="sm"
+            variant="ghost"
             onClick={(e) => {
               e.stopPropagation();
               onPlayNext(track);
             }}
             aria-label={`Play ${track.title} next`}
-            title="Play next"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-colors"
-          >
-            <CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+            tooltip="Play next"
+            icon={<CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
+          />
         )}
 
         {/* Remove from queue button (only when not current) */}
         {!isCurrent && onRemove && (
-          <button
+          <IconButton
             type="button"
+            size="sm"
+            variant="ghost"
             onClick={(e) => {
               e.stopPropagation();
               onRemove(track.id);
             }}
             aria-label={`Remove ${track.title} from queue`}
-            title="Remove from queue"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 transition-colors"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+            tooltip="Remove from queue"
+            icon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
+          />
         )}
 
         {/* Overflow Menu (⋯) button */}
-        <button
+        <IconButton
           type="button"
+          size="sm"
+          variant="ghost"
           onClick={handleContextMenu}
           aria-label={`More options for ${track.title}`}
-          title="More options"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition-colors"
-        >
-          <MoreVertical className="h-4 w-4" aria-hidden="true" />
-        </button>
+          tooltip="More options"
+          icon={<MoreVertical className="h-4 w-4" aria-hidden="true" />}
+        />
       </div>
     </div>
   );

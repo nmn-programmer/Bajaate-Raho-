@@ -19,6 +19,7 @@ import {
   getGlobalAudioElement,
   safePlayAudio,
   preCacheUpcomingTracks,
+  cancelPrecache,
   triggerHaptic,
   silentCatch,
   ensureSystemFavoritesPlaylist,
@@ -661,8 +662,8 @@ export const playbackActions = {
       }
     }
 
-    // Background pre-caching for next 2 tracks into IndexedDB during idle time
-    preCacheUpcomingTracks(track, targetQueue);
+    // Cancel any previous in-flight precache requests on track change (P14c)
+    cancelPrecache();
 
     const isLocalNative = isTauri() && Boolean(track.filePath);
     // YouTube iframe playback disabled to prevent external subframes and background processes

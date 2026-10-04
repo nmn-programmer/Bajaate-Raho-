@@ -3,7 +3,9 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { WaveformScrubber } from './WaveformScrubber';
+import { IconButton, Kbd } from '@/components/ui';
+import { SeekBar } from './SeekBar';
+import { VolumeSlider } from './VolumeSlider';
 import {
   Play,
   Pause,
@@ -67,7 +69,7 @@ export function CompactMiniDock() {
         {/* Subtle Accent Glow Ring */}
         <div
           className="pointer-events-none absolute -top-12 -left-12 h-36 w-36 rounded-full opacity-35 blur-2xl transition-all duration-700"
-          style={{ backgroundColor: 'var(--track-accent-color, #f97316)' }}
+          style={{ backgroundColor: 'var(--track-accent-color, var(--accent, #f97316))' }}
         />
 
         {/* Top Header Row: Status, Hi-Fi Badge & Window Controls */}
@@ -84,37 +86,43 @@ export function CompactMiniDock() {
 
           <div className="flex items-center gap-1">
             {/* Expand to Full-Screen Stage */}
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Expand to Full Stage"
               onClick={() => {
                 actions.toggleCompactMode(false);
                 actions.toggleFullPlayer(true);
               }}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               title="Expand to Full Stage (F)"
             >
               <Disc className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
 
             {/* Restore Full 3-Pane Workspace */}
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Restore Full Workspace"
               onClick={() => actions.toggleCompactMode(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               title="Restore Full Workspace (P)"
             >
               <Maximize2 className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
 
             {/* Exit Compact Mode */}
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Close Mini-Dock"
               onClick={() => actions.toggleCompactMode(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors"
               title="Close Mini-Dock"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           </div>
         </div>
 
@@ -150,37 +158,35 @@ export function CompactMiniDock() {
           </div>
 
           {/* Quick Favorite */}
-          <button
+          <IconButton
             type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={track.isFavorite ? 'Remove Favorite' : 'Add to Favorites'}
             onClick={() => actions.toggleFavorite(track.id)}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-rose-400 transition-colors shrink-0"
+            className="shrink-0"
             title={track.isFavorite ? 'Remove Favorite' : 'Add to Favorites'}
           >
             <Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
-          </button>
+          </IconButton>
         </div>
 
         {/* 48-bar Micro Waveform Scrubber */}
         <div className="relative z-10 my-2">
-          <WaveformScrubber
-            track={track}
-            duration={duration}
-            height={20}
-            barCount={48}
-            interactive={true}
-            showTimeTooltip={true}
-          />
+          <SeekBar duration={duration} variant="compact" />
         </div>
 
         {/* Bottom Transport Controls Bar */}
         <div className="relative z-10 flex items-center justify-between pt-1">
           {/* Left: Volume Popover */}
           <div className="relative flex items-center">
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={isMuted ? 'Unmute' : 'Mute'}
               onClick={() => actions.toggleMute()}
               onMouseEnter={() => setShowVolumeSlider(true)}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               title={isMuted ? 'Unmute' : 'Mute'}
             >
               {isMuted || volume === 0 ? (
@@ -188,7 +194,7 @@ export function CompactMiniDock() {
               ) : (
                 <Volume2 className="h-4 w-4" />
               )}
-            </button>
+            </IconButton>
 
             {/* Mini Volume Popover Slider */}
             <AnimatePresence>
@@ -200,18 +206,7 @@ export function CompactMiniDock() {
                   onMouseLeave={() => setShowVolumeSlider(false)}
                   className="absolute left-8 bottom-0 z-30 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/95 px-3 py-1.5 shadow-xl backdrop-blur-md"
                 >
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={isMuted ? 0 : volume}
-                    onChange={(e) => actions.setVolume(parseFloat(e.target.value))}
-                    className="h-1.5 w-20 cursor-pointer accent-orange-500"
-                  />
-                  <span className="text-2xs font-mono text-slate-300 w-6">
-                    {Math.round((isMuted ? 0 : volume) * 100)}%
-                  </span>
+                  <VolumeSlider size="sm" sliderClassName="w-20" showPercentage />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -219,19 +214,24 @@ export function CompactMiniDock() {
 
           {/* Center: Main Playback Controls */}
           <div className="flex items-center gap-2">
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Previous Track"
               onClick={() => actions.prevTrack()}
-              className="p-1.5 text-slate-300 hover:text-white transition-colors"
               title="Previous Track"
             >
               <SkipBack className="h-4 w-4" />
-            </button>
+            </IconButton>
 
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="primary"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
               onClick={() => actions.togglePlayPause()}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/30 hover:scale-105 active:scale-95 transition-all"
+              className="rounded-full"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -239,31 +239,33 @@ export function CompactMiniDock() {
               ) : (
                 <Play className="h-4 w-4 fill-current ml-0.5" />
               )}
-            </button>
+            </IconButton>
 
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Next Track"
               onClick={() => actions.nextTrack()}
-              className="p-1.5 text-slate-300 hover:text-white transition-colors"
               title="Next Track"
             >
               <SkipForward className="h-4 w-4" />
-            </button>
+            </IconButton>
           </div>
 
           {/* Right: Keyboard Hint & Smart Assistant */}
           <div className="flex items-center gap-1.5">
-            <button
+            <IconButton
               type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Song AI Assistant"
               onClick={() => actions.openSongAssistant(track)}
-              className="p-1.5 text-slate-400 hover:text-orange-400 transition-colors"
               title="Song AI Assistant"
             >
               <Sparkles className="h-3.5 w-3.5" />
-            </button>
-            <span className="hidden sm:inline rounded bg-slate-800/80 px-1.5 py-0.5 text-2xs font-mono font-bold text-slate-400">
-              P
-            </span>
+            </IconButton>
+            <Kbd className="hidden sm:inline-flex">P</Kbd>
           </div>
         </div>
       </motion.div>

@@ -8,6 +8,7 @@ import {
   freeTierHint,
 } from '@/lib/ai/gemini/modelId';
 import { useModelValidation } from './useModelValidation';
+import { Spinner, Switch, SegmentedControl, Select, Input, Button, IconButton } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import {
   Wand2,
@@ -141,45 +142,41 @@ export function ModelIdBuilder({
         {/* Family Selector */}
         <div>
           <label className="font-semibold text-slate-400 block mb-1.5">Model Family</label>
-          <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-            {(['flash-lite', 'flash', 'pro'] as ModelTier[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  setFamily(t);
-                  updateFromControls(t, major, noMinor ? null : minor, suffixType, customSuffix);
-                }}
-                className={`py-1.5 rounded-lg font-bold text-[11px] capitalize transition-all cursor-pointer ${
-                  family === t
-                    ? 'bg-orange-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                {t === 'flash-lite' ? 'Lite' : t}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            fullWidth
+            aria-label="Model Family"
+            value={family}
+            onChange={(t) => {
+              setFamily(t);
+              updateFromControls(t, major, noMinor ? null : minor, suffixType, customSuffix);
+            }}
+            options={[
+              { value: 'flash-lite', label: 'Lite' },
+              { value: 'flash', label: 'Flash' },
+              { value: 'pro', label: 'Pro' },
+            ]}
+          />
         </div>
 
         {/* Version Major.Minor Stepper */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="font-semibold text-slate-400">Version</label>
-            <label className="flex items-center gap-1 cursor-pointer text-2xs text-slate-400">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-1.5 text-2xs text-slate-400">
+              <Switch
+                size="sm"
                 checked={noMinor}
-                onChange={(e) => {
-                  setNoMinor(e.target.checked);
-                  const nextMin = e.target.checked ? null : 0;
+                aria-label="No minor version"
+                onCheckedChange={(checked) => {
+                  setNoMinor(checked);
+                  const nextMin = checked ? null : 0;
                   setMinor(nextMin);
                   updateFromControls(family, major, nextMin, suffixType, customSuffix);
                 }}
-                className="w-3 h-3 rounded accent-orange-500 cursor-pointer"
               />
-              No minor
-            </label>
+              <span>No minor</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -187,35 +184,38 @@ export function ModelIdBuilder({
             <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex-1">
               <button
                 type="button"
+                aria-label="Decrease major version"
                 onClick={() => {
                   const m = Math.max(1, major - 1);
                   setMajor(m);
                   updateFromControls(family, m, noMinor ? null : minor, suffixType, customSuffix);
                 }}
-                className="px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
+                className="focus-ring hit-44 px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
               >
                 -
               </button>
-              <input
+              <Input
                 type="number"
                 inputMode="numeric"
                 min={1}
+                aria-label="Major version"
                 value={major}
                 onChange={(e) => {
                   const m = Math.max(1, parseInt(e.target.value, 10) || 1);
                   setMajor(m);
                   updateFromControls(family, m, noMinor ? null : minor, suffixType, customSuffix);
                 }}
-                className="w-full text-center bg-transparent text-xs font-bold text-slate-100 focus:outline-none"
+                className="w-full text-center bg-transparent border-transparent px-1 py-1 text-xs font-bold text-slate-100"
               />
               <button
                 type="button"
+                aria-label="Increase major version"
                 onClick={() => {
                   const m = major + 1;
                   setMajor(m);
                   updateFromControls(family, m, noMinor ? null : minor, suffixType, customSuffix);
                 }}
-                className="px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
+                className="focus-ring hit-44 px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
               >
                 +
               </button>
@@ -228,35 +228,38 @@ export function ModelIdBuilder({
               <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex-1">
                 <button
                   type="button"
+                  aria-label="Decrease minor version"
                   onClick={() => {
                     const min = Math.max(0, (minor ?? 0) - 1);
                     setMinor(min);
                     updateFromControls(family, major, min, suffixType, customSuffix);
                   }}
-                  className="px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
+                  className="focus-ring hit-44 px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
                 >
                   -
                 </button>
-                <input
+                <Input
                   type="number"
                   inputMode="numeric"
                   min={0}
+                  aria-label="Minor version"
                   value={minor ?? 0}
                   onChange={(e) => {
                     const min = Math.max(0, parseInt(e.target.value, 10) || 0);
                     setMinor(min);
                     updateFromControls(family, major, min, suffixType, customSuffix);
                   }}
-                  className="w-full text-center bg-transparent text-xs font-bold text-slate-100 focus:outline-none"
+                  className="w-full text-center bg-transparent border-transparent px-1 py-1 text-xs font-bold text-slate-100"
                 />
                 <button
                   type="button"
+                  aria-label="Increase minor version"
                   onClick={() => {
                     const min = (minor ?? 0) + 1;
                     setMinor(min);
                     updateFromControls(family, major, min, suffixType, customSuffix);
                   }}
-                  className="px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
+                  className="focus-ring hit-44 px-2.5 py-1.5 hover:bg-slate-800 font-bold text-slate-400 hover:text-slate-100 cursor-pointer"
                 >
                   +
                 </button>
@@ -269,30 +272,32 @@ export function ModelIdBuilder({
         <div>
           <label className="font-semibold text-slate-400 block mb-1.5">Suffix</label>
           <div className="flex items-center gap-1.5">
-            <select
+            <Select
+              aria-label="Model suffix"
               value={suffixType}
               onChange={(e) => {
                 const st = e.target.value as any;
                 setSuffixType(st);
                 updateFromControls(family, major, noMinor ? null : minor, st, customSuffix);
               }}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500"
+              className="w-full"
             >
               <option value="none">Standard (None)</option>
               <option value="preview">Preview</option>
               <option value="custom">Custom...</option>
-            </select>
+            </Select>
 
             {suffixType === 'custom' && (
-              <input
+              <Input
                 type="text"
+                aria-label="Custom suffix"
                 value={customSuffix}
                 onChange={(e) => {
                   setCustomSuffix(e.target.value);
                   updateFromControls(family, major, noMinor ? null : minor, 'custom', e.target.value);
                 }}
                 placeholder="suffix"
-                className="w-24 rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none"
+                className="w-24"
               />
             )}
           </div>
@@ -318,33 +323,27 @@ export function ModelIdBuilder({
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="secondary"
             onClick={validateNow}
             disabled={status === 'checking' || !hasKey}
-            className="px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            isLoading={status === 'checking'}
+            leftIcon={<Sparkles className="w-3.5 h-3.5 text-orange-400" />}
           >
-            {status === 'checking' ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-orange-400" />
-                <span>Checking...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-3.5 h-3.5 text-orange-400" />
-                <span>Check Model</span>
-              </>
-            )}
-          </button>
+            {status === 'checking' ? 'Checking...' : 'Check Model'}
+          </Button>
 
-          <button
+          <IconButton
             type="button"
+            size="sm"
+            variant="secondary"
             onClick={handleCopy}
-            className="p-1.5 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-100 transition-all cursor-pointer"
-            title="Copy Model ID"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          </button>
+            aria-label="Copy Model ID"
+            tooltip="Copy Model ID"
+            icon={copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+          />
         </div>
       </div>
 
@@ -376,7 +375,7 @@ export function ModelIdBuilder({
         <button
           type="button"
           onClick={() => setIsRawOpen(!isRawOpen)}
-          className="flex items-center justify-between w-full text-[11px] font-semibold text-muted-foreground hover:text-foreground py-1"
+          className="focus-ring hit-44 flex items-center justify-between w-full text-[11px] font-semibold text-muted-foreground hover:text-foreground py-1 rounded-lg cursor-pointer"
         >
           <span>Advanced: Type raw Model ID directly</span>
           {isRawOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -384,12 +383,13 @@ export function ModelIdBuilder({
 
         {isRawOpen && (
           <div className="mt-2 space-y-2 animate-in slide-in-from-top-1 duration-200">
-            <input
+            <Input
               type="text"
+              aria-label="Raw Model ID"
               value={rawInput}
               onChange={handleRawChange}
               placeholder="e.g. gemini-3.9-flash"
-              className="w-full rounded-xl border border-border bg-background p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="font-mono"
             />
             {!rawParsed.valid && (
               <p className="text-[11px] text-destructive flex items-center gap-1">

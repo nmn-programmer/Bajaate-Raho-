@@ -14,6 +14,7 @@ import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 import { PlaylistEngineError, mapToPlaylistError } from '@/lib/ai/playlist/errors';
 import { AiKeyRequiredCard } from '@/components/ai/AiKeyRequiredCard';
 import { ModelPickerModal } from '@/components/ai/model-picker';
+import { Checkbox, Button, IconButton, Input, Select, Field } from '@/components/ui';
 import {
   DndContext,
   closestCenter,
@@ -103,12 +104,12 @@ function SortableTrackRow({
 
   const scoreBadgeColor =
     item.score >= 9
-      ? 'bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-emerald-500/10 text-emerald-300 border-emerald-400/50 shadow-sm shadow-emerald-500/20'
+      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
       : item.score >= 7
-      ? 'bg-gradient-to-r from-cyan-500/20 via-blue-500/20 to-indigo-500/10 text-cyan-300 border-cyan-400/50 shadow-sm shadow-cyan-500/20'
+      ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
       : item.score >= 5
-      ? 'bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-yellow-500/10 text-amber-300 border-amber-400/50 shadow-sm shadow-amber-500/20'
-      : 'bg-gradient-to-r from-rose-500/20 to-pink-500/20 text-rose-300 border-rose-400/50 shadow-sm shadow-rose-500/20';
+      ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+      : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
 
   return (
     <div
@@ -116,27 +117,27 @@ function SortableTrackRow({
       style={style}
       className={`group relative flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl border transition-all duration-200 ${
         isSelected
-          ? 'bg-gradient-to-r from-card/95 via-card/85 to-card/95 border-border/80 shadow-md shadow-black/20 hover:border-primary/50'
-          : 'bg-card/40 border-transparent opacity-60 hover:opacity-85'
-      } ${isPinned ? 'ring-1.5 ring-primary/60 border-primary/50 bg-primary/5' : ''}`}
+          ? 'bg-slate-900/80 border-slate-800 shadow-md shadow-black/20 hover:border-slate-700'
+          : 'bg-slate-950/40 border-transparent opacity-60 hover:opacity-85'
+      } ${isPinned ? 'ring-1 ring-orange-500/40 border-orange-500/30 bg-orange-500/5' : ''}`}
     >
       {/* Drag handle */}
       <button
         type="button"
         {...attributes}
         {...listeners}
-        className="touch-none p-1.5 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing rounded-lg hover:bg-muted/50 transition-colors"
+        className="focus-ring hit-44 touch-none p-1.5 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing rounded-lg hover:bg-muted/50 transition-colors"
         title="Drag to reorder"
+        aria-label="Drag to reorder"
       >
         <GripVertical className="w-4 h-4" />
       </button>
 
       {/* Select Checkbox */}
-      <input
-        type="checkbox"
+      <Checkbox
         checked={isSelected}
-        onChange={() => onToggleSelect(item.trackId)}
-        className="w-4 h-4 rounded border-border accent-primary cursor-pointer transition-transform active:scale-90"
+        onCheckedChange={() => onToggleSelect(item.trackId)}
+        aria-label={`Select ${track.title}`}
       />
 
       {/* Artwork */}
@@ -161,7 +162,7 @@ function SortableTrackRow({
         <div className="flex items-center gap-2">
           <span className="font-semibold text-sm text-foreground truncate">{track.title}</span>
           {isPinned && (
-            <span className="px-2 py-0.5 text-2xs font-bold uppercase tracking-wider rounded-md bg-gradient-to-r from-primary/30 to-purple-500/20 text-primary border border-primary/40 flex items-center gap-1 shadow-sm">
+            <span className="px-2 py-0.5 text-2xs font-bold uppercase tracking-wider rounded-lg bg-gradient-to-r from-primary/30 to-purple-500/20 text-primary border border-primary/40 flex items-center gap-1 shadow-sm">
               <Pin className="w-2.5 h-2.5 fill-primary" /> Pinned
             </span>
           )}
@@ -193,18 +194,16 @@ function SortableTrackRow({
       </div>
 
       {/* Pin button */}
-      <button
+      <IconButton
         type="button"
+        size="sm"
+        variant={isPinned ? 'soft' : 'ghost'}
+        aria-label={isPinned ? 'Unpin track' : 'Pin track (keep in regenerations)'}
         onClick={() => onTogglePin(item.trackId)}
-        className={`p-2 rounded-xl border transition-all ${
-          isPinned
-            ? 'bg-primary/25 text-primary border-primary/50 shadow-sm shadow-primary/20'
-            : 'text-muted-foreground/60 border-transparent hover:text-foreground hover:bg-muted/60'
-        }`}
         title={isPinned ? 'Unpin track' : 'Pin track (keep in regenerations)'}
       >
         {isPinned ? <Pin className="w-3.5 h-3.5 fill-primary" /> : <PinOff className="w-3.5 h-3.5" />}
-      </button>
+      </IconButton>
     </div>
   );
 }
@@ -463,88 +462,91 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-24 sm:pb-16">
       {/* Header Banner */}
-      <div className="relative rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/15 via-purple-950/30 to-background p-5 sm:p-7 backdrop-blur-2xl overflow-hidden shadow-2xl ring-1 ring-white/10">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-br from-indigo-500/20 via-purple-500/20 to-pink-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-72 h-72 bg-gradient-to-tr from-cyan-500/15 via-blue-500/15 to-transparent rounded-full blur-2xl pointer-events-none" />
+      <div className="relative rounded-3xl border border-slate-800/80 bg-slate-900/60 p-5 sm:p-7 backdrop-blur-xl overflow-hidden shadow-xl">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider rounded-full bg-gradient-to-r from-primary/30 via-indigo-500/20 to-purple-500/30 text-primary border border-primary/40 flex items-center gap-1.5 shadow-sm shadow-primary/20">
+              <span className="px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20 flex items-center gap-1.5 shadow-sm">
                 <Wand2 className="w-3.5 h-3.5" /> Precision AI Curation Studio
               </span>
-              <button
+              <Button
                 type="button"
+                size="xs"
+                variant="soft"
                 onClick={() => setIsModelPickerOpen(true)}
-                className="px-3 py-1 text-xs font-mono font-bold rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/35 hover:border-orange-500/60 flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shadow-orange-500/10 active:scale-95 group"
-                title="Click to select or change Gemini AI Model"
+                className="font-mono text-slate-300"
+                title="Click to select or change AI Model"
+                leftIcon={<Sparkles className="w-3.5 h-3.5 text-orange-400" />}
+                rightIcon={<Sliders className="w-3 h-3 text-orange-400/80 ml-0.5" />}
               >
-                <Sparkles className="w-3.5 h-3.5 text-orange-400 group-hover:rotate-12 transition-transform" />
-                <span>{aiModelConfig?.defaultModel || 'gemini-3.8-flash'}</span>
-                <Sliders className="w-3 h-3 text-orange-400/80 ml-0.5" />
-              </button>
+                <span>{aiModelConfig?.defaultModel || 'Auto AI Model'}</span>
+              </Button>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
               Vibe & Flow Curation
             </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground max-w-xl leading-relaxed">
-              Gemini evaluates your entire catalog in one high-context pass, judging musical tension, era, language nuances, and acoustic flow.
+            <p className="text-xs sm:text-sm text-slate-400 max-w-xl leading-relaxed">
+              Neural AI evaluates your entire catalog in one high-context pass, judging musical tension, era, language nuances, and acoustic flow.
             </p>
           </div>
 
-          {/* Pre-flight Library Health Card with Live Gradient Meters */}
-          <div className="w-full md:w-auto flex-shrink-0 bg-gradient-to-br from-card/90 via-card/70 to-card/90 border border-border/80 rounded-2xl p-4 backdrop-blur-xl shadow-xl">
+          {/* Pre-flight Library Health Card */}
+          <div className="w-full md:w-auto flex-shrink-0 bg-slate-950/80 border border-slate-800/80 rounded-2xl p-4 backdrop-blur-xl shadow-lg">
             <div className="flex items-center justify-between gap-4 text-xs font-bold mb-2.5">
-              <span className="flex items-center gap-1.5 text-foreground">
-                <Music2 className="w-3.5 h-3.5 text-primary" />
+              <span className="flex items-center gap-1.5 text-white">
+                <Music2 className="w-3.5 h-3.5 text-orange-400" />
                 Library: {tracks.length} tracks
               </span>
-              <span className="text-[11px] font-mono text-muted-foreground bg-background/80 px-2 py-0.5 rounded-md border border-border/40">
+              <span className="text-[11px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-800">
                 ~{preflightCatalog.estTokens.toLocaleString()} tokens
               </span>
             </div>
 
-            <div className="grid grid-cols-4 gap-2 text-2xs text-muted-foreground text-center">
-              <div className="bg-background/90 px-2 py-1.5 rounded-xl border border-border/60 space-y-1">
+            <div className="grid grid-cols-4 gap-2 text-2xs text-slate-400 text-center">
+              <div className="bg-slate-900/80 px-2 py-1.5 rounded-xl border border-slate-800/80 space-y-1">
                 <span className="block font-black text-emerald-400 text-xs">{preflightCatalog.coverage.bpm}%</span>
                 <span className="font-semibold block text-2xs uppercase">BPM</span>
-                <div className="w-full h-1 rounded-full bg-muted overflow-hidden">
+                <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
                   <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${preflightCatalog.coverage.bpm}%` }} />
                 </div>
               </div>
-              <div className="bg-background/90 px-2 py-1.5 rounded-xl border border-border/60 space-y-1">
+              <div className="bg-slate-900/80 px-2 py-1.5 rounded-xl border border-slate-800/80 space-y-1">
                 <span className="block font-black text-cyan-400 text-xs">{preflightCatalog.coverage.energy}%</span>
                 <span className="font-semibold block text-2xs uppercase">Energy</span>
-                <div className="w-full h-1 rounded-full bg-muted overflow-hidden">
+                <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
                   <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${preflightCatalog.coverage.energy}%` }} />
                 </div>
               </div>
-              <div className="bg-background/90 px-2 py-1.5 rounded-xl border border-border/60 space-y-1">
+              <div className="bg-slate-900/80 px-2 py-1.5 rounded-xl border border-slate-800/80 space-y-1">
                 <span className="block font-black text-purple-400 text-xs">{preflightCatalog.coverage.mood}%</span>
                 <span className="font-semibold block text-2xs uppercase">Mood</span>
-                <div className="w-full h-1 rounded-full bg-muted overflow-hidden">
+                <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
                   <div className="h-full bg-purple-400 rounded-full" style={{ width: `${preflightCatalog.coverage.mood}%` }} />
                 </div>
               </div>
-              <div className="bg-background/90 px-2 py-1.5 rounded-xl border border-border/60 space-y-1">
+              <div className="bg-slate-900/80 px-2 py-1.5 rounded-xl border border-slate-800/80 space-y-1">
                 <span className="block font-black text-amber-400 text-xs">{preflightCatalog.coverage.lyrics}%</span>
                 <span className="font-semibold block text-2xs uppercase">Lyrics</span>
-                <div className="w-full h-1 rounded-full bg-muted overflow-hidden">
+                <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
                   <div className="h-full bg-amber-400 rounded-full" style={{ width: `${preflightCatalog.coverage.lyrics}%` }} />
                 </div>
               </div>
             </div>
 
             {missingMetadataTracks.length > 0 && (
-              <button
+              <Button
                 type="button"
+                size="xs"
+                variant="secondary"
                 onClick={handleEnrichMissing}
                 disabled={isAiProcessing}
-                className="mt-3 w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-primary/20 via-indigo-500/20 to-purple-500/20 hover:from-primary/30 hover:to-purple-500/30 text-primary border border-primary/30 text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                className="mt-3 w-full"
+                leftIcon={<Sparkles className="w-3.5 h-3.5 text-orange-400" />}
               >
-                <Sparkles className="w-3.5 h-3.5" />
                 Enrich missing metadata ({missingMetadataTracks.length})
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -554,7 +556,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
       {hasNoKeysConfigured && <AiKeyRequiredCard featureName="Playlist Studio curation features" />}
 
       {/* Main Prompt Studio Input Block */}
-      <div data-anim="hero" className="rounded-3xl border border-border/80 bg-gradient-to-b from-card/85 via-card/75 to-card/90 p-4 sm:p-6 backdrop-blur-xl shadow-xl space-y-4">
+      <div data-anim="hero" className="rounded-3xl border border-slate-800/80 bg-slate-900/50 p-4 sm:p-6 backdrop-blur-xl shadow-lg space-y-4">
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-foreground">
@@ -584,7 +586,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
               data-anim="chip"
               style={animIndex(chipIdx)}
               onClick={() => setPrompt(chip)}
-              className="flex-shrink-0 px-3.5 py-1.5 rounded-full border border-border/80 bg-card/60 hover:bg-primary/15 hover:border-primary/50 text-xs font-medium text-muted-foreground hover:text-foreground transition-all active:scale-95 shadow-sm"
+              className="focus-ring hit-44 flex-shrink-0 px-3.5 py-1.5 rounded-full border border-border/80 bg-card/60 hover:bg-primary/15 hover:border-primary/50 text-xs font-medium text-muted-foreground hover:text-foreground transition-all active:scale-95 shadow-sm"
             >
               {chip}
             </button>
@@ -596,7 +598,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
           <button
             type="button"
             onClick={() => setIsFineTuneOpen(!isFineTuneOpen)}
-            className="flex items-center justify-between w-full text-xs font-semibold text-muted-foreground hover:text-foreground py-1 transition-colors"
+            className="focus-ring hit-44 flex items-center justify-between w-full text-xs font-semibold text-muted-foreground hover:text-foreground py-1 transition-colors"
           >
             <span className="flex items-center gap-2">
               <Sliders className="w-3.5 h-3.5 text-primary" />
@@ -608,12 +610,11 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
           {isFineTuneOpen && (
             <div className="mt-4 pt-4 border-t border-border/40 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 text-xs animate-in slide-in-from-top-2 duration-200">
               {/* Scope */}
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1.5">Scope</label>
-                <select
+              <Field label="Scope">
+                <Select
+                  size="sm"
                   value={scope}
                   onChange={(e) => setScope(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="all">Entire Library ({tracks.length})</option>
                   <option value="favorites">Favorites Only</option>
@@ -622,65 +623,61 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
                       {pl.name} ({pl.trackIds.length})
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
+              </Field>
 
               {/* Length */}
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1.5">Target Length</label>
-                <select
+              <Field label="Target Length">
+                <Select
+                  size="sm"
                   value={targetCount}
                   onChange={(e) => setTargetCount(e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as any))}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="auto">Auto (Natural Size)</option>
                   <option value="15">15 Tracks</option>
                   <option value="30">30 Tracks</option>
                   <option value="50">50 Tracks</option>
                   <option value="100">100 Tracks</option>
-                </select>
-              </div>
+                </Select>
+              </Field>
 
               {/* Strictness */}
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1.5">Strictness</label>
-                <select
+              <Field label="Strictness">
+                <Select
+                  size="sm"
                   value={strictness}
                   onChange={(e) => setStrictness(e.target.value as any)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="loose">Loose (Score ≥ 5)</option>
                   <option value="balanced">Balanced (Score ≥ 6)</option>
                   <option value="strict">Strict (Score ≥ 8)</option>
-                </select>
-              </div>
+                </Select>
+              </Field>
 
               {/* Order */}
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1.5">Track Sequence</label>
-                <select
+              <Field label="Track Sequence">
+                <Select
+                  size="sm"
                   value={order}
                   onChange={(e) => setOrder(e.target.value as any)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="flow">Flow (Listening Arc)</option>
                   <option value="ranked">Ranked (Best Fit First)</option>
-                </select>
-              </div>
+                </Select>
+              </Field>
 
               {/* Quality / Thinking */}
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1.5">Thinking Depth</label>
-                <select
+              <Field label="Thinking Depth">
+                <Select
+                  size="sm"
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as any)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-500 font-medium cursor-pointer"
                 >
                   <option value="fast">Fast (Low Thinking)</option>
                   <option value="balanced">Balanced (Medium)</option>
                   <option value="max">Max (Deep Reasoning)</option>
-                </select>
-              </div>
+                </Select>
+              </Field>
             </div>
           )}
         </div>
@@ -696,13 +693,14 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
                   {progressStage.stage === 'score' && `Scoring candidates (${progressStage.done}/${progressStage.total})...`}
                   {progressStage.stage === 'curate' && 'Curating flow & reasoning...'}
                 </span>
-                <button
+                <Button
                   type="button"
+                  size="xs"
+                  variant="danger"
                   onClick={handleCancel}
-                  className="px-2.5 py-1 text-xs rounded-lg border border-destructive/40 text-destructive hover:bg-destructive/10 transition-colors"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             ) : (
               <span className="text-xs text-muted-foreground">
@@ -711,15 +709,17 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
             )}
           </div>
 
-          <button
+          <Button
             type="button"
+            size="lg"
+            variant="primary"
             onClick={() => executeGeneration(false)}
             disabled={isAiProcessing || !prompt.trim() || progressStage !== null}
-            className="w-full sm:w-auto px-7 py-3 rounded-2xl bg-gradient-to-r from-primary via-indigo-500 to-purple-600 text-white font-bold text-sm shadow-lg shadow-primary/25 hover:brightness-110 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-2"
+            className="w-full sm:w-auto"
+            leftIcon={<Sparkles className="w-4 h-4" />}
           >
-            <Sparkles className="w-4 h-4" />
             Curate Playlist
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -736,33 +736,39 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
               <div className="flex flex-wrap items-center gap-2">
                 {errorState.actions.includes('retry') && (
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="danger"
                     onClick={() => executeGeneration(false)}
-                    className="px-3.5 py-1.5 rounded-xl bg-destructive text-white text-xs font-semibold hover:brightness-110 active:scale-95 transition-all flex items-center gap-1.5"
+                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" /> Retry
-                  </button>
+                    Retry
+                  </Button>
                 )}
 
                 {errorState.actions.includes('openKeys') && (
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="secondary"
                     onClick={() => actions.setActiveTab('keys')}
-                    className="px-3.5 py-1.5 rounded-xl border border-border bg-card text-foreground text-xs font-semibold hover:bg-muted transition-all flex items-center gap-1.5"
+                    leftIcon={<KeyRound className="w-3.5 h-3.5" />}
                   >
-                    <KeyRound className="w-3.5 h-3.5" /> Manage Keys
-                  </button>
+                    Manage Keys
+                  </Button>
                 )}
 
                 {errorState.actions.includes('useBasic') && (
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="secondary"
                     onClick={handleUseBasicMatching}
-                    className="px-3.5 py-1.5 rounded-xl border border-border bg-card/60 text-foreground text-xs font-semibold hover:bg-card transition-all flex items-center gap-1.5"
+                    leftIcon={<Wand2 className="w-3.5 h-3.5 text-amber-400" />}
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-amber-400" /> Use basic keyword matching
-                  </button>
+                    Use basic keyword matching
+                  </Button>
                 )}
               </div>
             </div>
@@ -777,13 +783,14 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/50 pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <input
+                <Input
                   type="text"
+                  size="sm"
                   value={result.title}
                   onChange={(e) => setResult({ ...result, title: e.target.value })}
-                  className="text-lg sm:text-xl font-extrabold text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none transition-colors"
+                  className="text-lg sm:text-xl font-extrabold text-foreground bg-transparent border-transparent hover:border-border focus:border-primary"
                 />
-                <span className="px-2 py-0.5 text-xs font-bold rounded-md bg-muted text-muted-foreground font-mono">
+                <span className="px-2 py-0.5 text-xs font-bold rounded-lg bg-muted text-muted-foreground font-mono">
                   {selectedIds.size} / {items.length} tracks
                 </span>
                 {isBasicFallback && (
@@ -796,21 +803,27 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
+              <Button
                 type="button"
+                size="sm"
+                variant="primary"
                 onClick={handlePlayCurated}
-                className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold shadow-md hover:brightness-110 active:scale-95 transition-all flex items-center justify-center gap-1.5"
+                className="flex-1 sm:flex-none"
+                leftIcon={<Play className="w-3.5 h-3.5 fill-current" />}
               >
-                <Play className="w-3.5 h-3.5 fill-white" /> Play Flow
-              </button>
+                Play Flow
+              </Button>
 
-              <button
+              <Button
                 type="button"
+                size="sm"
+                variant="secondary"
                 onClick={handleSavePlaylist}
-                className="flex-1 sm:flex-none px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+                className="flex-1 sm:flex-none"
+                leftIcon={<BookmarkPlus className="w-3.5 h-3.5 text-primary" />}
               >
-                <BookmarkPlus className="w-3.5 h-3.5 text-primary" /> Save Playlist
-              </button>
+                Save Playlist
+              </Button>
             </div>
           </div>
 
@@ -831,21 +844,24 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
             <span className="text-xs font-bold text-muted-foreground flex items-center gap-1 flex-shrink-0">
               <RefreshCw className="w-3.5 h-3.5 text-primary" /> Refine:
             </span>
-            <input
+            <Input
               type="text"
+              size="sm"
               value={refineFeedback}
               onChange={(e) => setRefineFeedback(e.target.value)}
               placeholder="e.g. Remove slow tracks, add more energetic Punjabi hits, keep pinned songs..."
-              className="flex-1 w-full bg-background rounded-xl border border-border px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary"
+              className="flex-1 w-full"
             />
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="soft"
               onClick={() => executeGeneration(true)}
               disabled={!refineFeedback.trim() || progressStage !== null}
-              className="w-full sm:w-auto px-4 py-1.5 rounded-xl bg-primary/20 text-primary hover:bg-primary hover:text-white font-semibold text-xs transition-all disabled:opacity-50"
+              className="w-full sm:w-auto"
             >
               Regenerate
-            </button>
+            </Button>
           </div>
 
           {/* Sortable Track List */}
@@ -874,15 +890,16 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
           {/* Technical Details Collapsible */}
           <div className="border-t border-border/50 pt-3">
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant="ghost"
               onClick={() => setShowDetails(!showDetails)}
-              className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+              leftIcon={<Info className="w-3 h-3" />}
+              rightIcon={showDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             >
-              <Info className="w-3 h-3" />
               <span>Diagnostic & Token Telemetry</span>
-              {showDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
+            </Button>
 
             {showDetails && result.stats && (
               <div className="mt-3 p-3 rounded-xl bg-muted/30 border border-border/50 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono text-muted-foreground animate-in fade-in-50 duration-200">

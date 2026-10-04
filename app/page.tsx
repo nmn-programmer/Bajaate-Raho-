@@ -21,11 +21,18 @@ import { useBackgroundCoverMigration } from '@/lib/audio/covers';
 import { KEYBOARD_NAV_SHORTCUTS } from '@/lib/nav/tabs';
 import { VIEW_LOADERS, warmAllViews } from '@/lib/nav/viewLoaders';
 
+import { SkeletonBlock, SongRowSkeleton } from '@/components/ui/GranularSkeleton';
+
 const ViewTransitionPlaceholder = () => (
-  <div className="w-full min-h-[380px] flex items-center justify-center p-8 select-none">
-    <div className="flex items-center space-x-3 px-4 py-2.5 rounded-2xl bg-slate-900/40 border border-slate-800/40 backdrop-blur-md shadow-lg text-slate-400 text-xs font-medium animate-pulse">
-      <div className="h-2 w-2 rounded-full bg-orange-500 animate-ping" />
-      <span>Loading workspace...</span>
+  <div className="w-full min-h-[380px] space-y-4 p-4 sm:p-6 select-none opacity-60 transition-opacity duration-150">
+    <div className="flex items-center justify-between pb-2 border-b border-slate-800/40">
+      <SkeletonBlock className="h-6 w-40 rounded-lg" />
+      <SkeletonBlock className="h-8 w-24 rounded-xl" />
+    </div>
+    <div className="space-y-2">
+      <SongRowSkeleton />
+      <SongRowSkeleton />
+      <SongRowSkeleton />
     </div>
   </div>
 );
@@ -140,7 +147,7 @@ export default function HomePage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       warmAllViews();
-    }, 2500);
+    }, 50);
     return () => clearTimeout(timer);
   }, []);
 

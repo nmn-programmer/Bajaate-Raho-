@@ -5,7 +5,9 @@ import { motion } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';
-import { MiniPlayerScrubber, MiniPlayerTimeLabels } from './MiniPlayerScrubber';
+import { MiniPlayerTimeLabels } from './MiniPlayerScrubber';
+import { SeekBar } from './SeekBar';
+import { VolumeSlider } from './VolumeSlider';
 import {
   Play,
   Pause,
@@ -93,7 +95,7 @@ export function MiniPlayer() {
       }}
     >
       {/* Precision Progress Seek Bar with Isolated Scrubber Leaf */}
-      <MiniPlayerScrubber duration={duration} />
+      <SeekBar duration={duration} variant="mini" />
 
       <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-2 sm:px-6">
         {/* Left: Track Info & Artwork */}
@@ -299,7 +301,7 @@ export function MiniPlayer() {
               onClick={() => actions.toggleMute()}
               aria-label={isMuted || volume === 0 ? 'Unmute volume' : 'Mute volume'}
               aria-pressed={Boolean(isMuted || volume === 0)}
-              className="text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="text-slate-400 hover:text-white transition-colors cursor-pointer hit-44 focus-ring rounded-lg"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="h-4 w-4 text-rose-400" aria-hidden="true" />
@@ -307,16 +309,7 @@ export function MiniPlayer() {
                 <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
             </motion.button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              aria-label="Volume"
-              value={isMuted ? 0 : volume}
-              onChange={(e) => actions.setVolume(parseFloat(e.target.value))}
-              className="h-1.5 w-20 cursor-pointer accent-orange-500 bg-slate-800 rounded-lg"
-            />
+            <VolumeSlider size="sm" sliderClassName="w-20" />
           </div>
 
           {/* Compact Mini-Dock / PiP Mode Toggle */}
