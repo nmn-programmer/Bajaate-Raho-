@@ -286,14 +286,8 @@ export function ArtistsView() {
 
   const reduceMotion = Boolean(customization?.reduceMotion);
 
-  // Prevent frame-drops during tab sliding/mounting animation transitions
-  const [isTransitionPending, setIsTransitionPending] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsTransitionPending(false);
-    }, 280);
-    return () => clearTimeout(timer);
-  }, []);
+  // Instant artist rendering (no artificial transition delay)
+  const [isTransitionPending] = useState(false);
 
   // Synchronized state with playerStore's artistViewState
   const [searchFilter, setSearchFilter] = useState(artistViewState.searchQuery || '');

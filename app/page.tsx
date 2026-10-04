@@ -321,8 +321,8 @@ export default function HomePage() {
     }
   }, [activeTab, actions]);
 
-  const renderActiveView = () => {
-    switch (activeTab) {
+  const renderViewByKey = (key: string) => {
+    switch (key) {
       case 'home':
         return <HomeView />;
       case 'library':
@@ -401,9 +401,7 @@ export default function HomePage() {
         >
           <div className="w-full">
             <KineticRefreshTrigger />
-            <WorkspaceViewTransition viewKey={activeTab}>
-              {renderActiveView()}
-            </WorkspaceViewTransition>
+            <WorkspaceViewTransition viewKey={activeTab} renderView={renderViewByKey} />
           </div>
         </main>
 

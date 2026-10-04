@@ -57,7 +57,8 @@ export function markNavStart(tab: string) {
 
 interface WorkspaceViewTransitionProps {
   viewKey: string;
-  children: React.ReactNode;
+  renderView?: (key: string) => React.ReactNode;
+  children?: React.ReactNode;
 }
 
 // Module-level persistent scroll positions per tab (T13a.5)
@@ -84,12 +85,11 @@ export function useStageScroll() {
 
 /**
  * WorkspaceViewTransition / ViewStage
- * Orchestrates directional transitions between workspace views with AnimatePresence mode="wait",
- * direction tracking, lightweight 140ms exit transitions, compositor-only transforms (TR-02/TR-04),
- * per-tab scroll memory (T13a.5), user archetype overrides (T13a.6), stage choreography handshake (T13d.3c),
- * and performance instrumentation (T13a.8 & T13d.4).
+ * Orchestrates directional transitions between workspace views with pre-mounted view stages,
+ * CSS-based active/inactive state switches, compositor-only transforms,
+ * per-tab scroll memory, and performance instrumentation.
  */
-export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTransitionProps) {
+export function WorkspaceViewTransition({ viewKey, renderView, children }: WorkspaceViewTransitionProps) {
   const [
     { customization, selectedArtistName, selectedPlaylistId },
   ] = usePlayerStore((s) => ({
@@ -104,6 +104,20 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
   const tabId = viewKey as TabId;
   const dir = useNavDirection(tabId);
   const speed = Math.max(0.25, Math.min(3.0, customization?.animationSpeed ?? 1.0));
+
+  // Persistent pre-mounted view set: Pre-mount core workspace views on boot
+  const [mountedKeys, setMountedKeys] = useState<Set<string>>(
+    () => new Set(['home', 'library', 'artists', 'playlists'])
+  );
+
+  useEffect(() => {
+    setMountedKeys((prev) => {
+      if (prev.has(viewKey)) return prev;
+      const next = new Set(prev);
+      next.add(viewKey);
+      return next;
+    });
+  }, [viewKey]);
 
   const [isDocumentHidden, setIsDocumentHidden] = useState(false);
   useEffect(() => {
@@ -154,13 +168,25 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
 
   const [isEntering, setIsEntering] = useState(true);
   const [prevViewKey, setPrevViewKey] = useState(viewKey);
+  const [exitingKey, setExitingKey] = useState<string | null>(null);
   const lastFiredKeyRef = useRef<string | null>(null);
 
-  // Reset entering state when navigating to a new tab
-  if (viewKey !== prevViewKey) {
-    setPrevViewKey(viewKey);
-    setIsEntering(true);
-  }
+  // Smooth concurrent tab transition management with exit duration scaling
+  useEffect(() => {
+    if (viewKey !== prevViewKey) {
+      const oldKey = prevViewKey;
+      setPrevViewKey(viewKey);
+      setExitingKey(oldKey);
+      setIsEntering(true);
+
+      const exitMs = isCrossfade ? Math.round(120 / speed) : Math.round(200 / speed);
+      const timer = setTimeout(() => {
+        setExitingKey(null);
+      }, exitMs);
+
+      return () => clearTimeout(timer);
+    }
+  }, [viewKey, prevViewKey, isCrossfade, speed]);
 
   // Remember scroll offset of outgoing tab when navigating
   useEffect(() => {
@@ -174,7 +200,17 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
     };
   }, [viewKey]);
 
-  // T13d.3c: Handshake function called when real view content mounts
+  const isCrossfadeRef = useRef(isCrossfade);
+  const speedRef = useRef(speed);
+  const sceneEnterMsRef = useRef(scene?.enterMs || 360);
+
+  useEffect(() => {
+    isCrossfadeRef.current = isCrossfade;
+    speedRef.current = speed;
+    sceneEnterMsRef.current = scene?.enterMs || 360;
+  }, [isCrossfade, speed, scene?.enterMs]);
+
+  // Handshake function called when real view content mounts
   const beginChoreography = useCallback(() => {
     if (lastFiredKeyRef.current === viewKey) return;
     lastFiredKeyRef.current = viewKey;
@@ -200,15 +236,16 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
       } catch {}
     }
 
-    // Trigger item entering choreography for the scene's duration
     setIsEntering(true);
-    const enterDurationMs = isCrossfade ? Math.round(180 / speed) : Math.round((scene?.enterMs || 450) / speed);
+    const enterDurationMs = isCrossfadeRef.current
+      ? Math.round(120 / speedRef.current)
+      : Math.round(sceneEnterMsRef.current / speedRef.current);
     setTimeout(() => {
       setIsEntering(false);
     }, enterDurationMs);
-  }, [viewKey, isCrossfade, scene, speed]);
+  }, [viewKey]);
 
-  // T13a.5: Optional scroll memory restoration for heavy collection tabs (library, artists, playlists)
+  // Optional scroll memory restoration for collection tabs
   const prevArtistRef = useRef(selectedArtistName);
   const prevPlaylistRef = useRef(selectedPlaylistId);
 
@@ -237,73 +274,104 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
     }
   }, [viewKey, customization?.restoreTabScroll, selectedArtistName, selectedPlaylistId]);
 
-  // Safety fallback to guarantee data-entering is cleared
-  useEffect(() => {
-    if (!isEntering) return;
-    const expectedDuration = isCrossfade
-      ? 160
-      : Math.round(scene.enterMs / speed) + 80;
-    const timer = setTimeout(() => {
-      setIsEntering(false);
-    }, expectedDuration);
-    return () => clearTimeout(timer);
-  }, [isEntering, isCrossfade, scene, speed, viewKey]);
-
-  // Entrance & Exit animation variants for the stage
-  const enterVariants = isCrossfade
-    ? {
-        initial: { opacity: 0 },
-        animate: { opacity: 1 },
-        transition: { duration: 0.12 },
-      }
-    : scene.enter(ctx);
-
-  const exitVariants = isCrossfade
-    ? {
-        opacity: 0,
-        transition: { duration: 0.12 },
-      }
-    : scene.exit(ctx);
-
-  const sceneId = isCrossfade ? 'crossfade' : scene.id;
-  const perspectiveVal =
-    !isCrossfade && scene.perspective ? `${scene.perspective}px` : undefined;
-
   return (
     <StageContext.Provider value={{ beginChoreography, isEntering }}>
-      <AnimatePresence
-        mode="popLayout"
-        initial={false}
-        onExitComplete={() => {
-          resetScroll();
-        }}
-      >
-        <motion.div
-          key={viewKey}
-          id={`workspace-view-${viewKey}`}
-          custom={ctx}
-          initial={enterVariants.initial}
-          animate={enterVariants.animate}
-          exit={exitVariants}
-          transition={enterVariants.transition}
-          onAnimationComplete={() => {
-            beginChoreography();
-          }}
-          data-scene={sceneId}
-          data-entering={isEntering ? 'true' : 'false'}
-          className={`w-full ${!isCrossfade ? `scene-${sceneId}` : 'scene-crossfade'} ${
-            isEntering ? 'overflow-clip max-h-[calc(100dvh-var(--header-h,4rem))]' : ''
-          }`}
-          style={{
-            perspective: perspectiveVal,
-            willChange: isEntering ? 'transform, opacity' : 'auto',
-            '--ox': `${origin?.x ?? 50}%`,
-            '--oy': `${origin?.y ?? 20}%`,
-          } as React.CSSProperties}
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
+      <div className="relative w-full min-h-full overflow-hidden">
+        {Array.from(mountedKeys).map((key) => {
+          const isActive = key === viewKey;
+          const isExiting = key === exitingKey;
+          const keyTabId = key as TabId;
+          const keySceneResult = resolveScene(keyTabId, motionPrefs);
+          const keyIsCrossfade = keySceneResult === 'crossfade';
+          const keyScene: Scene = keyIsCrossfade ? (null as unknown as Scene) : keySceneResult;
+          const keySceneId = keyIsCrossfade ? 'crossfade' : keyScene.id;
+
+          const enterVariants = keyIsCrossfade
+            ? {
+                initial: { opacity: 0 },
+                animate: { opacity: 1 },
+                transition: { duration: 0.12 / speed },
+              }
+            : keyScene.enter(ctx);
+
+          const exitVariants = keyIsCrossfade
+            ? {
+                opacity: 0,
+                transition: { duration: 0.12 / speed },
+              }
+            : keyScene.exit(ctx);
+
+          if (!isActive && !isExiting) {
+            return (
+              <div
+                key={key}
+                id={`workspace-view-${key}`}
+                data-active="false"
+                className="w-full absolute inset-0 hidden z-0 pointer-events-none opacity-0"
+                aria-hidden="true"
+              >
+                {renderView ? renderView(key) : null}
+              </div>
+            );
+          }
+
+          if (isExiting) {
+            return (
+              <motion.div
+                key={key}
+                id={`workspace-view-${key}`}
+                custom={ctx}
+                initial={{ opacity: 1 }}
+                animate={exitVariants}
+                transition={exitVariants.transition}
+                data-scene={keySceneId}
+                data-active="exiting"
+                className={`w-full absolute inset-0 z-0 pointer-events-none ${
+                  !keyIsCrossfade ? `scene-${keySceneId}` : 'scene-crossfade'
+                }`}
+                style={
+                  {
+                    perspective: !keyIsCrossfade && keyScene.perspective ? `${keyScene.perspective}px` : undefined,
+                    willChange: 'transform, opacity',
+                  } as React.CSSProperties
+                }
+              >
+                {renderView ? renderView(key) : null}
+              </motion.div>
+            );
+          }
+
+          return (
+            <motion.div
+              key={key}
+              id={`workspace-view-${key}`}
+              custom={ctx}
+              initial={enterVariants.initial}
+              animate={enterVariants.animate}
+              transition={enterVariants.transition}
+              onAnimationComplete={() => {
+                beginChoreography();
+              }}
+              data-scene={keySceneId}
+              data-active="true"
+              data-entering={isEntering ? 'true' : 'false'}
+              className={`w-full relative z-10 block pointer-events-auto opacity-100 ${
+                !keyIsCrossfade ? `scene-${keySceneId}` : 'scene-crossfade'
+              }`}
+              style={
+                {
+                  perspective: !keyIsCrossfade && keyScene.perspective ? `${keyScene.perspective}px` : undefined,
+                  willChange: isEntering ? 'transform, opacity' : 'auto',
+                  '--ox': `${origin?.x ?? 50}%`,
+                  '--oy': `${origin?.y ?? 20}%`,
+                } as React.CSSProperties
+              }
+            >
+              {renderView ? renderView(key) : children}
+            </motion.div>
+          );
+        })}
+      </div>
     </StageContext.Provider>
   );
 }

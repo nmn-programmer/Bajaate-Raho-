@@ -406,14 +406,8 @@ export function LibraryView() {
   const [showBatchPlaylistModal, setShowBatchPlaylistModal] = useState(false);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
-  // Prevent frame-drops during tab sliding/mounting animation transitions
-  const [isTransitionPending, setIsTransitionPending] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsTransitionPending(false);
-    }, 280);
-    return () => clearTimeout(timer);
-  }, []);
+  // Instant track rendering (no artificial transition delay)
+  const [isTransitionPending] = useState(false);
 
   const frequentPlaylist = actions.getFrequentlyAddedPlaylist();
 
