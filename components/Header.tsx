@@ -12,12 +12,11 @@ import {
   Sun,
   Moon,
   ListMusic,
-  PanelLeftOpen,
 } from 'lucide-react';
 
 export function Header() {
   const [
-    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage, isLeftSidebarCollapsed },
+    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage },
     actions,
   ] = usePlayerStore((s) => ({
     isPlaying: s.isPlaying,
@@ -26,7 +25,6 @@ export function Header() {
     isOnline: s.isOnline,
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
-    isLeftSidebarCollapsed: s.isLeftSidebarCollapsed,
   }));
 
   return (
@@ -34,20 +32,6 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
         {/* Brand & Logo */}
         <div className="flex items-center gap-3">
-          {/* Quick expand left sidebar button in top row if sidebar is collapsed */}
-          {isLeftSidebarCollapsed && (
-            <button
-              type="button"
-              id="header-btn-expand-left-sidebar"
-              onClick={() => actions.toggleLeftSidebar()}
-              aria-label="Expand Left Sidebar"
-              title="Expand Left Navigation Sidebar"
-              className="focus-ring hit-44 flex items-center justify-center h-10 w-10 rounded-xl bg-slate-900/80 border border-slate-800/80 text-orange-400 hover:text-orange-300 hover:border-orange-500/50 hover:bg-slate-800 transition-all cursor-pointer shrink-0"
-            >
-              <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
-            </button>
-          )}
-
           <div
             id="brand-logo"
             onClick={() => actions.setActiveTab('home')}
