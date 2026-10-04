@@ -1482,7 +1482,7 @@ export function PlaylistsView() {
           <SearchInput
             placeholder="Search by song name or artist..."
             value={trackSearchQuery}
-            onChange={setTrackSearchQuery}
+            onChange={(valOrEvent) => setTrackSearchQuery(typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value)}
             onClear={() => setTrackSearchQuery('')}
           />
 

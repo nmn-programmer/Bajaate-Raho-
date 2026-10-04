@@ -25,6 +25,8 @@ const SHORTCUTS: ShortcutItem[] = [
   { keys: ['P'], description: 'Toggle compact desktop mini-dock / PiP mode', category: 'Playback' },
   { keys: ['N'], description: 'Minimize player', category: 'Playback' },
   { keys: ['L'], description: 'Toggle synchronized lyrics sheet', category: 'Playback' },
+  { keys: ['['], description: 'Collapse / expand left navigation sidebar', category: 'Navigation' },
+  { keys: [']'], description: 'Collapse / expand right side panel (queue & lyrics)', category: 'Navigation' },
   { keys: ['Cmd / Ctrl', 'K'], description: 'Focus quick search bar', category: 'Navigation' },
   { keys: ['1'], description: 'Navigate to Home & For You', category: 'Navigation' },
   { keys: ['2'], description: 'Navigate to Audio Library', category: 'Navigation' },

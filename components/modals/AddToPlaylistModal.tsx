@@ -152,7 +152,7 @@ export function AddToPlaylistModal() {
             id="search-playlists-filter-input"
             placeholder="Find playlist..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => setSearchQuery(typeof e === 'string' ? e : e.target.value)}
             onClear={() => setSearchQuery('')}
             aria-label="Find playlist"
           />

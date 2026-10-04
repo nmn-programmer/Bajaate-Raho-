@@ -319,7 +319,7 @@ export function ArtistTracksSheet({
             <SearchInput
               placeholder={`Filter ${artist.tracks.length} songs...`}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(valOrEvent) => setQuery(typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value)}
               onClear={() => setQuery('')}
               aria-label={`Filter ${artist.artist} tracks`}
             />

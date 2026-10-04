@@ -760,7 +760,7 @@ export function ArtistsView() {
               <SearchInput
                 placeholder="Search artists, genres, or albums..."
                 value={searchFilter}
-                onChange={(e) => handleSearchChange(e.target.value)}
+                onChange={(valOrEvent) => handleSearchChange(typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value)}
                 onClear={() => handleSearchChange('')}
               />
             </div>
@@ -1443,7 +1443,7 @@ export function ArtistsView() {
               size="sm"
               placeholder="Filter songs..."
               value={trackSearch}
-              onChange={setTrackSearch}
+              onChange={(valOrEvent) => setTrackSearch(typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value)}
               onClear={() => setTrackSearch('')}
             />
           </div>

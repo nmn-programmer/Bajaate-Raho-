@@ -283,10 +283,16 @@ export default function HomePage() {
         actions.toggleMute();
       } else if ((e.key === 'f' || e.key === 'F') && !isMeta) {
         e.preventDefault();
-        actions.toggleFullPlayer(true);
+        actions.toggleFullPlayer(!isFullPlayerOpen);
       } else if ((e.key === 'n' || e.key === 'N') && !isMeta) {
         e.preventDefault();
         actions.toggleFullPlayer(false);
+      } else if (e.key === '[' || ((e.key === 'b' || e.key === 'B') && isMeta)) {
+        e.preventDefault();
+        actions.toggleLeftSidebar();
+      } else if (e.key === ']' || ((e.key === 'r' || e.key === 'R') && isMeta && e.shiftKey)) {
+        e.preventDefault();
+        actions.toggleRightPanel();
       } else if ((e.key === 'l' || e.key === 'L') && !isMeta) {
         e.preventDefault();
         actions.toggleLyrics();

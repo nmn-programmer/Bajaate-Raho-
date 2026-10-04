@@ -78,7 +78,7 @@ Input.displayName = 'Input';
 
 export interface SearchInputProps extends Omit<InputProps, 'leftIcon' | 'rightIcon' | 'onChange'> {
   value: string;
-  onChange?: (value: any) => void;
+  onChange?: (e: any) => void;
   onClear?: () => void;
 }
 
@@ -86,7 +86,11 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
   ({ value, onChange, onClear, size = 'md', placeholder = 'Search...', ...props }, ref) => {
     const handleClear = () => {
       if (typeof onChange === 'function') {
-        (onChange as any)('');
+        const syntheticEvent = {
+          target: { value: '' },
+          currentTarget: { value: '' },
+        } as unknown as React.ChangeEvent<HTMLInputElement>;
+        (onChange as any)(syntheticEvent);
       }
       if (onClear) onClear();
     };
@@ -100,7 +104,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         placeholder={placeholder}
         onChange={(e) => {
           if (!onChange) return;
-          (onChange as any)(e.target.value);
+          (onChange as any)(e);
         }}
         leftIcon={<Search className="w-3.5 h-3.5" />}
         rightIcon={

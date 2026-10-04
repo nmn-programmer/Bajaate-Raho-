@@ -253,7 +253,7 @@ export function ModelCatalogList({
       {totalRows > 8 && (
         <SearchInput
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => setSearchQuery(typeof e === 'string' ? e : e.target.value)}
           onClear={() => setSearchQuery('')}
           placeholder="Filter models by ID or name..."
           aria-label="Filter models by ID or name"

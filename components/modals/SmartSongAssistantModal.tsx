@@ -640,7 +640,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                   <div className="relative flex-1">
                     <SearchInput
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) => setSearchQuery(typeof e === 'string' ? e : e.target.value)}
                       onClear={() => setSearchQuery('')}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {

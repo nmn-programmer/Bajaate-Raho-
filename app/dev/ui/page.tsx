@@ -401,7 +401,7 @@ export default function DesignSystemGalleryPage() {
                   <label className="text-xs font-bold text-slate-300 block">SearchInput (with Clear Action)</label>
                   <SearchInput
                     value={searchQuery}
-                    onChange={setSearchQuery}
+                    onChange={(valOrEvent) => setSearchQuery(typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value)}
                     placeholder="Filter tracks, artists, or albums..."
                   />
                 </div>

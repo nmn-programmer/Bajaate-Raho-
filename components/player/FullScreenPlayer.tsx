@@ -191,7 +191,8 @@ function FullScreenPlayerModal() {
         return;
       }
 
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'f' || e.key === 'F' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
         if (showMobileMenu) setShowMobileMenu(false);
         else if (showQueueDrawer) actions.toggleQueueDrawer(false);
         else if (showEqModal) setShowEqModal(false);
@@ -199,6 +200,12 @@ function FullScreenPlayerModal() {
         else if (showUtilityDropdown) setShowUtilityDropdown(false);
         else if (showSpecModal) setShowSpecModal(false);
         else actions.toggleFullPlayer(false);
+      } else if (e.key === '[') {
+        e.preventDefault();
+        actions.toggleLeftSidebar();
+      } else if (e.key === ']') {
+        e.preventDefault();
+        actions.toggleRightPanel();
       } else if (!hasSubModal && (e.key === ' ' || e.code === 'Space')) {
         e.preventDefault();
         e.stopPropagation();
