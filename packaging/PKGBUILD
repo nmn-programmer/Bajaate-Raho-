@@ -32,8 +32,8 @@ build() {
     cd "${repo_root}"
 
     npm install
-    # Optimize for native CPU microarchitecture on CachyOS (AVX2/AVX-512/x86-64-v3/v4)
-    export RUSTFLAGS="-C target-cpu=native -C opt-level=3"
+    # Standard compilation flags for clean linking across all Linux toolchains
+    export RUSTFLAGS="${RUSTFLAGS:--C opt-level=3}"
     npm run tauri:build:bin
 }
 

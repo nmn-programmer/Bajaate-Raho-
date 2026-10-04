@@ -30,7 +30,7 @@ if (!fs.existsSync(binaryPath)) {
       shell: true,
       env: {
         ...process.env,
-        RUSTFLAGS: process.env.RUSTFLAGS || '-C target-cpu=native -C opt-level=3',
+        RUSTFLAGS: process.env.RUSTFLAGS || '-C opt-level=3',
       },
     });
   } catch (err) {
@@ -181,14 +181,14 @@ optdepend = xdg-utils: Open enclosing folder from player
     }
 
     if (hasZstd) {
-      execSync(`tar -cf - -C "${tempPkgDir}" . | zstd -c -T0 -19 > "${targetPkgPath}"`, {
+      execSync(`cd "${tempPkgDir}" && tar --sort=name --owner=0 --group=0 --numeric-owner -cf - .PKGINFO usr | zstd -c -T0 -19 > "${targetPkgPath}"`, {
         shell: true,
       });
       console.log(`[CachyOS Packager] Created .pkg.tar.zst archive via zstd!`);
       packageSuccess = true;
     } else {
       // Fallback: tar.gz
-      execSync(`tar -czf "${path.join(cachyosBundleDir, `bajaate-raho-${pkgVersion}-${pkgRelease}-${pkgArch}.pkg.tar.gz`)}" -C "${tempPkgDir}" .`, {
+      execSync(`cd "${tempPkgDir}" && tar --sort=name --owner=0 --group=0 --numeric-owner -czf "${path.join(cachyosBundleDir, `bajaate-raho-${pkgVersion}-${pkgRelease}-${pkgArch}.pkg.tar.gz`)}" .PKGINFO usr`, {
         shell: true,
       });
       console.log(`[CachyOS Packager] Created package archive via tar!`);
