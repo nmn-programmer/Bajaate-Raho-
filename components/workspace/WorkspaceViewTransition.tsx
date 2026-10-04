@@ -202,7 +202,7 @@ export function WorkspaceViewTransition({ viewKey, children }: WorkspaceViewTran
 
     // Trigger item entering choreography for the scene's duration
     setIsEntering(true);
-    const enterDurationMs = isCrossfade ? 120 : Math.round((scene?.enterMs || 240) / speed);
+    const enterDurationMs = isCrossfade ? Math.round(180 / speed) : Math.round((scene?.enterMs || 450) / speed);
     setTimeout(() => {
       setIsEntering(false);
     }, enterDurationMs);

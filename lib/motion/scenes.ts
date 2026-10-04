@@ -44,16 +44,16 @@ const EASE_OUT_SMOOTH = [0.22, 1, 0.36, 1] as const;
 export const SCENES: Record<SceneId, Scene> = {
   neutral: {
     id: 'neutral',
-    enterMs: 220,
+    enterMs: 450,
     css: 'neutral',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const yOffset = c.dir === 1 ? 10 : c.dir === -1 ? -10 : 6;
+      const yOffset = c.dir === 1 ? 14 : c.dir === -1 ? -14 : 10;
       return {
-        initial: { opacity: 0, y: yOffset, scale: 0.995 },
+        initial: { opacity: 0, y: yOffset, scale: 0.99 },
         animate: { opacity: 1, y: 0, scale: 1 },
         transition: {
-          duration: 0.22 / s,
+          duration: 0.45 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -62,9 +62,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -73,16 +73,16 @@ export const SCENES: Record<SceneId, Scene> = {
 
   home: {
     id: 'home',
-    enterMs: 240,
+    enterMs: 480,
     css: 'home',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const yOffset = c.dir === -1 ? 8 : -8;
+      const yOffset = c.dir === -1 ? 12 : -12;
       return {
-        initial: { opacity: 0, y: yOffset, scale: 0.99 },
+        initial: { opacity: 0, y: yOffset, scale: 0.985 },
         animate: { opacity: 1, y: 0, scale: 1 },
         transition: {
-          duration: 0.24 / s,
+          duration: 0.48 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -91,9 +91,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -104,17 +104,17 @@ export const SCENES: Record<SceneId, Scene> = {
   library: {
     id: 'library',
     perspective: 1400,
-    enterMs: 260,
+    enterMs: 500,
     css: 'library',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const xOffset = c.dir * 16;
+      const xOffset = c.dir * 20;
       return {
         initial: {
           opacity: 0,
           x: xOffset,
-          y: 12,
-          rotateX: -4,
+          y: 20,
+          rotateX: -6,
           transformOrigin: '50% 0%',
         },
         animate: {
@@ -125,7 +125,7 @@ export const SCENES: Record<SceneId, Scene> = {
           transformOrigin: '50% 0%',
         },
         transition: {
-          duration: 0.26 / s,
+          duration: 0.50 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -134,9 +134,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -147,19 +147,19 @@ export const SCENES: Record<SceneId, Scene> = {
   artists: {
     id: 'artists',
     perspective: 1600,
-    enterMs: 260,
+    enterMs: 500,
     css: 'artists',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const xPct = c.dir * 2;
-      const rotY = c.dir * 3;
-      const originX = 50 - c.dir * 20;
+      const xPct = c.dir * 3;
+      const rotY = c.dir * 4;
+      const originX = 50 - c.dir * 25;
       return {
         initial: {
           opacity: 0,
           x: `${xPct}%`,
           rotateY: rotY,
-          scale: 0.99,
+          scale: 0.985,
           transformOrigin: `${originX}% 50%`,
         },
         animate: {
@@ -170,7 +170,7 @@ export const SCENES: Record<SceneId, Scene> = {
           transformOrigin: `${originX}% 50%`,
         },
         transition: {
-          duration: 0.26 / s,
+          duration: 0.50 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -179,9 +179,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -192,16 +192,16 @@ export const SCENES: Record<SceneId, Scene> = {
   playlists: {
     id: 'playlists',
     perspective: 1500,
-    enterMs: 240,
+    enterMs: 480,
     css: 'playlists',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const xPct = c.dir * 2;
+      const xPct = c.dir * 3;
       return {
         initial: {
           opacity: 0,
           x: `${xPct}%`,
-          y: 8,
+          y: 10,
           scale: 0.99,
         },
         animate: {
@@ -211,7 +211,7 @@ export const SCENES: Record<SceneId, Scene> = {
           scale: 1,
         },
         transition: {
-          duration: 0.24 / s,
+          duration: 0.48 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -220,9 +220,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -231,7 +231,7 @@ export const SCENES: Record<SceneId, Scene> = {
   // AI Magic Scene: "Neural bloom" (T13c.1)
   ai: {
     id: 'ai',
-    enterMs: 260,
+    enterMs: 500,
     css: 'ai',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
@@ -240,7 +240,7 @@ export const SCENES: Record<SceneId, Scene> = {
       return {
         initial: {
           opacity: 0,
-          scale: 0.97,
+          scale: 0.95,
           transformOrigin: `${ox} ${oy}`,
         },
         animate: {
@@ -249,7 +249,7 @@ export const SCENES: Record<SceneId, Scene> = {
           transformOrigin: `${ox} ${oy}`,
         },
         transition: {
-          duration: 0.26 / s,
+          duration: 0.50 / s,
           ease: [0.16, 1, 0.3, 1],
         },
       };
@@ -258,9 +258,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -270,7 +270,7 @@ export const SCENES: Record<SceneId, Scene> = {
   // Tagging Scene: "Scan sweep" (T13c.2)
   tagging: {
     id: 'tagging',
-    enterMs: 200,
+    enterMs: 400,
     css: 'tagging',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
@@ -278,7 +278,7 @@ export const SCENES: Record<SceneId, Scene> = {
         initial: { opacity: 0 },
         animate: { opacity: 1 },
         transition: {
-          duration: 0.20 / s,
+          duration: 0.40 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -287,9 +287,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -299,15 +299,15 @@ export const SCENES: Record<SceneId, Scene> = {
   // Remote Drives Scene: "Dock in" (T13c.3)
   drives: {
     id: 'drives',
-    enterMs: 220,
+    enterMs: 440,
     css: 'drives',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
       return {
         initial: {
           opacity: 0,
-          y: 12,
-          scale: 0.99,
+          y: 18,
+          scale: 0.985,
         },
         animate: {
           opacity: 1,
@@ -315,7 +315,7 @@ export const SCENES: Record<SceneId, Scene> = {
           scale: 1,
         },
         transition: {
-          duration: 0.22 / s,
+          duration: 0.44 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -324,9 +324,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -336,7 +336,7 @@ export const SCENES: Record<SceneId, Scene> = {
   // Equalizer Scene: "Rise" (T13c.4)
   equalizer: {
     id: 'equalizer',
-    enterMs: 200,
+    enterMs: 400,
     css: 'equalizer',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
@@ -344,7 +344,7 @@ export const SCENES: Record<SceneId, Scene> = {
         initial: { opacity: 0 },
         animate: { opacity: 1 },
         transition: {
-          duration: 0.20 / s,
+          duration: 0.40 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -353,9 +353,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -365,15 +365,15 @@ export const SCENES: Record<SceneId, Scene> = {
   offline: {
     id: 'offline',
     perspective: 1800,
-    enterMs: 260,
+    enterMs: 500,
     css: 'offline',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
       return {
         initial: {
           opacity: 0,
-          rotateY: -5,
-          x: '-1%',
+          rotateY: -8,
+          x: '-2%',
           transformOrigin: '0% 50%',
         },
         animate: {
@@ -383,7 +383,7 @@ export const SCENES: Record<SceneId, Scene> = {
           transformOrigin: '0% 50%',
         },
         transition: {
-          duration: 0.26 / s,
+          duration: 0.50 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -392,9 +392,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -404,21 +404,21 @@ export const SCENES: Record<SceneId, Scene> = {
   // Settings Scene: "Calm" (T13c.6)
   settings: {
     id: 'settings',
-    enterMs: 220,
+    enterMs: 440,
     css: 'settings',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
       return {
         initial: {
           opacity: 0,
-          y: 8,
+          y: 10,
         },
         animate: {
           opacity: 1,
           y: 0,
         },
         transition: {
-          duration: 0.22 / s,
+          duration: 0.44 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -427,9 +427,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -439,11 +439,11 @@ export const SCENES: Record<SceneId, Scene> = {
   // API Keys Scene: "Key turn" (T13c.7)
   keys: {
     id: 'keys',
-    enterMs: 220,
+    enterMs: 440,
     css: 'keys',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const xOffset = c.dir * 12;
+      const xOffset = c.dir * 16;
       return {
         initial: {
           opacity: 0,
@@ -454,7 +454,7 @@ export const SCENES: Record<SceneId, Scene> = {
           x: 0,
         },
         transition: {
-          duration: 0.22 / s,
+          duration: 0.44 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -463,9 +463,9 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.99,
+        scale: 0.98,
         transition: {
-          duration: 0.10 / s,
+          duration: 0.20 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
