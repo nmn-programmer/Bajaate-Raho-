@@ -361,40 +361,82 @@ export function SmartIdentificationView() {
     });
   };
 
+  // Switch active identification outcome to an alternate candidate from the suggestions strip
+  const handleSelectCandidate = async (cand: ResolvedMetadata) => {
+    if (!activeTrack || !activeResult) return;
+    try {
+      setIsIdentifying(true);
+      const updated = await smartIdManager.selectCandidate(activeResult, cand);
+      setActiveResult(updated);
+      setChosenArtwork(updated.metadata.artwork);
+      notify.success('Candidate Applied', `${cand.artist} — ${cand.title}`);
+    } catch (err: any) {
+      notify.error('Failed to Switch Candidate', err?.message || 'Error updating selection');
+    } finally {
+      setIsIdentifying(false);
+    }
+  };
+
   // Apply a manual search selection to the active track
-  const handleSelectManualCandidate = useCallback((meta: ResolvedMetadata) => {
+  const handleSelectManualCandidate = useCallback(async (meta: ResolvedMetadata) => {
     if (!activeTrack) return;
-    const now = Date.now();
-    const fakeResult: SmartIdentificationResult = {
-      cacheKey: 'manual-override',
-      trackId: activeTrack.id,
-      status: 'success',
-      currentStage: 5,
-      stageStatuses: { 1: 'completed', 2: 'completed', 3: 'skipped', 4: 'skipped', 5: 'completed' },
-      stageErrors: {},
-      normalized: {
-        rawInput: manualQuery,
-        cleanedTitle: meta.title,
-        cleanedArtist: meta.artist,
-        cleanedAlbum: meta.album,
-        hasId3Tags: true,
-        detectedDelimiters: [],
-        noiseRemoved: [],
-      },
-      metadata: meta,
-      audioSource: null,
-      lyrics: null,
-      compositeConfidence: meta.sourceConfidence,
-      timestamp: now,
-      fromCache: false,
-      executionDurationMs: 120,
-      provenanceSummary: `Manual search via ${meta.sourceProvider.toUpperCase()}`,
-    };
-    setActiveResult(fakeResult);
-    setChosenArtwork(meta.artwork);
-    setManualResults([]);
-    notify.success('Candidate Selected', `${meta.artist} — ${meta.title}`);
-  }, [activeTrack, manualQuery]);
+    try {
+      setIsIdentifying(true);
+      if (activeResult) {
+        const updated = await smartIdManager.selectCandidate(activeResult, meta);
+        setActiveResult(updated);
+        setChosenArtwork(updated.metadata.artwork);
+      } else {
+        const dummyResult: SmartIdentificationResult = {
+          cacheKey: `manual-${activeTrack.id}`,
+          trackId: activeTrack.id,
+          status: 'success',
+          currentStage: 5,
+          stageStatuses: { 1: 'completed', 2: 'completed', 3: 'completed', 4: 'completed', 5: 'completed' },
+          stageErrors: {},
+          normalized: {
+            rawInput: manualQuery,
+            cleanedTitle: meta.title,
+            cleanedArtist: meta.artist,
+            cleanedAlbum: meta.album,
+            hasId3Tags: true,
+            detectedDelimiters: [],
+            noiseRemoved: [],
+          },
+          metadata: meta,
+          candidates: [meta, ...(manualResults || [])],
+          audioSource: meta.ytmVideoId ? {
+            videoId: meta.ytmVideoId,
+            title: meta.title,
+            channelTitle: meta.artist,
+            durationSec: meta.duration || activeTrack.duration || 0,
+            durationDiffSec: meta.durationDiffSec || 0,
+            isExactDurationMatch: Boolean(meta.isExactMatch),
+            titleSimilarity: 0.95,
+            isTopicChannel: true,
+            confidenceScore: meta.sourceConfidence,
+            streamUrl: `/api/youtube/stream?v=${meta.ytmVideoId}`,
+            sourceEndpoint: 'ytm',
+            thumbnailUrl: meta.artwork?.url || `https://i.ytimg.com/vi/${meta.ytmVideoId}/hqdefault.jpg`,
+          } : null,
+          lyrics: null,
+          compositeConfidence: meta.sourceConfidence,
+          timestamp: Date.now(),
+          fromCache: false,
+          executionDurationMs: 80,
+          provenanceSummary: `Selected via ${meta.sourceProvider.toUpperCase()}`,
+        };
+        setActiveResult(dummyResult);
+        setChosenArtwork(meta.artwork);
+      }
+      setManualResults([]);
+      notify.success('Candidate Applied', `${meta.artist} — ${meta.title}`);
+    } catch (err: any) {
+      notify.error('Selection Error', err?.message || 'Could not select candidate');
+    } finally {
+      setIsIdentifying(false);
+    }
+  }, [activeTrack, activeResult, manualQuery, manualResults]);
 
   const formatSec = (sec?: number) => {
     if (!sec || sec <= 0) return '0:00';
@@ -702,6 +744,104 @@ export function SmartIdentificationView() {
               {/* Resolved Results & Comparison Matrix */}
               {activeResult ? (
                 <div className="space-y-4">
+                  {/* Phase 3: Multi-Candidate Suggestions Row (YouTube Music, Spotify, Apple) */}
+                  {activeResult.candidates && activeResult.candidates.length > 0 && (
+                    <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Radio className="h-4 w-4 text-orange-400" />
+                          <span className="text-xs font-bold text-white">
+                            Alternative Candidates ({activeResult.candidates.length} Discovered on YouTube & Streaming)
+                          </span>
+                          <span className="rounded bg-orange-500/15 border border-orange-500/30 px-1.5 py-0.2 text-2xs font-mono font-bold text-orange-400">
+                            DEBOUNCED YOUTUBE
+                          </span>
+                        </div>
+                        <span className="text-2xs text-slate-400">
+                          Click any candidate to switch metadata & audio source
+                        </span>
+                      </div>
+
+                      {/* Horizontal Scrollable Candidates Strip */}
+                      <div className="flex items-stretch gap-3 overflow-x-auto pb-2 scrollbar-spotify pt-1">
+                        {activeResult.candidates.map((cand, idx) => {
+                          const isSelected =
+                            (cand.ytmVideoId && cand.ytmVideoId === activeResult.metadata.ytmVideoId) ||
+                            (cand.spotifyId && cand.spotifyId === activeResult.metadata.spotifyId) ||
+                            (cand.title === activeResult.metadata.title && cand.artist === activeResult.metadata.artist);
+
+                          const providerBadge =
+                            cand.sourceProvider === 'ytm'
+                              ? { label: 'YouTube Music', bg: 'bg-rose-500/20 text-rose-300 border-rose-500/30' }
+                              : cand.sourceProvider === 'spotify'
+                              ? { label: 'Spotify', bg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' }
+                              : cand.sourceProvider === 'itunes'
+                              ? { label: 'Apple Music', bg: 'bg-pink-500/20 text-pink-300 border-pink-500/30' }
+                              : { label: 'YouTube', bg: 'bg-orange-500/20 text-orange-300 border-orange-500/30' };
+
+                          return (
+                            <div
+                              key={`cand-${cand.sourceProvider}-${cand.ytmVideoId || cand.spotifyId || cand.title}-${idx}`}
+                              onClick={() => !isSelected && handleSelectCandidate(cand)}
+                              className={`flex flex-col justify-between w-64 shrink-0 p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                                isSelected
+                                  ? 'border-orange-500 bg-orange-950/20 shadow-lg ring-1 ring-orange-500/50'
+                                  : 'border-slate-800 bg-slate-900/60 hover:bg-slate-800/80 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                {cand.artwork?.url ? (
+                                  <img
+                                    src={cand.artwork.url}
+                                    alt={cand.title}
+                                    className="h-12 w-12 rounded-lg object-cover border border-slate-700/60 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="h-12 w-12 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 text-slate-500">
+                                    <Music2 className="h-5 w-5" />
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 mb-1">
+                                    <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${providerBadge.bg}`}>
+                                      {providerBadge.label}
+                                    </span>
+                                    {isSelected && (
+                                      <span className="text-[10px] font-bold text-orange-400 bg-orange-500/20 px-1 rounded">
+                                        ACTIVE
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs font-bold text-white truncate" title={cand.title}>
+                                    {cand.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400 truncate" title={cand.artist}>
+                                    {cand.artist}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-slate-800/80 text-2xs">
+                                <span className="text-slate-400 font-mono">
+                                  {cand.duration ? formatSec(cand.duration) : '--:--'}
+                                  {typeof cand.durationDiffSec === 'number' && (
+                                    <span className={cand.durationDiffSec <= 2 ? 'text-emerald-400 ml-1' : 'text-amber-400 ml-1'}>
+                                      ({cand.durationDiffSec === 0 ? '±0s' : `±${cand.durationDiffSec}s`})
+                                    </span>
+                                  )}
+                                </span>
+
+                                <span className="font-mono font-bold text-emerald-400">
+                                  {cand.sourceConfidence}% match
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Multi-Source Cover Art Carousel */}
                   {activeResult.metadata.alternativeArtworks && activeResult.metadata.alternativeArtworks.length > 0 && (
                     <div className="rounded-xl bg-slate-950 border border-slate-800 p-4">
@@ -908,31 +1048,66 @@ export function SmartIdentificationView() {
                 />
 
                 {manualResults.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    {manualResults.map((cand) => (
-                      <div
-                        key={`${cand.sourceProvider}-${cand.spotifyId || cand.ytmVideoId || cand.itunesId || cand.title}`}
-                        onClick={() => handleSelectManualCandidate(cand)}
-                        className="flex items-center justify-between p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 cursor-pointer transition-colors"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {cand.artwork && (
-                            <img
-                              src={cand.artwork.url}
-                              alt={cand.title}
-                              className="h-8 w-8 rounded object-cover border border-slate-800"
-                            />
-                          )}
-                          <div className="min-w-0 text-xs">
-                            <p className="font-bold text-white truncate">{cand.title}</p>
-                            <p className="text-[11px] text-slate-400 truncate">
-                              {cand.artist} · {cand.album} ({cand.sourceProvider.toUpperCase()})
-                            </p>
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between text-2xs text-slate-400">
+                      <span>Found {manualResults.length} matches from YouTube Music & Streaming Providers</span>
+                      <span>Click to apply candidate to active track</span>
+                    </div>
+
+                    <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2 scrollbar-spotify pt-1">
+                      {manualResults.map((cand, idx) => {
+                        const providerBadge =
+                          cand.sourceProvider === 'ytm'
+                            ? { label: 'YouTube Music', bg: 'bg-rose-500/20 text-rose-300 border-rose-500/30' }
+                            : cand.sourceProvider === 'spotify'
+                            ? { label: 'Spotify', bg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' }
+                            : cand.sourceProvider === 'itunes'
+                            ? { label: 'Apple Music', bg: 'bg-pink-500/20 text-pink-300 border-pink-500/30' }
+                            : { label: 'YouTube', bg: 'bg-orange-500/20 text-orange-300 border-orange-500/30' };
+
+                        return (
+                          <div
+                            key={`manual-cand-${cand.sourceProvider}-${cand.spotifyId || cand.ytmVideoId || cand.itunesId || cand.title}-${idx}`}
+                            onClick={() => handleSelectManualCandidate(cand)}
+                            className="flex flex-col justify-between w-60 shrink-0 p-3 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-orange-500/60 cursor-pointer transition-all select-none group"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              {cand.artwork ? (
+                                <img
+                                  src={cand.artwork.url}
+                                  alt={cand.title}
+                                  className="h-11 w-11 rounded-lg object-cover border border-slate-800 shrink-0"
+                                />
+                              ) : (
+                                <div className="h-11 w-11 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 text-slate-500">
+                                  <Music2 className="h-4 w-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border inline-block mb-1 ${providerBadge.bg}`}>
+                                  {providerBadge.label}
+                                </span>
+                                <p className="text-xs font-bold text-white truncate group-hover:text-orange-300 transition-colors">
+                                  {cand.title}
+                                </p>
+                                <p className="text-[11px] text-slate-400 truncate">
+                                  {cand.artist}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-800/80 text-2xs">
+                              <span className="text-slate-400 font-mono">
+                                {cand.duration ? formatSec(cand.duration) : '--:--'}
+                              </span>
+                              <span className="text-orange-400 font-bold group-hover:translate-x-0.5 transition-transform flex items-center gap-0.5">
+                                Select <ArrowRight className="h-3 w-3" />
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                        <span className="text-2xs text-orange-400 font-bold shrink-0">Select ›</span>
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

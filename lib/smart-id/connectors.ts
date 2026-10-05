@@ -33,16 +33,17 @@ let cachedSpotifyGuestToken: { token: string; expiresAt: number } | null = null;
 // ============================================================================
 
 /**
- * 1. YouTube Music Innertube Connector (`WEB_REMIX` client)
+ * 1. YouTube Music Innertube Connector (`WEB_REMIX` Client)
  * Zero-cost, unauthenticated official song catalog search.
  * Extremely high hit-rate for Desi, regional, OST, bootlegs, and unreleased singles.
  */
-export async function queryYouTubeMusic(
+export async function queryYouTubeMusicCandidates(
   title: string,
   artist?: string,
-  targetDurationSec?: number
-): Promise<(ResolvedMetadata & { ytmVideoId?: string }) | null> {
-  if (!title) return null;
+  targetDurationSec?: number,
+  limit: number = 8
+): Promise<Array<ResolvedMetadata & { ytmVideoId?: string; durationDiffSec?: number; isExactMatch?: boolean }>> {
+  if (!title) return [];
 
   try {
     const cleanT = title.trim();
@@ -56,7 +57,7 @@ export async function queryYouTubeMusic(
       const proxyRes = await fetch('/api/remote/ytm-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: queryTerm }),
+        body: JSON.stringify({ query: queryTerm, limit }),
         signal: AbortSignal.timeout(5000),
       });
 
@@ -70,11 +71,9 @@ export async function queryYouTubeMusic(
       // Fallback
     }
 
-    if (items.length === 0) return null;
+    if (items.length === 0) return [];
 
-    // Pick candidate with closest duration and title similarity
-    let best = items[0];
-    let bestScore = -1;
+    const candidates: Array<ResolvedMetadata & { ytmVideoId?: string; durationDiffSec?: number; isExactMatch?: boolean }> = [];
 
     for (const item of items) {
       const itemTitle = item.title || '';
@@ -82,55 +81,73 @@ export async function queryYouTubeMusic(
       const itemDur = item.durationSec || 0;
 
       const titleSim = jaroWinklerSimilarity(itemTitle, cleanT);
-      const artistSim = cleanA ? jaroWinklerSimilarity(itemArtist, cleanA) : 0.8;
+      const artistSim = cleanA ? jaroWinklerSimilarity(itemArtist, cleanA) : 0.85;
 
       let durScore = 1.0;
+      let diffSec: number | undefined;
+      let isExact = false;
+
       if (targetDurationSec && targetDurationSec > 0 && itemDur > 0) {
-        const diff = Math.abs(itemDur - targetDurationSec);
-        if (diff <= 3.0) {
+        diffSec = Math.round(Math.abs(itemDur - targetDurationSec) * 10) / 10;
+        if (diffSec <= 2.5) {
           durScore = 1.0;
-        } else if (diff <= 8.0) {
-          durScore = 0.8;
+          isExact = true;
+        } else if (diffSec <= 6.0) {
+          durScore = 0.85;
+        } else if (diffSec <= 15.0) {
+          durScore = 0.65;
         } else {
-          durScore = 0.4;
+          durScore = 0.35;
         }
       }
 
-      const score = titleSim * 0.5 + artistSim * 0.25 + durScore * 0.25;
-      if (score > bestScore) {
-        bestScore = score;
-        best = item;
+      const compositeScore = titleSim * 0.45 + artistSim * 0.25 + durScore * 0.3;
+      const confidence = Math.round(Math.max(40, Math.min(99, compositeScore * 100)));
+
+      let artwork: SmartArtwork | null = null;
+      if (item.thumbnailUrl) {
+        artwork = {
+          url: item.thumbnailUrl,
+          width: 1080,
+          height: 1080,
+          source: 'ytm',
+          isHighRes: true,
+        };
       }
+
+      candidates.push({
+        title: item.title || title,
+        artist: item.artist || (artist || 'Unknown Artist'),
+        album: item.album || item.title || title,
+        artists: [item.artist || (artist || 'Unknown Artist')],
+        duration: itemDur > 0 ? itemDur : undefined,
+        durationDiffSec: diffSec,
+        isExactMatch: isExact,
+        artwork,
+        alternativeArtworks: artwork ? [artwork] : [],
+        sourceProvider: 'ytm',
+        sourceConfidence: confidence,
+        ytmVideoId: item.videoId,
+        externalUrl: `https://music.youtube.com/watch?v=${item.videoId}`,
+      });
     }
 
-    let artwork: SmartArtwork | null = null;
-    if (best.thumbnailUrl) {
-      artwork = {
-        url: best.thumbnailUrl,
-        width: 1080,
-        height: 1080,
-        source: 'ytm',
-        isHighRes: true,
-      };
-    }
-
-    return {
-      title: best.title || title,
-      artist: best.artist || (artist || 'Unknown Artist'),
-      album: best.album || best.title || title,
-      artists: [best.artist || (artist || 'Unknown Artist')],
-      duration: best.durationSec || undefined,
-      artwork,
-      alternativeArtworks: artwork ? [artwork] : [],
-      sourceProvider: 'ytm',
-      sourceConfidence: Math.round(Math.max(65, Math.min(99, bestScore * 100))),
-      ytmVideoId: best.videoId,
-      externalUrl: `https://music.youtube.com/watch?v=${best.videoId}`,
-    };
+    // Sort by confidence descending
+    candidates.sort((a, b) => b.sourceConfidence - a.sourceConfidence);
+    return candidates.slice(0, limit);
   } catch (err) {
     console.warn('YouTube Music connector error:', err);
-    return null;
+    return [];
   }
+}
+
+export async function queryYouTubeMusic(
+  title: string,
+  artist?: string,
+  targetDurationSec?: number
+): Promise<(ResolvedMetadata & { ytmVideoId?: string; durationDiffSec?: number; isExactMatch?: boolean }) | null> {
+  const candidates = await queryYouTubeMusicCandidates(title, artist, targetDurationSec, 1);
+  return candidates[0] || null;
 }
 
 /**
@@ -482,17 +499,41 @@ export async function resolveMetadataCascading(
   title: string,
   artist?: string,
   durationSec?: number
-): Promise<ResolvedMetadata> {
-  // Fire queries in parallel across the giants
-  const [ytmResult, spotifyResult, itunesResult] = await Promise.allSettled([
-    queryYouTubeMusic(title, artist, durationSec),
+): Promise<ResolvedMetadata & { candidates?: ResolvedMetadata[] }> {
+  // Fire queries in parallel across YouTube Music, Spotify, and Apple Music
+  const [ytmCandidatesResult, spotifyResult, itunesResult] = await Promise.allSettled([
+    queryYouTubeMusicCandidates(title, artist, durationSec, 8),
     querySpotifyPublic(title, artist),
     queryItunesPublic(title, artist, durationSec),
   ]);
 
-  const ytm = ytmResult.status === 'fulfilled' ? ytmResult.value : null;
+  const ytmCandidates =
+    ytmCandidatesResult.status === 'fulfilled' && Array.isArray(ytmCandidatesResult.value)
+      ? ytmCandidatesResult.value
+      : [];
+  const ytm = ytmCandidates[0] || null;
   const spotify = spotifyResult.status === 'fulfilled' ? spotifyResult.value : null;
   const itunes = itunesResult.status === 'fulfilled' ? itunesResult.value : null;
+
+  // Build aggregated candidate list prioritizing YouTube media
+  const discoveredCandidates: ResolvedMetadata[] = [];
+  const seenKeys = new Set<string>();
+
+  const addCandidate = (cand: ResolvedMetadata | null | undefined) => {
+    if (!cand) return;
+    const key = `${cand.title.trim().toLowerCase()}:::${cand.artist.trim().toLowerCase()}:::${cand.ytmVideoId || cand.spotifyId || ''}`;
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      discoveredCandidates.push(cand);
+    }
+  };
+
+  // 1. YouTube Music candidates (highest catalog coverage and playable streams)
+  ytmCandidates.forEach(addCandidate);
+  // 2. High-res studio master from iTunes/Apple Music
+  if (itunes) addCandidate(itunes);
+  // 3. Spotify match
+  if (spotify) addCandidate(spotify);
 
   // Compile all discovered artworks into an interactive carousel
   const allArtworks: SmartArtwork[] = [];
@@ -508,18 +549,22 @@ export async function resolveMetadataCascading(
   // 1. Apple Music 1400x1400 Studio Master is prioritized as highest visual fidelity
   if (itunes?.artwork) addArt(itunes.artwork);
   if (spotify?.artwork) addArt(spotify.artwork);
-  if (ytm?.artwork) addArt(ytm.artwork);
+  ytmCandidates.forEach((c) => {
+    if (c.artwork) addArt(c.artwork);
+  });
 
   // Add lower-res variants
   (itunes?.alternativeArtworks || []).forEach(addArt);
   (spotify?.alternativeArtworks || []).forEach(addArt);
-  (ytm?.alternativeArtworks || []).forEach(addArt);
+  if (ytm?.alternativeArtworks) ytm.alternativeArtworks.forEach(addArt);
 
   const primaryArtwork = allArtworks.length > 0 ? allArtworks[0] : null;
 
+  let baseResult: ResolvedMetadata;
+
   // Select canonical metadata based on highest confidence and cleanest formatting
   if (spotify && spotify.sourceConfidence >= 75) {
-    return {
+    baseResult = {
       ...spotify,
       artwork: primaryArtwork || spotify.artwork,
       alternativeArtworks: allArtworks,
@@ -529,10 +574,8 @@ export async function resolveMetadataCascading(
       itunesId: itunes?.itunesId,
       sourceConfidence: Math.max(spotify.sourceConfidence, itunes?.sourceConfidence || 0),
     };
-  }
-
-  if (ytm && ytm.sourceConfidence >= 70) {
-    return {
+  } else if (ytm && ytm.sourceConfidence >= 65) {
+    baseResult = {
       ...ytm,
       album: ytm.album || itunes?.album || spotify?.album || title,
       genre: itunes?.genre || spotify?.genre,
@@ -544,38 +587,41 @@ export async function resolveMetadataCascading(
       isrc: spotify?.isrc,
       sourceConfidence: Math.max(ytm.sourceConfidence, itunes?.sourceConfidence || 0),
     };
-  }
-
-  if (itunes && itunes.sourceConfidence >= 65) {
-    return {
+  } else if (itunes && itunes.sourceConfidence >= 60) {
+    baseResult = {
       ...itunes,
       artwork: primaryArtwork || itunes.artwork,
       alternativeArtworks: allArtworks,
       ytmVideoId: ytm?.ytmVideoId,
       spotifyId: spotify?.spotifyId,
     };
+  } else {
+    // Fallback to secondary MusicBrainz if everything else failed
+    const mb = await queryMusicBrainz(title, artist);
+    if (mb) {
+      baseResult = {
+        ...mb,
+        artwork: primaryArtwork,
+        alternativeArtworks: allArtworks,
+      };
+    } else {
+      // Return base info if offline
+      baseResult = {
+        title: title || 'Unknown Title',
+        artist: artist || 'Unknown Artist',
+        album: title || 'Unknown Album',
+        artists: [artist || 'Unknown Artist'],
+        artwork: primaryArtwork,
+        alternativeArtworks: allArtworks,
+        sourceProvider: 'ytm',
+        sourceConfidence: 45,
+      };
+    }
   }
 
-  // Fallback to secondary MusicBrainz if everything else failed
-  const mb = await queryMusicBrainz(title, artist);
-  if (mb) {
-    return {
-      ...mb,
-      artwork: primaryArtwork,
-      alternativeArtworks: allArtworks,
-    };
-  }
-
-  // Return base info if offline
   return {
-    title: title || 'Unknown Title',
-    artist: artist || 'Unknown Artist',
-    album: title || 'Unknown Album',
-    artists: [artist || 'Unknown Artist'],
-    artwork: primaryArtwork,
-    alternativeArtworks: allArtworks,
-    sourceProvider: 'ytm',
-    sourceConfidence: 45,
+    ...baseResult,
+    candidates: discoveredCandidates,
   };
 }
 

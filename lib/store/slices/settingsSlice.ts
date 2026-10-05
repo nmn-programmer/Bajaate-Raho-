@@ -393,4 +393,23 @@ export const settingsActions = {
       throw err;
     }
   },
+
+  async reloadAppStateFromStorage() {
+    try {
+      const dbState = await audioStorage.getInitialAppState();
+      updateState((prev) => ({
+        tracks: dbState.tracks.length > 0 ? dbState.tracks : prev.tracks,
+        playlists: dbState.playlists.length > 0 ? dbState.playlists : prev.playlists,
+        remoteDrives: dbState.remoteDrives || prev.remoteDrives,
+        audioSettings: dbState.audioSettings || prev.audioSettings,
+        customization: dbState.customizationSettings || prev.customization,
+        apiKeyConfig: dbState.apiKeyConfig || prev.apiKeyConfig,
+        localFolders: dbState.localFolders || prev.localFolders,
+        cachedOfflineTrackIds: dbState.cachedTrackIds || prev.cachedOfflineTrackIds,
+      }));
+    } catch (err) {
+      console.warn('Failed to reload state from storage:', err);
+    }
+  },
 };
+

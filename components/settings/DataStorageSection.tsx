@@ -27,7 +27,9 @@ import {
   KeyRound,
   Palette,
   Check,
+  Archive,
 } from 'lucide-react';
+import { BackupRestoreSection } from './BackupRestoreSection';
 
 interface DataStorageSectionProps {
   storageEstimate: { usageMB: number; quotaMB: number } | null;
@@ -45,7 +47,7 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
     apiKeyConfig: s.apiKeyConfig,
   }));
 
-  const [subTab, setSubTab] = useState<'storage' | 'dedupe' | 'shortcuts'>('storage');
+  const [subTab, setSubTab] = useState<'storage' | 'backup' | 'dedupe' | 'shortcuts'>('storage');
   const [isPurging, setIsPurging] = useState(false);
 
   // Factory Reset Dialog state
@@ -122,10 +124,11 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
       <SegmentedControl
         aria-label="Data & Storage Subtabs"
         value={subTab}
-        onChange={(val) => setSubTab(val)}
+        onChange={(val) => setSubTab(val as any)}
         options={[
-          { value: 'storage', label: 'Storage & Offline Vault', icon: <Database className="h-3.5 w-3.5" /> },
-          { value: 'dedupe', label: `Library Deduplication (${duplicateGroups.length})`, icon: <Copy className="h-3.5 w-3.5" /> },
+          { value: 'storage', label: 'Storage & Cache', icon: <Database className="h-3.5 w-3.5" /> },
+          { value: 'backup', label: 'Backup & Restore (ZIP)', icon: <Archive className="h-3.5 w-3.5" /> },
+          { value: 'dedupe', label: `Deduplication (${duplicateGroups.length})`, icon: <Copy className="h-3.5 w-3.5" /> },
           { value: 'shortcuts', label: 'Shortcuts Reference', icon: <HelpCircle className="h-3.5 w-3.5" /> },
         ]}
       />
@@ -198,6 +201,36 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
             </Button>
           </div>
 
+          {/* Quick Backup Callout Card */}
+          <div className="rounded-2xl border border-orange-500/30 bg-orange-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/30">
+                <Archive className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  Backup & Portability Suite
+                  <span className="rounded bg-orange-500/20 px-2 py-0.2 text-2xs font-bold text-orange-300 border border-orange-500/40">
+                    ZIP ARCHIVE
+                  </span>
+                </h4>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Export all imported songs, playlists (.m3u8), and configurations to your device, or restore a previous snapshot with Smart Union / Clean Overwrite.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="accent"
+              size="sm"
+              onClick={() => setSubTab('backup')}
+              leftIcon={<Archive className="h-3.5 w-3.5" />}
+              className="shrink-0"
+            >
+              <span>Open Backup & Restore</span>
+            </Button>
+          </div>
+
           {/* DANGER ZONE: Total Factory Data Wipe & Site Reset */}
           <div className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-950/20 p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -239,7 +272,12 @@ export function DataStorageSection({ storageEstimate, onRefreshStorage }: DataSt
         </div>
       )}
 
-      {/* SUBTAB 2: Smart Deduplication Studio */}
+      {/* SUBTAB 2: Backup & Restore ZIP Suite */}
+      {subTab === 'backup' && (
+        <BackupRestoreSection onRefreshStorage={onRefreshStorage} />
+      )}
+
+      {/* SUBTAB 3: Smart Deduplication Studio */}
       {subTab === 'dedupe' && (
         <DuplicateManagerSection
           tracks={tracks}

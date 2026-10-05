@@ -39,6 +39,7 @@ import {
   queryItunesPublic,
   querySpotifyPublic,
   queryYouTubeMusic,
+  queryYouTubeMusicCandidates,
 } from './connectors';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { Track } from '@/types/audio';
@@ -327,6 +328,7 @@ export class SmartIdentificationManager {
       stageErrors,
       normalized,
       metadata,
+      candidates: (metadata as any).candidates || [],
       audioSource,
       lyrics,
       compositeConfidence,
@@ -399,6 +401,7 @@ export class SmartIdentificationManager {
 
   /**
    * Debounced Search for interactive real-time queries (300ms debounce)
+   * Fetches multiple ranked candidates from YouTube Music Innertube, Spotify, and Apple Music
    */
   public debouncedSearch(
     query: string,
@@ -418,17 +421,34 @@ export class SmartIdentificationManager {
       }
       try {
         const clean = query.trim();
-        // Run parallel public searches across YouTube Music, Spotify, and Apple Music
-        const [ytmRes, itunesRes, spotifyRes] = await Promise.allSettled([
-          queryYouTubeMusic(clean),
+        // Run parallel public searches across YouTube Music candidates, Apple Music, and Spotify
+        const [ytmCandidatesRes, itunesRes, spotifyRes] = await Promise.allSettled([
+          queryYouTubeMusicCandidates(clean, undefined, undefined, 8),
           queryItunesPublic(clean),
           querySpotifyPublic(clean),
         ]);
 
         const list: ResolvedMetadata[] = [];
-        if (ytmRes.status === 'fulfilled' && ytmRes.value) list.push(ytmRes.value);
-        if (spotifyRes.status === 'fulfilled' && spotifyRes.value) list.push(spotifyRes.value);
-        if (itunesRes.status === 'fulfilled' && itunesRes.value) list.push(itunesRes.value);
+        const seenKeys = new Set<string>();
+
+        const addCandidate = (cand: ResolvedMetadata) => {
+          const key = `${cand.title.trim().toLowerCase()}:::${cand.artist.trim().toLowerCase()}:::${cand.ytmVideoId || cand.spotifyId || ''}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            list.push(cand);
+          }
+        };
+
+        // YouTube Music results (highest playback fidelity & catalog breadth)
+        if (ytmCandidatesRes.status === 'fulfilled' && Array.isArray(ytmCandidatesRes.value)) {
+          ytmCandidatesRes.value.forEach(addCandidate);
+        }
+        if (itunesRes.status === 'fulfilled' && itunesRes.value) {
+          addCandidate(itunesRes.value);
+        }
+        if (spotifyRes.status === 'fulfilled' && spotifyRes.value) {
+          addCandidate(spotifyRes.value);
+        }
 
         callback(list);
       } catch {
@@ -437,6 +457,79 @@ export class SmartIdentificationManager {
     }, delayMs);
 
     this.debounceTimers.set(timerId, timer);
+  }
+
+  /**
+   * Switch the active identification outcome to an alternate candidate chosen by the user
+   */
+  public async selectCandidate(
+    currentResult: SmartIdentificationResult,
+    chosen: ResolvedMetadata
+  ): Promise<SmartIdentificationResult> {
+    const duration = chosen.duration || currentResult.normalized.extractedDuration || currentResult.audioSource?.durationSec || 0;
+
+    let audioSource: MatchedAudioSource | null = currentResult.audioSource;
+    if (chosen.ytmVideoId) {
+      const diff = currentResult.normalized.extractedDuration && duration > 0
+        ? Math.abs(duration - currentResult.normalized.extractedDuration)
+        : (chosen.durationDiffSec || 0);
+      const isExact = diff <= 2.5;
+
+      audioSource = {
+        videoId: chosen.ytmVideoId,
+        title: chosen.title,
+        channelTitle: chosen.artist,
+        durationSec: duration,
+        durationDiffSec: Math.round(diff * 10) / 10,
+        isExactDurationMatch: isExact,
+        titleSimilarity: 0.95,
+        isTopicChannel: true,
+        confidenceScore: isExact ? 98 : diff <= 6.0 ? 88 : chosen.sourceConfidence,
+        streamUrl: `/api/youtube/stream?v=${chosen.ytmVideoId}`,
+        sourceEndpoint: 'ytm',
+        thumbnailUrl: chosen.artwork?.url || `https://i.ytimg.com/vi/${chosen.ytmVideoId}/hqdefault.jpg`,
+      };
+    }
+
+    // Resolve synced lyrics for chosen candidate
+    let lyrics = currentResult.lyrics;
+    try {
+      const resolvedLyrics = await resolveSyncedLyricsStage4(
+        chosen.title,
+        chosen.artist,
+        chosen.album,
+        duration
+      );
+      if (resolvedLyrics) {
+        lyrics = resolvedLyrics;
+      }
+    } catch {
+      // Keep existing lyrics if fresh lookup fails
+    }
+
+    const updatedResult: SmartIdentificationResult = {
+      ...currentResult,
+      metadata: chosen,
+      audioSource,
+      lyrics,
+      compositeConfidence: chosen.sourceConfidence,
+      timestamp: Date.now(),
+    };
+
+    // Update in memory & IndexedDB
+    try {
+      this.memoryCache.set(currentResult.cacheKey, updatedResult);
+      await audioStorage.cacheSmartIdentification({
+        cacheKey: currentResult.cacheKey,
+        artist: chosen.artist,
+        title: chosen.title,
+        durationSec: duration,
+        result: updatedResult,
+        timestamp: Date.now(),
+      });
+    } catch {}
+
+    return updatedResult;
   }
 
   /**

@@ -38,9 +38,12 @@ export interface ResolvedMetadata {
   musicalKey?: string;
   trackNumber?: number;
   duration?: number;
+  durationDiffSec?: number;
+  isExactMatch?: boolean;
+  channelTitle?: string;
   artwork: SmartArtwork | null;
   alternativeArtworks?: SmartArtwork[];
-  sourceProvider: 'spotify' | 'ytm' | 'itunes' | 'musicbrainz' | 'deezer';
+  sourceProvider: 'spotify' | 'ytm' | 'youtube' | 'itunes' | 'musicbrainz' | 'deezer';
   sourceConfidence: number; // 0 - 100
   externalUrl?: string;
   spotifyId?: string;
@@ -100,6 +103,7 @@ export interface SmartIdentificationResult {
   stageErrors: Partial<Record<IdentificationStage, string>>;
   normalized: NormalizedMetadata;
   metadata: ResolvedMetadata;
+  candidates?: ResolvedMetadata[];
   audioSource: MatchedAudioSource | null;
   lyrics: ResolvedLyrics | null;
   compositeConfidence: number; // 0 - 100

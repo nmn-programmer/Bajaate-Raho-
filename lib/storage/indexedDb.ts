@@ -1197,6 +1197,125 @@ export class AudioStorageDB {
     }
   }
 
+  // --- Bulk Methods for Backup & Restore Export / Import ---
+  async getAllAudioBlobEntries(): Promise<Array<{ trackId: string; blob: Blob; cachedAt?: number; sourceUrl?: string | null; verified?: boolean; isPermanent?: boolean }>> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readonly');
+      const store = tx.objectStore('audioBlobs');
+      const request = store.getAll();
+      request.onsuccess = () => resolve((request.result as Array<{ trackId: string; blob: Blob; cachedAt?: number; sourceUrl?: string | null; verified?: boolean; isPermanent?: boolean }>) || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveAudioBlobsBatch(entries: Array<{ trackId: string; blob: Blob; cachedAt?: number; sourceUrl?: string | null; verified?: boolean; isPermanent?: boolean }>): Promise<void> {
+    if (!entries.length) return;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readwrite');
+      const store = tx.objectStore('audioBlobs');
+      for (const item of entries) {
+        if (!item || !item.trackId || !item.blob) continue;
+        store.put(item);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getAllCoverEntries(): Promise<CoverStoreEntry[]> {
+    const db = await this.getDB();
+    if (!db.objectStoreNames.contains('covers')) return [];
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('covers', 'readonly');
+      const store = tx.objectStore('covers');
+      const request = store.getAll();
+      request.onsuccess = () => resolve((request.result as CoverStoreEntry[]) || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getAllAppConfigs(): Promise<Array<{ key: string; value: any }>> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.getAll();
+      request.onsuccess = () => resolve((request.result as Array<{ key: string; value: any }>) || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveAppConfigsBatch(entries: Array<{ key: string; value: any }>): Promise<void> {
+    if (!entries.length) return;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      for (const item of entries) {
+        if (!item || !item.key) continue;
+        store.put(item);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getAllFingerprints(): Promise<any[]> {
+    const db = await this.getDB();
+    if (!db.objectStoreNames.contains('fingerprintCache')) return [];
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readonly');
+      const store = tx.objectStore('fingerprintCache');
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveFingerprintsBatch(items: any[]): Promise<void> {
+    if (!items.length) return;
+    const db = await this.getDB();
+    if (!db.objectStoreNames.contains('fingerprintCache')) return;
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('fingerprintCache', 'readwrite');
+      const store = tx.objectStore('fingerprintCache');
+      for (const item of items) {
+        store.put(item);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async getAllSmartIdEntries(): Promise<any[]> {
+    const db = await this.getDB();
+    if (!db.objectStoreNames.contains('smartIdCache')) return [];
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('smartIdCache', 'readonly');
+      const store = tx.objectStore('smartIdCache');
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async saveSmartIdEntriesBatch(items: any[]): Promise<void> {
+    if (!items.length) return;
+    const db = await this.getDB();
+    if (!db.objectStoreNames.contains('smartIdCache')) return;
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('smartIdCache', 'readwrite');
+      const store = tx.objectStore('smartIdCache');
+      for (const item of items) {
+        store.put(item);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   // --- Total Factory Wipe / Purge All Storage ---
   async wipeEntireDatabase(): Promise<void> {
     if (typeof window === 'undefined') return;

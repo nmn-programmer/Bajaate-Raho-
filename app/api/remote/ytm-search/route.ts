@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { query } = body;
+    const { query, limit = 12 } = body;
 
     if (!query || typeof query !== 'string') {
       return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 });
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     }
 
     const data = await response.json();
-    const parsedResults = parseYtmSongResults(data);
+    const parsedResults = parseYtmSongResults(data, limit);
 
     return NextResponse.json({
       query: cleanQuery,
@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
 /**
  * Parser for YouTube Music Innertube search JSON payload
  */
-function parseYtmSongResults(data: any): Array<{
+function parseYtmSongResults(data: any, maxResults: number = 12): Array<{
   videoId: string;
   title: string;
   artist: string;
@@ -183,7 +183,7 @@ function parseYtmSongResults(data: any): Array<{
           thumbnailUrl: rawThumbnail,
         });
 
-        if (results.length >= 6) break;
+        if (results.length >= maxResults) break;
       }
     }
   } catch (err) {
