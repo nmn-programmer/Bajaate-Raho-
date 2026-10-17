@@ -15,6 +15,9 @@ import {
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { notify } from '@/lib/toast';
+import { deviceSyncEngine, ArchivedDuplicateFile } from '@/lib/audio/deviceSyncEngine';
+import { desktopBridge } from '@/lib/native/desktopBridge';
+import { usePlayerStore } from '@/lib/store/playerStore';
 import { Button, Select, SegmentedControl, Dialog } from '@/components/ui';
 import {
   Copy,
@@ -35,6 +38,9 @@ import {
   ArrowUpDown,
   Info,
   EyeOff,
+  FolderDown,
+  ExternalLink,
+  Undo2,
 } from 'lucide-react';
 
 interface DuplicateManagerSectionProps {
@@ -66,6 +72,14 @@ export function DuplicateManagerSection({
   updateStoreState,
 }: DuplicateManagerSectionProps) {
   const deferredTracks = useDeferredValue(tracks);
+  const localFolders = usePlayerStore((s) => s.localFolders);
+  const activeLocalFolder = localFolders[0];
+
+  // View switch: 'clusters' (in-library duplicates) or 'device_archive' (files in /duplicates folder)
+  const [mainView, setMainView] = useState<'clusters' | 'device_archive'>('clusters');
+  const [archivedDuplicates, setArchivedDuplicates] = useState<ArchivedDuplicateFile[]>([]);
+  const [isLoadingArchive, setIsLoadingArchive] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
 
   // User keeper overrides: clusterId -> trackId
   const [keepOverrides, setKeepOverrides] = useState<Record<string, string>>({});
@@ -220,6 +234,49 @@ export function DuplicateManagerSection({
     }
   };
 
+  const loadDeviceArchives = React.useCallback(async () => {
+    if (!activeLocalFolder) return;
+    setIsLoadingArchive(true);
+    try {
+      const files = await deviceSyncEngine.listArchivedDuplicates(activeLocalFolder);
+      setArchivedDuplicates(files);
+    } catch (e) {
+      console.warn('Could not list device archives:', e);
+    } finally {
+      setIsLoadingArchive(false);
+    }
+  }, [activeLocalFolder]);
+
+  useEffect(() => {
+    if (activeLocalFolder) {
+      loadDeviceArchives();
+    }
+  }, [activeLocalFolder, loadDeviceArchives]);
+
+  const handleRestoreDuplicate = async (file: ArchivedDuplicateFile) => {
+    if (!activeLocalFolder) return;
+    setIsRestoring(true);
+    try {
+      const success = await deviceSyncEngine.restoreArchivedDuplicate(file, activeLocalFolder);
+      if (success) {
+        notify.success('Restored to Root Library', `${file.name} moved back into root folder.`);
+        await loadDeviceArchives();
+        desktopBridge.rescanFolder(activeLocalFolder).then((newTracks) => {
+          updateStoreState((s: any) => ({
+            ...s,
+            tracks: [...s.tracks.filter((t: any) => t.localFolderId !== activeLocalFolder.id), ...newTracks],
+          }));
+        });
+      } else {
+        notify.error('Restore Failed', 'Could not restore file from duplicates folder.');
+      }
+    } catch (e: any) {
+      notify.error('Restore Error', e?.message || 'Failed to restore file.');
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
   // Virtualizer setup
   const parentRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
@@ -278,7 +335,130 @@ export function DuplicateManagerSection({
         </div>
       </div>
 
-      {/* Summary Metrics Bar */}
+      {/* View Switcher: Acoustic Clusters vs Device /duplicates Archive */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 p-1.5 rounded-xl border border-slate-800">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setMainView('clusters')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              mainView === 'clusters'
+                ? 'bg-orange-500 text-white shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
+          >
+            Acoustic Duplicate Clusters ({visibleClusters.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainView('device_archive')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
+              mainView === 'device_archive'
+                ? 'bg-orange-500 text-white shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
+          >
+            <FolderDown className="h-3.5 w-3.5" />
+            Device /duplicates Archive ({archivedDuplicates.length})
+          </button>
+        </div>
+
+        {mainView === 'device_archive' && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={loadDeviceArchives}
+            leftIcon={<RotateCcw className="h-3 w-3" />}
+            isLoading={isLoadingArchive}
+          >
+            <span>Refresh Folder</span>
+          </Button>
+        )}
+      </div>
+
+      {mainView === 'device_archive' ? (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2 text-xs">
+            <div className="flex items-center gap-2 text-orange-400 font-bold">
+              <FolderDown className="h-4 w-4" />
+              <span>Safe Duplicates Archive Folder</span>
+            </div>
+            <p className="text-slate-300">
+              Whenever songs are identified or rewritten, original files are never deleted—they are safely moved to your music directory&apos;s <code className="text-orange-300 font-mono">duplicates/</code> subfolder. You can restore any original file back into the root library folder with one click.
+            </p>
+            {activeLocalFolder && (
+              <p className="text-2xs text-slate-500 font-mono">
+                Location: {activeLocalFolder.path || activeLocalFolder.name}/duplicates
+              </p>
+            )}
+          </div>
+
+          {archivedDuplicates.length === 0 ? (
+            <div className="p-8 text-center rounded-xl bg-slate-950/40 border border-slate-800/60 space-y-2">
+              <ShieldCheck className="h-8 w-8 text-emerald-400 mx-auto opacity-80" />
+              <p className="text-xs font-bold text-white">No Archived Duplicates</p>
+              <p className="text-2xs text-slate-400 max-w-sm mx-auto">
+                Your <code className="text-orange-300">duplicates/</code> subfolder is clean. When you rewrite songs after identification, previous versions will be safely preserved here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {archivedDuplicates.map((dup) => (
+                <div
+                  key={dup.archivePath || dup.name}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-slate-800 bg-slate-950/70 hover:bg-slate-900/60 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">{dup.name}</p>
+                    <div className="flex items-center gap-2 text-2xs text-slate-400 mt-0.5">
+                      <span className="uppercase font-mono text-orange-400 font-semibold">{dup.format}</span>
+                      <span>·</span>
+                      <span className="font-mono tabular-nums">{formatBytes(dup.size)}</span>
+                      {dup.lastModifiedMs > 0 && (
+                        <>
+                          <span>·</span>
+                          <span>Archived {new Date(dup.lastModifiedMs).toLocaleDateString()}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="primary"
+                      onClick={() => handleRestoreDuplicate(dup)}
+                      disabled={isRestoring}
+                      isLoading={isRestoring}
+                      leftIcon={<Undo2 className="h-3 w-3" />}
+                      title="Move file from duplicates/ back into root library folder"
+                    >
+                      <span>Restore to Root</span>
+                    </Button>
+
+                    {dup.archivePath && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => desktopBridge.revealInFileManager({ id: '', title: dup.name, artist: '', album: '', duration: 0, url: '', filePath: dup.archivePath } as any)}
+                        leftIcon={<ExternalLink className="h-3 w-3" />}
+                        title="Reveal in file manager"
+                      >
+                        <span>Reveal</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Summary Metrics Bar */}
       {visibleClusters.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800/80 text-xs">
           <div className="space-y-0.5">
@@ -548,6 +728,8 @@ export function DuplicateManagerSection({
             })}
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* CONFIRMATION MODAL */}

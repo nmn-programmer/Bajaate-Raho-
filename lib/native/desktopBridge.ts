@@ -179,6 +179,11 @@ export async function scanDirectoryHandle(
   async function processDirectory(currentDir: FileSystemDirectoryHandle, relativePath: string = '') {
     for await (const entry of (currentDir as any).values()) {
       if (entry.kind === 'directory') {
+        const lowerName = entry.name.toLowerCase();
+        // Skip duplicate archives and backup directories
+        if (lowerName === 'duplicates' || lowerName === '.duplicates_backup') {
+          continue;
+        }
         const subPath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
         await processDirectory(entry, subPath.replace(/\\/g, '/'));
       } else if (entry.kind === 'file') {
@@ -207,13 +212,57 @@ export async function scanDirectoryHandle(
             const headerBuffer = await headerSlice.arrayBuffer();
             const extractedMeta = extractId3Metadata(headerBuffer, file.size);
 
+            const fileStem = entry.name.replace(/\.[^/.]+$/, '');
+
+            // Sidecar LRC Discovery: if no embedded lyrics, check for <stem>.lrc in the same folder
+            let effectiveLrcLyrics = extractedMeta.lrcLyrics;
+            let effectiveParsedLyrics = extractedMeta.parsedLyrics;
+            if (!effectiveLrcLyrics) {
+              try {
+                const lrcHandle = await (currentDir as any).getFileHandle(`${fileStem}.lrc`);
+                if (lrcHandle) {
+                  const lrcFile = await lrcHandle.getFile();
+                  const lrcText = await lrcFile.text();
+                  if (lrcText && lrcText.trim()) {
+                    effectiveLrcLyrics = lrcText.trim();
+                    effectiveParsedLyrics = parseLrcLyrics(effectiveLrcLyrics);
+                  }
+                }
+              } catch {}
+            }
+
+            // Sidecar Artwork Discovery: if no embedded cover, check for cover.jpg, folder.jpg, <stem>.jpg
+            let rawCoverArt = extractedMeta.coverArt;
+            if (!rawCoverArt) {
+              const imgCandidates = ['cover.jpg', 'cover.png', 'folder.jpg', 'folder.png', `${fileStem}.jpg`, `${fileStem}.png`];
+              for (const cand of imgCandidates) {
+                try {
+                  const imgHandle = await (currentDir as any).getFileHandle(cand);
+                  if (imgHandle) {
+                    const imgFile = await imgHandle.getFile();
+                    if (imgFile.size > 200) {
+                      const imgBuf = await imgFile.arrayBuffer();
+                      let binary = '';
+                      const bytes = new Uint8Array(imgBuf);
+                      const chunkSize = 0x8000;
+                      for (let i = 0; i < bytes.length; i += chunkSize) {
+                        binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)));
+                      }
+                      rawCoverArt = `data:${imgFile.type || 'image/jpeg'};base64,${btoa(binary)}`;
+                      break;
+                    }
+                  }
+                } catch {}
+              }
+            }
+
             const trackId = `device-${entry.name.replace(/[^a-zA-Z0-9_-]/g, '_')}-${file.size}-${file.lastModified}`;
             fileRegistry.setFileHandle(trackId, entry);
 
             const pathParts = normalizedRelative.split('/');
             const folderAlbum = pathParts.length > 1 ? pathParts[pathParts.length - 2] : dirHandle.name;
 
-            const title = extractedMeta.title || entry.name.replace(/\.[^/.]+$/, '');
+            const title = extractedMeta.title || fileStem;
             const artist = extractedMeta.artist || 'Unknown Artist';
             const albumName = extractedMeta.album || folderAlbum;
             const normalizedFilePath = `${dirHandle.name}/${normalizedRelative}`.replace(/\\/g, '/');
@@ -221,16 +270,16 @@ export async function scanDirectoryHandle(
             let coverKey: string | undefined;
             let coverArtValue = '';
 
-            if (extractedMeta.coverArt && typeof extractedMeta.coverArt === 'string') {
-              if (extractedMeta.coverArt.startsWith('data:image')) {
+            if (rawCoverArt && typeof rawCoverArt === 'string') {
+              if (rawCoverArt.startsWith('data:image')) {
                 try {
-                  coverKey = await coverKeyFor({ album: albumName, artist, title }, extractedMeta.coverArt);
-                  await ensureCover(extractedMeta.coverArt, coverKey);
+                  coverKey = await coverKeyFor({ album: albumName, artist, title }, rawCoverArt);
+                  await ensureCover(rawCoverArt, coverKey);
                 } catch {
-                  coverArtValue = extractedMeta.coverArt;
+                  coverArtValue = rawCoverArt;
                 }
               } else {
-                coverArtValue = extractedMeta.coverArt;
+                coverArtValue = rawCoverArt;
               }
             } else {
               coverArtValue = generateProceduralCoverArt(title, artist);
@@ -247,8 +296,8 @@ export async function scanDirectoryHandle(
               duration: extractedMeta.duration || 0,
               coverArt: coverArtValue,
               coverKey,
-              lrcLyrics: extractedMeta.lrcLyrics,
-              parsedLyrics: extractedMeta.parsedLyrics,
+              lrcLyrics: effectiveLrcLyrics,
+              parsedLyrics: effectiveParsedLyrics,
               url: `device://${trackId}`,
               format: ext as any,
               fileSize: file.size,
@@ -936,6 +985,28 @@ export const desktopBridge = {
       }
     }
     return false;
+  },
+
+  async rewriteAndArchiveTrack(
+    track: Track,
+    updatedMeta: Partial<TrackMetadata> & { coverArt?: string },
+    options: {
+      lyrics?: string;
+      createSidecarLrc?: boolean;
+      createSidecarCover?: boolean;
+      onStepProgress?: (step: 'archiving' | 'embedding' | 'writing_lrc' | 'writing_cover' | 'verifying', details: string) => void;
+    } = {}
+  ) {
+    const { deviceSyncEngine } = await import('@/lib/audio/deviceSyncEngine');
+    return deviceSyncEngine.rewriteAndArchiveTrack({
+      track,
+      updatedMetadata: updatedMeta,
+      lyrics: options.lyrics || updatedMeta.lrcLyrics || track.lrcLyrics,
+      artworkUrl: updatedMeta.coverArt || track.coverArt,
+      createSidecarLrc: options.createSidecarLrc ?? true,
+      createSidecarCover: options.createSidecarCover ?? true,
+      onStepProgress: options.onStepProgress,
+    });
   },
 
   /**

@@ -13,7 +13,8 @@ import {
   SmartArtwork,
 } from '@/lib/smart-id/types';
 import { audioStorage } from '@/lib/storage/indexedDb';
-import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+import { desktopBridge, isTauri, supportsFileSystemAccess } from '@/lib/native/desktopBridge';
+import { deviceSyncEngine, BatchRewriteProgress } from '@/lib/audio/deviceSyncEngine';
 import { SmartIdArtworkPicker } from './SmartIdArtworkPicker';
 import { PageShell, PageHeader, EmptyState, Spinner, Checkbox, Button, Input } from '@/components/ui';
 import { animIndex } from '@/lib/motion/stagger';
@@ -40,6 +41,9 @@ import {
   Radio,
   Clock,
   Layers,
+  Archive,
+  Download,
+  FolderDown,
 } from 'lucide-react';
 
 export function SmartIdentificationView() {
@@ -60,6 +64,12 @@ export function SmartIdentificationView() {
   const [activeStage, setActiveStage] = useState<IdentificationStage>(1);
   const [batchProgress, setBatchProgress] = useState<{ completed: number; total: number } | null>(null);
   const [cacheCount, setCacheCount] = useState<number>(0);
+
+  // Device Rewriting State
+  const [isRewriting, setIsRewriting] = useState(false);
+  const [rewriteStep, setRewriteStep] = useState<string | null>(null);
+  const [rewriteMessage, setRewriteMessage] = useState<string>('');
+  const [batchRewriteProgress, setBatchRewriteProgress] = useState<BatchRewriteProgress | null>(null);
 
   // Field selection state for selective apply
   const [selectedFields, setSelectedFields] = useState<{
@@ -284,34 +294,21 @@ export function SmartIdentificationView() {
     notify.success('Metadata Applied to Track', `${updated.artist} — ${updated.title}`);
   };
 
-  // Embed & Save ID3 directly to local disk file if local
+  // Rewrite updated track to user's device, moving original to duplicates/ and saving companion .lrc & cover
   const handleSaveAndEmbedId3 = async () => {
     if (!activeTrack) return;
+    setIsRewriting(true);
+    setRewriteStep('archiving');
+    setRewriteMessage('Archiving original copy into duplicates/...');
 
     try {
       const updated = getCustomizedTrack() || activeTrack;
+      // Pre-update store state
       actions.updateTrack(activeTrack.id, updated);
 
-      if (isTauri() && updated.filePath) {
-        notify.info('Writing Tags to Disk...', updated.title);
-        const success = await desktopBridge.saveTagsToAudioFile(updated.filePath, {
-          title: updated.title,
-          artist: updated.artist,
-          album: updated.album,
-          year: updated.year,
-          genre: updated.genre,
-          coverArtUrl: updated.coverArt,
-          lyrics: updated.lrcLyrics,
-        });
-
-        if (success) {
-          actions.markTrackTagsSaved(updated.id);
-          notify.success('Embedded to Disk File', 'ID3v2/FLAC tags, studio artwork, and synced lyrics written directly.');
-        } else {
-          notify.success('Saved to Library', 'Tags preserved locally in persistent database.');
-        }
-      } else if (updated.source === 'local_dir' || updated.filePath) {
-        await desktopBridge.writeTagsToDisk(updated, {
+      const result = await deviceSyncEngine.rewriteAndArchiveTrack({
+        track: activeTrack,
+        updatedMetadata: {
           title: updated.title,
           artist: updated.artist,
           album: updated.album,
@@ -322,15 +319,96 @@ export function SmartIdentificationView() {
           comment: updated.comment,
           lrcLyrics: updated.lrcLyrics,
           coverArt: updated.coverArt,
-        });
-        actions.markTrackTagsSaved(updated.id);
-        notify.success('Saved to Disk File', 'Tags and synced lyrics saved.');
+        },
+        lyrics: updated.lrcLyrics,
+        artworkUrl: updated.coverArt,
+        createSidecarLrc: true,
+        createSidecarCover: true,
+        onStepProgress: (step, details) => {
+          setRewriteStep(step);
+          setRewriteMessage(details);
+        },
+      });
+
+      actions.updateTrack(activeTrack.id, result.updatedTrack);
+      actions.markTrackTagsSaved(activeTrack.id);
+
+      if (result.exportType === 'zip_download') {
+        notify.success(
+          'Export Package Downloaded',
+          `${result.updatedTrack.title}: tagged audio, companion .lrc, cover art, and duplicates original packaged.`
+        );
       } else {
-        actions.markTrackTagsSaved(updated.id);
-        notify.success('Saved to Library', 'Tags, artwork, and synced lyrics saved.');
+        notify.success(
+          'Rewritten to Device',
+          `Original archived in /duplicates. Updated song placed in root library folder with companion .lrc & cover.`
+        );
       }
     } catch (err: any) {
-      notify.error('Save Failed', err?.message || 'Could not write ID3 tags.');
+      console.error('Device rewrite error:', err);
+      notify.error('Rewrite Failed', err?.message || 'Could not rewrite song to device.');
+    } finally {
+      setIsRewriting(false);
+      setRewriteStep(null);
+      setRewriteMessage('');
+    }
+  };
+
+  // Batch rewrite all checked tracks to user's device, moving originals to duplicates/
+  const handleBatchRewriteToDevice = async () => {
+    if (checkedTrackIds.size === 0) {
+      notify.info('Select Tracks', 'Please select at least one track to rewrite to device.');
+      return;
+    }
+
+    const selectedTracksList = tracks.filter((t) => checkedTrackIds.has(t.id));
+    setIsRewriting(true);
+    setBatchRewriteProgress({
+      completed: 0,
+      total: selectedTracksList.length,
+      currentTrackTitle: selectedTracksList[0]?.title || '',
+      currentStep: 'archiving',
+    });
+
+    try {
+      const items = selectedTracksList.map((t) => ({
+        track: t,
+        updatedMetadata: {
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          year: t.year,
+          genre: t.genre,
+          bpm: t.bpm,
+          musicalKey: t.musicalKey,
+          comment: t.comment,
+          lrcLyrics: t.lrcLyrics,
+          coverArt: t.coverArt,
+        },
+        lyrics: t.lrcLyrics,
+        artworkUrl: t.coverArt,
+      }));
+
+      const res = await deviceSyncEngine.rewriteBatch(items, {
+        onProgress: (p) => {
+          setBatchRewriteProgress(p);
+        },
+      });
+
+      for (const item of res.succeeded) {
+        actions.updateTrack(item.updatedTrack.id, item.updatedTrack);
+        actions.markTrackTagsSaved(item.updatedTrack.id);
+      }
+
+      notify.success(
+        'Batch Rewrite Complete',
+        `Successfully rewrote ${res.succeeded.length} songs to root folder; original copies moved into /duplicates.`
+      );
+    } catch (err: any) {
+      notify.error('Batch Rewrite Error', err?.message || 'Failed during batch rewrite.');
+    } finally {
+      setIsRewriting(false);
+      setBatchRewriteProgress(null);
     }
   };
 
@@ -477,6 +555,19 @@ export function SmartIdentificationView() {
 
             <Button
               type="button"
+              variant="outline"
+              size="md"
+              onClick={handleBatchRewriteToDevice}
+              disabled={isRewriting || checkedTrackIds.size === 0}
+              isLoading={isRewriting && Boolean(batchRewriteProgress)}
+              leftIcon={<FolderDown className="h-4 w-4 text-emerald-400" />}
+              title="Rewrite updated tracks to root music folder and archive original copies to duplicates/"
+            >
+              <span>Batch Rewrite ({checkedTrackIds.size})</span>
+            </Button>
+
+            <Button
+              type="button"
               variant="primary"
               size="md"
               onClick={handleBatchIdentify}
@@ -489,6 +580,33 @@ export function SmartIdentificationView() {
           </>
         }
       />
+
+      {/* Batch Rewrite Progress Bar if Active */}
+      {batchRewriteProgress && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-emerald-300">
+            <span className="flex items-center gap-2">
+              <Spinner size="xs" className="text-emerald-400" />
+              <span>
+                Rewriting: <strong>{batchRewriteProgress.currentTrackTitle}</strong> ({batchRewriteProgress.currentStep.replace('_', ' ')})
+              </span>
+            </span>
+            <span className="font-mono tabular-nums">
+              {batchRewriteProgress.completed} of {batchRewriteProgress.total} completed
+            </span>
+          </div>
+          <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+              style={{ width: `${(batchRewriteProgress.completed / Math.max(1, batchRewriteProgress.total)) * 100}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-2xs text-slate-400">
+            <span>Preserving original copies in duplicates/ · Embedding tags & companion .lrc</span>
+            <span>{isTauri() ? 'Native Disk Core' : supportsFileSystemAccess() ? 'File System Access' : 'Package Export'}</span>
+          </div>
+        </div>
+      )}
 
       {/* Batch Progress Bar if Active */}
       {batchProgress && (
@@ -998,27 +1116,44 @@ export function SmartIdentificationView() {
                     </div>
                   )}
 
-                  {/* Action Buttons: Apply & Embed */}
-                  <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="md"
-                      onClick={handleApplyResult}
-                      leftIcon={<CheckCircle2 className="h-4 w-4 text-emerald-400" />}
-                    >
-                      <span>Apply to Library</span>
-                    </Button>
+                  {/* Action Buttons: Apply & Rewrite to Device */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                    <div className="text-2xs text-slate-400">
+                      {isRewriting && rewriteMessage ? (
+                        <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
+                          <Spinner size="xs" />
+                          {rewriteMessage}
+                        </span>
+                      ) : (
+                        <span>Original song safely archived to <code className="text-orange-300 font-mono">duplicates/</code> folder upon write.</span>
+                      )}
+                    </div>
 
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="md"
-                      onClick={handleSaveAndEmbedId3}
-                      leftIcon={<Save className="h-4 w-4" />}
-                    >
-                      <span>Embed & Save to Disk</span>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        onClick={handleApplyResult}
+                        disabled={isRewriting}
+                        leftIcon={<CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+                      >
+                        <span>Apply to Library</span>
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="md"
+                        onClick={handleSaveAndEmbedId3}
+                        disabled={isRewriting}
+                        isLoading={isRewriting && !batchRewriteProgress}
+                        leftIcon={<Save className="h-4 w-4" />}
+                        title="Rewrite updated song to root folder, move original copy into duplicates/, and save companion .lrc & cover"
+                      >
+                        <span>Rewrite & Archive to Device</span>
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ) : (

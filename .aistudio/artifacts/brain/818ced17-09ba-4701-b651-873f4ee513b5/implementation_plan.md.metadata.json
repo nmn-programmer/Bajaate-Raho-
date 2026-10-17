@@ -1,0 +1,6 @@
+{
+  "summary": "Implementation plan for a unified, cross-platform audio import, export, and rewriting system supporting Web (Chromium File System Access, Firefox/Safari download packaging) and Desktop (Tauri on Windows and Linux/CachyOS) with safe duplicate archiving and companion LRC/artwork generation.",
+  "updatedAt": "2026-10-17T10:45:56.643216705Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

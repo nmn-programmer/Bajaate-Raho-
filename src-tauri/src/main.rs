@@ -579,8 +579,11 @@ fn scan_local_folder_sync(folder_path: String) -> Result<ScanResult, String> {
         if !path.is_file() {
             continue;
         }
-        // Skip our own tag-write backups
-        if path.components().any(|c| c.as_os_str() == ".duplicates_backup") {
+        // Skip our own tag-write backups and duplicate archives
+        if path.components().any(|c| {
+            let s = c.as_os_str().to_string_lossy().to_lowercase();
+            s == ".duplicates_backup" || s == "duplicates"
+        }) {
             continue;
         }
         let Some(ext) = path.extension().and_then(|s| s.to_str()) else { continue };
@@ -753,9 +756,278 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
         }
     }
 
-    // Direct in-place tags & artwork are already fully embedded into the audio container itself.
-    // Sidecar files are avoided to prevent cluttering user directories with duplicate files.
     Ok(())
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RewriteAndArchivePayload {
+    #[serde(rename = "filePath")]
+    pub file_path: String,
+    #[serde(rename = "rootFolderPath")]
+    pub root_folder_path: Option<String>,
+    pub metadata: TagPayload,
+    #[serde(rename = "targetFileName")]
+    pub target_file_name: Option<String>,
+    #[serde(rename = "createSidecarLrc")]
+    pub create_sidecar_lrc: Option<bool>,
+    #[serde(rename = "createSidecarCover")]
+    pub create_sidecar_cover: Option<bool>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RewriteResult {
+    pub success: bool,
+    #[serde(rename = "archivedDuplicatePath")]
+    pub archived_duplicate_path: Option<String>,
+    #[serde(rename = "newAudioPath")]
+    pub new_audio_path: String,
+    #[serde(rename = "newLrcPath")]
+    pub new_lrc_path: Option<String>,
+    #[serde(rename = "newCoverPath")]
+    pub new_cover_path: Option<String>,
+    pub error: Option<String>,
+}
+
+/// Rewrites an updated/identified song into the root imported folder on the user's device,
+/// safely moving the old original file into a `duplicates/` subfolder (preserving original name with collision handling),
+/// embedding ID3v2/Vorbis tags & cover art into the audio container,
+/// and optionally writing companion .lrc synced lyrics and cover art image files.
+#[tauri::command]
+fn rewrite_and_archive_track(payload: RewriteAndArchivePayload) -> Result<RewriteResult, String> {
+    let resolved_src = resolve_audio_file_path(&payload.file_path)
+        .ok_or_else(|| format!("Target audio file does not exist on disk: {}", payload.file_path))?;
+
+    let src_path = resolved_src.as_path();
+    let ext = src_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    // 1. Determine Root Directory
+    let root_dir = if let Some(ref root_str) = payload.root_folder_path {
+        resolve_audio_folder_path(root_str).unwrap_or_else(|| PathBuf::from(root_str))
+    } else {
+        src_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf()
+    };
+
+    if !root_dir.is_dir() {
+        return Err(format!("Root library directory does not exist: {}", root_dir.display()));
+    }
+
+    // 2. Safe Duplicates Subfolder Creation at Root
+    let duplicates_dir = root_dir.join("duplicates");
+    if let Err(e) = std::fs::create_dir_all(&duplicates_dir) {
+        return Err(format!("Failed to create duplicates directory: {}", e));
+    }
+
+    // 3. Move/Archive Original to duplicates/ with collision-proof naming
+    let orig_file_name = src_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("track.mp3");
+
+    let orig_stem = src_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("track");
+
+    let mut archive_path = duplicates_dir.join(orig_file_name);
+    let mut collision_counter = 1;
+    while archive_path.exists() {
+        let candidate_name = if !ext.is_empty() {
+            format!("{} ({}).{}", orig_stem, collision_counter, ext)
+        } else {
+            format!("{} ({})", orig_stem, collision_counter)
+        };
+        archive_path = duplicates_dir.join(candidate_name);
+        collision_counter += 1;
+    }
+
+    // Copy original file safely to duplicates archive first
+    if let Err(e) = std::fs::copy(src_path, &archive_path) {
+        return Err(format!("Failed to archive original into duplicates folder: {}", e));
+    }
+
+    // 4. Determine Destination Audio Path in Root Folder
+    let dest_file_name = if let Some(ref target_name) = payload.target_file_name {
+        let sanitized: String = target_name
+            .chars()
+            .map(|c| match c {
+                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+                other => other,
+            })
+            .collect();
+        if sanitized.to_lowercase().ends_with(&format!(".{}", ext)) {
+            sanitized
+        } else {
+            format!("{}.{}", sanitized, ext)
+        }
+    } else {
+        orig_file_name.to_string()
+    };
+
+    let dest_audio_path = root_dir.join(&dest_file_name);
+
+    // If destination path differs from source, copy to destination and remove original from source location
+    if dest_audio_path != src_path {
+        if let Err(e) = std::fs::copy(src_path, &dest_audio_path) {
+            return Err(format!("Failed to copy updated track to destination: {}", e));
+        }
+        let _ = std::fs::remove_file(src_path);
+    }
+
+    // 5. Embed ID3 / Vorbis Tags and Cover Art into Audio File
+    let cover_art_bytes = if let Some(ref b64) = payload.metadata.cover_art_base64 {
+        base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()
+    } else {
+        None
+    };
+
+    if ext == "mp3" {
+        let mut tag = id3::Tag::read_from_path(&dest_audio_path).unwrap_or_else(|_| id3::Tag::new());
+        if let Some(ref t) = payload.metadata.title {
+            tag.set_title(t);
+        }
+        if let Some(ref a) = payload.metadata.artist {
+            tag.set_artist(a);
+        }
+        if let Some(ref al) = payload.metadata.album {
+            tag.set_album(al);
+        }
+        if let Some(y) = payload.metadata.year {
+            tag.set_year(y);
+        }
+        if let Some(ref g) = payload.metadata.genre {
+            tag.set_genre(g);
+        }
+        if let Some(ref c) = payload.metadata.comment {
+            tag.add_frame(id3::frame::Comment {
+                lang: "eng".to_string(),
+                description: "".to_string(),
+                text: c.to_string(),
+            });
+        }
+        if let Some(ref lrc) = payload.metadata.lrc_lyrics {
+            tag.remove_all_lyrics();
+            tag.add_frame(id3::frame::Lyrics {
+                lang: "eng".to_string(),
+                description: "".to_string(),
+                text: lrc.to_string(),
+            });
+        }
+        if let Some(ref bytes) = cover_art_bytes {
+            let mime = payload.metadata.cover_art_mime.clone().unwrap_or_else(|| "image/jpeg".to_string());
+            tag.remove_all_pictures();
+            tag.add_frame(id3::frame::Picture {
+                mime_type: mime,
+                picture_type: id3::frame::PictureType::CoverFront,
+                description: "".to_string(),
+                data: bytes.clone(),
+            });
+        }
+        tag.write_to_path(&dest_audio_path, id3::Version::Id3v23)
+            .map_err(|e| format!("Failed to write ID3 tags to file: {}", e))?;
+    } else if ext == "flac" {
+        if let Ok(mut flac) = metaflac::Tag::read_from_path(&dest_audio_path) {
+            {
+                let comments = flac.vorbis_comments_mut();
+                if let Some(ref t) = payload.metadata.title {
+                    comments.set_title(vec![t.clone()]);
+                }
+                if let Some(ref a) = payload.metadata.artist {
+                    comments.set_artist(vec![a.clone()]);
+                }
+                if let Some(ref al) = payload.metadata.album {
+                    comments.set_album(vec![al.clone()]);
+                }
+                if let Some(ref g) = payload.metadata.genre {
+                    comments.set_genre(vec![g.clone()]);
+                }
+                if let Some(y) = payload.metadata.year {
+                    comments.set("DATE", vec![y.to_string()]);
+                }
+                if let Some(ref lrc) = payload.metadata.lrc_lyrics {
+                    comments.set("LYRICS", vec![lrc.clone()]);
+                }
+            }
+            if let Some(ref bytes) = cover_art_bytes {
+                let mime = payload.metadata.cover_art_mime.clone().unwrap_or_else(|| "image/jpeg".to_string());
+                flac.remove_picture_type(metaflac::block::PictureType::CoverFront);
+                flac.add_picture(mime, metaflac::block::PictureType::CoverFront, bytes.clone());
+            }
+            let _ = flac.save();
+        }
+    }
+
+    // 6. Write Companion Sidecar .lrc File
+    let mut new_lrc_path = None;
+    if payload.create_sidecar_lrc.unwrap_or(true) {
+        if let Some(ref lrc_text) = payload.metadata.lrc_lyrics {
+            if !lrc_text.trim().is_empty() {
+                let lrc_file_path = dest_audio_path.with_extension("lrc");
+                if std::fs::write(&lrc_file_path, lrc_text.trim()).is_ok() {
+                    new_lrc_path = Some(lrc_file_path.to_string_lossy().to_string());
+                }
+            }
+        }
+    }
+
+    // 7. Write Companion Sidecar Cover Image
+    let mut new_cover_path = None;
+    if payload.create_sidecar_cover.unwrap_or(true) {
+        if let Some(ref bytes) = cover_art_bytes {
+            let img_ext = if payload.metadata.cover_art_mime.as_deref().unwrap_or("").contains("png") {
+                "png"
+            } else {
+                "jpg"
+            };
+            let cover_cand = root_dir.join(format!("cover.{}", img_ext));
+            let target_cover_file = if !cover_cand.exists() {
+                cover_cand
+            } else {
+                dest_audio_path.with_extension(img_ext)
+            };
+            if std::fs::write(&target_cover_file, bytes).is_ok() {
+                new_cover_path = Some(target_cover_file.to_string_lossy().to_string());
+            }
+        }
+    }
+
+    Ok(RewriteResult {
+        success: true,
+        archived_duplicate_path: Some(archive_path.to_string_lossy().to_string()),
+        new_audio_path: dest_audio_path.to_string_lossy().to_string(),
+        new_lrc_path,
+        new_cover_path,
+        error: None,
+    })
+}
+
+#[tauri::command]
+fn list_archived_duplicates(folder_path: String) -> Result<Vec<ScannedNativeTrack>, String> {
+    let resolved = resolve_audio_folder_path(&folder_path).unwrap_or_else(|| PathBuf::from(&folder_path));
+    let dup_dir = resolved.join("duplicates");
+    if !dup_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let res = scan_local_folder_sync(dup_dir.to_string_lossy().to_string())?;
+    Ok(res.tracks)
+}
+
+#[tauri::command]
+fn restore_archived_duplicate(duplicate_file_path: String, target_folder_path: String) -> Result<String, String> {
+    let dup_path = Path::new(&duplicate_file_path);
+    if !dup_path.is_file() {
+        return Err("Archived duplicate file does not exist".to_string());
+    }
+    let target_dir = resolve_audio_folder_path(&target_folder_path)
+        .unwrap_or_else(|| PathBuf::from(&target_folder_path));
+    let file_name = dup_path.file_name().ok_or("Invalid duplicate file name")?;
+    let dest_path = target_dir.join(file_name);
+    std::fs::copy(dup_path, &dest_path).map_err(|e| format!("Failed to restore file: {}", e))?;
+    let _ = std::fs::remove_file(dup_path);
+    Ok(dest_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -1194,6 +1466,9 @@ fn main() {
             scan_local_folder,
             probe_audio_file,
             write_audio_tags,
+            rewrite_and_archive_track,
+            list_archived_duplicates,
+            restore_archived_duplicate,
             reveal_file,
             trim_memory,
             resolve_audio_path,
