@@ -258,14 +258,15 @@ export function DuplicateManagerSection({
     if (!activeLocalFolder) return;
     setIsRestoring(true);
     try {
-      const success = await deviceSyncEngine.restoreArchivedDuplicate(file, activeLocalFolder);
+      const folderToRestore = Array.isArray(activeLocalFolder) ? activeLocalFolder[0] : activeLocalFolder;
+      const success = await deviceSyncEngine.restoreArchivedDuplicate(file, folderToRestore);
       if (success) {
         notify.success('Restored to Root Library', `${file.name} moved back into root folder.`);
         await loadDeviceArchives();
-        desktopBridge.rescanFolder(activeLocalFolder).then((newTracks) => {
+        desktopBridge.rescanFolder(folderToRestore).then((newTracks) => {
           updateStoreState((s: any) => ({
             ...s,
-            tracks: [...s.tracks.filter((t: any) => t.localFolderId !== activeLocalFolder.id), ...newTracks],
+            tracks: [...s.tracks.filter((t: any) => t.localFolderId !== folderToRestore.id), ...newTracks],
           }));
         });
       } else {
