@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils';
 
 export interface SettingRowProps {
   icon?: React.ReactNode;
-  title: React.ReactNode;
+  title?: React.ReactNode;
+  label?: React.ReactNode;
   description?: React.ReactNode;
   badge?: React.ReactNode;
   control?: React.ReactNode;
@@ -21,6 +22,7 @@ export interface SettingRowProps {
 export function SettingRow({
   icon,
   title,
+  label,
   description,
   badge,
   control,
@@ -28,6 +30,7 @@ export function SettingRow({
   variant = 'card',
   className,
 }: SettingRowProps) {
+  const displayTitle = title !== undefined ? title : label;
   const variantClasses = {
     card: 'rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3',
     compact: 'p-3.5 rounded-xl border border-slate-800/80 bg-slate-950/70',
@@ -41,7 +44,7 @@ export function SettingRow({
           <div className="flex items-center gap-1.5">
             {icon && <span className="shrink-0 text-orange-400" aria-hidden="true">{icon}</span>}
             <p className={cn('text-xs font-bold truncate', variant === 'teal' ? 'text-teal-300' : 'text-white')}>
-              {title}
+              {displayTitle}
             </p>
             {badge}
           </div>
@@ -57,7 +60,7 @@ export function SettingRow({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           {icon && <span className="shrink-0" aria-hidden="true">{icon}</span>}
-          <h3 className="text-sm font-bold text-white truncate">{title}</h3>
+          <h3 className="text-sm font-bold text-white truncate">{displayTitle}</h3>
           {badge}
         </div>
         {control && <div className="shrink-0">{control}</div>}

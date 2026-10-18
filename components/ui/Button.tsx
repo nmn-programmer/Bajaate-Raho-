@@ -58,6 +58,7 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   isLoading?: boolean;
+  loading?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   fullWidth?: boolean;
@@ -65,13 +66,14 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, type = 'button', isLoading, leftIcon, rightIcon, fullWidth, fullWidthOnMobile, disabled, children, ...props }, ref) => {
+  ({ className, variant, size, type = 'button', isLoading, loading, leftIcon, rightIcon, fullWidth, fullWidthOnMobile, disabled, children, ...props }, ref) => {
+    const isActuallyLoading = Boolean(isLoading || loading);
     return (
       <button
         ref={ref}
         type={type}
-        disabled={disabled || isLoading}
-        aria-busy={isLoading || undefined}
+        disabled={disabled || isActuallyLoading}
+        aria-busy={isActuallyLoading || undefined}
         className={cn(
           buttonVariants({ variant, size }),
           fullWidth && 'w-full',
@@ -80,13 +82,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         )}
         {...props}
       >
-        {isLoading ? (
+        {isActuallyLoading ? (
           <Spinner size="sm" />
         ) : (
           leftIcon && <span className="inline-flex shrink-0" aria-hidden="true">{leftIcon}</span>
         )}
         {children}
-        {!isLoading && rightIcon && (
+        {!isActuallyLoading && rightIcon && (
           <span className="inline-flex shrink-0" aria-hidden="true">{rightIcon}</span>
         )}
       </button>
