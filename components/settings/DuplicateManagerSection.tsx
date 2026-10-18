@@ -238,7 +238,8 @@ export function DuplicateManagerSection({
     if (!activeLocalFolder) return;
     setIsLoadingArchive(true);
     try {
-      const files = await deviceSyncEngine.listArchivedDuplicates(activeLocalFolder);
+      const folderToArchive = Array.isArray(activeLocalFolder) ? activeLocalFolder[0] : activeLocalFolder;
+      const files = await deviceSyncEngine.listArchivedDuplicates(folderToArchive);
       setArchivedDuplicates(files);
     } catch (e) {
       console.warn('Could not list device archives:', e);
