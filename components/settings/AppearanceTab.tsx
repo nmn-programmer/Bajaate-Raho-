@@ -183,12 +183,12 @@ export function AppearanceTab() {
             description="Number of frequency bins rendered in the bottom player visualizer"
             control={
               <SegmentedControl
-                value={visualizerBars}
-                onChange={(val) => actions.setCustomization({ visualizerBars: val as any })}
+                value={visualizerBars.toString()}
+                onChange={(val) => actions.setCustomization({ visualizerBars: parseInt(val, 10) })}
                 options={[
-                  { value: 32, label: '32 Bars' },
-                  { value: 64, label: '64 Bars' },
-                  { value: 128, label: '128 Bars' },
+                  { value: '32', label: '32 Bars' },
+                  { value: '64', label: '64 Bars' },
+                  { value: '128', label: '128 Bars' },
                 ]}
               />
             }
