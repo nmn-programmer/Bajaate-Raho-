@@ -270,16 +270,15 @@ export async function scanDirectoryHandle(
             let coverKey: string | undefined;
             let coverArtValue = '';
 
-            if (rawCoverArt && typeof rawCoverArt === 'string') {
+            if (rawCoverArt && typeof rawCoverArt === 'string' && rawCoverArt.length > 50) {
+              coverArtValue = rawCoverArt;
               if (rawCoverArt.startsWith('data:image')) {
                 try {
                   coverKey = await coverKeyFor({ album: albumName, artist, title }, rawCoverArt);
-                  await ensureCover(rawCoverArt, coverKey);
+                  ensureCover(rawCoverArt, coverKey).catch(() => {});
                 } catch {
-                  coverArtValue = rawCoverArt;
+                  // coverArtValue already holds the raw data URL
                 }
-              } else {
-                coverArtValue = rawCoverArt;
               }
             } else {
               coverArtValue = generateProceduralCoverArt(title, artist);

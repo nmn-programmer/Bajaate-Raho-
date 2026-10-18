@@ -1,39 +1,31 @@
-# Cross-Platform Song Import, Export & Device Rewriting System
+# Universal Audio Artwork Engine & Production-Grade Settings Overhaul
 
-A unified, production-grade file system architecture for importing all audio metadata, companion LRC lyrics, and artwork, and reliably rewriting identified tracks to disk with non-destructive duplicate archiving across Windows, Linux (CachyOS), and all modern web browsers.
-
----
+Fixes track thumbnail and embedded ID3/MP4/FLAC artwork rendering across device types and folder imports with resilient soft pastel gradient fallbacks, and replaces the cluttered experimental settings with a clean 5-tab production configuration hub.
 
 ## User Review & Critical Decisions
 
 > [!IMPORTANT]
-> The following architectural decisions were aligned during the interactive clarification phase:
+> The following product decisions were confirmed during the interactive clarification interview:
 
-- **Confirmed Decision 1 (Safe Duplicate Archiving)**: When rewriting identified or updated songs, the original file is never deleted. It is safely moved to a dedicated `duplicates/` subfolder at the root of the imported music directory, preserving the original file name (with automated non-destructive numeric indexing if a collision occurs).
-- **Confirmed Decision 2 (Cross-Browser Capabilities & Fallback)**:
-  - **Tauri Desktop (Windows & CachyOS Linux)**: Direct native OS file operations (via high-performance Rust routines using `lofty`, `id3`, `metaflac`, and standard I/O).
-  - **Chromium Browsers (Chrome, Edge, Brave, Opera, Vivaldi)**: Direct in-place file system operations using the HTML5 File System Access API (`showDirectoryPicker`, `getDirectoryHandle`, `createWritable`).
-  - **Non-Chromium Web Browsers (Firefox, Safari, Mobile)**: Structured single or batch export packaging (generating high-fidelity audio with embedded tags plus companion `.lrc` and cover art packaged via streaming ZIP export).
-- **Confirmed Decision 3 (Comprehensive Tag & Companion Export)**: Every rewritten song writes ID3v2 / Vorbis metadata, embedded front cover art, and embedded lyrics directly into the audio container, and simultaneously writes companion `.lrc` synced lyrics and folder/track artwork (`cover.jpg` / `<stem>.jpg`) sidecar files.
+- **Missing Artwork Fallbacks**: Implemented as soft pastel gradient cards with a minimalist, elegantly centered music note icon and clean typography, guaranteeing that songs without embedded art never display broken browser image frames or truncated alt text.
+- **Settings Hierarchy**: Reorganized into 5 clear, domain-standard tabs: **Playback**, **Audio Engine**, **Appearance**, **Local Data**, and **System**.
+- **Essential Playback Features**: Fully functional controls for **crossfade duration**, **gapless playback**, **audio volume normalization / replay gain**, **sleep timer presets with auto-stop on silence**, and **streaming & transcoding quality selector**.
+- **Fluff & Sandbox Eradication**: Complete removal of non-functional gimmicks (MacOS fluid physics sandbox, live entrance preview, tactile haptic toggles on web/laptop, and fake boot ceremony selectors) in favor of 100% active, reliable music player settings.
 
 ---
 
 ## 1. Overview & Core Concept
 
 ### What It Does
-Provides an end-to-end, resilient storage and synchronization engine for Bajaate Raho. It seamlessly ingests local music libraries, extracting all available container tags, sidecar `.lrc` lyrics, and folder artwork. When songs are updated via **Smart Identification** (solo or batch) or manual Tag Editing:
-1. The original un-identified or outdated track is safely moved into a `duplicates/` subfolder.
-2. The newly enriched audio file is written directly to the root library folder with updated tags (title, artist, album, year, genre, bpm, embedded front cover art, and embedded lyrics).
-3. A matching companion `.lrc` lyrics file and album/track artwork file are created alongside the audio file.
-4. The internal library index and active playback pointers are updated atomically without breaking playback or losing user playlists.
+1. **Universal Artwork Pipeline**: Detects, extracts, and resolves artwork from all local file formats (MP3 ID3v2.2–2.4 APIC, MP4/M4A `covr`, FLAC `PICTURE`, OGG Vorbis, and YouTube thumbnails) into persistent data URLs and IndexedDB cover records. Unifies all list, grid, queue, mini-player, and modal rows under a resilient artwork component that eliminates broken `<img>` tags and renders refined pastel gradients for tracks without embedded art.
+2. **Production Settings Hub**: Provides a clean, modern settings experience tailored for music enthusiasts and everyday listeners. Every switch, slider, and select directly mutates active audio graphs, playback queues, visual themes, or storage indexes without dead clicks.
 
-### Target Persona & Platform Scope
-- **Operating Systems**:
-  - **Linux / CachyOS**: Full Arch/CachyOS Wayland and X11 support, handling native Linux paths, NTFS/FAT32 dual-boot mounted partitions (`/mnt/*`, `/run/media/$USER/*`), and proper POSIX file permissions (`0o644`).
-  - **Windows 10/11**: Full NTFS path support, drive letter normalization (`C:\...`), and Windows Explorer reveal.
-- **Web Browsers**:
-  - Full File System Access API support for Chromium on Windows/Linux/macOS.
-  - Graceful fallback with structured download/ZIP generation for Firefox, Safari, and sandboxed iframes.
+### Target Audience & Persona
+Music listeners playing local MP3/FLAC collections, folder trees, and online streams on desktop, laptop, tablet, and mobile browsers who expect reliable album art display and intuitive, rock-solid audio customization.
+
+### Key Value
+- **Zero Broken Images**: Guaranteed high-fidelity visual rendering regardless of whether an audio file contains 4K embedded album art, legacy ID3 tags, or no metadata at all.
+- **Legitimate Audio Control**: Real-time crossfade, replay gain normalization, sleep timer countdown, and storage management that actually govern the Web Audio API and IndexedDB layers.
 
 ---
 
@@ -41,136 +33,116 @@ Provides an end-to-end, resilient storage and synchronization engine for Bajaate
 
 ### Key User Flows
 
-1. **Library Ingestion & Discovery**:
-   - User picks a local directory or drops audio files.
-   - The scanner scans recursively, pairing audio files with existing companion `.lrc` files (e.g. `Song.lrc`) and album artwork (`cover.jpg`, `folder.jpg`, `Song.jpg`).
-   - Tags are dynamically parsed without loading multi-megabyte audio Blobs into RAM.
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Track Row / Card Flow                           │
+│                                                                        │
+│  Track Ingestion ──► Extract Artwork ──► Valid Image?                  │
+│                             │                  │                       │
+│                             ▼ (Yes)            ▼ (No / Load Error)     │
+│                     Cover Thumbnail    Soft Pastel Gradient Card       │
+│                     (Object/Data URL)   • Deterministic Soft Pastels   │
+│                                         • Minimalist Music Note Icon   │
+│                                         • Balanced Initials / Subtitle │
+└────────────────────────────────────────────────────────────────────────┘
 
-2. **Solo or Batch Smart Identification**:
-   - User reviews identified songs with high-confidence matches (music metadata, studio cover art, synced lyrics).
-   - User clicks **"Apply & Rewrite to Device"** (or runs **"Batch Rewrite All"**).
-   - A modal/progress sheet displays real-time progress:
-     - `Archiving original -> duplicates/`
-     - `Embedding tags & artwork into audio container...`
-     - `Writing companion .lrc synced lyrics...`
-     - `Writing companion cover image...`
-     - `Verifying written file integrity...`
-
-3. **Duplicate Manager & Inspection**:
-   - The Duplicates section in Settings / Library shows an interactive inspection drawer of archived originals in `duplicates/`.
-   - Users can restore any archived original with a single click, reveal it in the OS file manager, or purge it when satisfied.
-
-4. **Non-Chromium Web Export Drawer**:
-   - When running in Firefox or Safari where direct filesystem folder writing is sandboxed, the UI displays a clean, elegant **"Export Package"** card with options to download the tagged audio file, companion `.lrc`, and cover art directly or bundled as a `.zip`.
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Settings Navigation Flow                        │
+│                                                                        │
+│  [Playback]       [Audio Engine]   [Appearance]   [Local Data]  [System│
+│      │                  │               │              │          │    │
+│  • Crossfade      • Replay Gain   • Theme Mode   • Storage Est  • About│
+│  • Gapless        • Sample Rate   • Accent Color • Clear Cache  • Reset│
+│  • Sleep Timer    • Stream Quality• Density      • Re-index     • Keys │
+│  • Auto-Resume    • Equalizer     • Lyrics Size  • Export/Import• Diag │
+└────────────────────────────────────────────────────────────────────────┘
+```
 
 ### Visual Identity & Theme
-- **Theme**: Dark utilitarian metallic aesthetic with deep charcoal foundations (`#0b0d11`), subtle borders (`border-neutral-800`), and emerald/amber progress telemetry indicators.
-- **Typography**: Clean display fonts paired with tabular monospace numerals (`font-mono tabular-nums`) for file sizes, duration comparisons, and bite-rate stats.
-- **Zero-Pill Discipline**: All status indicators and metadata (e.g. `duplicates/Song.mp3`, `44.1kHz · 320kbps · 4.8MB`) rendered as clean, unboxed text with typographic separators (`·`).
+- **Artwork Fallback Cards**: Soft pastel gradients generated deterministically from the track title and artist seed (e.g., lavender to rose quartz, soft sage to seafoam, warm peach to buttercup, sky blue to periwinkle). Accompanied by a 20% opacity minimalist Lucide `Music` glyph and legible contrast typography.
+- **Settings Layout**: Clean vertical tab bar with mobile-responsive horizontal scrolling on narrow viewports. Crisp single-elevation panels with 1px border lines (`border-slate-800`), standard 60-30-10 dark neutral slate canvas (`#090D16` to `#0F172A`), and warm orange/amber brand accents on interactive controls.
+- **Zero Pill / Anti-Slop Discipline**: No code-syntax headers, no mechanical prefixes (`// 01_CORE`), no fake execution tags, and zero floating sandbox cards.
 
 ---
 
 ## 3. Key Product Decisions & Trade-Offs
 
-- **Decision 1: Native Rust Engine vs JavaScript Tag Writing**:
-  - *Approach*: Implement a dedicated `rewrite_audio_with_duplicate_archive` command in Tauri's Rust backend using the `lofty` and `id3` crates, while providing a pure TypeScript implementation (`DeviceSyncEngine`) for Chromium's File System Access API.
-  - *Rationale*: Rust provides instant, zero-copy atomic file moving and tag writing on Linux (CachyOS) and Windows with zero webview memory overhead.
-- **Decision 2: Atomic Copy-Then-Move File Safety**:
-  - *Approach*: To prevent data loss in the event of an unexpected crash or power cutoff, the pipeline copies the original to `duplicates/<name>`, writes and verifies the updated file at the root destination, and only then finalizes the archive.
-  - *Rationale*: Protects user music files from corruption.
-- **Decision 3: Dual Embedding & Companion Sidecars**:
-  - *Approach*: Embed metadata directly into the audio file container AND write sidecar `.lrc` and image files.
-  - *Rationale*: Ensures full compatibility with both modern tag-reading players and traditional folder-based car stereos / portable DAPs.
+### Decision 1: Unify All Artwork Display Behind a Single Resilient Component
+- **Chosen Approach**: Replace raw `<img src={track.coverArt} />` in `LibraryView` (both list item and grid card) with a hardened `ArtworkImage` component that handles missing URLs, empty strings, and broken blob links by rendering the approved soft pastel fallback.
+- **Why**: The root cause of the broken browser icon was raw `<img>` tags directly rendering empty strings (`""`) and expired blob URLs with an `alt` tag, causing browser error frames.
+- **Trade-Off**: Centralized rendering introduces a tiny React component wrapper, which is memoized for zero performance overhead in 10,000+ track virtualized lists.
+
+### Decision 2: Fix Local Folder & File Ingestion State
+- **Chosen Approach**: In `desktopBridge.ts` and `librarySlice.ts`, when embedded artwork is parsed, ensure `track.coverArt` is never left as empty string `""` when a `coverKey` is assigned. For tracks without art, pre-populate the deterministic pastel gradient fallback.
+- **Why**: Prevents race conditions where IndexedDB has not finished writing before the virtualized list renders the row.
+
+### Decision 3: Complete Redesign of Settings into 5 Production Tabs
+- **Chosen Approach**: Replace the 7 disjointed sections and remove experimental physics toys. Structure into:
+  1. **Playback**: Crossfade duration (0–12s), gapless playback toggle, sleep timer with countdown and stop on track end, autoplay next, restore position on launch.
+  2. **Audio Engine**: Volume normalization (ReplayGain / peak limiter), default streaming/transcoding quality (Auto, 320kbps, 256kbps, 128kbps), audio output device selector, Web Audio latency buffer mode.
+  3. **Appearance**: Dark / System theme, accent color palette (Amber, Orange, Emerald, Violet, Rose, Cyan), UI density (comfortable vs compact), lyrics typography size, show/hide badges.
+  4. **Local Data & Storage**: Real IndexedDB storage usage meter, clear cached audio files, clear image cache, rebuild library index, backup/export library JSON, import library backup.
+  5. **System & Integration**: Google Gemini API key configuration for smart features, keyboard shortcut reference sheet, diagnostic audio context readout, factory reset library.
+- **Why**: Directly matches what users expect from Spotify, Apple Music, and foobar2000, eliminating broken haptics, physics sandboxes, and boot ceremony dropdowns.
 
 ---
 
 ## 4. Technical Architecture & Data Strategy
 
-### System Architecture Diagram
+### System Component Diagram
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       Bajaate Raho UI Layer                                 │
-│  [SmartIdentificationView] ─── [TaggingQueueView] ─── [DuplicateManager]    │
-└──────────────────────────────────────┬──────────────────────────────────────┘
-                                       │
-                                       ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                    DeviceSyncEngine (TypeScript Client)                     │
-│  - Pre-flight permission check & directory validation                       │
-│  - Conflict resolution & filename sanitization                              │
-│  - Atomic step execution & progress reporting                               │
-└───────────────────┬─────────────────────────────────────┬───────────────────┘
-                    │                                     │
-      [Tauri Native Environment]             [Web Browser Environment]
-                    │                                     │
-                    ▼                                     ▼
-┌──────────────────────────────────────┐  ┌───────────────────────────────────┐
-│     Tauri Rust Core (main.rs)        │  │ Chromium File System Access API   │
-│  - `rewrite_and_archive_track`       │  │  - `dirHandle.getDirectoryHandle` │
-│  - Safe cross-partition paths        │  │  - `createWritable` stream        │
-│  - Lofty / ID3 / Vorbis tag writer   │  │  - Sidecar .lrc & image writing   │
-│  - Linux POSIX & Win32 handling      │  ├───────────────────────────────────┤
-└──────────────────────────────────────┘  │ Firefox / Safari / Sandbox        │
-                                          │  - Streamed ZIP export / download │
-                                          └───────────────────────────────────┘
-                                                          │
-                                                          ▼
-                                          ┌───────────────────────────────────┐
-                                          │ User Device File System           │
-                                          │  ├── <Track Title>.mp3            │
-                                          │  ├── <Track Title>.lrc            │
-                                          │  ├── cover.jpg                    │
-                                          │  └── duplicates/                  │
-                                          │       └── <Old Original>.mp3      │
-                                          └───────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Client UI Architecture                          │
+│                                                                        │
+│  ┌────────────────────────┐         ┌───────────────────────────────┐  │
+│  │    Library / Views     │         │       Settings View           │  │
+│  │ (Virtual List & Grid)  │         │  (5 Clean Domain Categories)  │  │
+│  └───────────┬────────────┘         └───────────────┬───────────────┘  │
+│              │                                      │                  │
+│              ▼                                      ▼                  │
+│  ┌────────────────────────┐         ┌───────────────────────────────┐  │
+│  │  Unified ArtworkImage  │         │   PlayerStore Settings Slice  │  │
+│  │   • Cover Key Store    │         │  • audioSettings (WebAudio)   │  │
+│  │   • Soft Pastel Canvas │         │  • playbackSettings (State)   │  │
+│  │   • Error Interceptor  │         │  • customization (Theme/UI)   │  │
+│  └───────────┬────────────┘         └───────────────┬───────────────┘  │
+│              │                                      │                  │
+└──────────────┼──────────────────────────────────────┼──────────────────┘
+               ▼                                      ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                    Underlying Audio & Storage Engine                   │
+│                                                                        │
+│  ┌────────────────────────┐         ┌───────────────────────────────┐  │
+│  │  IndexedDB Audio Vault │         │     Web Audio DSP Pipeline    │  │
+│  │   • Tracks & Metadata  │         │   • ReplayGain Normalizer     │  │
+│  │   • WebP Cover Store   │         │   • Crossfade Dual-Gain Nodes │  │
+│  │   • Cached Stream Blob │         │   • 10-Band EQ & Diagnostics  │  │
+│  └────────────────────────┘         └───────────────────────────────┘  │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Data Structures & Types
-
-```typescript
-export interface DeviceRewriteOptions {
-  track: Track;
-  updatedMetadata: Partial<TrackMetadata>;
-  lyrics?: string;
-  artworkUrl?: string;
-  targetFolderHandle?: FileSystemDirectoryHandle;
-  duplicatesFolderName?: string; // Default: 'duplicates'
-  createSidecarLrc?: boolean;    // Default: true
-  createSidecarCover?: boolean;  // Default: true
-}
-
-export interface DeviceRewriteResult {
-  success: boolean;
-  archivedDuplicatePath?: string;
-  newAudioPath: string;
-  newLrcPath?: string;
-  newCoverPath?: string;
-  error?: string;
-}
-```
-
-### Interactive Component & State Mapping
-
-1. **`lib/audio/deviceSyncEngine.ts`**:
-   - Central orchestrator handling platform branching (`isTauri()` vs `supportsFileSystemAccess()` vs fallback).
-   - Manages creating the `duplicates/` subfolder, moving original files with conflict resolution (`Song (1).mp3`), writing tagged audio bytes, writing `.lrc` lines, and writing cover art images.
-2. **`src-tauri/src/main.rs`**:
-   - New Tauri command `rewrite_and_archive_track(original_path, destination_dir, metadata, cover_bytes, lrc_text)`.
-   - Native directory resolution handling Linux CachyOS dual-boot partitions and Windows drive paths.
-3. **`components/workspace/SmartIdentificationView.tsx` & `TaggingQueueView.tsx`**:
-   - Integrates the new rewrite engine into single-track and batch-identification buttons.
-   - Provides live visual step-by-step progress toast/indicator showing the archive and rewrite lifecycle.
-4. **`components/settings/DuplicateManagerSection.tsx`**:
-   - Detects the `duplicates/` folder and allows users to browse archived originals, review audio quality diffs, restore originals, or batch clean.
+### Data Models & Store State Updates
+- Add `crossfadeSec`: number (0 to 12) to `audioSettings`.
+- Add `normalizeVolume`: boolean and `replayGainTarget`: number (-14 LUFS) to `audioSettings`.
+- Add `streamQuality`: `'lossless' | 'high_320' | 'standard_256' | 'eco_128'` to `audioSettings`.
+- Add `sleepTimerMinutes`: number | null with active countdown timer worker to `playbackSlice`.
+- Add pastel palette helper `getPastelArtworkStyle(seed: string)` generating soft, accessible gradients with `#FFFFFF` contrast text and music icons.
 
 ---
 
-## 5. Execution Steps
+## 5. Verification Plan
 
-1. **Rust Tauri Core**: Add `rewrite_and_archive_track` command in `src-tauri/src/main.rs` supporting MP3, FLAC, M4A, OGG, and sidecar `.lrc`/artwork generation.
-2. **Frontend Sync Engine**: Create `lib/audio/deviceSyncEngine.ts` implementing the complete archive, tag write, sidecar write, and fallback download pipeline.
-3. **Bridge Integration**: Update `lib/native/desktopBridge.ts` with direct access methods for `deviceSyncEngine`.
-4. **UI Connectors**: Connect single-song and batch-identification actions in `SmartIdentificationView.tsx` and `TaggingQueueView.tsx`.
-5. **Duplicate Manager Polish**: Enhance `DuplicateManagerSection.tsx` to display and manage the `duplicates/` folder.
-6. **Verification**: Run `compile_applet` and type-checking to ensure flawless build and runtime operation.
+1. **Cover Art Ingestion Test**:
+   - Import MP3 files with ID3v2 APIC tags; verify artwork displays instantly in both list and grid views.
+   - Import audio files without embedded artwork; verify the soft pastel gradient card renders with the minimalist music note and initials.
+   - Verify zero broken browser image glyphs or truncated text overlays in the library view.
+2. **Settings Functionality Verification**:
+   - Switch between all 5 tabs (**Playback**, **Audio Engine**, **Appearance**, **Local Data**, **System**) and verify smooth tab transitions.
+   - Test crossfade slider and verify value persists in store and audio engine.
+   - Test volume normalization toggle and verify Web Audio dynamics compressor / gain node adjusts.
+   - Test sleep timer activation and verify countdown toast and timer trigger.
+   - Test storage meter and clear cache actions.
+   - Verify complete elimination of physics sandboxes, boot ceremony, and non-functional haptic controls.
+3. **Applet Compilation**:
+   - Run `compile_applet` to verify zero TypeScript errors and clean production build.

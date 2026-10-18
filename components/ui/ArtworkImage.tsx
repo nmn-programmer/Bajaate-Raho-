@@ -24,27 +24,36 @@ export interface ArtworkImageProps {
 }
 
 /**
- * Deterministically generates high-vibrancy aesthetic HSL gradient colors from a string
+ * Deterministically generates soft pastel aesthetic HSL gradient colors from a string.
+ * Uses soft, calm pastel tones with high-contrast minimalist accents.
  */
-function getDeterministicColors(seed: string) {
+function getDeterministicPastelColors(seed: string) {
   let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = seed.charCodeAt(i) + ((hash << 5) - hash);
+  const cleanSeed = (seed || 'Music').trim();
+  for (let i = 0; i < cleanSeed.length; i++) {
+    hash = cleanSeed.charCodeAt(i) + ((hash << 5) - hash);
   }
   const h1 = Math.abs(hash % 360);
-  const h2 = (h1 + 135) % 360;
-  const h3 = (h1 + 270) % 360;
+  const h2 = (h1 + 40) % 360;
+  // Soft pastel range: 50-65% saturation, 70-78% lightness
+  const c1 = `hsl(${h1}, 55%, 72%)`;
+  const c2 = `hsl(${h2}, 60%, 65%)`;
+  const textColor = `hsl(${h1}, 50%, 20%)`;
+
+  const cleanLetters = cleanSeed.replace(/[^a-zA-Z0-9]/g, '');
+  const initials = cleanLetters.length >= 2 ? cleanLetters.slice(0, 2).toUpperCase() : cleanSeed.slice(0, 2).toUpperCase() || '♪';
+
   return {
-    bg: `linear-gradient(135deg, hsl(${h1}, 75%, 45%) 0%, hsl(${h2}, 80%, 35%) 50%, hsl(${h3}, 85%, 22%) 100%)`,
-    initials: seed.slice(0, 2).toUpperCase() || 'BR',
+    bg: `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`,
+    textColor,
+    initials,
   };
 }
 
 /**
  * Production-Grade Artwork Image component with Next.js Image optimization,
- * true container-fill mode, native lazy loading, dynamic src change reset,
- * desktop proxy bypass, and high-fidelity procedural vinyl/gradient backup.
- * Resolves optimized coverKey from IndexedDB covers store (T14a.3).
+ * container-fill mode, resilient error fallbacks, and soft pastel gradient cards
+ * with minimalist music note icons for songs without embedded art.
  */
 export function ArtworkImage({
   src,
@@ -72,7 +81,10 @@ export function ArtworkImage({
     requestedSize
   );
 
-  const activeSrc = coverKey && resolvedCoverUrl ? resolvedCoverUrl : src;
+  const rawActive = coverKey && resolvedCoverUrl ? resolvedCoverUrl : src;
+  const activeSrc = rawActive && typeof rawActive === 'string' && rawActive.trim() !== '' && rawActive !== 'null' && rawActive !== 'undefined'
+    ? rawActive.trim()
+    : null;
 
   // Automatically reset error states whenever the image source changes
   useEffect(() => {
@@ -80,14 +92,16 @@ export function ArtworkImage({
     setUseProxyFallback(false);
   }, [activeSrc]);
 
-  const procedural = useMemo(() => getDeterministicColors(alt || 'Music'), [alt]);
+  const pastel = useMemo(() => getDeterministicPastelColors(alt || 'Music'), [alt]);
 
-  // If no source or error occurred after fallback attempts, render styled procedural placeholder
+  // If no source or error occurred, render approved soft pastel gradient card with minimalist music note icon
   if (!activeSrc || hasError) {
+    const isTiny = (width && width <= 48) || (height && height <= 48);
+
     return (
       <div
         className={cn(
-          'relative flex items-center justify-center overflow-hidden select-none shadow-inner',
+          'relative flex flex-col items-center justify-center overflow-hidden select-none transition-all',
           fill ? 'h-full w-full aspect-square' : 'rounded-lg shrink-0',
           containerClassName,
           className
@@ -95,16 +109,30 @@ export function ArtworkImage({
         style={{
           width: fill ? undefined : (width ? `${width}px` : undefined),
           height: fill ? undefined : (height ? `${height}px` : undefined),
-          background: procedural.bg,
+          background: pastel.bg,
         }}
         aria-label={alt}
       >
         {fallbackIcon || (
-          <div className="flex flex-col items-center justify-center p-1 text-white/90">
-            <Music className="w-1/2 h-1/2 opacity-80 drop-shadow-sm mb-0.5" aria-hidden="true" />
-            <span className="text-2xs font-black tracking-widest opacity-90 drop-shadow-md">
-              {procedural.initials}
-            </span>
+          <div className="flex flex-col items-center justify-center text-center p-1 pointer-events-none select-none">
+            <div
+              className="flex items-center justify-center rounded-full p-1.5 transition-transform"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.45)',
+                backdropFilter: 'blur(4px)',
+                color: pastel.textColor,
+              }}
+            >
+              <Music className={cn(isTiny ? 'w-3.5 h-3.5' : 'w-5 h-5', 'stroke-[2.2]')} aria-hidden="true" />
+            </div>
+            {!isTiny && (
+              <span
+                className="mt-1 text-[10px] font-bold tracking-wider leading-none opacity-90"
+                style={{ color: pastel.textColor }}
+              >
+                {pastel.initials}
+              </span>
+            )}
           </div>
         )}
       </div>

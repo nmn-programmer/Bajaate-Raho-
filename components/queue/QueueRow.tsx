@@ -92,6 +92,7 @@ export function QueueRow({
         <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-slate-900 border border-slate-800/80">
           <ArtworkImage
             src={track.coverArt}
+            coverKey={track.coverKey}
             alt={track.title}
             width={40}
             height={40}

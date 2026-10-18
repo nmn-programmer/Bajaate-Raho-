@@ -199,6 +199,7 @@ export const TrackRow = memo(function TrackRow({
           >
             <ArtworkImage
               src={track.coverArt}
+              coverKey={track.coverKey}
               alt={track.title}
               fill
               className="h-full w-full object-cover"

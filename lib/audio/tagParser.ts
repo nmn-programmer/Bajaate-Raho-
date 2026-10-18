@@ -874,7 +874,7 @@ const proceduralArtCache = new Map<string, string>();
 const MAX_PROCEDURAL_CACHE = 300;
 
 /**
- * Generate a procedural colorful vinyl/gradient cover art SVG for tracks without artwork (memoized)
+ * Generate a procedural soft pastel cover art SVG with minimalist music note icon for tracks without artwork (memoized)
  */
 export function generateProceduralCoverArt(title: string, artist: string): string {
   const safeTitle = (title || 'Track').trim();
@@ -889,39 +889,30 @@ export function generateProceduralCoverArt(title: string, artist: string): strin
   }
 
   const hue1 = Math.abs(hash % 360);
-  const hue2 = (hue1 + 135) % 360;
-  const hue3 = (hue1 + 270) % 360;
+  const hue2 = (hue1 + 45) % 360;
 
-  // Extract initials
-  const initials = `${safeTitle.charAt(0)}${safeArtist.charAt(0)}`.toUpperCase();
+  // Extract clean initials
+  const cleanTitle = safeTitle.replace(/[^a-zA-Z0-9]/g, '');
+  const cleanArtist = safeArtist.replace(/[^a-zA-Z0-9]/g, '');
+  const initials = (cleanTitle.charAt(0) + cleanArtist.charAt(0)).toUpperCase() || '♪';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
     <defs>
-      <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="hsl(${hue1}, 80%, 48%)"/>
-        <stop offset="50%" stop-color="hsl(${hue2}, 75%, 38%)"/>
-        <stop offset="100%" stop-color="hsl(${hue3}, 85%, 26%)"/>
+      <linearGradient id="pastelBg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="hsl(${hue1}, 58%, 74%)"/>
+        <stop offset="100%" stop-color="hsl(${hue2}, 62%, 65%)"/>
       </linearGradient>
-      <radialGradient id="vinyl" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#0f172a" stop-opacity="0.95"/>
-        <stop offset="60%" stop-color="#1e293b" stop-opacity="0.8"/>
-        <stop offset="100%" stop-color="#020617" stop-opacity="0.98"/>
+      <radialGradient id="softGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="rgba(255, 255, 255, 0.45)"/>
+        <stop offset="100%" stop-color="rgba(255, 255, 255, 0)"/>
       </radialGradient>
-      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="35" result="blur" />
-        <feComposite in="SourceGraphic" in2="blur" operator="over" />
-      </filter>
     </defs>
-    <rect width="500" height="500" fill="url(#bg)"/>
-    <circle cx="120" cy="120" r="180" fill="hsl(${hue2}, 85%, 65%)" opacity="0.35" filter="url(#glow)"/>
-    <circle cx="380" cy="380" r="200" fill="hsl(${hue3}, 90%, 60%)" opacity="0.3" filter="url(#glow)"/>
-    <circle cx="250" cy="250" r="170" fill="url(#vinyl)" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-    <circle cx="250" cy="250" r="140" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
-    <circle cx="250" cy="250" r="110" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1.5"/>
-    <circle cx="250" cy="250" r="80" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
-    <circle cx="250" cy="250" r="50" fill="hsl(${hue1}, 80%, 55%)" stroke="rgba(255,255,255,0.3)" stroke-width="3"/>
-    <circle cx="250" cy="250" r="14" fill="#0f172a"/>
-    <text x="250" y="445" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="rgba(255,255,255,0.95)" text-anchor="middle" letter-spacing="3">${initials}</text>
+    <rect width="500" height="500" fill="url(#pastelBg)"/>
+    <circle cx="250" cy="220" r="140" fill="url(#softGlow)"/>
+    <circle cx="250" cy="220" r="76" fill="rgba(255, 255, 255, 0.5)" stroke="rgba(255, 255, 255, 0.65)" stroke-width="4"/>
+    <!-- Minimalist Music Note Icon -->
+    <path d="M242 245V188C242 184 245 180 250 180L274 175C277 174 280 177 280 180V233M242 245C242 253 234 260 224 260C214 260 206 253 206 245C206 236 214 229 224 229C230 229 236 232 239 237M280 233C280 241 272 248 262 248C252 248 244 241 244 233C244 224 252 217 262 217C268 217 274 220 277 225" fill="none" stroke="hsl(${hue1}, 50%, 22%)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="250" y="380" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="700" fill="hsl(${hue1}, 50%, 20%)" text-anchor="middle" letter-spacing="4">${initials}</text>
   </svg>`;
 
   const result = `data:image/svg+xml;utf8,${safeEncodeURIComponent(svg)}`;

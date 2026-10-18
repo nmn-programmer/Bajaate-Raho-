@@ -2,41 +2,33 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { PageShell, PageHeader, Badge } from '@/components/ui';
+import { PageShell, PageHeader } from '@/components/ui';
 import { audioEngine } from '@/lib/audio/audioEngine';
-import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { motion } from 'motion/react';
 import {
-  Palette,
-  Activity,
-  Zap,
+  PlayCircle,
   Volume2,
-  KeyRound,
+  Palette,
   HardDrive,
-  Terminal,
+  Settings as SettingsIcon,
 } from 'lucide-react';
 import {
-  AppearanceSection,
-  MotionSection,
-  PerformanceSection,
-  AudioSection,
-  AccountsSection,
-  DataStorageSection,
-  DiagnosticsLogsSection,
+  PlaybackTab,
+  AudioEngineTab,
+  AppearanceTab,
+  LocalDataTab,
+  SystemTab,
 } from '@/components/settings';
+
+type SettingsTab = 'playback' | 'audio_engine' | 'appearance' | 'local_data' | 'system';
 
 export function SettingsView() {
   const [{ audioSettings }] = usePlayerStore((s) => ({
     audioSettings: s.audioSettings,
   }));
 
-  const physics = useMotionPhysics();
-
-  // 7 Clean Categories Architecture with Motion & Physics Engine
-  const [activeCategory, setActiveCategory] = useState<
-    'appearance' | 'motion' | 'performance' | 'audio' | 'accounts_keys' | 'data_storage' | 'diagnostics_logs'
-  >('appearance');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('playback');
 
   // Storage and Audio Diagnostics
   const [storageEstimate, setStorageEstimate] = useState<{ usageMB: number; quotaMB: number } | null>(null);
@@ -82,9 +74,9 @@ export function SettingsView() {
     refreshStorageEstimate();
   }, []);
 
-  // Update Audio Diagnostics on interval (only active when performance or audio category is open, visibility aware)
+  // Update Audio Diagnostics on interval when relevant
   useEffect(() => {
-    if (activeCategory !== 'performance' && activeCategory !== 'audio') return;
+    if (activeTab !== 'audio_engine' && activeTab !== 'system') return;
     const updateDiag = () => {
       try {
         const diag = audioEngine.getAudioDiagnostics();
@@ -101,9 +93,9 @@ export function SettingsView() {
     updateDiag();
     const dispose = setVisibleInterval(updateDiag, 2500);
     return dispose;
-  }, [activeCategory]);
+  }, [activeTab]);
 
-  // Sleep Timer Countdown State (only active when sleep timer is set, visibility aware)
+  // Sleep Timer Countdown State
   const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
 
   useEffect(() => {
@@ -120,49 +112,45 @@ export function SettingsView() {
     return dispose;
   }, [audioSettings.sleepTimerDuration, audioSettings.sleepTimerEndAt]);
 
-  const categories = [
-    { id: 'appearance', label: 'Appearance & Atmosphere', icon: Palette },
-    { id: 'motion', label: 'Motion & Physics', icon: Activity },
-    { id: 'performance', label: 'Performance & Battery Saver', icon: Zap },
-    { id: 'audio', label: 'Audio & DSP', icon: Volume2 },
-    { id: 'accounts_keys', label: 'Accounts & API Keys', icon: KeyRound },
-    { id: 'data_storage', label: 'Data & Storage', icon: HardDrive },
-    { id: 'diagnostics_logs', label: 'Playback Logs & Diagnostics', icon: Terminal },
+  const tabs = [
+    { id: 'playback', label: 'Playback', icon: PlayCircle },
+    { id: 'audio_engine', label: 'Audio Engine', icon: Volume2 },
+    { id: 'appearance', label: 'Appearance', icon: Palette },
+    { id: 'local_data', label: 'Local Data', icon: HardDrive },
+    { id: 'system', label: 'System', icon: SettingsIcon },
   ] as const;
 
   return (
     <PageShell>
-      {/* 7-Category Navigation Tabs Header */}
+      {/* 5 Clean Production Categories Navigation */}
       <PageHeader
-        title="App Settings & Audio Engine Hub"
-        badge={<Badge variant="accent">v5.2.0</Badge>}
-        subtitle="Granular controls for physics motion curves, visual atmospheres, DSP audio filters, AI keys, diagnostics logs, and offline storage."
+        title="Settings"
+        subtitle="Manage playback behavior, audio processing, interface appearance, and local storage."
         tabs={
-          <nav aria-label="Settings Categories" className="flex flex-wrap items-center gap-1.5 bg-slate-950/80 border border-slate-800 rounded-xl p-1 w-fit">
-            {categories.map((sec) => {
-              const Icon = sec.icon;
-              const isActive = activeCategory === sec.id;
+          <nav aria-label="Settings Categories" className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1 overflow-x-auto max-w-full">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
               return (
                 <button
-                  key={sec.id}
+                  key={tab.id}
                   type="button"
-                  data-anim="pill"
-                  onClick={() => setActiveCategory(sec.id)}
+                  onClick={() => setActiveTab(tab.id)}
                   aria-pressed={isActive}
-                  className={`focus-ring hit-44 relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer select-none ${
-                    isActive ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
+                  className={`focus-ring hit-44 relative flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all cursor-pointer select-none whitespace-nowrap shrink-0 ${
+                    isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
                   }`}
                 >
                   {isActive && (
                     <motion.div
-                      layoutId="settings-active-tab-pill"
-                      transition={physics.tabIndicatorTransition}
-                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-orange-500 to-rose-500 shadow-md"
+                      layoutId="settings-active-nav-pill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-lg bg-orange-500 shadow-md shadow-orange-500/20"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-1.5">
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{sec.label}</span>
+                    <Icon className="h-4 w-4" />
+                    <span>{tab.label}</span>
                   </span>
                 </button>
               );
@@ -171,24 +159,29 @@ export function SettingsView() {
         }
       />
 
-      {/* Category Views */}
-      {activeCategory === 'appearance' && <AppearanceSection />}
-      {activeCategory === 'motion' && <MotionSection />}
-      {activeCategory === 'performance' && (
-        <PerformanceSection audioDiagnostics={audioCtxDiagnostics} />
-      )}
-      {activeCategory === 'audio' && (
-        <AudioSection remainingSleepSeconds={remainingSleepSeconds} />
-      )}
-      {activeCategory === 'accounts_keys' && <AccountsSection />}
-      {activeCategory === 'data_storage' && (
-        <DataStorageSection
-          storageEstimate={storageEstimate}
-          onRefreshStorage={refreshStorageEstimate}
-        />
-      )}
-      {activeCategory === 'diagnostics_logs' && <DiagnosticsLogsSection />}
+      {/* 5 Tab Panes */}
+      <div className="pt-2">
+        {activeTab === 'playback' && (
+          <PlaybackTab remainingSleepSeconds={remainingSleepSeconds} />
+        )}
+        {activeTab === 'audio_engine' && (
+          <AudioEngineTab audioCtxDiagnostics={audioCtxDiagnostics} />
+        )}
+        {activeTab === 'appearance' && (
+          <AppearanceTab />
+        )}
+        {activeTab === 'local_data' && (
+          <LocalDataTab
+            storageEstimate={storageEstimate}
+            onRefreshStorage={refreshStorageEstimate}
+          />
+        )}
+        {activeTab === 'system' && (
+          <SystemTab audioCtxDiagnostics={audioCtxDiagnostics} />
+        )}
+      </div>
     </PageShell>
   );
 }
+
 export default SettingsView;

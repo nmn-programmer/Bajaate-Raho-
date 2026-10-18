@@ -20,6 +20,7 @@ import { PageShell } from '@/components/ui/PageShell';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Dialog } from '@/components/ui/Dialog';
 import { Sheet } from '@/components/ui/Sheet';
+import { ArtworkImage } from '@/components/ui/ArtworkImage';
 import { SongListSkeleton, SongGridSkeleton } from '@/components/ui/GranularSkeleton';
 import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
@@ -189,11 +190,12 @@ function LibraryTrackRowItem({
 
       {/* Title & Artist with Cover Art */}
       <div className="flex-1 min-w-0 flex items-center gap-3 pl-2">
-        <img
+        <ArtworkImage
           src={track.coverArt}
+          coverKey={track.coverKey}
           alt={track.title}
-          loading="lazy"
-          decoding="async"
+          width={40}
+          height={40}
           className="h-10 w-10 shrink-0 rounded-lg object-cover border border-slate-800 shadow"
         />
         <div className="min-w-0">
@@ -299,12 +301,12 @@ function LibraryGridCardItem({
           : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
       }`}
     >
-      <div className="relative aspect-square overflow-hidden rounded-xl mb-2.5 shadow-md">
-        <img
+      <div className="relative aspect-square overflow-hidden rounded-xl mb-2.5 shadow-md bg-slate-950">
+        <ArtworkImage
           src={track.coverArt}
+          coverKey={track.coverKey}
           alt={track.title}
-          loading="lazy"
-          decoding="async"
+          fill
           className="h-full w-full object-cover transition-transform group-hover:scale-105"
         />
 
@@ -1297,11 +1299,11 @@ export function LibraryView() {
                         }`}
                       >
                         <div className="relative aspect-square overflow-hidden rounded-xl mb-2.5 shadow-md">
-                          <img
+                          <ArtworkImage
                             src={track.coverArt}
+                            coverKey={track.coverKey}
                             alt={track.title}
-                            loading="lazy"
-                            decoding="async"
+                            fill
                             className="h-full w-full object-cover transition-transform group-hover:scale-105"
                           />
                           <IconButton
@@ -1357,11 +1359,12 @@ export function LibraryView() {
             {/* Header info */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-3 min-w-0">
-                <img
+                <ArtworkImage
                   src={activeMenuTrack.coverArt}
+                  coverKey={activeMenuTrack.coverKey}
                   alt={activeMenuTrack.title}
-                  loading="lazy"
-                  decoding="async"
+                  width={48}
+                  height={48}
                   className="h-12 w-12 rounded-xl object-cover border border-slate-700 shadow-md shrink-0"
                 />
                 <div className="min-w-0">
