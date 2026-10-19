@@ -72,7 +72,7 @@ export function DuplicateManagerSection({
   updateStoreState,
 }: DuplicateManagerSectionProps) {
   const deferredTracks = useDeferredValue(tracks);
-  const localFolders = usePlayerStore((s) => s.localFolders);
+  const [localFolders] = usePlayerStore((s) => s.localFolders);
   const activeLocalFolder = localFolders && localFolders.length > 0 ? localFolders[0] : null;
 
   // View switch: 'clusters' (in-library duplicates) or 'device_archive' (files in /duplicates folder)
