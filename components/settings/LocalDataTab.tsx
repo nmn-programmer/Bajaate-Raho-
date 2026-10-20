@@ -58,7 +58,7 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
   const handleClearCoverCache = async () => {
     setIsPurgingCovers(true);
     try {
-      await audioStorage.clearOldCoverCache();
+      await audioStorage.clearCovers();
       onRefreshStorage();
       notify.success('Cover Cache Cleared', 'Generated album cover thumbnails refreshed.');
     } catch (err: any) {
@@ -226,7 +226,12 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
           size="lg"
         >
           <div className="space-y-4 pt-2">
-            <DuplicateManagerSection />
+            <DuplicateManagerSection
+              tracks={tracks}
+              playlists={playlists}
+              onRefreshStorage={onRefreshStorage}
+              updateStoreState={actions.updateState}
+            />
           </div>
         </Dialog>
       )}

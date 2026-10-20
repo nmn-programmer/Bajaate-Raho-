@@ -44,10 +44,10 @@ import {
 } from 'lucide-react';
 
 interface DuplicateManagerSectionProps {
-  tracks: Track[];
-  playlists: Playlist[];
+  tracks?: Track[];
+  playlists?: Playlist[];
   onRefreshStorage?: () => void;
-  updateStoreState: (updater: any) => void;
+  updateStoreState?: (updater: any) => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -66,14 +66,23 @@ function formatDuration(sec?: number): string {
 }
 
 export function DuplicateManagerSection({
-  tracks,
-  playlists,
+  tracks: propTracks,
+  playlists: propPlaylists,
   onRefreshStorage,
-  updateStoreState,
-}: DuplicateManagerSectionProps) {
+  updateStoreState: propUpdateStoreState,
+}: DuplicateManagerSectionProps = {}) {
+  const [storeState, storeActions] = usePlayerStore((s) => ({
+    tracks: s.tracks,
+    playlists: s.playlists,
+    localFolders: s.localFolders,
+  }));
+  const tracks = propTracks ?? storeState.tracks;
+  const playlists = propPlaylists ?? storeState.playlists;
+  const updateStoreState = propUpdateStoreState ?? storeActions.updateState;
   const deferredTracks = useDeferredValue(tracks);
-  const [localFolders] = usePlayerStore((s) => s.localFolders);
-  const activeLocalFolder = localFolders && localFolders.length > 0 ? localFolders[0] : null;
+  const localFolders = storeState.localFolders;
+  const activeLocalFolder: LocalFolderConfig | null =
+    Array.isArray(localFolders) && localFolders.length > 0 ? localFolders[0] : null;
 
   // View switch: 'clusters' (in-library duplicates) or 'device_archive' (files in /duplicates folder)
   const [mainView, setMainView] = useState<'clusters' | 'device_archive'>('clusters');

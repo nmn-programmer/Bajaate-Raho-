@@ -1181,6 +1181,10 @@ export class AudioStorageDB {
     }
   }
 
+  async clearOldCoverCache(_maxAgeDays?: number): Promise<void> {
+    return this.clearCovers();
+  }
+
   async getCoversCount(): Promise<number> {
     try {
       const db = await this.getDB();
