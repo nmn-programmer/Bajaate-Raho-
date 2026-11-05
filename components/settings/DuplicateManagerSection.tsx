@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useDeferredValue, useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Track, Playlist } from '@/types/audio';
+import { Track, Playlist, LocalFolderConfig } from '@/types/audio';
 import { DuplicateCluster, computeDeterministicDuplicates } from '@/lib/audio/dedup';
 import {
   planCleanup,
@@ -16,7 +16,9 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { notify } from '@/lib/toast';
 import { deviceSyncEngine, ArchivedDuplicateFile } from '@/lib/audio/deviceSyncEngine';
-import { desktopBridge } from '@/lib/native/desktopBridge';
+import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+import { globalState } from '@/lib/store/core';
+import { reconcileDuplicateArchive, type NativeDuplicateArchiveResult } from '@/lib/audio/reconcileDuplicateArchive';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Button, Select, SegmentedControl, Dialog } from '@/components/ui';
 import {
@@ -75,14 +77,18 @@ export function DuplicateManagerSection({
     tracks: s.tracks,
     playlists: s.playlists,
     localFolders: s.localFolders,
+    isPlaying: s.isPlaying,
   }));
   const tracks = propTracks ?? storeState.tracks;
   const playlists = propPlaylists ?? storeState.playlists;
   const updateStoreState = propUpdateStoreState ?? storeActions.updateState;
   const deferredTracks = useDeferredValue(tracks);
   const localFolders = storeState.localFolders;
+  const [selectedFolderId, setSelectedFolderId] = useState('');
+  const [isScanningFiles, setIsScanningFiles] = useState(false);
+  const [scanMessages, setScanMessages] = useState<string[]>([]);
   const activeLocalFolder: LocalFolderConfig | null =
-    Array.isArray(localFolders) && localFolders.length > 0 ? localFolders[0] : null;
+    localFolders?.find((folder) => folder.id === selectedFolderId) || localFolders?.[0] || null;
 
   // View switch: 'clusters' (in-library duplicates) or 'device_archive' (files in /duplicates folder)
   const [mainView, setMainView] = useState<'clusters' | 'device_archive'>('clusters');
@@ -243,6 +249,40 @@ export function DuplicateManagerSection({
     }
   };
 
+  const handleScanIdenticalFiles = async () => {
+    if (!activeLocalFolder || isScanningFiles || globalState.isPlaying) return;
+    setIsScanningFiles(true);
+    setScanMessages([]);
+    try {
+      const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
+      const result = await invoke<NativeDuplicateArchiveResult>('archive_identical_duplicates', { folderPath: activeLocalFolder.path });
+      const reconciled = reconcileDuplicateArchive(globalState, result, {
+        rootFolderPath: result.rootPath || activeLocalFolder.path,
+        toPlayableUrl: convertFileSrc,
+        caseInsensitivePaths: /^[A-Za-z]:[\\/]/.test(result.rootPath || activeLocalFolder.path),
+      });
+      updateStoreState((state: any) => ({ ...state, ...reconciled.statePatch }));
+      try {
+        await audioStorage.saveTracks(reconciled.tracksToSave);
+        if (reconciled.queueStateToSave) await audioStorage.saveQueueState(reconciled.queueStateToSave);
+      } catch (error) {
+        setScanMessages([`Files were moved, but library paths could not be saved: ${String(error)}. Rescan the folder before restarting.`]);
+        notify.error('Library update failed', 'Some files were moved; see details and rescan the folder.');
+        return;
+      }
+      const details = (result.errors || []).map((item: any) => `${item.filePath || 'File'}: ${item.message || String(item)}`);
+      details.push(...reconciled.rejectedMappings.map((item) => `${item.originalPath}: ${item.reason}`));
+      if (reconciled.manifestPath) details.unshift(`Archive record: ${reconciled.manifestPath}`);
+      setScanMessages(details);
+      notify.success('Identical-file scan finished', `${result.archived.length} files moved; ${details.length - (reconciled.manifestPath ? 1 : 0)} issues. Library entries remain linked to the kept files.`);
+      onRefreshStorage?.();
+    } catch (error) {
+      notify.error('Identical-file scan failed', String(error));
+    } finally {
+      setIsScanningFiles(false);
+    }
+  };
+
   const loadDeviceArchives = React.useCallback(async () => {
     if (!activeLocalFolder) return;
     setIsLoadingArchive(true);
@@ -272,7 +312,7 @@ export function DuplicateManagerSection({
       if (success) {
         notify.success('Restored to Root Library', `${file.name} moved back into root folder.`);
         await loadDeviceArchives();
-        desktopBridge.rescanFolder(folderToRestore).then((newTracks) => {
+        desktopBridge.rescanFolder(folderToRestore).then(({ tracks: newTracks }) => {
           updateStoreState((s: any) => ({
             ...s,
             tracks: [...s.tracks.filter((t: any) => t.localFolderId !== folderToRestore.id), ...newTracks],
@@ -313,7 +353,7 @@ export function DuplicateManagerSection({
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Identify redundant files with acoustic scoring, lossless preference, and safe playlist preservation.
+              Review possible duplicates grouped by title and artist, or scan the selected folder for byte-identical files.
             </p>
           </div>
         </div>
@@ -346,6 +386,26 @@ export function DuplicateManagerSection({
         </div>
       </div>
 
+      {isTauri() && (
+        <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-4 space-y-3">
+          <div>
+            <h4 className="text-sm font-bold text-white">Scan identical files on disk</h4>
+            <p className="text-xs text-slate-400">Only byte-identical files are moved to this folder’s duplicates archive. One copy is kept. Music files are not scanned until you start.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Music folder to scan" value={activeLocalFolder?.id || ''} onChange={(event) => setSelectedFolderId(event.target.value)} className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white">
+              {!localFolders?.length && <option value="">No imported folder</option>}
+              {localFolders?.map((folder) => <option key={folder.id} value={folder.id}>{folder.path || folder.name}</option>)}
+            </select>
+            <Button type="button" variant="accent" size="sm" onClick={handleScanIdenticalFiles} disabled={!activeLocalFolder || isScanningFiles || storeState.isPlaying} isLoading={isScanningFiles}>
+              Scan &amp; move identical files
+            </Button>
+          </div>
+          {storeState.isPlaying && <p className="text-xs text-amber-300">Pause playback before scanning so files are not moved while in use.</p>}
+          {scanMessages.length > 0 && <details className="text-xs text-slate-300"><summary>Scan details ({scanMessages.length})</summary><ul className="mt-2 max-h-40 overflow-auto space-y-1">{scanMessages.map((message, index) => <li key={`${index}:${message}`}>{message}</li>)}</ul></details>}
+        </div>
+      )}
+
       {/* View Switcher: Acoustic Clusters vs Device /duplicates Archive */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 p-1.5 rounded-xl border border-slate-800">
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -358,7 +418,7 @@ export function DuplicateManagerSection({
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
             }`}
           >
-            Acoustic Duplicate Clusters ({visibleClusters.length})
+            Possible Duplicate Groups ({visibleClusters.length})
           </button>
           <button
             type="button"

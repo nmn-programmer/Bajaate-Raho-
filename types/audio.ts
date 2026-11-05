@@ -135,6 +135,9 @@ export interface Playlist {
   smartRules?: SmartPlaylistRule[];
   ruleMatchMode?: 'all' | 'any'; // AND vs OR
   sourcePlaylistIds?: string[];
+  importFolderId?: string;
+  lastImportedTrackIds?: string[]; // Membership last read from the playlist file
+  importSourcePath?: string; // Source identity for playlists discovered during a folder scan
   sourceFolderId?: string;
   sourceFolderSync?: boolean;
   excludedTrackIds?: string[];

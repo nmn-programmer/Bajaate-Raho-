@@ -1,6 +1,6 @@
 {
   "name": "ai-studio-applet",
-  "version": "5.2.0",
+  "version": "5.2.2",
   "private": true,
   "packageManager": "npm@10.8.2",
   "engines": {
@@ -26,7 +26,9 @@
     "tauri:install:arch": "node scripts/build-cachyos-package.js --install",
     "tauri:build:bin": "tauri build --no-bundle",
     "tauri:build:appimage": "tauri build --bundles appimage",
-    "tauri:build:deb": "tauri build --bundles deb"
+    "tauri:build:deb": "tauri build --bundles deb",
+    "tauri:build:fedora": "tauri build --bundles rpm",
+    "test:imports": "node scripts/test-import-storage.cjs && node --import tsx scripts/test-local-imports.ts && node --import tsx scripts/test-scanned-playlists.mjs && node --import tsx scripts/test-cover-identity.ts && node scripts/test-media-health.cjs && node --import tsx scripts/test-folder-access.ts && node --import tsx scripts/test-tag-write-safety.ts && node --import tsx scripts/test-background-folder-scan.ts && node scripts/test-background-folder-scan.cjs && node scripts/test-relink-local.cjs"
   },
   "allowScripts": {
     "@google/genai": true,

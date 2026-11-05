@@ -131,17 +131,6 @@ export const TABS: readonly TabItem[] = [
     description: 'Google Drive, WebDAV, Nextcloud, S3, and local folders',
   },
   {
-    id: 'offline',
-    label: 'Downloaded Songs',
-    icon: Download,
-    shortcut: '8',
-    showOnMobile: false,
-    scene: 'offline',
-    media: 'vault',
-    category: 'system',
-    description: 'Offline vault cached in persistent browser storage',
-  },
-  {
     id: 'media_inspector',
     label: 'Media Health',
     icon: HeartPulse,

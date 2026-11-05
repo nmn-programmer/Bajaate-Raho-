@@ -1,8 +1,11 @@
+import { assertMp3Audio } from '@/lib/audio/browserFileSafety';
 import { Track, TrackMetadata, RemoteDriveConfig, LocalFolderConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import { notify } from '@/lib/toast';
-import { desktopBridge } from '@/lib/native/desktopBridge';
+import { desktopBridge, fileRegistry } from '@/lib/native/desktopBridge';
+import { normalizeLocalPath, reconcileLocalTracks } from '@/lib/native/localImportIdentity';
+import { importFolderPlaylists } from '@/lib/playlists/folderImport';
 import {
   writeId3v2TagsToAudio,
   extractId3Metadata,
@@ -15,8 +18,68 @@ import { syncFolderPlaylist } from '@/lib/audio/folderPlaylist';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
-import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist } from '../core';
+import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist, subscribe } from '../core';
 import { playbackActions } from './playbackSlice';
+
+function restoreScannedHandleAliases(tracks: Track[]) {
+  for (const track of tracks) {
+    if (!track.localFileHandleId || track.localFileHandleId === track.id) continue;
+    const handle = fileRegistry.getFileHandle(track.localFileHandleId);
+    if (handle) fileRegistry.setFileHandle(track.id, handle, fileRegistry.getFileParent(track.localFileHandleId));
+  }
+}
+
+type FolderScanStatus = 'synced' | 'disconnected' | 'busy';
+let activeFolderScan: { folderId: string; cancel: AbortController } | null = null;
+
+async function runFolderRescan(folderId: string, background: boolean, onProgress?: (count: number, name: string) => void): Promise<FolderScanStatus> {
+  if (activeFolderScan) return 'busy';
+  const folder = globalState.localFolders.find((entry) => entry.id === folderId);
+  if (!folder) return 'disconnected';
+  const cancel = new AbortController();
+  activeFolderScan = { folderId, cancel };
+  const initialTracks = globalState.tracks;
+  const initialPlaylists = globalState.playlists;
+  const initialFolders = globalState.localFolders;
+  const isCurrent = () => !cancel.signal.aborted && globalState.tracks === initialTracks &&
+    globalState.playlists === initialPlaylists && globalState.localFolders === initialFolders &&
+    globalState.localFolders.some((entry) => entry.id === folderId && entry.path === folder.path);
+  try {
+    let scanned: Awaited<ReturnType<typeof desktopBridge.rescanFolder>>;
+    try { scanned = await desktopBridge.rescanFolder(folder, { background, onProgress }); }
+    catch (error) {
+      if (!background) throw error;
+      return 'disconnected';
+    }
+    if (!isCurrent()) return cancel.signal.aborted || !globalState.localFolders.some((entry) => entry.id === folderId) ? 'disconnected' : 'busy';
+    const { tracks: updatedTracks, folderTracks: scannedFolderTracks } = reconcileLocalTracks(initialTracks, scanned.tracks, folderId);
+    restoreScannedHandleAliases(scannedFolderTracks);
+    const updatedFolders = initialFolders.map((entry) => entry.id === folderId
+      ? { ...entry, trackCount: scanned.tracks.length, lastScannedAt: new Date().toISOString() } : entry);
+    const folderTracks = updatedTracks.filter((track) => track.localFolderId === folderId || (!track.localFolderId && track.localFolderName === folder.name));
+    const syncedPlaylists = initialPlaylists.map((playlist) => playlist.sourceFolderId === folderId && playlist.sourceFolderSync !== false
+      ? syncFolderPlaylist(playlist, folderTracks) : playlist);
+    const imported = importFolderPlaylists(scanned.playlists, folderTracks, syncedPlaylists, folder.path, folder.id);
+    const importedIds = new Set(imported.map((playlist) => playlist.id));
+    const mergedPlaylists = [...syncedPlaylists.filter((playlist) => !importedIds.has(playlist.id)), ...imported];
+    const guard = {
+      isCurrent,
+      subscribe: (listener: () => void) => {
+        const unsubscribe = subscribe(listener);
+        cancel.signal.addEventListener('abort', listener);
+        return () => { unsubscribe(); cancel.signal.removeEventListener('abort', listener); };
+      },
+    };
+    // Only the scanned folder and the playlists it actually changed need writes.
+    const changedPlaylists = mergedPlaylists.filter((playlist) => !initialPlaylists.includes(playlist));
+    try { await audioStorage.saveLocalFolderImport(scannedFolderTracks, updatedFolders, changedPlaylists, guard); }
+    catch (error) { if (!isCurrent()) return cancel.signal.aborted ? 'disconnected' : 'busy'; throw error; }
+    if (!isCurrent()) return cancel.signal.aborted ? 'disconnected' : 'busy';
+    updateState({ tracks: updatedTracks, localFolders: updatedFolders, playlists: mergedPlaylists });
+    if (!background) notify.success('Folder Rescanned', `Synchronized ${scanned.tracks.length} tracks and imported ${imported.length} playlists from "${folder.name}"`);
+    return 'synced';
+  } finally { if (activeFolderScan?.cancel === cancel) activeFolderScan = null; }
+}
 
 export const libraryActions = {
   // --- Offline Caching & PWA ---
@@ -454,8 +517,10 @@ export const libraryActions = {
     const updated: Track = {
       ...track,
       ...(metadata || {}),
-      tagsDirty: false,
+      tagsDirty: Boolean(track.source === 'local_dir' || track.filePath),
     };
+
+    let diskError: string | undefined;
 
     // If local device track, write directly to the physical file on disk
     if (track.source === 'local_dir' || track.filePath) {
@@ -465,16 +530,21 @@ export const libraryActions = {
           coverArt: updated.coverArt,
         });
         if (diskRes.success) {
-          notify.success('Physical File Updated', `ID3 tags written directly into local file`);
+          updated.tagsDirty = false;
+        } else {
+          diskError = diskRes.error || 'Disk changes remain unsaved.';
         }
-      } catch (diskErr) {
+      } catch (diskErr: any) {
         console.warn('Direct disk tag write notice:', diskErr);
+        diskError = diskErr?.message || 'Disk changes remain unsaved.';
       }
     } else if (track.isOfflineCached) {
       try {
         const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
+        if (!cachedEntry || cachedEntry.blob.size <= 1000) throw new Error('Cached audio is missing or incomplete.');
         if (cachedEntry && cachedEntry.blob.size > 1000) {
           const buf = await cachedEntry.blob.arrayBuffer();
+          assertMp3Audio(buf, track.format);
           const taggedBuf = writeId3v2TagsToAudio(buf, {
             title: updated.title,
             artist: updated.artist,
@@ -488,16 +558,22 @@ export const libraryActions = {
           await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
         }
       } catch (embErr) {
-        console.warn('ID3 tag embedding notice:', embErr);
+        diskError = embErr instanceof Error ? embErr.message : String(embErr);
+        updated.tagsDirty = true;
       }
     }
 
     await audioStorage.updateTrack(updated);
     updateState((prev) => ({
       tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
+      queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
       currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
     }));
-    notify.success('Tags Saved Locally', updated.title);
+    if (diskError) {
+      notify.error('Library saved; disk write failed', diskError);
+    } else {
+      notify.success('Tags Saved Locally', updated.title);
+    }
   },
 
   async saveAllDirtyTracks() {
@@ -510,13 +586,28 @@ export const libraryActions = {
     updateState({ isAiProcessing: true, aiStatusMessage: `Saving ${dirtyTracks.length} tracks to storage...` });
     try {
       const updatedList: Track[] = [];
+      let failedWrites = 0;
       for (const track of dirtyTracks) {
         const cleanTrack: Track = { ...track, tagsDirty: false };
-        if (track.source === 'local_dir' || track.isOfflineCached) {
+        if (track.source === 'local_dir' || track.filePath) {
+          try {
+            const diskResult = await desktopBridge.writeTagsToDisk(track, { coverArt: track.coverArt });
+            if (!diskResult.success) {
+              cleanTrack.tagsDirty = true;
+              failedWrites++;
+            }
+          } catch (error) {
+            console.warn('Disk tag write failed:', error);
+            cleanTrack.tagsDirty = true;
+            failedWrites++;
+          }
+        } else if (track.isOfflineCached) {
           try {
             const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id);
+            if (!cachedEntry || cachedEntry.blob.size <= 1000) throw new Error('Cached audio is missing or incomplete.');
             if (cachedEntry && cachedEntry.blob.size > 1000) {
               const buf = await cachedEntry.blob.arrayBuffer();
+              assertMp3Audio(buf, track.format);
               const taggedBuf = writeId3v2TagsToAudio(buf, {
                 title: track.title,
                 artist: track.artist,
@@ -529,7 +620,11 @@ export const libraryActions = {
               const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
               await audioStorage.cacheTrackAudio(track.id, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
             }
-          } catch (e) {}
+          } catch (e) {
+            console.warn('Cached tag write failed:', e);
+            cleanTrack.tagsDirty = true;
+            failedWrites++;
+          }
         }
         await audioStorage.updateTrack(cleanTrack);
         updatedList.push(cleanTrack);
@@ -538,11 +633,16 @@ export const libraryActions = {
       const updatedMap = new Map(updatedList.map((t) => [t.id, t]));
       updateState((prev) => ({
         tracks: prev.tracks.map((t) => updatedMap.get(t.id) || t),
+        queue: prev.queue.map((t) => updatedMap.get(t.id) || t),
         currentTrack: prev.currentTrack && updatedMap.has(prev.currentTrack.id) ? updatedMap.get(prev.currentTrack.id)! : prev.currentTrack,
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
-      notify.success('All Tags Saved', `Persisted changes for ${dirtyTracks.length} tracks.`);
+      if (failedWrites) {
+        notify.error('Some files could not be saved', `${failedWrites} tracks still have unsaved file changes. Library edits were preserved.`);
+      } else {
+        notify.success('All Tags Saved', `Persisted changes for ${dirtyTracks.length} tracks.`);
+      }
     } catch (err: any) {
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
       notify.error('Save Failed', err?.message || 'Could not save all tracks');
@@ -605,7 +705,9 @@ export const libraryActions = {
       updateState({ isAiProcessing: true, aiStatusMessage: `Writing updated ID3 tags to local audio file for "${track.title}"...` });
       
       let writtenToDisk = false;
+      let diskError: string | undefined;
       if (track.source === 'local_dir' || track.filePath) {
+        try {
         const diskRes = await desktopBridge.writeTagsToDisk(track, {
           title: track.title,
           artist: track.artist,
@@ -621,14 +723,21 @@ export const libraryActions = {
         if (diskRes.success) {
           writtenToDisk = true;
           notify.success('Updated Local Disk File', `Tags saved directly in "${track.filePath || track.title}"`);
+        } else {
+          diskError = diskRes.error || 'Disk changes remain unsaved.';
+        }
+        } catch (error: any) {
+          diskError = error?.message || 'Disk changes remain unsaved.';
         }
       }
 
-      if (!writtenToDisk) {
+      if (!writtenToDisk && !diskError) {
         try {
           const cachedEntry = await audioStorage.getCachedTrackAudioEntry(trackId);
+          if (track.isOfflineCached && (!cachedEntry || cachedEntry.blob.size <= 1000)) throw new Error('Cached audio is missing or incomplete.');
           if (cachedEntry && cachedEntry.blob.size > 1000) {
             const buf = await cachedEntry.blob.arrayBuffer();
+            assertMp3Audio(buf, track.format);
             const taggedBuf = writeId3v2TagsToAudio(buf, {
               title: track.title,
               artist: track.artist,
@@ -642,19 +751,21 @@ export const libraryActions = {
             await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
           }
         } catch (embErr) {
-          console.warn('Local ID3 tag embedding notice:', embErr);
+          diskError = embErr instanceof Error ? embErr.message : String(embErr);
         }
       }
 
-      const cleanTrack = { ...track, tagsDirty: false };
+      const cleanTrack = { ...track, tagsDirty: Boolean(diskError) };
       await audioStorage.updateTrack(cleanTrack);
 
       updateState((prev) => ({
         tracks: prev.tracks.map((t) => (t.id === trackId ? cleanTrack : t)),
+        queue: prev.queue.map((t) => (t.id === trackId ? cleanTrack : t)),
         currentTrack: prev.currentTrack?.id === trackId ? cleanTrack : prev.currentTrack,
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
+      if (diskError) notify.error('Could not write tags to disk', diskError);
       return;
     }
 
@@ -868,7 +979,7 @@ export const libraryActions = {
         updateState({ aiStatusMessage: `Scanning device folder (${count} tracks found): ${currentName}` });
       });
 
-      if (!result || result.tracks.length === 0) {
+      if (!result || (result.tracks.length === 0 && result.playlists.length === 0)) {
         updateState({ isAiProcessing: false, aiStatusMessage: '' });
         if (result && result.tracks.length === 0) {
           notify.info('No Audio Files', 'No supported audio files (.mp3, .flac, .wav, .m4a, .ogg) found in this folder.');
@@ -876,28 +987,21 @@ export const libraryActions = {
         return null;
       }
 
-      const { tracks: newTracks, folder: newFolder, playlists: newPlaylists = [] } = result;
-
-      // Deduplicate with existing tracks by ID / filePath
-      const existingIds = new Set(globalState.tracks.map((t) => t.id));
-      const existingPaths = new Set(globalState.tracks.map((t) => t.filePath).filter(Boolean));
-      const filteredNewTracks = newTracks.filter((t) => !existingIds.has(t.id) && (!t.filePath || !existingPaths.has(t.filePath)));
-
-      const combinedTracks = [...globalState.tracks, ...filteredNewTracks];
+      const { tracks: newTracks, folder: scannedFolder, playlists: newPlaylists = [] } = result;
+      // Reuse a legacy folder record so existing playlists and disconnect controls stay linked.
+      const previousFolder = (globalState.localFolders || []).find((folder) => folder.id === scannedFolder.id || (
+        desktopBridge.isTauri() && normalizeLocalPath(folder.path) === normalizeLocalPath(scannedFolder.path)
+      ));
+      const newFolder = { ...previousFolder, ...scannedFolder, id: previousFolder?.id || scannedFolder.id };
+      const { tracks: combinedTracks, folderTracks, addedCount } = reconcileLocalTracks(globalState.tracks, newTracks, newFolder.id);
+      restoreScannedHandleAliases(folderTracks);
       const nextFolders = [...(globalState.localFolders || []).filter((f) => f.id !== newFolder.id), newFolder];
-
-      // Cleanly merge imported playlists
-      const combinedPlaylists = [...globalState.playlists];
-      for (const pl of newPlaylists) {
-        if (!combinedPlaylists.some(p => p.name.toLowerCase() === pl.name.toLowerCase())) {
-          combinedPlaylists.push(pl);
-        }
-      }
+      const importedPlaylists = importFolderPlaylists(newPlaylists, folderTracks, globalState.playlists, newFolder.path, newFolder.id);
+      const importedIds = new Set(importedPlaylists.map((playlist) => playlist.id));
+      const combinedPlaylists = [...globalState.playlists.filter((playlist) => !importedIds.has(playlist.id)), ...importedPlaylists];
 
       // Save metadata to IndexedDB (Audio files are streamed directly from disk, NOT duplicated in DB!)
-      await audioStorage.saveTracks(combinedTracks);
-      await audioStorage.saveLocalFolders(nextFolders);
-      await audioStorage.savePlaylists(combinedPlaylists);
+      await audioStorage.saveLocalFolderImport(combinedTracks, nextFolders, combinedPlaylists);
 
       // FOL-03: Connecting a folder must NOT silently append all tracks to the active play queue!
       updateState({
@@ -911,7 +1015,7 @@ export const libraryActions = {
 
       notify.success(
         'Folder Connected',
-        `Imported ${filteredNewTracks.length} tracks from "${newFolder.name}" without browser memory duplication!`
+        `Imported ${addedCount} tracks and ${importedPlaylists.length} playlists from "${newFolder.name}"`
       );
 
       return newFolder;
@@ -927,61 +1031,25 @@ export const libraryActions = {
     return libraryActions.importDeviceMusicFolder();
   },
 
-  async rescanDeviceMusicFolder(folderId: string) {
-    const folder = (globalState.localFolders || []).find((f) => f.id === folderId);
-    if (!folder) return;
+  async backgroundRescanDeviceFolder(folderId: string, onProgress: (count: number, name: string) => void): Promise<FolderScanStatus> {
+    return runFolderRescan(folderId, true, onProgress);
+  },
 
+  async rescanDeviceMusicFolder(folderId: string) {
+    const folder = globalState.localFolders.find((entry) => entry.id === folderId);
+    if (!folder) return;
     updateState({ isAiProcessing: true, aiStatusMessage: `Rescanning "${folder.name}"...` });
     try {
-      const scannedTracks = await desktopBridge.rescanFolder(folder);
-      if (scannedTracks.length > 0) {
-        const existingMap = new Map(globalState.tracks.map((t) => [t.id, t]));
-        for (const st of scannedTracks) {
-          existingMap.set(st.id, { ...existingMap.get(st.id), ...st, localFolderId: folderId });
-        }
-        const updatedTracks = Array.from(existingMap.values());
-        const updatedFolder = {
-          ...folder,
-          trackCount: scannedTracks.length,
-          lastScannedAt: new Date().toISOString(),
-        };
-        const updatedFolders = (globalState.localFolders || []).map((f) => (f.id === folderId ? updatedFolder : f));
-
-        // Sync folder-backed playlists (FOL-02 / T12.6)
-        const folderTracks = updatedTracks.filter(
-          (t) => t.localFolderId === folderId || (!t.localFolderId && t.localFolderName === folder.name)
-        );
-        const syncedPlaylists = globalState.playlists.map((pl) => {
-          if (pl.sourceFolderId === folderId && pl.sourceFolderSync !== false) {
-            return syncFolderPlaylist(pl, folderTracks);
-          }
-          return pl;
-        });
-
-        await audioStorage.saveTracks(updatedTracks);
-        await audioStorage.saveLocalFolders(updatedFolders);
-        await audioStorage.savePlaylists(syncedPlaylists);
-
-        // FOL-03: Rescan must NOT modify queue
-        updateState({
-          tracks: updatedTracks,
-          localFolders: updatedFolders,
-          playlists: syncedPlaylists,
-          isAiProcessing: false,
-          aiStatusMessage: '',
-        });
-        notify.success('Folder Rescanned', `Synchronized ${scannedTracks.length} tracks from "${folder.name}"`);
-      } else {
-        updateState({ isAiProcessing: false, aiStatusMessage: '' });
-        notify.info('Rescan Finished', `No new audio files discovered in "${folder.name}"`);
-      }
-    } catch (e: any) {
-      updateState({ isAiProcessing: false, aiStatusMessage: '' });
-      notify.error('Rescan Failed', e?.message || 'Folder rescan failed');
-    }
+      const status = await runFolderRescan(folderId, false);
+      if (status === 'busy') notify.info('Rescan deferred', 'The library changed or another folder scan is running. Try again.');
+      if (status === 'disconnected') notify.info('Folder disconnected', 'Reconnect the folder to scan it.');
+    } catch (error: any) {
+      notify.error('Rescan Failed', error?.message || 'Folder rescan failed');
+    } finally { updateState({ isAiProcessing: false, aiStatusMessage: '' }); }
   },
 
   async removeDeviceMusicFolder(folderId: string) {
+    if (activeFolderScan?.folderId === folderId) activeFolderScan.cancel.abort();
     const folder = (globalState.localFolders || []).find((f) => f.id === folderId);
     const nextFolders = (globalState.localFolders || []).filter((f) => f.id !== folderId);
     const folderName = folder ? folder.name : '';
@@ -996,24 +1064,21 @@ export const libraryActions = {
       await libraryActions.deleteBatchTracks(trackIdsToRemove);
     }
 
-    // Unlink any playlists synced to this folder
-    const unlinkedPlaylists = globalState.playlists.map((pl) => {
-      if (pl.sourceFolderId === folderId) {
-        return {
-          ...pl,
-          sourceFolderId: undefined,
-          sourceFolderSync: false,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-      return pl;
-    });
-
+    // Remove playlists imported from or linked to this folder; unrelated user playlists remain.
+    const folderPath = (folder?.path || '').replace(/\\/g, '/').replace(/\/$/, '');
+    const belongsToFolder = (pl: (typeof globalState.playlists)[number]) => {
+      if (pl.sourceFolderId === folderId) return true;
+      if (pl.importFolderId) return pl.importFolderId === folderId;
+      const source = pl.importSourcePath?.replace(/\\/g, '/');
+      return Boolean(folderPath && source?.startsWith(`${folderPath}/`));
+    };
+    const removedPlaylists = globalState.playlists.filter(belongsToFolder);
+    const remainingPlaylists = globalState.playlists.filter((pl) => !belongsToFolder(pl));
+    await Promise.all(removedPlaylists.map((pl) => audioStorage.deletePlaylist(pl.id)));
     await audioStorage.saveLocalFolders(nextFolders);
-    await audioStorage.savePlaylists(unlinkedPlaylists);
-    updateState({ localFolders: nextFolders, playlists: unlinkedPlaylists });
+    updateState({ localFolders: nextFolders, playlists: remainingPlaylists });
 
-    notify.info('Folder Removed', `Disconnected "${folderName}" and removed ${trackIdsToRemove.length} associated tracks`);
+    notify.info('Folder Removed', `Disconnected "${folderName}" and removed ${trackIdsToRemove.length} tracks and ${removedPlaylists.length} linked playlists`);
   },
 
   async revealTrackInFileManager(trackId: string) {

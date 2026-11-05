@@ -882,12 +882,6 @@ export function PlaylistsView() {
                       Smart AI
                     </span>
                   )}
-                  {selectedPlaylist.isOfflineAvailable && (
-                    <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-2xs font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                      <CheckCircle className="h-3 w-3" />
-                      Offline Cached
-                    </span>
-                  )}
                   {selectedPlaylist.sourceFolderId && (
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="rounded-full bg-sky-500/20 border border-sky-500/40 px-2 py-0.5 text-2xs font-extrabold text-sky-400 uppercase tracking-wider flex items-center gap-1">
@@ -966,16 +960,6 @@ export function PlaylistsView() {
                 leftIcon={<CheckCircle className="h-4 w-4 text-orange-400" />}
               >
                 <span>{selectedTrackIds.length > 0 ? `${selectedTrackIds.length} Selected` : 'Select'}</span>
-              </Button>
-
-              <Button
-                variant={selectedPlaylist.isOfflineAvailable ? 'success' : 'secondary'}
-                size="sm"
-                onClick={() => actions.togglePlaylistOffline(selectedPlaylist.id)}
-                title="Cache all tracks in IndexedDB for offline play"
-                leftIcon={<CheckCircle className="h-4 w-4" />}
-              >
-                <span className="hidden sm:inline">Offline Vault</span>
               </Button>
 
               <Button

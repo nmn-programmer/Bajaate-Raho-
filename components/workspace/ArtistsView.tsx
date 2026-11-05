@@ -538,12 +538,6 @@ export function ArtistsView() {
     return currentArtist.tracks.every((t) => t.isFavorite);
   }, [currentArtist]);
 
-  // Check if all artist tracks are cached offline or present locally
-  const areAllOffline = useMemo(() => {
-    if (!currentArtist || currentArtist.tracks.length === 0) return false;
-    return currentArtist.tracks.every((t) => isLocalDiskTrack(t) || cachedOfflineTrackIds.includes(t.id));
-  }, [currentArtist, cachedOfflineTrackIds]);
-
   // -------------------------------------------------------------
   // Actions: Playback Triggers
   // -------------------------------------------------------------
@@ -599,22 +593,6 @@ export function ArtistsView() {
     await actions.batchToggleFavorites(trackIds, shouldFav);
   }, [currentArtist, areAllFavorites, actions]);
 
-  const handleCacheAllOffline = useCallback(async () => {
-    if (!currentArtist) return;
-    const remoteTracksToCache = currentArtist.tracks.filter(
-      (t) => !isLocalDiskTrack(t) && !cachedOfflineTrackIds.includes(t.id)
-    );
-    if (remoteTracksToCache.length === 0) {
-      notify.success('Offline Ready', 'All tracks are stored locally on your device');
-      return;
-    }
-    notify.info(`Downloading discography...`, `Caching ${remoteTracksToCache.length} tracks to offline vault`);
-    for (const t of remoteTracksToCache) {
-      await actions.cacheTrackOffline(t.id);
-    }
-    notify.success(`Offline ready`, `All tracks from ${currentArtist.artist} cached`);
-  }, [currentArtist, cachedOfflineTrackIds, actions]);
-
   const handleStartArtistRadio = useCallback(async () => {
     if (!currentArtist) return;
     try {
@@ -654,14 +632,6 @@ export function ArtistsView() {
     actions.openAddToPlaylistModal(selectedTrackIds);
     actions.selectionClear();
   }, [selectedTrackIds, actions]);
-
-  const handleBatchCacheOffline = useCallback(() => {
-    const selectedTracks = tracks.filter((t) => selectedTrackIds.includes(t.id));
-    if (selectedTracks.length === 0) return;
-    selectedTracks.forEach((t) => actions.cacheTrackOffline(t.id));
-    notify.info(`Caching ${selectedTracks.length} selected tracks...`);
-    actions.selectionClear();
-  }, [selectedTrackIds, tracks, actions]);
 
   // Dedicated drag handle support (avoiding whole-row draggable to maintain smooth touch/wheel scrolling)
   const handleDragStart = (e: React.DragEvent, track: Track) => {
@@ -1258,16 +1228,6 @@ export function ArtistsView() {
               <span>{areAllFavorites ? 'Favorited' : 'Favorite All'}</span>
             </Button>
 
-            {/* Download All / Offline */}
-            <Button
-              type="button"
-              variant={areAllOffline ? 'success' : 'secondary'}
-              size="md"
-              onClick={handleCacheAllOffline}
-              leftIcon={<Download className={`h-4 w-4 ${areAllOffline ? 'text-emerald-400' : 'text-slate-400'}`} />}
-            >
-              <span>{areAllOffline ? 'Saved Offline' : 'Save Offline'}</span>
-            </Button>
           </div>
         </div>
       </section>
@@ -1434,7 +1394,7 @@ export function ArtistsView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <SectionHeader
             title={`All Tracks by ${currentArtist.artist}`}
-            description="Select tracks to add to playlists, cache offline, or queue"
+            description="Select tracks to add to playlists or queue"
           />
 
           {/* Track Search Box */}
@@ -1457,7 +1417,6 @@ export function ArtistsView() {
           onToggleSelectAll={handleToggleSelectAll}
           onAddToPlaylist={handleBatchAddToPlaylist}
           onEnqueue={handleBatchEnqueue}
-          onSaveOffline={handleBatchCacheOffline}
           onClearSelection={() => actions.selectionClear()}
         />
 

@@ -3,6 +3,7 @@ import { Track, TrackMetadata, SyncedLyricLine } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+import { assertMp3Audio } from '@/lib/audio/browserFileSafety';
 
 export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
   if (!lrcText) return [];
@@ -967,6 +968,7 @@ export function writeId3v2TagsToAudio(
   coverArtMimeType?: string
 ): ArrayBuffer {
   try {
+    assertMp3Audio(originalBuffer, 'mp3');
     const frames: Uint8Array[] = [];
 
     const createTextFrame = (id: string, text: string) => {
@@ -1115,23 +1117,19 @@ export function writeId3v2TagsToAudio(
     if (metadata.comment) createCommentFrame(metadata.comment);
     if (metadata.lrcLyrics) createUsltFrame(metadata.lrcLyrics);
 
-    // Attached Picture (APIC) - strictly validate that image is authentic JPEG or PNG
-    if (coverArtImageBytes && coverArtImageBytes.length > 500) {
-      const isJpeg = coverArtImageBytes[0] === 0xff && coverArtImageBytes[1] === 0xd8;
-      const isPng = coverArtImageBytes[0] === 0x89 && coverArtImageBytes[1] === 0x50 && coverArtImageBytes[2] === 0x4e && coverArtImageBytes[3] === 0x47;
-      if (isJpeg || isPng) {
-        try {
-          const apicFrame = createApicFrame(coverArtImageBytes, isJpeg ? 'image/jpeg' : (coverArtMimeType || 'image/png'));
-          frames.push(apicFrame);
-        } catch (e) {
-          console.warn('Could not attach APIC cover frame:', e);
-        }
-      }
+    // Reject unsupported image data instead of reporting a successful save
+    // that silently omitted the requested artwork.
+    if (coverArtImageBytes) {
+      const isJpeg = coverArtImageBytes.length >= 3 && coverArtImageBytes[0] === 0xff && coverArtImageBytes[1] === 0xd8 && coverArtImageBytes[2] === 0xff;
+      const isPng = coverArtImageBytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => coverArtImageBytes[i] === byte);
+      if (!isJpeg && !isPng) throw new Error('Embedded artwork must be JPEG or PNG.');
+      frames.push(createApicFrame(coverArtImageBytes, isJpeg ? 'image/jpeg' : 'image/png'));
     }
 
     let totalFramesSize = 0;
     frames.forEach((f) => (totalFramesSize += f.length));
 
+    if (totalFramesSize > 0x0fffffff) throw new Error('ID3 metadata is too large.');
     // Build ID3v2 10-byte header (ID3v2.3 specification)
     const id3Header = new Uint8Array(10);
     id3Header[0] = 0x49; // 'I'
@@ -1167,30 +1165,21 @@ export function writeId3v2TagsToAudio(
         (originalBytes[9] & 0x7f);
       audioStartOffset = 10 + existingSize;
       // If footer present (bit 4 in flag byte 5)
-      if ((originalBytes[5] & 0x10) !== 0) {
+      if (originalBytes[3] === 4 && (originalBytes[5] & 0x10) !== 0) {
         audioStartOffset += 10;
       }
     }
 
-    // Align to first valid MPEG audio sync word (0xFF followed by 0xEx or 0xFx) to guarantee clean frames
-    let syncOffset = audioStartOffset;
-    const maxSearch = Math.min(originalBytes.length - 1, audioStartOffset + 8192);
-    for (let i = audioStartOffset; i < maxSearch; i++) {
-      if (originalBytes[i] === 0xff && (originalBytes[i + 1] & 0xe0) === 0xe0) {
-        syncOffset = i;
-        break;
-      }
-    }
-
-    const cleanAudio = originalBytes.subarray(syncOffset);
+    // Preserve every byte after the validated tag. Searching for a sync marker
+    // and discarding preceding bytes can silently damage the original stream.
+    const cleanAudio = originalBytes.subarray(audioStartOffset);
     const result = new Uint8Array(combinedTag.length + cleanAudio.length);
     result.set(combinedTag, 0);
     result.set(cleanAudio, combinedTag.length);
 
     return result.buffer;
   } catch (err) {
-    console.error('Failed to write ID3 tags, returning raw buffer:', err);
-    return originalBuffer;
+    throw new Error(`Failed to write MP3 tags: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 

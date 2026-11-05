@@ -4,85 +4,8 @@ import { useState, useEffect } from 'react';
 
 export type CoverSize = 'sm' | 'lg';
 
-// ============================================================================
-// 1. Stable Key Generation (T14a.2)
-// ============================================================================
-
-/**
- * Normalizes a string for deterministic deduplication: lowercase, trimmed,
- * NFKD unicode normalized, with extraneous whitespace collapsed.
- */
-function normalizeString(str?: string): string {
-  if (!str) return '';
-  return str
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * 53-bit cyrb53 fast string hash for fallback environments without Web Crypto
- */
-function cyrb53(str: string, seed = 0): string {
-  let h1 = 0xdeadbeef ^ seed;
-  let h2 = 0x41c6ce57 ^ seed;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(12, '0');
-}
-
-/**
- * Generates a stable SHA-1 or cyrb53 hash key for a track's cover art.
- * If the track has an album, all tracks on that album share one single coverKey,
- * eliminating duplicate image storage in IndexedDB.
- */
-export async function coverKeyFor(
-  track: Partial<Track> | { album?: string; albumArtist?: string; artist?: string; title?: string },
-  source?: Uint8Array | Blob | string
-): Promise<string> {
-  const normAlbum = normalizeString(track.album);
-  const normArtist = normalizeString(track.albumArtist || track.artist);
-
-  let keyInput = '';
-  if (normAlbum && normAlbum !== 'unknown album' && normAlbum !== 'local imports') {
-    keyInput = `album:${normAlbum}|${normArtist}`;
-  } else if (source) {
-    if (typeof source === 'string') {
-      // Data URL or remote URL string
-      keyInput = `src:${source.slice(0, 2048)}|${source.length}`;
-    } else if (source instanceof Blob) {
-      keyInput = `blob:${source.size}|${source.type}`;
-    } else if (source instanceof Uint8Array) {
-      const sample = source.subarray(0, Math.min(source.length, 512));
-      let sampleSum = 0;
-      for (let i = 0; i < sample.length; i++) sampleSum = (sampleSum + sample[i]) | 0;
-      keyInput = `bytes:${source.length}|${sampleSum}`;
-    }
-  } else {
-    keyInput = `track:${normalizeString(track.title)}|${normArtist}`;
-  }
-
-  // Attempt Web Crypto SubtleCrypto SHA-1
-  if (typeof crypto !== 'undefined' && crypto.subtle && crypto.subtle.digest) {
-    try {
-      const msgUint8 = new TextEncoder().encode(keyInput);
-      const hashBuffer = await crypto.subtle.digest('SHA-1', msgUint8);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-    } catch {
-      // Fall through to cyrb53
-    }
-  }
-
-  return `cov_${cyrb53(keyInput)}`;
-}
+export { coverKeyFor } from './coverIdentity';
+import { coverKeyFor } from './coverIdentity';
 
 // ============================================================================
 // 2. Thumbnail & High-Res WebP Generation Pipeline (T14a.2)
@@ -143,7 +66,7 @@ async function loadSourceImage(source: Uint8Array | Blob | string): Promise<{
   if (source instanceof Blob) {
     blob = source;
   } else if (source instanceof Uint8Array) {
-    blob = new Blob([source.buffer as ArrayBuffer], { type: 'image/jpeg' });
+    blob = new Blob([new Uint8Array(source)], { type: 'image/jpeg' });
   } else if (typeof source === 'string') {
     if (source.startsWith('data:')) {
       const match = source.match(/^data:([^;]+);base64,(.+)$/);
@@ -158,6 +81,7 @@ async function loadSourceImage(source: Uint8Array | Blob | string): Promise<{
       }
     } else {
       const res = await fetch(source);
+      if (!res.ok) throw new Error(`Artwork request failed (${res.status})`);
       blob = await res.blob();
     }
   } else {
@@ -464,6 +388,15 @@ class CoverUrlLruManager {
         } catch {}
         this.entries.delete(oldestKey);
       }
+    }
+  }
+
+  revokeKeys(coverKeys: string[]) {
+    const keys = new Set(coverKeys);
+    for (const [key, entry] of this.entries) {
+      if (!keys.has(entry.coverKey)) continue;
+      URL.revokeObjectURL(entry.url);
+      this.entries.delete(key);
     }
   }
 

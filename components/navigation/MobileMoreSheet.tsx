@@ -27,9 +27,6 @@ export function MobileMoreSheet({ isOpen, onClose }: MobileMoreSheetProps) {
       const dirty = tracks.filter((t) => t.tagsDirty).length;
       return dirty > 0 ? `${dirty} pending` : undefined;
     }
-    if (id === 'offline') {
-      return cachedOfflineTrackIds.length > 0 ? `${cachedOfflineTrackIds.length}` : undefined;
-    }
     if (id === 'drives') {
       return remoteDrives.length > 0 ? `${remoteDrives.length}` : undefined;
     }

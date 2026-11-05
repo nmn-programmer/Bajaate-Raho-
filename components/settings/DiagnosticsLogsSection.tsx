@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -27,11 +27,13 @@ import {
   playbackDiagnostics,
   PlaybackLogEntry,
 } from '@/lib/audio/playbackDiagnostics';
-import { autoFixTrackAudio } from '@/lib/audio/mediaInspector';
+import { chooseReplacementAudio } from '@/lib/audio/relinkLocalAudio';
+import { autoFixTrackAudio, diagnoseTrackHealth, MediaHealthDiagnostic } from '@/lib/audio/mediaInspector';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Spinner, Input, Field, Button, SegmentedControl } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import { Track } from '@/types/audio';
+import { isTauri } from '@/lib/native/desktopBridge';
 import { generateLibraryMemoryReport, LibraryMemoryReport } from '@/lib/debug/libraryReport';
 import { migrateCovers, subscribeCoverMigration, CoverMigrationProgress } from '@/lib/audio/covers';
 
@@ -42,6 +44,9 @@ export function DiagnosticsLogsSection() {
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [fixingLogId, setFixingLogId] = useState<string | null>(null);
+  const repairBusyRef = useRef(false);
+  const [nativeChecks, setNativeChecks] = useState<Record<string, MediaHealthDiagnostic>>({});
+  const [repairResults, setRepairResults] = useState<Record<string, string>>({});
 
   // Live URL & File Probe Tool
   const [probeUrl, setProbeUrl] = useState('');
@@ -50,8 +55,6 @@ export function DiagnosticsLogsSection() {
     success: boolean;
     statusText: string;
     details: string;
-    canTranscode: boolean;
-    testBlob?: Blob;
   } | null>(null);
 
   // Library Memory Report (T14a.1)
@@ -190,37 +193,79 @@ export function DiagnosticsLogsSection() {
   };
 
   const handleAutoFixFromLog = async (log: PlaybackLogEntry) => {
-    const track = tracks.find((t) => t.id === log.trackId) || ({
-      id: log.trackId,
-      title: log.trackTitle,
-      artist: log.trackArtist,
-      album: 'Diagnostics Recovery',
-      coverArt: '',
-      source: 'local_dir',
-      format: (log.trackFormat || 'mp3') as any,
-      url: log.trackUrl,
-      duration: 180,
-    } as Track);
-
+    if (repairBusyRef.current) return;
+    const track = tracks.find((t) => t.id === log.trackId);
+    if (!track) {
+      notify.error('Track unavailable', 'This track is no longer in the library. Import it again before attempting repair.');
+      return;
+    }
+    const nativeTranscode = isTauri() && Boolean(track.filePath);
+    repairBusyRef.current = true;
     setFixingLogId(log.id);
-    notify.info('Starting Auto-Fix', `Transcoding "${log.trackTitle}" via server-side FFmpeg...`);
+    setRepairResults((prev) => ({ ...prev, [log.id]: nativeTranscode
+      ? 'Checking the source file before conversion…'
+      : 'Attempting audio repair. The result depends on the available file and codecs.' }));
 
     try {
-      const res = await autoFixTrackAudio(track);
-      if (res.success && res.repairedTrack) {
-        notify.success('Track Repaired', res.message);
-        actions.playTrack(res.repairedTrack);
-      } else {
-        notify.error('Repair Failed', res.message);
+      if (nativeTranscode) {
+        const diagnostic = await diagnoseTrackHealth(track);
+        setNativeChecks((prev) => ({ ...prev, [log.id]: diagnostic }));
+        if (!diagnostic.canNativeTranscode) {
+          setRepairResults((prev) => ({ ...prev, [log.id]: diagnostic.issues[0] || 'No conversion is needed. Try playback or scan media health.' }));
+          return;
+        }
       }
-    } catch (err: any) {
-      notify.error('Fix Error', err?.message || 'Failed to transcode track');
+      const res = await autoFixTrackAudio(track, nativeTranscode ? { nativeTranscode: true } : undefined);
+      setRepairResults((prev) => ({ ...prev, [log.id]: res.message }));
+      if (res.success) {
+        if (res.outcome === 'repaired') {
+          notify.success('Audio conversion complete', res.message);
+        } else {
+          notify.info('Metadata updated', res.message);
+        }
+      } else if (res.outcome === 'unchanged') {
+        notify.info('No changes made', res.message);
+      } else {
+        notify.error('Repair failed', res.message);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to repair track';
+      setRepairResults((prev) => ({ ...prev, [log.id]: message }));
+      notify.error('Repair failed', message);
     } finally {
+      repairBusyRef.current = false;
+      setFixingLogId(null);
+    }
+  };
+
+  const handleChooseReplacement = async (log: PlaybackLogEntry) => {
+    const track = tracks.find((item) => item.id === log.trackId);
+    if (!track || !isTauri() || !track.filePath || repairBusyRef.current) return;
+    repairBusyRef.current = true;
+    setFixingLogId(log.id);
+    try {
+      const replacement = await chooseReplacementAudio(track);
+      if (replacement) {
+        const diagnostic = await diagnoseTrackHealth(replacement);
+        setNativeChecks((prev) => ({ ...prev, [log.id]: diagnostic }));
+        setRepairResults((prev) => ({ ...prev, [log.id]: diagnostic.issues[0] || 'Replacement linked. No issues detected.' }));
+      }
+    } catch (error) {
+      notify.error('Could not replace file', error instanceof Error ? error.message : String(error));
+    } finally {
+      repairBusyRef.current = false;
       setFixingLogId(null);
     }
   };
 
   const handleReimportForLog = async (log: PlaybackLogEntry, file: File) => {
+    if (repairBusyRef.current) return;
+    const existingTrack = tracks.find((t) => t.id === log.trackId);
+    if (!existingTrack) {
+      notify.error('Track unavailable', 'Import this file into the library before attempting repair.');
+      return;
+    }
+    repairBusyRef.current = true;
     setFixingLogId(log.id);
     notify.info('Restoring Track', `Reading audio payload for "${log.trackTitle}"...`);
     try {
@@ -239,22 +284,7 @@ export function DiagnosticsLogsSection() {
       await audioStorage.cacheTrackAudio(log.trackId, verifiedBlob, undefined, true, true);
 
       const objectUrl = objectUrlRegistry.create(verifiedBlob, log.trackId);
-      const existingTrack = tracks.find((t) => t.id === log.trackId);
-
-      const updatedTrack: Track = existingTrack
-        ? { ...existingTrack, url: objectUrl, isOfflineCached: true }
-        : {
-            id: log.trackId,
-            title: log.trackTitle,
-            artist: log.trackArtist,
-            album: 'Restored Audio',
-            coverArt: '',
-            url: objectUrl,
-            source: 'local_dir',
-            format: (file.name.split('.').pop()?.toLowerCase() || 'mp3') as any,
-            duration: 180,
-            isOfflineCached: true,
-          };
+      const updatedTrack: Track = { ...existingTrack, url: objectUrl, isOfflineCached: true };
 
       await audioStorage.updateTrack(updatedTrack);
       actions.updateState((prev) => ({
@@ -267,6 +297,7 @@ export function DiagnosticsLogsSection() {
     } catch (err: any) {
       notify.error('Restore Failed', err?.message || 'Could not restore file');
     } finally {
+      repairBusyRef.current = false;
       setFixingLogId(null);
     }
   };
@@ -287,41 +318,40 @@ export function DiagnosticsLogsSection() {
       testAudio.src = probeUrl.trim();
 
       const canPlay = await new Promise<boolean>((resolve) => {
-        let done = false;
-        const finish = (val: boolean) => {
-          if (!done) {
-            done = true;
-            testAudio.removeEventListener('canplay', () => finish(true));
-            testAudio.removeEventListener('error', () => finish(false));
-            resolve(val);
-          }
+        const onCanPlay = () => finish(true);
+        const onError = () => finish(false);
+        const timeout = setTimeout(() => finish(false), 2000);
+        const finish = (value: boolean) => {
+          clearTimeout(timeout);
+          testAudio.removeEventListener('canplay', onCanPlay);
+          testAudio.removeEventListener('error', onError);
+          testAudio.pause();
+          testAudio.removeAttribute('src');
+          testAudio.load();
+          resolve(value);
         };
-        testAudio.addEventListener('canplay', () => finish(true), { once: true });
-        testAudio.addEventListener('error', () => finish(false), { once: true });
-        setTimeout(() => finish(false), 2000);
+        testAudio.addEventListener('canplay', onCanPlay, { once: true });
+        testAudio.addEventListener('error', onError, { once: true });
       });
 
       if (canPlay) {
         setProbeResult({
           success: true,
           statusText: 'Directly Playable by Browser',
-          details: `HTTP ${res.status} OK • MIME: ${contentType} • Size: ${contentLength} bytes • Range Support: ${acceptRanges}`,
-          canTranscode: false,
+          details: `HTTP ${res.status} • MIME: ${contentType} • Size: ${contentLength} bytes • Range Support: ${acceptRanges}`,
         });
       } else {
         setProbeResult({
           success: false,
-          statusText: 'Browser Audio Demuxer Rejected Stream',
-          details: `HTTP ${res.status} • MIME: ${contentType} • Range: ${acceptRanges}. Browser cannot decode this container directly. Use Server-Side Stream Proxy (/api/media/transcode?url=...) to play smoothly.`,
-          canTranscode: true,
+          statusText: 'Browser playback could not be confirmed',
+          details: `HTTP ${res.status} • MIME: ${contentType} • Range: ${acceptRanges}. The playback check timed out or failed; this does not identify the codec or prove the file is corrupt.`,
         });
       }
     } catch (err: any) {
       setProbeResult({
         success: false,
-        statusText: 'Connection or CORS Blocked',
-        details: `Fetch failed: ${err?.message || 'Network error'}. Remote server does not allow cross-origin requests. Use the built-in server proxy to stream this song.`,
-        canTranscode: true,
+        statusText: 'Connection check failed',
+        details: `Fetch failed: ${err?.message || 'Network error'}. Possible causes include network failure, CORS restrictions, or an invalid URL.`,
       });
     } finally {
       setIsProbing(false);
@@ -399,7 +429,7 @@ export function DiagnosticsLogsSection() {
           <div className="text-2xl font-black text-amber-400 mt-1">{summary.warnings}</div>
         </div>
         <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/30">
-          <div className="text-xs font-medium text-emerald-300">Repaired Streams</div>
+          <div className="text-xs font-medium text-emerald-300">Successful Events</div>
           <div className="text-2xl font-black text-emerald-400 mt-1">{summary.successes}</div>
         </div>
       </div>
@@ -414,7 +444,7 @@ export function DiagnosticsLogsSection() {
             </h4>
           </div>
           <span className="text-[11px] text-slate-400">
-            Unsupported formats (ALAC, WMA, AIFF) are transcoded automatically via FFmpeg
+            Browser estimates only. Desktop playback uses native codecs; conversion is an explicit action.
           </span>
         </div>
 
@@ -507,7 +537,7 @@ export function DiagnosticsLogsSection() {
             { value: 'all', label: `All Logs (${summary.total})` },
             { value: 'error', label: `Errors Only (${summary.errors})` },
             { value: 'warn', label: `Warnings (${summary.warnings})` },
-            { value: 'success', label: `Repairs (${summary.successes})` },
+            { value: 'success', label: `Success (${summary.successes})` },
           ]}
         />
 
@@ -593,9 +623,23 @@ export function DiagnosticsLogsSection() {
                         {log.message}
                       </p>
 
+                      {repairResults[log.id] && (
+                        <p className="text-xs text-slate-300 pt-1" role="status">{repairResults[log.id]}</p>
+                      )}
+                      {nativeChecks[log.id]?.technicalDetails && (
+                        <details className="text-xs text-slate-400 pt-1">
+                          <summary className="cursor-pointer">Source inspection details</summary>
+                          <pre className="mt-1 whitespace-pre-wrap break-all">{nativeChecks[log.id].technicalDetails}</pre>
+                        </details>
+                      )}
+                      {!tracks.some((track) => track.id === log.trackId) && (
+                        <p className="text-xs text-amber-300 pt-1">Track no longer in the library. Import it again to repair it.</p>
+                      )}
                       {log.recommendedAction && (
                         <div className="text-xs text-amber-400/90 font-medium pt-1">
-                          💡 <strong>Recommendation:</strong> {log.recommendedAction}
+                          💡 <strong>Recommendation:</strong> {/100%|320kbps|built-in.*FFmpeg|Transcode API|server-side FFmpeg/i.test(log.recommendedAction)
+                            ? 'Check the source file and playback engine. Conversion is an explicit action and recovery is not guaranteed.'
+                            : log.recommendedAction}
                         </div>
                       )}
 
@@ -613,17 +657,21 @@ export function DiagnosticsLogsSection() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {log.canAutoFix ? (
+                    {['missing', 'tagsOnly', 'truncatedTag', 'empty', 'noAudio'].includes(nativeChecks[log.id]?.nativeStatus || '') ? (
+                      <Button size="sm" variant="primary" onClick={() => handleChooseReplacement(log)} disabled={Boolean(fixingLogId)}>Choose file</Button>
+                    ) : log.canAutoFix ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="primary"
+                        title="Checks the source first. Conversion creates a new FLAC and preserves the original."
                         onClick={() => handleAutoFixFromLog(log)}
-                        disabled={isFixing}
+                        disabled={Boolean(fixingLogId) || !tracks.some((track) => track.id === log.trackId)}
                         isLoading={isFixing}
                         leftIcon={<Wrench className="w-3.5 h-3.5" />}
                       >
-                        Auto-Fix (Transcode)
+                        {tracks.some((track) => track.id === log.trackId && isTauri() && track.filePath)
+                          ? 'Check / Convert to FLAC' : 'Try Audio Repair'}
                       </Button>
                     ) : (
                       <label className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-orange-500/20 cursor-pointer">
@@ -631,6 +679,7 @@ export function DiagnosticsLogsSection() {
                         <span>{isFixing ? 'Restoring...' : 'Restore / Select File'}</span>
                         <input
                           type="file"
+                          disabled={Boolean(fixingLogId) || !tracks.some((track) => track.id === log.trackId)}
                           accept="audio/*"
                           className="hidden"
                           onChange={(e) => {

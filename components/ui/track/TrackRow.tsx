@@ -116,7 +116,6 @@ export const TrackRow = memo(function TrackRow({
   const coverSize = isCompact ? 36 : 42;
 
   // Track Badges
-  const isOffline = Boolean(track.isOfflineCached);
   const isLocal = Boolean(track.source === 'local' || track.source === 'local_dir' || track.filePath);
   const isYouTube = Boolean(track.source === 'youtube' || track.youtubeId);
 
@@ -227,11 +226,6 @@ export const TrackRow = memo(function TrackRow({
             {/* Source / Format Badges */}
             {showBadges && (
               <div className="hidden sm:flex items-center gap-1 shrink-0">
-                {isOffline && (
-                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-3xs font-bold text-emerald-400">
-                    <DownloadCloud className="w-2.5 h-2.5" /> OFFLINE
-                  </span>
-                )}
                 {isLocal && (
                   <span className="inline-flex items-center gap-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 text-3xs font-bold text-sky-400">
                     <HardDrive className="w-2.5 h-2.5" /> LOCAL

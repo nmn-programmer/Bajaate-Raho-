@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { BackgroundFolderScanStatus } from '@/components/BackgroundFolderScanStatus';
 import { Header } from '@/components/Header';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
 import { RightContextPanel } from '@/components/RightContextPanel';
@@ -63,10 +64,6 @@ const EqualizerView = dynamic(VIEW_LOADERS.equalizer, {
   ssr: false,
 });
 const ApiKeyManagerView = dynamic(VIEW_LOADERS.keys, {
-  loading: () => <ViewTransitionPlaceholder />,
-  ssr: false,
-});
-const OfflineVaultView = dynamic(VIEW_LOADERS.offline, {
   loading: () => <ViewTransitionPlaceholder />,
   ssr: false,
 });
@@ -300,10 +297,6 @@ export default function HomePage() {
         e.preventDefault();
         const cur = currentTrackRef.current;
         if (cur) actions.runAiFingerprint(cur);
-      } else if ((e.key === 'd' || e.key === 'D') && isMeta) {
-        e.preventDefault();
-        const cur = currentTrackRef.current;
-        if (cur) actions.cacheTrackOffline(cur.id);
       } else if (!isMeta && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
         const targetTab = KEYBOARD_NAV_SHORTCUTS[e.key];
         if (targetTab) {
@@ -348,7 +341,7 @@ export default function HomePage() {
       case 'keys':
         return <ApiKeyManagerView />;
       case 'offline':
-        return <OfflineVaultView />;
+        return <HomeView />;
       case 'settings':
         return <SettingsView />;
       default:
@@ -364,6 +357,7 @@ export default function HomePage() {
 
   return (
     <div
+      id="app-shell"
       className="relative flex h-screen h-[100dvh] w-screen max-w-[100vw] flex-col overflow-hidden bg-slate-950 text-slate-100 selection:bg-orange-500 selection:text-white"
       style={
         {
@@ -386,6 +380,7 @@ export default function HomePage() {
 
       {/* Top App Header */}
       <Header />
+      <BackgroundFolderScanStatus />
 
       {/* Main Responsive 3-Pane Body */}
       <div

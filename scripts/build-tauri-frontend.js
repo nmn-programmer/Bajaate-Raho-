@@ -20,7 +20,7 @@ function safeMoveDir(source, target, maxAttempts = 10, delayMs = 400) {
   for (let i = 0; i < maxAttempts; i++) {
     try {
       if (fs.existsSync(target)) {
-        fs.rmSync(target, { recursive: true, force: true });
+        throw new Error(`Refusing to overwrite existing directory: ${target}`);
       }
       fs.renameSync(source, target);
       return;
@@ -28,7 +28,8 @@ function safeMoveDir(source, target, maxAttempts = 10, delayMs = 400) {
       if (i === maxAttempts - 1) {
         // Fallback: Copy and remove
         try {
-          fs.cpSync(source, target, { recursive: true });
+          if (fs.existsSync(target)) throw err;
+          fs.cpSync(source, target, { recursive: true, errorOnExist: true });
           fs.rmSync(source, { recursive: true, force: true });
           return;
         } catch (copyErr) {

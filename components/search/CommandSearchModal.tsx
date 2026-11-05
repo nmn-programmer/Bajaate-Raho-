@@ -236,14 +236,6 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
     },
     {
       type: 'navigation',
-      id: 'nav-offline',
-      label: 'Offline Vault & Cache',
-      tab: 'offline',
-      icon: Download,
-      description: 'Manage IndexedDB offline cached tracks and downloads',
-    },
-    {
-      type: 'navigation',
       id: 'nav-settings',
       label: 'Settings, DSP Engine & AI Keys',
       tab: 'settings',

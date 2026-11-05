@@ -10,13 +10,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::Emitter;
 use walkdir::WalkDir;
 
-use rodio::{Decoder, OutputStream, Sink};
+use rodio::{OutputStreamBuilder, Sink};
+
+mod audio_payload;
+mod native_decoder;
+mod local_paths;
+mod sidecars;
+use native_decoder::open_decoder;
 
 #[cfg(target_os = "windows")]
 use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
@@ -36,6 +41,10 @@ pub struct ScannedNativeTrack {
     pub album: Option<String>,
     pub year: Option<i32>,
     pub genre: Option<String>,
+    pub bpm: Option<i32>,
+    #[serde(rename = "musicalKey")]
+    pub musical_key: Option<String>,
+    pub comment: Option<String>,
     pub duration: Option<i32>,
     #[serde(rename = "fileSize")]
     pub file_size: u64,
@@ -48,11 +57,23 @@ pub struct ScannedNativeTrack {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ScanResult {
+    /// Recoverable per-file failures, surfaced instead of silently hiding data.
+    pub warnings: Vec<String>,
     pub tracks: Vec<ScannedNativeTrack>,
+    pub playlists: Vec<ScannedPlaylist>,
     #[serde(rename = "folderPath")]
     pub folder_path: String,
     #[serde(rename = "totalScanned")]
     pub total_scanned: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ScannedPlaylist {
+    #[serde(rename = "filePath")]
+    pub file_path: String,
+    #[serde(rename = "relativePath")]
+    pub relative_path: String,
+    pub content: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -89,17 +110,8 @@ pub struct NativeAudioStatus {
     pub volume: f32,
 }
 
-fn find_sidecar_lyrics(audio_path: &Path) -> Option<String> {
-    let lrc_path = audio_path.with_extension("lrc");
-    if lrc_path.is_file() {
-        if let Ok(content) = std::fs::read_to_string(&lrc_path) {
-            let trimmed = content.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
-            }
-        }
-    }
-    None
+fn find_sidecar_lyrics(path: &Path) -> Option<String> {
+    sidecars::Sidecars::load(path.parent()?).lyrics(path)
 }
 
 /// Returns the persistent covers cache directory in %LOCALAPPDATA% or system cache.
@@ -138,247 +150,42 @@ fn get_covers_cache_dir() -> std::path::PathBuf {
     p
 }
 
-/// Resolves a file path across operating systems, specifically for Linux users running a dual-boot
-/// setup with their music stored on a permanently or dynamically mounted Windows NTFS/FAT partition.
-/// Automatically handles Windows drive letter prefixes (e.g., C:\Users\... or C:/Users/...),
-/// discovers mounted partitions from /proc/mounts and /run/media/$USER, and resolves directory
-/// casing differences between Windows and Linux.
 pub fn resolve_audio_file_path(input_path: &str) -> Option<PathBuf> {
-    let raw = Path::new(input_path);
-    if raw.is_file() {
-        return Some(raw.to_path_buf());
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        // 1. Normalize all backslashes to forward slashes
-        let normalized = input_path.replace('\\', "/");
-
-        // 2. Extract potential Windows drive letter (e.g., "C:/Users/..." -> 'c', "Users/...")
-        let (drive_letter, remainder) = if normalized.len() >= 3
-            && normalized.chars().nth(1) == Some(':')
-            && (normalized.chars().nth(2) == Some('/') || normalized.chars().nth(2) == Some('\\'))
-        {
-            let l = normalized.chars().next().unwrap().to_ascii_lowercase();
-            (l, normalized[3..].trim_start_matches('/'))
-        } else {
-            ('c', normalized.trim_start_matches('/'))
-        };
-
-        // 3. Build candidate mount locations
-        let mut mount_candidates: Vec<String> = Vec::new();
-
-        // Standard mount points
-        mount_candidates.push(format!("/mnt/{}", drive_letter));
-        mount_candidates.push(format!("/media/{}", drive_letter));
-        mount_candidates.push(format!("/run/media/{}", drive_letter));
-        mount_candidates.push("/mnt/c".to_string());
-        mount_candidates.push("/mnt/d".to_string());
-        mount_candidates.push("/mnt/windows".to_string());
-        mount_candidates.push("/mnt/Windows".to_string());
-        mount_candidates.push("/windows".to_string());
-        mount_candidates.push("/Windows".to_string());
-
-        // Parse /proc/mounts for active NTFS / FAT / fuseblk filesystem mounts
-        if let Ok(mounts_content) = std::fs::read_to_string("/proc/mounts") {
-            for line in mounts_content.lines() {
-                let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() >= 3 {
-                    let mount_point = parts[1];
-                    let fs_type = parts[2];
-                    if fs_type == "fuseblk"
-                        || fs_type == "ntfs"
-                        || fs_type == "ntfs3"
-                        || fs_type == "vfat"
-                        || fs_type == "exfat"
-                    {
-                        mount_candidates.push(mount_point.to_string());
-                    }
-                }
-            }
-        }
-
-        // Check user media directories (/run/media/$USER/* and /media/$USER/*)
-        if let Ok(user) = std::env::var("USER") {
-            let run_media_user = format!("/run/media/{}", user);
-            if let Ok(entries) = std::fs::read_dir(&run_media_user) {
-                for entry in entries.filter_map(|e| e.ok()) {
-                    mount_candidates.push(entry.path().to_string_lossy().to_string());
-                }
-            }
-            let media_user = format!("/media/{}", user);
-            if let Ok(entries) = std::fs::read_dir(&media_user) {
-                for entry in entries.filter_map(|e| e.ok()) {
-                    mount_candidates.push(entry.path().to_string_lossy().to_string());
-                }
-            }
-        }
-
-        // Deduplicate candidates
-        mount_candidates.sort();
-        mount_candidates.dedup();
-
-        // 4. Test direct path under candidate mounts
-        for mount in &mount_candidates {
-            let candidate = Path::new(mount).join(remainder);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-
-        // 5. Case-insensitive segment traversal for NTFS case divergence
-        for mount in &mount_candidates {
-            let mount_path = Path::new(mount);
-            if !mount_path.is_dir() {
-                continue;
-            }
-
-            let segments: Vec<&str> = remainder.split('/').filter(|s| !s.is_empty()).collect();
-            let mut curr = mount_path.to_path_buf();
-            let mut matched = true;
-
-            for seg in segments {
-                let seg_lower = seg.to_lowercase();
-                let mut found_child = None;
-                if let Ok(entries) = std::fs::read_dir(&curr) {
-                    for entry in entries.filter_map(|e| e.ok()) {
-                        let name = entry.file_name().to_string_lossy().to_string();
-                        if name.to_lowercase() == seg_lower {
-                            found_child = Some(entry.path());
-                            break;
-                        }
-                    }
-                }
-                if let Some(next_dir) = found_child {
-                    curr = next_dir;
-                } else {
-                    matched = false;
-                    break;
-                }
-            }
-
-            if matched && curr.is_file() {
-                return Some(curr);
-            }
-        }
-    }
-
-    None
+    local_paths::resolve(input_path, Path::is_file)
 }
 
-/// Resolves a folder path across dual-boot Windows partitions mounted under Linux
 pub fn resolve_audio_folder_path(input_path: &str) -> Option<PathBuf> {
-    let raw = Path::new(input_path);
-    if raw.is_dir() {
-        return Some(raw.to_path_buf());
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let normalized = input_path.replace('\\', "/");
-        let (drive_letter, remainder) = if normalized.len() >= 3
-            && normalized.chars().nth(1) == Some(':')
-            && (normalized.chars().nth(2) == Some('/') || normalized.chars().nth(2) == Some('\\'))
-        {
-            let l = normalized.chars().next().unwrap().to_ascii_lowercase();
-            (l, normalized[3..].trim_start_matches('/'))
-        } else {
-            ('c', normalized.trim_start_matches('/'))
-        };
-
-        let mut mount_candidates: Vec<String> = Vec::new();
-        mount_candidates.push(format!("/mnt/{}", drive_letter));
-        mount_candidates.push(format!("/media/{}", drive_letter));
-        mount_candidates.push(format!("/run/media/{}", drive_letter));
-        mount_candidates.push("/mnt/c".to_string());
-        mount_candidates.push("/mnt/windows".to_string());
-        mount_candidates.push("/mnt/Windows".to_string());
-        mount_candidates.push("/windows".to_string());
-
-        if let Ok(mounts_content) = std::fs::read_to_string("/proc/mounts") {
-            for line in mounts_content.lines() {
-                let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() >= 3 {
-                    let mount_point = parts[1];
-                    let fs_type = parts[2];
-                    if fs_type == "fuseblk"
-                        || fs_type == "ntfs"
-                        || fs_type == "ntfs3"
-                        || fs_type == "vfat"
-                        || fs_type == "exfat"
-                    {
-                        mount_candidates.push(mount_point.to_string());
-                    }
-                }
-            }
-        }
-
-        if let Ok(user) = std::env::var("USER") {
-            let run_media_user = format!("/run/media/{}", user);
-            if let Ok(entries) = std::fs::read_dir(&run_media_user) {
-                for entry in entries.filter_map(|e| e.ok()) {
-                    mount_candidates.push(entry.path().to_string_lossy().to_string());
-                }
-            }
-        }
-
-        mount_candidates.sort();
-        mount_candidates.dedup();
-
-        for mount in &mount_candidates {
-            let candidate = Path::new(mount).join(remainder);
-            if candidate.is_dir() {
-                return Some(candidate);
-            }
-        }
-    }
-
-    None
+    local_paths::resolve(input_path, Path::is_dir)
 }
 
 /// Helper to cache sidecar image files persistently
+fn read_bounded_file(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take((limit + 1) as u64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() > limit { return Err(format!("File exceeds {limit} byte read limit")); }
+    Ok(bytes)
+}
+
 fn cache_sidecar_file(src_path: &Path) -> Option<String> {
+    let data = read_bounded_file(src_path, 20 * 1024 * 1024).ok()?;
     let mut hasher = DefaultHasher::new();
     src_path.hash(&mut hasher);
-    let hash = hasher.finish();
+    data.hash(&mut hasher);
     let ext = src_path.extension().and_then(|s| s.to_str()).unwrap_or("jpg");
-    let cache_dir = get_covers_cache_dir();
-    let target = cache_dir.join(format!("{:016x}.{}", hash, ext));
-    if !target.exists() {
-        if std::fs::copy(src_path, &target).is_err() {
-            return None;
-        }
-    }
+    let target = get_covers_cache_dir().join(format!("{:016x}.{}", hasher.finish(), ext));
+    if !target.exists() && std::fs::write(&target, data).is_err() { return None; }
     Some(target.to_string_lossy().to_string())
 }
 
-/// Zero-Memory Sidecar Artwork Discovery
+/// Sidecar artwork discovery
 /// Returns a persistent disk-referenced file path so the browser can stream it via asset:// without Base64 overhead.
-fn find_sidecar_artwork(audio_path: &Path) -> Option<String> {
-    let extensions = ["jpg", "jpeg", "png", "webp"];
-    // 1. Same stem: e.g. Song.jpg next to Song.mp3
-    for ext in &extensions {
-        let cand = audio_path.with_extension(ext);
-        if cand.is_file() {
-            return cache_sidecar_file(&cand).or_else(|| Some(cand.to_string_lossy().to_string()));
-        }
-    }
-    // 2. Folder-level artwork (cover.jpg, folder.jpg, album.jpg, etc.)
-    if let Some(parent) = audio_path.parent() {
-        let folder_names = ["cover", "folder", "album", "front"];
-        for name in &folder_names {
-            for ext in &extensions {
-                let cand = parent.join(format!("{}.{}", name, ext));
-                if cand.is_file() {
-                    return cache_sidecar_file(&cand).or_else(|| Some(cand.to_string_lossy().to_string()));
-                }
-            }
-        }
-    }
-    None
+fn find_sidecar_artwork(path: &Path) -> Option<String> {
+    sidecars::Sidecars::load(path.parent()?).artwork(path)
 }
 
-/// Zero-Memory Embedded Artwork Caching
+/// Embedded artwork caching
 /// Writes extracted ID3/FLAC picture bytes directly to disk in the persistent cache directory,
 /// returning the file path so no heavy Base64 strings are serialized over IPC.
 fn cache_embedded_artwork(track_path: &Path, mime_type: &str, data: &[u8]) -> Option<String> {
@@ -387,8 +194,10 @@ fn cache_embedded_artwork(track_path: &Path, mime_type: &str, data: &[u8]) -> Op
     }
     let mut hasher = DefaultHasher::new();
     track_path.hash(&mut hasher);
+    data.hash(&mut hasher);
     let hash = hasher.finish();
-    let ext = if mime_type.to_lowercase().contains("png") { "png" } else { "jpg" };
+    let mime = mime_type.to_ascii_lowercase();
+    let ext = if mime.contains("png") { "png" } else if mime.contains("webp") { "webp" } else if mime.contains("gif") { "gif" } else if mime.contains("bmp") { "bmp" } else { "jpg" };
     let cache_dir = get_covers_cache_dir();
     let target_file = cache_dir.join(format!("{:016x}.{}", hash, ext));
     if !target_file.exists() {
@@ -409,6 +218,9 @@ struct ProbedMeta {
     album: Option<String>,
     year: Option<i32>,
     genre: Option<String>,
+    bpm: Option<i32>,
+    musical_key: Option<String>,
+    comment: Option<String>,
     duration: Option<i32>,
     cover_art: Option<String>,
     lrc_lyrics: Option<String>,
@@ -418,7 +230,9 @@ struct ProbedMeta {
 }
 
 fn read_audio_meta(path: &Path) -> Result<ProbedMeta, String> {
-    let tagged = lofty::read_from_path(path).map_err(|e| e.to_string())?;
+    let tagged = std::panic::catch_unwind(|| lofty::read_from_path(path))
+        .map_err(|_| "Metadata parser failed for this file".to_string())?
+        .map_err(|e| e.to_string())?;
     let mut meta = ProbedMeta::default();
 
     let props = tagged.properties();
@@ -439,6 +253,10 @@ fn read_audio_meta(path: &Path) -> Result<ProbedMeta, String> {
         meta.album = clean(tag.album());
         meta.genre = clean(tag.genre());
         meta.year = tag.year().map(|y| y as i32);
+        meta.bpm = tag.get_string(&ItemKey::Bpm).or_else(|| tag.get_string(&ItemKey::IntegerBpm)).and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= i32::MAX as f64).map(|v| v.round() as i32);
+        meta.musical_key = tag.get_string(&ItemKey::InitialKey).map(str::to_string);
+        meta.comment = tag.get_string(&ItemKey::Comment).map(str::to_string);
 
         if let Some(l) = tag.get_string(&ItemKey::Lyrics) {
             let t = l.trim();
@@ -457,11 +275,36 @@ fn read_audio_meta(path: &Path) -> Result<ProbedMeta, String> {
             meta.cover_art = cache_embedded_artwork(path, mime, pic.data());
         }
     }
+    // Some files contain several tag families; use secondary tags only to fill
+    // missing values from the preferred tag.
+    for tag in tagged.tags() {
+        let clean = |v: Option<std::borrow::Cow<str>>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        if meta.title.is_none() { meta.title = clean(tag.title()); }
+        if meta.artist.is_none() { meta.artist = clean(tag.artist()); }
+        if meta.album.is_none() { meta.album = clean(tag.album()); }
+        if meta.genre.is_none() { meta.genre = clean(tag.genre()); }
+        if meta.year.is_none() { meta.year = tag.year().map(|y| y as i32); }
+        if meta.bpm.is_none() {
+            meta.bpm = tag.get_string(&ItemKey::Bpm).or_else(|| tag.get_string(&ItemKey::IntegerBpm))
+                .and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0 && *v <= i32::MAX as f64).map(|v| v.round() as i32);
+        }
+        if meta.musical_key.is_none() { meta.musical_key = tag.get_string(&ItemKey::InitialKey).map(str::to_string); }
+        if meta.comment.is_none() { meta.comment = tag.get_string(&ItemKey::Comment).map(str::to_string); }
+        if meta.lrc_lyrics.is_none() { meta.lrc_lyrics = tag.get_string(&ItemKey::Lyrics).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string); }
+        if meta.cover_art.is_none() {
+            let pics = tag.pictures();
+            if let Some(pic) = pics.iter().find(|p| p.pic_type() == LoftyPictureType::CoverFront).or_else(|| pics.first()) {
+                meta.cover_art = cache_embedded_artwork(path, pic.mime_type().map(|m| m.as_str()).unwrap_or("image/jpeg"), pic.data());
+            }
+        }
+    }
     Ok(meta)
 }
 
 #[derive(Debug, Serialize)]
 pub struct AudioProbe {
+    #[serde(rename = "payloadStatus")]
+    pub payload_status: Option<audio_payload::PayloadStatus>,
     pub exists: bool,
     pub readable: bool,
     #[serde(rename = "resolvedPath")]
@@ -492,6 +335,7 @@ pub struct AudioProbe {
 
 fn probe_audio_file_sync(file_path: &str) -> AudioProbe {
     let mut probe = AudioProbe {
+        payload_status: None,
         exists: false,
         readable: false,
         resolved_path: None,
@@ -525,9 +369,14 @@ fn probe_audio_file_sync(file_path: &str) -> AudioProbe {
     probe.file_size = std::fs::metadata(&resolved).map(|m| m.len()).unwrap_or(0);
 
     match File::open(&resolved) {
-        Ok(f) => {
+        Ok(mut file) => {
             probe.readable = true;
-            match Decoder::new(BufReader::new(f)) {
+            if let Ok(metadata) = file.metadata() {
+                probe.file_size = metadata.len();
+                probe.payload_status = audio_payload::inspect(&mut file, metadata.len()).ok().flatten();
+            }
+            if probe.payload_status.is_some() { return probe; }
+            match open_decoder(file) {
                 Ok(_) => probe.native_decodable = true,
                 Err(e) => probe.decode_error = Some(e.to_string()),
             }
@@ -551,6 +400,8 @@ fn probe_audio_file_sync(file_path: &str) -> AudioProbe {
         probe.sample_rate = m.sample_rate;
         probe.channels = m.channels;
     }
+    if probe.cover_art.is_none() { probe.cover_art = find_sidecar_artwork(&resolved); }
+    if probe.lrc_lyrics.is_none() { probe.lrc_lyrics = find_sidecar_lyrics(&resolved); }
     probe
 }
 
@@ -564,30 +415,222 @@ async fn probe_audio_file(file_path: String) -> Result<AudioProbe, String> {
 }
 
 
+#[derive(Debug, Serialize)]
+pub struct FfAudioDiagnostic {
+    #[serde(rename = "resolvedPath")]
+    pub resolved_path: String,
+    #[serde(rename = "audioCodec")]
+    pub audio_codec: Option<String>,
+    pub duration: Option<f64>,
+    #[serde(rename = "audioStreams")]
+    pub audio_streams: usize,
+    #[serde(rename = "videoStreams")]
+    pub video_streams: usize,
+}
+
+// Drain both pipes concurrently, retaining a bounded prefix while discarding excess.
+fn run_media_process(command: &mut std::process::Command, timeout: std::time::Duration) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    fn drain<R: Read>(mut reader: R, limit: usize) -> Vec<u8> {
+        let mut captured = Vec::new();
+        let mut buf = [0u8; 8192];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => { let keep = n.min(limit.saturating_sub(captured.len())); captured.extend_from_slice(&buf[..keep]); }
+            }
+        }
+        captured
+    }
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("Could not start media tool (install FFmpeg and make it available on PATH): {e}"))?;
+    let stdout = child.stdout.take().ok_or("Could not capture tool output")?;
+    let stderr = child.stderr.take().ok_or("Could not capture tool errors")?;
+    let out_thread = std::thread::spawn(move || drain(stdout, 1024 * 1024));
+    let err_thread = std::thread::spawn(move || drain(stderr, 8192));
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) if started.elapsed() < timeout => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Ok(None) => { let _ = child.kill(); let _ = child.wait(); break Err(format!("Media tool timed out after {} seconds", timeout.as_secs())); }
+            Err(e) => { let _ = child.kill(); let _ = child.wait(); break Err(format!("Cannot wait for media tool: {e}")); }
+        }
+    };
+    let out = out_thread.join().unwrap_or_default();
+    let err = err_thread.join().unwrap_or_default();
+    Ok((status?, out, err))
+}
+fn ffprobe_audio(path: &Path) -> Result<FfAudioDiagnostic, String> {
+    let mut command = std::process::Command::new("ffprobe");
+    command.args(["-v", "error", "-show_entries", "stream=codec_type,codec_name:format=duration", "-of", "json"]).arg(path);
+    let (status, stdout, stderr) = run_media_process(&mut command, std::time::Duration::from_secs(15))?;
+    if !status.success() {
+        return Err(format!("ffprobe could not read the file: {}", String::from_utf8_lossy(&stderr).chars().take(2000).collect::<String>()));
+    }
+    let parsed: serde_json::Value = serde_json::from_slice(&stdout).map_err(|e| format!("Invalid or oversized ffprobe output: {e}"))?;
+    let streams = parsed.get("streams").and_then(|v| v.as_array()).ok_or("ffprobe returned no stream information")?;
+    let audio: Vec<_> = streams.iter().filter(|v| v.get("codec_type").and_then(|x| x.as_str()) == Some("audio")).collect();
+    let video_streams = streams.iter().filter(|v| v.get("codec_type").and_then(|x| x.as_str()) == Some("video")).count();
+    Ok(FfAudioDiagnostic {
+        resolved_path: path.to_string_lossy().into_owned(),
+        audio_codec: audio.first().and_then(|s| s.get("codec_name")).and_then(|v| v.as_str()).map(str::to_string),
+        duration: parsed.pointer("/format/duration").and_then(|v| v.as_str()).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite()),
+        audio_streams: audio.len(),
+        video_streams,
+    })
+}
+#[tauri::command]
+async fn diagnose_audio_with_ffprobe(file_path: String) -> Result<FfAudioDiagnostic, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let resolved = resolve_audio_file_path(&file_path).ok_or("Audio file not found")?;
+        regular_file_snapshot(&resolved)?;
+        ffprobe_audio(&resolved)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[derive(Debug, Serialize)]
+pub struct AudioRepairResult {
+    #[serde(rename = "sourcePath")]
+    pub source_path: String,
+    #[serde(rename = "outputPath")]
+    pub output_path: String,
+    pub warnings: Vec<String>,
+}
+fn repair_audio_with_ffmpeg_sync(file_path: String) -> Result<AudioRepairResult, String> {
+    let source = resolve_audio_file_path(&file_path).ok_or("Audio file not found")?;
+    let before = regular_file_snapshot(&source)?;
+    let probe = ffprobe_audio(&source)?;
+    if probe.audio_streams == 0 { return Err("The file contains no audio stream".into()); }
+    let parent = source.parent().ok_or("Audio file has no parent directory")?;
+    let stem = source.file_stem().and_then(|v| v.to_str()).ok_or("Invalid audio filename")?;
+    // An exclusive temporary output is created in the destination directory.
+    let (temporary, placeholder) = create_unique_file(parent, &format!(".bajaate-repair-{}.flac", std::process::id()))?;
+    drop(placeholder);
+    let cleanup = StagedFile(temporary.clone());
+    let mut command = std::process::Command::new("ffmpeg");
+    command.args(["-nostdin", "-v", "error", "-y", "-i"]).arg(&source)
+        .args(["-map", "0:a:0", "-map_metadata", "0", "-vn", "-c:a", "flac", "-f", "flac"]).arg(&temporary);
+    let (status, _, stderr) = run_media_process(&mut command, std::time::Duration::from_secs(120))?;
+    if !status.success() {
+        return Err(format!("FFmpeg conversion failed: {}", String::from_utf8_lossy(&stderr).chars().take(2000).collect::<String>()));
+    }
+    if !same_file_snapshot(&before, &regular_file_snapshot(&source)?) { return Err("Source changed while converting; no repaired copy was saved".into()); }
+    let mut warnings = vec!["Original file and sidecar files were left unchanged.".to_string()];
+    let original_meta = read_audio_meta(&source).unwrap_or_default();
+    let cover = original_meta.cover_art.or_else(|| find_sidecar_artwork(&source));
+    let lyrics = find_sidecar_lyrics(&source).or(original_meta.lrc_lyrics);
+    let mut artwork_copied = false;
+    if cover.is_some() || lyrics.is_some() {
+        let preserve_tags = (|| -> Result<(), String> {
+            let mut tag = metaflac::Tag::read_from_path(&temporary).map_err(|e| e.to_string())?;
+            if let Some(lyrics) = lyrics { tag.vorbis_comments_mut().set("LYRICS", vec![lyrics]); }
+            if let Some(cover_path) = cover {
+                let bytes = read_bounded_file(Path::new(&cover_path), 20 * 1024 * 1024)?;
+                let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "image/png" }
+                    else if bytes.starts_with(&[0xff, 0xd8, 0xff]) { "image/jpeg" }
+                    else { return Err("Artwork is not JPEG or PNG; it remains available with the original file".into()); };
+                tag.add_picture(mime.to_string(), metaflac::block::PictureType::CoverFront, bytes);
+                artwork_copied = true;
+            }
+            tag.save().map_err(|e| e.to_string())
+        })();
+        if let Err(error) = preserve_tags { artwork_copied = false; warnings.push(format!("Could not copy artwork/lyrics: {error}")); }
+    }
+    let repaired_probe = ffprobe_audio(&temporary)?;
+    if repaired_probe.audio_streams == 0 || repaired_probe.audio_codec.as_deref() != Some("flac") { return Err("The converted file did not contain the expected FLAC audio".into()); }
+    let repair_file = File::open(&temporary).map_err(|e| e.to_string())?;
+    repair_file.sync_all().map_err(|e| format!("Cannot sync repaired audio: {e}"))?;
+    // Link rather than rename: hard_link fails if a destination already exists.
+    let mut index = 0u64;
+    let final_path = loop {
+        let name = if index == 0 { format!("{stem} (repaired).flac") } else { format!("{stem} (repaired {index}).flac") };
+        let target = parent.join(name);
+        match std::fs::hard_link(&temporary, &target) {
+            Ok(()) => break target,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => index += 1,
+            Err(e) => return Err(format!("Cannot safely create repaired copy: {e}")),
+        }
+    };
+    if let Err(e) = sync_directory(parent) {
+        let _ = std::fs::remove_file(&final_path);
+        return Err(e);
+    }
+    drop(cleanup);
+    if probe.video_streams > 0 && !artwork_copied { warnings.push("Embedded cover art or video was not copied; it remains in the original file.".to_string()); }
+    if probe.audio_streams > 1 { warnings.push("Only the first audio stream was copied.".to_string()); }
+    Ok(AudioRepairResult { source_path: source.to_string_lossy().into_owned(), output_path: final_path.to_string_lossy().into_owned(), warnings })
+}
+#[tauri::command]
+async fn repair_audio_with_ffmpeg(file_path: String) -> Result<AudioRepairResult, String> {
+    tauri::async_runtime::spawn_blocking(move || repair_audio_with_ffmpeg_sync(file_path))
+        .await.map_err(|e| e.to_string())?
+}
+
+fn read_playlist_text(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    const LIMIT: usize = 2 * 1024 * 1024;
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take((LIMIT + 1) as u64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() > LIMIT { return Err("Playlist exceeds the 2 MiB limit".into()); }
+    // Windows players commonly export BOM-marked UTF-16 playlists.
+    if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
+        if bytes.len() % 2 != 0 { return Err("Truncated UTF-16 playlist".into()); }
+        let little = bytes[0] == 0xff;
+        let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|pair| {
+            if little { u16::from_le_bytes([pair[0], pair[1]]) }
+            else { u16::from_be_bytes([pair[0], pair[1]]) }
+        }).collect();
+        return String::from_utf16(&units).map_err(|e| e.to_string());
+    }
+    String::from_utf8(bytes).map_err(|_| "Unsupported text encoding; export as UTF-8 M3U8 or BOM-marked UTF-16".into())
+}
+
 fn scan_local_folder_sync(folder_path: String) -> Result<ScanResult, String> {
+    scan_folder_with_progress(folder_path, |_, _| {})
+}
+
+fn scan_folder_with_progress(folder_path: String, mut report: impl FnMut(usize, &str)) -> Result<ScanResult, String> {
     let resolved = resolve_audio_folder_path(&folder_path).unwrap_or_else(|| PathBuf::from(&folder_path));
+    #[cfg(unix)]
+    let resolved = std::fs::canonicalize(&resolved)
+        .map_err(|e| format!("Cannot access library folder: {e}"))?;
     let root = resolved.as_path();
     if !root.exists() || !root.is_dir() {
         return Err(format!("Directory does not exist or is not accessible on disk: {}", folder_path));
     }
 
     let mut tracks = Vec::new();
-    let supported_extensions = ["mp3", "flac", "wav", "m4a", "ogg", "aac", "opus", "wma", "aiff"];
+    let mut playlists = Vec::new();
+    let mut warnings = Vec::new();
+    let mut sidecars_by_dir = std::collections::HashMap::new();
+    let mut last_progress = std::time::Instant::now();
+    let supported_extensions = ["webm", "caf", "m4b", "mp3", "flac", "wav", "m4a", "ogg", "oga", "aac", "opus", "wma", "aiff", "aif", "alac"];
 
-    for entry in WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
+    for entry in WalkDir::new(root).sort_by_file_name().into_iter().filter_entry(|entry| {
+        entry.depth() == 0 || !entry.file_type().is_dir() || !["duplicates", ".duplicates_backup"].contains(&entry.file_name().to_string_lossy().to_lowercase().as_str())
+    }) {
+        // An incomplete traversal is not a successful rescan. Retain the saved
+        // library rather than treating unreadable subdirectories as empty.
+        let entry = entry.map_err(|e| format!("Folder scan incomplete: {e}"))?;
         let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        // Skip our own tag-write backups and duplicate archives
-        if path.components().any(|c| {
-            let s = c.as_os_str().to_string_lossy().to_lowercase();
-            s == ".duplicates_backup" || s == "duplicates"
-        }) {
+        if !entry.file_type().is_file() || entry.file_name().to_string_lossy().starts_with(".bajaate-") {
             continue;
         }
         let Some(ext) = path.extension().and_then(|s| s.to_str()) else { continue };
         let ext_lower = ext.to_lowercase();
+        if ["m3u", "m3u8", "pls"].contains(&ext_lower.as_str()) {
+            match read_playlist_text(path) {
+                Ok(content) => playlists.push(ScannedPlaylist {
+                    file_path: path.to_string_lossy().into_owned(),
+                    relative_path: path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned(),
+                    content,
+                }),
+                Err(error) => warnings.push(format!("Playlist {}: {error}", path.display())),
+            }
+        }
         if !supported_extensions.contains(&ext_lower.as_str()) {
             continue;
         }
@@ -598,17 +641,17 @@ fn scan_local_folder_sync(folder_path: String) -> Result<ScanResult, String> {
 
         // Universal tag + true-duration read (all formats). A parse failure on one file never aborts the scan.
         let meta = read_audio_meta(path).unwrap_or_else(|e| {
-            eprintln!("[Scan] Could not read metadata for {}: {}", path.display(), e);
+            warnings.push(format!("Metadata unavailable for {}: {e}", path.display()));
             ProbedMeta::default()
         });
 
-        let mut lrc_lyrics = meta.lrc_lyrics;
-        let mut cover_art = meta.cover_art;
-        if lrc_lyrics.is_none() {
-            lrc_lyrics = find_sidecar_lyrics(path);
-        }
-        if cover_art.is_none() {
-            cover_art = find_sidecar_artwork(path);
+        let parent = path.parent().unwrap_or(root);
+        let sidecars = sidecars_by_dir.entry(parent.to_path_buf()).or_insert_with(|| sidecars::Sidecars::load(parent));
+        let lrc_lyrics = sidecars.lyrics(path).or(meta.lrc_lyrics);
+        let cover_art = meta.cover_art.or_else(|| sidecars.artwork(path));
+        if tracks.is_empty() || last_progress.elapsed() >= std::time::Duration::from_millis(200) {
+            report(tracks.len() + 1, &file_name);
+            last_progress = std::time::Instant::now();
         }
 
         tracks.push(ScannedNativeTrack {
@@ -620,6 +663,9 @@ fn scan_local_folder_sync(folder_path: String) -> Result<ScanResult, String> {
             album: meta.album,
             year: meta.year,
             genre: meta.genre,
+            bpm: meta.bpm,
+            musical_key: meta.musical_key,
+            comment: meta.comment,
             // None (unknown) instead of a bitrate guess; the UI/auto-fix re-probes unknown durations.
             duration: meta.duration,
             file_size,
@@ -630,9 +676,12 @@ fn scan_local_folder_sync(folder_path: String) -> Result<ScanResult, String> {
     }
 
     let total = tracks.len();
+    if let Some(last) = tracks.last() { report(total, &last.file_name); }
     Ok(ScanResult {
         tracks,
-        folder_path,
+        playlists,
+        folder_path: root.to_string_lossy().into_owned(),
+        warnings,
         total_scanned: total,
     })
 }
@@ -645,9 +694,167 @@ async fn scan_local_folder(folder_path: String) -> Result<ScanResult, String> {
         .map_err(|e| e.to_string())?
 }
 
+#[derive(Clone, Serialize)]
+struct ScanProgress { count: usize, name: String }
+
+#[tauri::command]
+async fn scan_local_folder_progress(folder_path: String, on_progress: tauri::ipc::Channel<ScanProgress>) -> Result<ScanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_folder_with_progress(folder_path, |count, name| {
+        let _ = on_progress.send(ScanProgress { count, name: name.to_owned() });
+    })).await.map_err(|error| error.to_string())?
+}
+
+// Keep every previous version; create_new prevents collisions and accidental replacement.
+fn backup_existing(path: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
+        Ok(m) if m.file_type().is_symlink() => return Err(format!("Cannot safely replace symbolic link: {}", path.display())),
+        Ok(_) => {}
+    }
+    if !path.is_file() { return Err(format!("Not a regular file: {}", path.display())); }
+    let parent = path.parent().ok_or("File has no parent directory")?;
+    let backups = parent.join("duplicates");
+    std::fs::create_dir_all(&backups).map_err(|e| format!("Cannot create backup folder: {e}"))?;
+    let name = path.file_name().ok_or("File has no name")?.to_string_lossy();
+    for version in 1u64.. {
+        let destination = backups.join(format!("{name}.{version}.bak"));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&destination) {
+            Ok(mut output) => {
+                let result = File::open(path).and_then(|mut input| std::io::copy(&mut input, &mut output)).and_then(|_| output.sync_all());
+                if let Err(error) = result {
+                    let _ = std::fs::remove_file(&destination);
+                    return Err(format!("Cannot back up {}: {error}", path.display()));
+                }
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Cannot create backup for {}: {e}", path.display())),
+        }
+    }
+    Err("Could not allocate a backup filename".into())
+}
+
+// Stage tag edits in the source directory so replacement stays on the same filesystem.
+struct StagedFile(std::path::PathBuf);
+impl Drop for StagedFile {
+    fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+}
+fn stage_audio(path: &Path) -> Result<StagedFile, String> {
+    let parent = path.parent().ok_or("File has no parent directory")?;
+    for version in 1u64.. {
+        let staged = parent.join(format!(".bajaate-{}-{version}.tmp", std::process::id()));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&staged) {
+            Ok(mut output) => {
+                let guard = StagedFile(staged);
+                let mut input = File::open(path).map_err(|e| format!("Cannot open audio: {e}"))?;
+                std::io::copy(&mut input, &mut output).map_err(|e| format!("Cannot stage audio: {e}"))?;
+                let permissions = input.metadata().map_err(|e| e.to_string())?.permissions();
+                output.set_permissions(permissions).map_err(|e| e.to_string())?;
+                output.sync_all().map_err(|e| e.to_string())?;
+                return Ok(guard);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Cannot stage audio: {e}")),
+        }
+    }
+    Err("Could not allocate a temporary filename".into())
+}
+
+fn stage_bytes(path: &Path, bytes: &[u8]) -> Result<StagedFile, String> {
+    let parent = path.parent().ok_or("File has no parent directory")?;
+    for version in 1u64.. {
+        let staged = parent.join(format!(".bajaate-{}-{version}.tmp", std::process::id()));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&staged) {
+            Ok(mut output) => {
+                use std::io::Write;
+                let guard = StagedFile(staged);
+                output.write_all(bytes).map_err(|e| format!("Cannot stage sidecar: {e}"))?;
+                if let Ok(metadata) = std::fs::metadata(path) {
+                    output.set_permissions(metadata.permissions()).map_err(|e| e.to_string())?;
+                }
+                output.sync_all().map_err(|e| e.to_string())?;
+                return Ok(guard);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Cannot stage sidecar: {e}")),
+        }
+    }
+    Err("Could not allocate a temporary filename".into())
+}
+
+static TAG_WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[tauri::command]
 fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), String> {
-    let path = Path::new(&file_path);
+    write_audio_tags_impl(file_path, metadata, true, true)
+}
+
+// Locate and compare the encoded audio payload before committing a tag edit.
+// A corrupt ID3 size must never turn a file into metadata-only output.
+fn audio_payload_offset(path: &Path, ext: &str) -> Result<u64, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let length = file.metadata().map_err(|e| e.to_string())?.len();
+    let mut header = [0u8; 10];
+    if ext == "mp3" {
+        let count = file.read(&mut header).map_err(|e| e.to_string())?;
+        let offset = if count >= 3 && &header[..3] == b"ID3" {
+            if count < 10 || !(2..=4).contains(&header[3]) || header[6..10].iter().any(|b| *b > 0x7f) { return Err("Invalid ID3 header; original preserved".into()); }
+            10u64 + ((header[6] as u64) << 21 | (header[7] as u64) << 14 | (header[8] as u64) << 7 | header[9] as u64)
+                + if header[3] == 4 && header[5] & 0x10 != 0 { 10 } else { 0 }
+        } else { 0 };
+        if offset.checked_add(4).map_or(true, |n| n > length) { return Err("ID3 tag leaves no audio payload; original preserved".into()); }
+        file.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+        let mut frame = [0u8; 4]; file.read_exact(&mut frame).map_err(|e| e.to_string())?;
+        if frame[0] != 0xff || frame[1] & 0xe0 != 0xe0 || frame[1] & 0x18 == 0x08 || frame[1] & 0x06 != 0x02 || frame[2] & 0xf0 == 0xf0 || frame[2] & 0x0c == 0x0c {
+            return Err("File has no supported MP3 frame after its tag; original preserved".into());
+        }
+        Ok(offset)
+    } else {
+        let mut signature = [0u8; 4]; file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        file.read_exact(&mut signature).map_err(|e| format!("Invalid FLAC: {e}"))?;
+        if &signature != b"fLaC" { return Err("File is not a FLAC stream; original preserved".into()); }
+        let mut offset = 4u64;
+        loop {
+            let mut block = [0u8; 4]; file.read_exact(&mut block).map_err(|e| format!("Invalid FLAC metadata: {e}"))?;
+            let size = (block[1] as u64) << 16 | (block[2] as u64) << 8 | block[3] as u64;
+            offset = offset.checked_add(4 + size).ok_or("Invalid FLAC block size")?;
+            if offset >= length { return Err("FLAC metadata leaves no audio payload; original preserved".into()); }
+            file.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+            if block[0] & 0x80 != 0 { break; }
+        }
+        Ok(offset)
+    }
+}
+fn verify_audio_payload(original: &Path, staged: &Path, ext: &str) -> Result<(), String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let original_offset = audio_payload_offset(original, ext)?;
+    let staged_offset = audio_payload_offset(staged, ext)?;
+    let mut a = File::open(original).map_err(|e| e.to_string())?;
+    let mut b = File::open(staged).map_err(|e| e.to_string())?;
+    let len_a = a.metadata().map_err(|e| e.to_string())?.len() - original_offset;
+    let len_b = b.metadata().map_err(|e| e.to_string())?.len() - staged_offset;
+    if len_a != len_b { return Err("Tag write changed audio payload length; original preserved".into()); }
+    a.seek(SeekFrom::Start(original_offset)).map_err(|e| e.to_string())?;
+    b.seek(SeekFrom::Start(staged_offset)).map_err(|e| e.to_string())?;
+    let mut x = [0u8; 65536]; let mut y = [0u8; 65536]; let mut left = len_a;
+    while left > 0 {
+        let n = left.min(x.len() as u64) as usize;
+        a.read_exact(&mut x[..n]).map_err(|e| e.to_string())?;
+        b.read_exact(&mut y[..n]).map_err(|e| e.to_string())?;
+        if x[..n] != y[..n] { return Err("Tag write changed audio payload; original preserved".into()); }
+        left -= n as u64;
+    }
+    Ok(())
+}
+
+fn write_audio_tags_impl(file_path: String, metadata: TagPayload, write_lyrics: bool, write_artwork: bool) -> Result<(), String> {
+    let _lock = TAG_WRITE_LOCK.lock().map_err(|_| "Tag writer lock failed")?;
+    let resolved = resolve_audio_file_path(&file_path).ok_or("Target audio file does not exist on disk")?;
+    let path = resolved.as_path();
+    if std::fs::symlink_metadata(path).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return Err("Cannot safely replace a symbolic-link audio file".into());
+    }
     if !path.exists() {
         return Err("Target audio file does not exist on disk".to_string());
     }
@@ -656,30 +863,38 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
 
     // Decode cover art bytes once if present
     let cover_art_bytes = if let Some(ref b64) = metadata.cover_art_base64 {
-        base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()
+        Some(base64::engine::general_purpose::STANDARD.decode(b64.trim())
+            .map_err(|e| format!("Invalid cover art: {e}"))?)
     } else {
         None
     };
 
-    // 1. Safe Duplicates Backup Subfolder Management:
-    // Pre-emptively preserve a backup inside dedicated .duplicates_backup/ before in-place rewrite
-    if let Some(parent) = path.parent() {
-        let backup_dir = parent.join(".duplicates_backup");
-        if std::fs::create_dir_all(&backup_dir).is_ok() {
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            if let Some(file_name) = path.file_name() {
-                let backup_file = backup_dir.join(format!("{}_{}.bak", file_name.to_string_lossy(), timestamp));
-                let _ = std::fs::copy(path, backup_file);
-            }
-        }
+    if ext != "mp3" && ext != "flac" {
+        return Err(format!("Writing audio tags is not supported for .{ext} files"));
     }
 
-    // 2. Direct In-Place Tag Writing
+    audio_payload_offset(path, &ext)?;
+
+    // Finish all backups before modifying anything. Sidecars are backed up only
+    // when this operation will replace them; folder artwork is never overwritten.
+    backup_existing(path)?;
+    if write_lyrics && metadata.lrc_lyrics.is_some() { backup_existing(&path.with_extension("lrc"))?; }
+    if write_artwork && cover_art_bytes.is_some() {
+        let is_png = metadata.cover_art_mime.as_deref().map(|m| m.contains("png")).unwrap_or(false);
+        backup_existing(&path.with_extension(if is_png { "png" } else { "jpg" }))?;
+    }
+
+    let staged = stage_audio(path)?;
+    let staged_path = staged.0.as_path();
+    let lyrics_path = path.with_extension("lrc");
+    let staged_lyrics = metadata.lrc_lyrics.as_ref().filter(|_| write_lyrics).map(|lrc| stage_bytes(&lyrics_path, lrc.as_bytes())).transpose()?;
+    let is_png = metadata.cover_art_mime.as_deref().map(|m| m.contains("png")).unwrap_or(false);
+    let artwork_path = path.with_extension(if is_png { "png" } else { "jpg" });
+    let staged_artwork = cover_art_bytes.as_ref().filter(|_| write_artwork).map(|bytes| stage_bytes(&artwork_path, bytes)).transpose()?;
+
+    // 1. Format-specific tag writing
     if ext == "mp3" {
-        let mut tag = id3::Tag::read_from_path(path).unwrap_or_else(|_| id3::Tag::new());
+        let mut tag = id3::Tag::read_from_path(staged_path).unwrap_or_else(|_| id3::Tag::new());
 
         if let Some(ref t) = metadata.title {
             tag.set_title(t);
@@ -696,6 +911,8 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
         if let Some(ref g) = metadata.genre {
             tag.set_genre(g);
         }
+        if let Some(bpm) = metadata.bpm { tag.set_text("TBPM", bpm.to_string()); }
+        if let Some(ref key) = metadata.musical_key { tag.set_text("TKEY", key); }
         if let Some(ref c) = metadata.comment {
             tag.add_frame(id3::frame::Comment {
                 lang: "eng".to_string(),
@@ -722,10 +939,11 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
             });
         }
 
-        tag.write_to_path(path, id3::Version::Id3v23)
+        tag.write_to_path(staged_path, id3::Version::Id3v23)
             .map_err(|e| format!("Failed to write ID3 tags to file: {}", e))?;
     } else if ext == "flac" {
-        if let Ok(mut flac) = metaflac::Tag::read_from_path(path) {
+        {
+            let mut flac = metaflac::Tag::read_from_path(staged_path).map_err(|e| format!("Failed to read FLAC tags: {e}"))?;
             {
                 let comments = flac.vorbis_comments_mut();
                 if let Some(ref t) = metadata.title {
@@ -743,6 +961,9 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
                 if let Some(y) = metadata.year {
                     comments.set("DATE", vec![y.to_string()]);
                 }
+                if let Some(bpm) = metadata.bpm { comments.set("BPM", vec![bpm.to_string()]); }
+                if let Some(ref key) = metadata.musical_key { comments.set("INITIALKEY", vec![key.clone()]); }
+                if let Some(ref comment) = metadata.comment { comments.set("COMMENT", vec![comment.clone()]); }
                 if let Some(ref lrc) = metadata.lrc_lyrics {
                     comments.set("LYRICS", vec![lrc.clone()]);
                 }
@@ -752,8 +973,20 @@ fn write_audio_tags(file_path: String, metadata: TagPayload) -> Result<(), Strin
                 flac.remove_picture_type(metaflac::block::PictureType::CoverFront);
                 flac.add_picture(mime, metaflac::block::PictureType::CoverFront, bytes.clone());
             }
-            let _ = flac.save();
+            flac.save().map_err(|e| format!("Failed to write FLAC tags: {e}"))?;
         }
+    }
+
+    verify_audio_payload(path, staged_path, &ext)?;
+    std::fs::rename(staged_path, path).map_err(|e| format!("Failed to replace audio file; original backup is in duplicates: {e}"))?;
+
+    // Each replacement is atomic, but a multi-file update can still be partial.
+    // The previous audio and sidecars remain in duplicates if a later rename fails.
+    if let Some(lyrics) = staged_lyrics {
+        std::fs::rename(&lyrics.0, &lyrics_path).map_err(|e| format!("Audio was updated, but lyrics could not be replaced; originals are in duplicates: {e}"))?;
+    }
+    if let Some(artwork) = staged_artwork {
+        std::fs::rename(&artwork.0, &artwork_path).map_err(|e| format!("Audio was updated, but artwork could not be replaced; originals are in duplicates: {e}"))?;
     }
 
     Ok(())
@@ -794,214 +1027,369 @@ pub struct RewriteResult {
 /// and optionally writing companion .lrc synced lyrics and cover art image files.
 #[tauri::command]
 fn rewrite_and_archive_track(payload: RewriteAndArchivePayload) -> Result<RewriteResult, String> {
-    let resolved_src = resolve_audio_file_path(&payload.file_path)
+    let source = resolve_audio_file_path(&payload.file_path)
         .ok_or_else(|| format!("Target audio file does not exist on disk: {}", payload.file_path))?;
+    if std::fs::symlink_metadata(&source).map_err(|e| e.to_string())?.file_type().is_symlink() {
+        return Err("Cannot safely replace a symbolic-link audio file".into());
+    }
+    let ext = source.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    if ext != "mp3" && ext != "flac" {
+        return Err(format!("Writing audio tags is not supported for .{ext} files"));
+    }
+    if let Some(ref data) = payload.metadata.cover_art_base64 {
+        base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|e| format!("Invalid cover art: {e}"))?;
+    }
+    let root = payload.root_folder_path.as_ref().map(|s| resolve_audio_folder_path(s).unwrap_or_else(|| PathBuf::from(s)))
+        .unwrap_or_else(|| source.parent().unwrap_or_else(|| Path::new(".")).to_path_buf());
+    if !root.is_dir() { return Err(format!("Root library directory does not exist: {}", root.display())); }
+    let original_name = source.file_name().and_then(|s| s.to_str()).ok_or("Invalid source filename")?;
+    let stem = source.file_stem().and_then(|s| s.to_str()).ok_or("Invalid source filename")?;
+    let name = if let Some(ref requested) = payload.target_file_name {
+        let sanitized: String = requested.chars().map(|c| match c { '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_', other => other }).collect();
+        if sanitized.trim().is_empty() || sanitized == "." || sanitized == ".." { return Err("Invalid destination filename".into()); }
+        if sanitized.to_lowercase().ends_with(&format!(".{ext}")) { sanitized } else { format!("{sanitized}.{ext}") }
+    } else { original_name.to_string() };
+    let dest = root.join(name);
+    let same_file = dest == source || (dest.exists() && std::fs::canonicalize(&dest).ok() == std::fs::canonicalize(&source).ok());
+    if !same_file && dest.exists() { return Err(format!("Destination already exists: {}", dest.display())); }
 
-    let src_path = resolved_src.as_path();
-    let ext = src_path
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-
-    // 1. Determine Root Directory
-    let root_dir = if let Some(ref root_str) = payload.root_folder_path {
-        resolve_audio_folder_path(root_str).unwrap_or_else(|| PathBuf::from(root_str))
-    } else {
-        src_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf()
+    let duplicates = root.join("duplicates");
+    std::fs::create_dir_all(&duplicates).map_err(|e| format!("Cannot create duplicates folder: {e}"))?;
+    let mut version = 0u64;
+    let archived = loop {
+        let name = if version == 0 { original_name.to_string() } else { format!("{stem} ({version}).{ext}") };
+        let candidate = duplicates.join(name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(mut output) => {
+                let result = File::open(&source).and_then(|mut input| std::io::copy(&mut input, &mut output)).and_then(|_| output.sync_all());
+                if let Err(e) = result { let _ = std::fs::remove_file(&candidate); return Err(format!("Cannot archive original: {e}")); }
+                break candidate;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => version += 1,
+            Err(e) => return Err(format!("Cannot archive original: {e}")),
+        }
     };
-
-    if !root_dir.is_dir() {
-        return Err(format!("Root library directory does not exist: {}", root_dir.display()));
+    if !same_file {
+        let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(&dest)
+            .map_err(|e| format!("Cannot create destination: {e}"))?;
+        let result = File::open(&source).and_then(|mut input| {
+            std::io::copy(&mut input, &mut output)?;
+            output.set_permissions(input.metadata()?.permissions())?;
+            output.sync_all()
+        });
+        if let Err(e) = result { let _ = std::fs::remove_file(&dest); return Err(format!("Cannot copy destination: {e}")); }
     }
-
-    // 2. Safe Duplicates Subfolder Creation at Root
-    let duplicates_dir = root_dir.join("duplicates");
-    if let Err(e) = std::fs::create_dir_all(&duplicates_dir) {
-        return Err(format!("Failed to create duplicates directory: {}", e));
+    let write_lyrics = payload.create_sidecar_lrc.unwrap_or(true) && payload.metadata.lrc_lyrics.is_some();
+    let write_cover = payload.create_sidecar_cover.unwrap_or(true) && payload.metadata.cover_art_base64.is_some();
+    let cover_ext = if payload.metadata.cover_art_mime.as_deref().unwrap_or("").contains("png") { "png" } else { "jpg" };
+    write_audio_tags_impl(dest.to_string_lossy().into_owned(), payload.metadata, write_lyrics, write_cover)
+        .map_err(|e| format!("Could not finish rewriting; original is still available at {} and archive at {}: {e}", source.display(), archived.display()))?;
+    if !same_file {
+        std::fs::remove_file(&source).map_err(|e| format!("Updated copy saved at {}, but original could not be removed: {e}", dest.display()))?;
     }
-
-    // 3. Move/Archive Original to duplicates/ with collision-proof naming
-    let orig_file_name = src_path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("track.mp3");
-
-    let orig_stem = src_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("track");
-
-    let mut archive_path = duplicates_dir.join(orig_file_name);
-    let mut collision_counter = 1;
-    while archive_path.exists() {
-        let candidate_name = if !ext.is_empty() {
-            format!("{} ({}).{}", orig_stem, collision_counter, ext)
-        } else {
-            format!("{} ({})", orig_stem, collision_counter)
-        };
-        archive_path = duplicates_dir.join(candidate_name);
-        collision_counter += 1;
-    }
-
-    // Copy original file safely to duplicates archive first
-    if let Err(e) = std::fs::copy(src_path, &archive_path) {
-        return Err(format!("Failed to archive original into duplicates folder: {}", e));
-    }
-
-    // 4. Determine Destination Audio Path in Root Folder
-    let dest_file_name = if let Some(ref target_name) = payload.target_file_name {
-        let sanitized: String = target_name
-            .chars()
-            .map(|c| match c {
-                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-                other => other,
-            })
-            .collect();
-        if sanitized.to_lowercase().ends_with(&format!(".{}", ext)) {
-            sanitized
-        } else {
-            format!("{}.{}", sanitized, ext)
-        }
-    } else {
-        orig_file_name.to_string()
-    };
-
-    let dest_audio_path = root_dir.join(&dest_file_name);
-
-    // If destination path differs from source, copy to destination and remove original from source location
-    if dest_audio_path != src_path {
-        if let Err(e) = std::fs::copy(src_path, &dest_audio_path) {
-            return Err(format!("Failed to copy updated track to destination: {}", e));
-        }
-        let _ = std::fs::remove_file(src_path);
-    }
-
-    // 5. Embed ID3 / Vorbis Tags and Cover Art into Audio File
-    let cover_art_bytes = if let Some(ref b64) = payload.metadata.cover_art_base64 {
-        base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()
-    } else {
-        None
-    };
-
-    if ext == "mp3" {
-        let mut tag = id3::Tag::read_from_path(&dest_audio_path).unwrap_or_else(|_| id3::Tag::new());
-        if let Some(ref t) = payload.metadata.title {
-            tag.set_title(t);
-        }
-        if let Some(ref a) = payload.metadata.artist {
-            tag.set_artist(a);
-        }
-        if let Some(ref al) = payload.metadata.album {
-            tag.set_album(al);
-        }
-        if let Some(y) = payload.metadata.year {
-            tag.set_year(y);
-        }
-        if let Some(ref g) = payload.metadata.genre {
-            tag.set_genre(g);
-        }
-        if let Some(ref c) = payload.metadata.comment {
-            tag.add_frame(id3::frame::Comment {
-                lang: "eng".to_string(),
-                description: "".to_string(),
-                text: c.to_string(),
-            });
-        }
-        if let Some(ref lrc) = payload.metadata.lrc_lyrics {
-            tag.remove_all_lyrics();
-            tag.add_frame(id3::frame::Lyrics {
-                lang: "eng".to_string(),
-                description: "".to_string(),
-                text: lrc.to_string(),
-            });
-        }
-        if let Some(ref bytes) = cover_art_bytes {
-            let mime = payload.metadata.cover_art_mime.clone().unwrap_or_else(|| "image/jpeg".to_string());
-            tag.remove_all_pictures();
-            tag.add_frame(id3::frame::Picture {
-                mime_type: mime,
-                picture_type: id3::frame::PictureType::CoverFront,
-                description: "".to_string(),
-                data: bytes.clone(),
-            });
-        }
-        tag.write_to_path(&dest_audio_path, id3::Version::Id3v23)
-            .map_err(|e| format!("Failed to write ID3 tags to file: {}", e))?;
-    } else if ext == "flac" {
-        if let Ok(mut flac) = metaflac::Tag::read_from_path(&dest_audio_path) {
-            {
-                let comments = flac.vorbis_comments_mut();
-                if let Some(ref t) = payload.metadata.title {
-                    comments.set_title(vec![t.clone()]);
-                }
-                if let Some(ref a) = payload.metadata.artist {
-                    comments.set_artist(vec![a.clone()]);
-                }
-                if let Some(ref al) = payload.metadata.album {
-                    comments.set_album(vec![al.clone()]);
-                }
-                if let Some(ref g) = payload.metadata.genre {
-                    comments.set_genre(vec![g.clone()]);
-                }
-                if let Some(y) = payload.metadata.year {
-                    comments.set("DATE", vec![y.to_string()]);
-                }
-                if let Some(ref lrc) = payload.metadata.lrc_lyrics {
-                    comments.set("LYRICS", vec![lrc.clone()]);
-                }
-            }
-            if let Some(ref bytes) = cover_art_bytes {
-                let mime = payload.metadata.cover_art_mime.clone().unwrap_or_else(|| "image/jpeg".to_string());
-                flac.remove_picture_type(metaflac::block::PictureType::CoverFront);
-                flac.add_picture(mime, metaflac::block::PictureType::CoverFront, bytes.clone());
-            }
-            let _ = flac.save();
-        }
-    }
-
-    // 6. Write Companion Sidecar .lrc File
-    let mut new_lrc_path = None;
-    if payload.create_sidecar_lrc.unwrap_or(true) {
-        if let Some(ref lrc_text) = payload.metadata.lrc_lyrics {
-            if !lrc_text.trim().is_empty() {
-                let lrc_file_path = dest_audio_path.with_extension("lrc");
-                if std::fs::write(&lrc_file_path, lrc_text.trim()).is_ok() {
-                    new_lrc_path = Some(lrc_file_path.to_string_lossy().to_string());
-                }
-            }
-        }
-    }
-
-    // 7. Write Companion Sidecar Cover Image
-    let mut new_cover_path = None;
-    if payload.create_sidecar_cover.unwrap_or(true) {
-        if let Some(ref bytes) = cover_art_bytes {
-            let img_ext = if payload.metadata.cover_art_mime.as_deref().unwrap_or("").contains("png") {
-                "png"
-            } else {
-                "jpg"
-            };
-            let cover_cand = root_dir.join(format!("cover.{}", img_ext));
-            let target_cover_file = if !cover_cand.exists() {
-                cover_cand
-            } else {
-                dest_audio_path.with_extension(img_ext)
-            };
-            if std::fs::write(&target_cover_file, bytes).is_ok() {
-                new_cover_path = Some(target_cover_file.to_string_lossy().to_string());
-            }
-        }
-    }
-
     Ok(RewriteResult {
         success: true,
-        archived_duplicate_path: Some(archive_path.to_string_lossy().to_string()),
-        new_audio_path: dest_audio_path.to_string_lossy().to_string(),
-        new_lrc_path,
-        new_cover_path,
+        archived_duplicate_path: Some(archived.to_string_lossy().into_owned()),
+        new_audio_path: dest.to_string_lossy().into_owned(),
+        new_lrc_path: write_lyrics.then(|| dest.with_extension("lrc").to_string_lossy().into_owned()),
+        new_cover_path: write_cover.then(|| dest.with_extension(cover_ext).to_string_lossy().into_owned()),
         error: None,
     })
+}
+
+// The archive is explicit and separate from normal scanning: no files are moved
+// merely by opening or rescanning a library.
+#[derive(Debug, Serialize)]
+struct DuplicateMapping {
+    #[serde(rename = "originalPath")]
+    original_path: String,
+    #[serde(rename = "archivedPath")]
+    archived_path: String,
+    #[serde(rename = "keptPath")]
+    kept_path: String,
+}
+#[derive(Debug, Serialize)]
+struct KeeperMapping {
+    #[serde(rename = "originalPath")]
+    original_path: String,
+    #[serde(rename = "keptPath")]
+    kept_path: String,
+}
+#[derive(Debug, Serialize)]
+struct DuplicateError {
+    #[serde(rename = "filePath")]
+    file_path: String,
+    message: String,
+}
+#[derive(Debug, Default, Serialize)]
+struct DuplicateArchiveResult {
+    #[serde(rename = "rootPath")]
+    root_path: String,
+    archived: Vec<DuplicateMapping>,
+    #[serde(rename = "movedKeepers")]
+    moved_keepers: Vec<KeeperMapping>,
+    errors: Vec<DuplicateError>,
+    #[serde(rename = "manifestPath")]
+    manifest_path: Option<String>,
+}
+
+// The metadata check detects replacement and ordinary edits while processing.
+// It cannot prevent a separate process changing a file in the instant before unlink.
+fn same_file_snapshot(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    if !a.is_file() || !b.is_file() || a.len() != b.len() || a.modified().ok() != b.modified().ok() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if a.dev() != b.dev() || a.ino() != b.ino() { return false; }
+    }
+    true
+}
+fn regular_file_snapshot(path: &Path) -> Result<std::fs::Metadata, String> {
+    let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("Not a regular file, or is a symbolic link".into());
+    }
+    Ok(metadata)
+}
+fn contents_equal(a: &Path, b: &Path) -> Result<bool, String> {
+    use std::io::Read;
+    let before_a = regular_file_snapshot(a)?;
+    let before_b = regular_file_snapshot(b)?;
+    if before_a.len() != before_b.len() { return Ok(false); }
+    let mut a_file = File::open(a).map_err(|e| e.to_string())?;
+    let mut b_file = File::open(b).map_err(|e| e.to_string())?;
+    if !same_file_snapshot(&before_a, &a_file.metadata().map_err(|e| e.to_string())?) ||
+       !same_file_snapshot(&before_b, &b_file.metadata().map_err(|e| e.to_string())?) {
+        return Err("File changed while opening".into());
+    }
+    let mut left = before_a.len();
+    let mut a_buf = [0u8; 64 * 1024];
+    let mut b_buf = [0u8; 64 * 1024];
+    let mut equal = true;
+    while left > 0 {
+        let n = left.min(a_buf.len() as u64) as usize;
+        a_file.read_exact(&mut a_buf[..n]).map_err(|e| e.to_string())?;
+        b_file.read_exact(&mut b_buf[..n]).map_err(|e| e.to_string())?;
+        if a_buf[..n] != b_buf[..n] { equal = false; break; }
+        left -= n as u64;
+    }
+    if !same_file_snapshot(&before_a, &regular_file_snapshot(a)?) ||
+       !same_file_snapshot(&before_b, &regular_file_snapshot(b)?) {
+        return Err("File changed during comparison".into());
+    }
+    Ok(equal)
+}
+fn duplicate_hash(path: &Path) -> Result<(u64, u64), String> {
+    use std::io::Read;
+    let before = regular_file_snapshot(path)?;
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    if !same_file_snapshot(&before, &file.metadata().map_err(|e| e.to_string())?) { return Err("File changed while opening".into()); }
+    // FNV-1a is used only to group candidates; byte comparison confirms equality.
+    let mut hash = 0xcbf29ce484222325u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 { break; }
+        for byte in &buffer[..count] { hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3); }
+    }
+    if !same_file_snapshot(&before, &regular_file_snapshot(path)?) { return Err("File changed while hashing".into()); }
+    Ok((before.len(), hash))
+}
+fn create_unique_file(dir: &Path, name: &str) -> Result<(PathBuf, File), String> {
+    let name_path = Path::new(name);
+    let stem = name_path.file_stem().and_then(|v| v.to_str()).unwrap_or("track");
+    let ext = name_path.extension().and_then(|v| v.to_str());
+    for index in 0u64.. {
+        let candidate = if index == 0 { name.to_string() } else if let Some(ext) = ext {
+            format!("{stem} ({index}).{ext}")
+        } else { format!("{stem} ({index})") };
+        let path = dir.join(candidate);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("Cannot allocate destination name".into())
+}
+fn sync_directory(dir: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    { File::open(dir).and_then(|file| file.sync_all()).map_err(|e| format!("Cannot sync directory {}: {e}", dir.display()))?; }
+    #[cfg(not(unix))]
+    { let _ = dir; }
+    Ok(())
+}
+fn copy_verified(source: &Path, dir: &Path) -> Result<PathBuf, String> {
+    let before = regular_file_snapshot(source)?;
+    let name = source.file_name().and_then(|v| v.to_str()).ok_or("Invalid filename")?;
+    let (dest, mut output) = create_unique_file(dir, name)?;
+    let result = (|| {
+        let mut input = File::open(source).map_err(|e| e.to_string())?;
+        if !same_file_snapshot(&before, &input.metadata().map_err(|e| e.to_string())?) { return Err("Source changed while opening".into()); }
+        std::io::copy(&mut input, &mut output).map_err(|e| e.to_string())?;
+        output.set_permissions(before.permissions()).map_err(|e| e.to_string())?;
+        output.sync_all().map_err(|e| e.to_string())?;
+        sync_directory(dir)?;
+        if !same_file_snapshot(&before, &regular_file_snapshot(source)?) || !contents_equal(source, &dest)? {
+            return Err("Source changed or copied bytes did not match".into());
+        }
+        Ok(())
+    })();
+    if let Err(error) = result { let _ = std::fs::remove_file(&dest); return Err(error); }
+    Ok(dest)
+}
+fn append_manifest(manifest: &mut File, kind: &str, source: &Path, target: &Path, keeper: &Path) -> Result<(), String> {
+    use std::io::Write;
+    let record = serde_json::json!({
+        "action": kind, "originalPath": source.to_string_lossy(),
+        "newPath": target.to_string_lossy(), "keptPath": keeper.to_string_lossy()
+    });
+    serde_json::to_writer(&mut *manifest, &record).map_err(|e| e.to_string())?;
+    manifest.write_all(b"\n").and_then(|_| manifest.sync_all()).map_err(|e| e.to_string())
+}
+fn has_related_sidecars(audio: &Path) -> bool {
+    let Some(parent) = audio.parent() else { return true };
+    let Some(stem) = audio.file_stem().and_then(|s| s.to_str()) else { return true };
+    let Ok(entries) = std::fs::read_dir(parent) else { return true };
+    let names = ["lrc", "txt", "jpg", "jpeg", "png", "webp", "gif", "bmp"];
+    for entry in entries {
+        let Ok(entry) = entry else { return true };
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if names.iter().any(|ext| name.eq_ignore_ascii_case(&format!("{stem}.{ext}"))) ||
+            ["cover", "folder", "album", "front"].iter().any(|base|
+                ["jpg", "jpeg", "png", "webp", "gif", "bmp"].iter().any(|ext|
+                    name.eq_ignore_ascii_case(&format!("{base}.{ext}")))) { return true; }
+    }
+    false
+}
+
+fn record_duplicate_error(result: &mut DuplicateArchiveResult, path: &Path, error: impl ToString) {
+    result.errors.push(DuplicateError { file_path: path.to_string_lossy().into_owned(), message: error.to_string() });
+}
+fn archive_identical_duplicates_sync(folder_path: String) -> Result<DuplicateArchiveResult, String> {
+    use std::collections::BTreeMap;
+    let root = resolve_audio_folder_path(&folder_path).unwrap_or_else(|| PathBuf::from(&folder_path));
+    let metadata = std::fs::symlink_metadata(&root).map_err(|e| format!("Cannot inspect library folder: {e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() { return Err("Library root must be a real directory, not a symbolic link".into()); }
+    let mut result = DuplicateArchiveResult::default();
+    result.root_path = root.to_string_lossy().into_owned();
+    let mut paths = Vec::new();
+    let extensions = ["mp3", "flac", "wav", "m4a", "ogg", "oga", "aac", "opus", "wma", "aiff", "aif", "alac"];
+    for entry in WalkDir::new(&root).follow_links(false).into_iter().filter_entry(|entry| {
+        entry.depth() == 0 || !entry.file_type().is_dir() || !["duplicates", ".duplicates_backup"].contains(&entry.file_name().to_string_lossy().to_lowercase().as_str())
+    }) {
+        match entry {
+            Ok(entry) if entry.file_type().is_file() => {
+                let path = entry.into_path();
+                if path.extension().and_then(|x| x.to_str()).map(|x| extensions.contains(&x.to_lowercase().as_str())).unwrap_or(false) { paths.push(path); }
+            }
+            Ok(_) => {},
+            Err(e) => record_duplicate_error(&mut result, e.path().unwrap_or(&root), e.to_string()),
+        }
+    }
+    paths.sort();
+    // Files with unique sizes cannot be byte-identical, so avoid reading their
+    // contents. Re-check metadata when hashing and compare bytes before moving.
+    let mut sizes: BTreeMap<u64, Vec<PathBuf>> = BTreeMap::new();
+    for path in paths {
+        match regular_file_snapshot(&path) {
+            Ok(metadata) => sizes.entry(metadata.len()).or_default().push(path),
+            Err(e) => record_duplicate_error(&mut result, &path, e),
+        }
+    }
+    let mut hashes: BTreeMap<(u64, u64), Vec<PathBuf>> = BTreeMap::new();
+    for candidates in sizes.into_values().filter(|files| files.len() > 1) {
+        for path in candidates {
+            match duplicate_hash(&path) {
+                Ok(key) => hashes.entry(key).or_default().push(path),
+                Err(e) => record_duplicate_error(&mut result, &path, e),
+            }
+        }
+    }
+    let mut groups = Vec::<Vec<PathBuf>>::new();
+    for candidates in hashes.into_values().filter(|v| v.len() > 1) {
+        let mut exact_groups: Vec<Vec<PathBuf>> = Vec::new();
+        for path in candidates {
+            let mut found = false;
+            for group in &mut exact_groups {
+                match contents_equal(&group[0], &path) {
+                    Ok(true) => { group.push(path.clone()); found = true; break; }
+                    Ok(false) => {},
+                    Err(e) => { record_duplicate_error(&mut result, &path, e); found = true; break; }
+                }
+            }
+            if !found { exact_groups.push(vec![path]); }
+        }
+        groups.extend(exact_groups.into_iter().filter(|g| g.len() > 1));
+    }
+    if groups.is_empty() { return Ok(result); }
+    let archive_dir = root.join("duplicates");
+    if archive_dir.exists() {
+        let m = std::fs::symlink_metadata(&archive_dir).map_err(|e| e.to_string())?;
+        if m.file_type().is_symlink() || !m.is_dir() { return Err("The duplicates path is not a real directory".into()); }
+    } else { std::fs::create_dir(&archive_dir).map_err(|e| format!("Cannot create duplicates folder: {e}"))?; }
+    let (manifest_path, mut manifest) = create_unique_file(&archive_dir, ".bajaate-duplicate-manifest.jsonl")?;
+    sync_directory(&archive_dir)?;
+    result.manifest_path = Some(manifest_path.to_string_lossy().into_owned());
+    for mut group in groups {
+        // Sidecars may contain unique metadata even when audio bytes match. Do not
+        // detach them from their tracks or guess which folder artwork applies.
+        if group.iter().any(|path| has_related_sidecars(path)) {
+            for path in &group { record_duplicate_error(&mut result, path, "Skipped duplicate group because associated lyrics or artwork need to remain with their audio"); }
+            continue;
+        }
+        // Prefer a copy already in the root, avoiding a needless move.
+        group.sort_by_key(|path| (path.parent() != Some(root.as_path()), path.clone()));
+        let mut keeper = group[0].clone();
+        if keeper.parent() != Some(root.as_path()) {
+            let old = keeper.clone();
+            let moved = match copy_verified(&old, &root) {
+                Ok(path) => path,
+                Err(e) => { record_duplicate_error(&mut result, &old, e); continue; }
+            };
+            if let Err(e) = append_manifest(&mut manifest, "move_keeper", &old, &moved, &moved) {
+                let _ = std::fs::remove_file(&moved); record_duplicate_error(&mut result, &old, e); continue;
+            }
+            match contents_equal(&old, &moved) {
+                Ok(true) => {},
+                Ok(false) => { record_duplicate_error(&mut result, &old, "Keeper changed after copy"); continue; }
+                Err(e) => { record_duplicate_error(&mut result, &old, e); continue; }
+            }
+            if let Err(e) = std::fs::remove_file(&old) { record_duplicate_error(&mut result, &old, e); continue; }
+            keeper = moved;
+            result.moved_keepers.push(KeeperMapping { original_path: old.to_string_lossy().into_owned(), kept_path: keeper.to_string_lossy().into_owned() });
+        }
+        for source in group.iter().skip(1) {
+            match contents_equal(&keeper, source) {
+                Ok(true) => {},
+                Ok(false) => { record_duplicate_error(&mut result, source, "File no longer matches the kept copy"); continue; }
+                Err(e) => { record_duplicate_error(&mut result, source, e); continue; }
+            }
+            let archived = match copy_verified(source, &archive_dir) {
+                Ok(path) => path,
+                Err(e) => { record_duplicate_error(&mut result, source, e); continue; }
+            };
+            if let Err(e) = append_manifest(&mut manifest, "archive_duplicate", source, &archived, &keeper) {
+                let _ = std::fs::remove_file(&archived); record_duplicate_error(&mut result, source, e); continue;
+            }
+            match contents_equal(source, &archived).and_then(|same| if same { contents_equal(source, &keeper) } else { Ok(false) }) {
+                Ok(true) => {},
+                Ok(false) => { record_duplicate_error(&mut result, source, "File changed before removal"); continue; }
+                Err(e) => { record_duplicate_error(&mut result, source, e); continue; }
+            }
+            if let Err(e) = std::fs::remove_file(source) { record_duplicate_error(&mut result, source, e); continue; }
+            result.archived.push(DuplicateMapping { original_path: source.to_string_lossy().into_owned(), archived_path: archived.to_string_lossy().into_owned(), kept_path: keeper.to_string_lossy().into_owned() });
+        }
+    }
+    Ok(result)
+}
+#[tauri::command]
+async fn archive_identical_duplicates(folder_path: String) -> Result<DuplicateArchiveResult, String> {
+    tauri::async_runtime::spawn_blocking(move || archive_identical_duplicates_sync(folder_path))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1025,8 +1413,14 @@ fn restore_archived_duplicate(duplicate_file_path: String, target_folder_path: S
         .unwrap_or_else(|| PathBuf::from(&target_folder_path));
     let file_name = dup_path.file_name().ok_or("Invalid duplicate file name")?;
     let dest_path = target_dir.join(file_name);
-    std::fs::copy(dup_path, &dest_path).map_err(|e| format!("Failed to restore file: {}", e))?;
-    let _ = std::fs::remove_file(dup_path);
+    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(&dest_path)
+        .map_err(|e| format!("Cannot create restore destination {}: {e}", dest_path.display()))?;
+    let copy = File::open(dup_path).and_then(|mut input| std::io::copy(&mut input, &mut output)).and_then(|_| output.sync_all());
+    if let Err(e) = copy {
+        let _ = std::fs::remove_file(&dest_path);
+        return Err(format!("Failed to restore file: {e}"));
+    }
+    std::fs::remove_file(dup_path).map_err(|e| format!("File restored to {}, but archive could not be removed: {e}", dest_path.display()))?;
     Ok(dest_path.to_string_lossy().to_string())
 }
 
@@ -1127,11 +1521,11 @@ impl NativeAudioPlayerState {
         let _ = std::thread::Builder::new()
             .name("bajaate-native-audio".to_string())
             .spawn(move || {
-                let (mut _stream, mut stream_handle) = match OutputStream::try_default() {
-                    Ok((s, h)) => (Some(s), Some(h)),
+                let mut stream = match OutputStreamBuilder::open_default_stream() {
+                    Ok(s) => Some(s),
                     Err(e) => {
                         eprintln!("[NativeAudio] Failed to open default audio output stream: {}", e);
-                        (None, None)
+                        None
                     }
                 };
 
@@ -1150,14 +1544,11 @@ impl NativeAudioPlayerState {
                                         break 'play Err(format!("File not found: {}", path.display()));
                                     }
 
-                                    if stream_handle.is_none() {
-                                        if let Ok((s, h)) = OutputStream::try_default() {
-                                            _stream = Some(s);
-                                            stream_handle = Some(h);
-                                        }
+                                    if stream.is_none() {
+                                        stream = OutputStreamBuilder::open_default_stream().ok();
                                     }
-                                    let handle = match stream_handle.clone() {
-                                        Some(h) => h,
+                                    let output = match stream.as_ref() {
+                                        Some(output) => output,
                                         None => break 'play Err("No audio output device available".to_string()),
                                     };
 
@@ -1169,7 +1560,7 @@ impl NativeAudioPlayerState {
                                         Ok(f) => f,
                                         Err(e) => break 'play Err(format!("Cannot open {}: {}", path.display(), e)),
                                     };
-                                    let source = match Decoder::new(BufReader::new(file)) {
+                                    let source = match open_decoder(file) {
                                         Ok(s) => s,
                                         Err(e) => {
                                             eprintln!("[NativeAudio] Decoder error for {}: {}", path.display(), e);
@@ -1177,25 +1568,14 @@ impl NativeAudioPlayerState {
                                         }
                                     };
 
-                                    let mut maybe_sink = Sink::try_new(&handle);
-                                    if maybe_sink.is_err() {
-                                        if let Ok((s, h)) = OutputStream::try_default() {
-                                            _stream = Some(s);
-                                            stream_handle = Some(h.clone());
-                                            maybe_sink = Sink::try_new(&h);
-                                        }
-                                    }
-                                    let new_sink = match maybe_sink {
-                                        Ok(s) => s,
-                                        Err(e) => break 'play Err(format!("Cannot create audio sink: {}", e)),
-                                    };
+                                    let new_sink = Sink::connect_new(output.mixer());
 
                                     current_volume = volume.clamp(0.0, 1.0);
                                     new_sink.set_volume(current_volume);
-                                    if start_secs > 0.05 {
+                                    new_sink.append(source);
+                                    if start_secs.is_finite() && start_secs > 0.05 {
                                         let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(start_secs));
                                     }
-                                    new_sink.append(source);
                                     new_sink.play();
 
                                     sink = Some(new_sink);
@@ -1216,7 +1596,7 @@ impl NativeAudioPlayerState {
                                 }
                             }
                             AudioCommand::Seek { pos_secs } => {
-                                if let Some(ref s) = sink {
+                                if let Some(ref s) = sink.as_ref().filter(|_| pos_secs.is_finite() && pos_secs >= 0.0) {
                                     let _ = s.try_seek(std::time::Duration::from_secs_f64(pos_secs));
                                 }
                             }
@@ -1464,9 +1844,13 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             scan_local_folder,
+            scan_local_folder_progress,
             probe_audio_file,
+            diagnose_audio_with_ffprobe,
+            repair_audio_with_ffmpeg,
             write_audio_tags,
             rewrite_and_archive_track,
+            archive_identical_duplicates,
             list_archived_duplicates,
             restore_archived_duplicate,
             reveal_file,
@@ -1482,4 +1866,227 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Bajaate Raho desktop application");
+}
+
+#[cfg(test)]
+mod scanner_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDir(PathBuf);
+    impl TestDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("bajaate-scan-{}-{}", std::process::id(), TEST_ID.fetch_add(1, Ordering::Relaxed)));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TestDir { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
+
+    #[test]
+    fn discovers_playlists_and_sidecars_but_skips_backup_directories() {
+        let dir = TestDir::new();
+        std::fs::create_dir_all(dir.0.join("nested")).unwrap();
+        std::fs::create_dir_all(dir.0.join("duplicates")).unwrap();
+        std::fs::write(dir.0.join("nested/song.mp3"), b"not a real mp3").unwrap();
+        std::fs::write(dir.0.join("nested/SONG.LRC"), "[00:01.00]Hello").unwrap();
+        std::fs::write(dir.0.join("nested/set.m3u8"), "song.mp3\n").unwrap();
+        std::fs::write(dir.0.join("duplicates/old.mp3"), b"old").unwrap();
+        let result = scan_local_folder_sync(dir.0.to_string_lossy().into_owned()).unwrap();
+        assert_eq!(result.tracks.len(), 1);
+        assert_eq!(result.tracks[0].lrc_lyrics.as_deref(), Some("[00:01.00]Hello"));
+        assert_eq!(result.playlists.len(), 1);
+        assert_eq!(result.playlists[0].content, "song.mp3\n");
+        // The explicit archive listing scans the backup directory as its root.
+        let archived = scan_local_folder_sync(dir.0.join("duplicates").to_string_lossy().into_owned()).unwrap();
+        assert_eq!(archived.tracks.len(), 1);
+    }
+
+    #[test]
+    fn background_progress_finishes_at_actual_count_and_ignores_staged_files() {
+        let dir = TestDir::new();
+        for name in ["one.mp3", "two.m4b", ".bajaate-repair-42.flac"] {
+            std::fs::write(dir.0.join(name), b"sample").unwrap();
+        }
+        std::fs::write(dir.0.join("ONE.txt"), "Plain lyric sheet").unwrap();
+        let mut events = Vec::new();
+        let result = scan_folder_with_progress(dir.0.to_string_lossy().into_owned(), |count, name| events.push((count, name.to_owned()))).unwrap();
+        assert_eq!(result.total_scanned, 2);
+        assert_eq!(events.last().unwrap().0, 2);
+        assert_eq!(result.tracks[0].lrc_lyrics.as_deref(), Some("Plain lyric sheet"));
+    }
+
+    #[test]
+    fn playlist_encodings_and_failures_are_reported() {
+        let dir = TestDir::new();
+        let content = "#EXTM3U\nसंगीत.mp3\n";
+        let bytes: Vec<u8> = [0xff, 0xfe].into_iter().chain(content.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        std::fs::write(dir.0.join("utf16.m3u"), bytes).unwrap();
+        std::fs::write(dir.0.join("broken.m3u"), [0xff, 0xfe, 0x31]).unwrap();
+        let result = scan_local_folder_sync(dir.0.to_string_lossy().into_owned()).unwrap();
+        assert_eq!(result.playlists.len(), 1);
+        assert_eq!(result.playlists[0].content, content);
+        assert_eq!(result.warnings.len(), 1);
+        assert!(result.warnings[0].contains("Truncated UTF-16"));
+    }
+
+    // Explicit read-only check against a user-selected real file. Never repair
+    // this path: destructive/converted test cases use temporary copies below.
+    #[test]
+    fn inspect_real_m4a_when_requested() {
+        let Ok(input) = std::env::var("BAJAATE_TEST_M4A") else { return };
+        let probe = probe_audio_file_sync(&input);
+        assert!(probe.native_decodable, "{:?}", probe.decode_error);
+        assert!(probe.duration.unwrap_or(0) > 0);
+        assert!(probe.cover_art.as_ref().is_some_and(|p| Path::new(p).is_file()), "Embedded artwork missing");
+    }
+
+    #[test]
+    fn backup_keeps_every_version_without_overwriting() {
+        let dir = TestDir::new();
+        let source = dir.0.join("song.mp3");
+        std::fs::write(&source, b"first").unwrap();
+        backup_existing(&source).unwrap();
+        std::fs::write(&source, b"second").unwrap();
+        backup_existing(&source).unwrap();
+        assert_eq!(std::fs::read(dir.0.join("duplicates/song.mp3.1.bak")).unwrap(), b"first");
+        assert_eq!(std::fs::read(dir.0.join("duplicates/song.mp3.2.bak")).unwrap(), b"second");
+    }
+
+    #[test]
+    fn rewrite_does_not_overwrite_existing_destination() {
+        let dir = TestDir::new();
+        let nested = dir.0.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let source = nested.join("song.mp3");
+        let destination = dir.0.join("song.mp3");
+        std::fs::write(&source, b"source").unwrap();
+        std::fs::write(&destination, b"other").unwrap();
+        let payload = RewriteAndArchivePayload {
+            file_path: source.to_string_lossy().into_owned(), root_folder_path: Some(dir.0.to_string_lossy().into_owned()),
+            target_file_name: None, create_sidecar_lrc: None, create_sidecar_cover: None,
+            metadata: TagPayload { title: None, artist: None, album: None, year: None, genre: None, bpm: None, musical_key: None, comment: None, lrc_lyrics: None, cover_art_base64: None, cover_art_mime: None },
+        };
+        assert!(rewrite_and_archive_track(payload).is_err());
+        assert_eq!(std::fs::read(source).unwrap(), b"source");
+        assert_eq!(std::fs::read(destination).unwrap(), b"other");
+    }
+
+
+    #[test]
+    fn tag_write_preserves_original_and_updates_lyrics() {
+        let dir = TestDir::new();
+        let source = dir.0.join("song.mp3");
+        std::fs::write(&source, [0xff, 0xfb, 0, 0]).unwrap();
+        let before = std::fs::read(&source).unwrap();
+        let payload = TagPayload { title: Some("New title".into()), artist: None, album: None, year: None, genre: None, bpm: None, musical_key: None, comment: None, lrc_lyrics: Some("[00:01.00]Line".into()), cover_art_base64: None, cover_art_mime: None };
+        write_audio_tags(source.to_string_lossy().into_owned(), payload).unwrap();
+        assert_eq!(id3::Tag::read_from_path(&source).unwrap().title(), Some("New title"));
+        assert_eq!(std::fs::read(dir.0.join("duplicates/song.mp3.1.bak")).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(dir.0.join("song.lrc")).unwrap(), "[00:01.00]Line");
+    }
+
+
+    #[test]
+    fn explicit_duplicate_archive_preserves_a_root_keeper_and_manifest() {
+        let dir = TestDir::new();
+        let a = dir.0.join("a"); let b = dir.0.join("b");
+        std::fs::create_dir_all(&a).unwrap(); std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(a.join("song.mp3"), b"same bytes").unwrap();
+        std::fs::write(b.join("song.mp3"), b"same bytes").unwrap();
+        std::fs::write(dir.0.join("song.mp3"), b"different!").unwrap();
+        let result = archive_identical_duplicates_sync(dir.0.to_string_lossy().into_owned()).unwrap();
+        assert_eq!(result.archived.len(), 1);
+        assert_eq!(result.moved_keepers.len(), 1);
+        assert!(result.errors.is_empty());
+        assert_eq!(std::fs::read(dir.0.join("song.mp3")).unwrap(), b"different!");
+        assert_eq!(std::fs::read(&result.archived[0].kept_path).unwrap(), b"same bytes");
+        assert_eq!(std::fs::read(&result.archived[0].archived_path).unwrap(), b"same bytes");
+        let manifest = std::fs::read_to_string(result.manifest_path.unwrap()).unwrap();
+        assert!(manifest.contains("move_keeper") && manifest.contains("archive_duplicate"));
+        assert!(manifest.contains("originalPath"));
+    }
+
+    #[test]
+    fn duplicate_archive_leaves_sidecar_groups_and_symlinks_alone() {
+        let dir = TestDir::new();
+        let a = dir.0.join("a"); let b = dir.0.join("b");
+        std::fs::create_dir_all(&a).unwrap(); std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(a.join("song.mp3"), b"same").unwrap();
+        std::fs::write(b.join("song.mp3"), b"same").unwrap();
+        std::fs::write(a.join("SONG.LRC"), b"unique lyrics").unwrap();
+        #[cfg(unix)] std::os::unix::fs::symlink(a.join("song.mp3"), dir.0.join("link.mp3")).unwrap();
+        let result = archive_identical_duplicates_sync(dir.0.to_string_lossy().into_owned()).unwrap();
+        assert!(result.archived.is_empty() && result.moved_keepers.is_empty());
+        assert!(!result.errors.is_empty());
+        assert!(a.join("song.mp3").exists() && b.join("song.mp3").exists() && a.join("SONG.LRC").exists());
+    }
+
+
+    #[test]
+    fn repair_real_audio_temp_copies_when_requested() {
+        for variable in ["BAJAATE_TEST_M4A", "BAJAATE_TEST_OPUS"] {
+            let Ok(input) = std::env::var(variable) else { continue };
+            let dir = TestDir::new();
+            let path = dir.0.join(Path::new(&input).file_name().unwrap());
+            std::fs::copy(&input, &path).unwrap();
+            let original_hash = duplicate_hash(&path).unwrap();
+            let result = repair_audio_with_ffmpeg_sync(path.to_string_lossy().into_owned()).unwrap();
+            assert_eq!(duplicate_hash(&path).unwrap(), original_hash);
+            let output = Path::new(&result.output_path);
+            assert!(output.is_file());
+            let probe = probe_audio_file_sync(&result.output_path);
+            assert!(probe.native_decodable, "{:?}", probe.decode_error);
+            if variable == "BAJAATE_TEST_M4A" { assert!(probe.cover_art.is_some(), "Conversion lost embedded art"); }
+            assert_eq!(ffprobe_audio(output).unwrap().audio_codec.as_deref(), Some("flac"));
+            assert_ne!(result.source_path, result.output_path);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn media_process_drains_output_and_times_out() {
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", "while :; do printf 12345678901234567890; done"]);
+        assert!(run_media_process(&mut cmd, std::time::Duration::from_millis(250)).unwrap_err().contains("timed out"));
+    }
+
+
+    #[test]
+    fn reported_metadata_only_file_when_requested() {
+        let Ok(path) = std::env::var("BAJAATE_TEST_TAGS_ONLY_MP3") else { return };
+        let probe = probe_audio_file_sync(&path);
+        assert_eq!(probe.payload_status, Some(audio_payload::PayloadStatus::TagsOnly));
+        assert!(!probe.native_decodable);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn legacy_windows_lookup_requires_unique_mounted_file() {
+        let dir = TestDir::new();
+        let first = dir.0.join("a"); let second = dir.0.join("b");
+        for mount in [&first, &second] { std::fs::create_dir_all(mount.join("Music")).unwrap(); }
+        std::fs::write(first.join("Music/song.mp3"), b"one").unwrap();
+        let mounts = [first.clone(), second.clone()];
+        assert_eq!(local_paths::unique_match(&mounts, "music/song.mp3", Path::is_file), Some(first.join("Music/song.mp3")));
+        std::fs::write(second.join("Music/song.mp3"), b"two").unwrap();
+        assert!(local_paths::unique_match(&mounts, "music/song.mp3", Path::is_file).is_none());
+    }
+
+    #[test]
+    fn tag_write_rejects_consumed_payload_and_wrong_container() {
+        let dir = TestDir::new();
+        for (name, bytes) in [
+            ("bad.mp3", vec![b'I', b'D', b'3', 3, 0, 0, 0, 0, 0, 8, 0xff, 0xfb, 0x90, 0, 1, 2, 3, 4]),
+            ("wrong.mp3", b"fLaCnot-an-mp3".to_vec()),
+        ] {
+            let path = dir.0.join(name);
+            std::fs::write(&path, &bytes).unwrap();
+            let metadata = TagPayload { title: Some("New".into()), artist: None, album: None, year: None, genre: None, bpm: None, musical_key: None, comment: None, lrc_lyrics: None, cover_art_base64: None, cover_art_mime: None };
+            assert!(write_audio_tags(path.to_string_lossy().into_owned(), metadata).is_err());
+            assert_eq!(std::fs::read(path).unwrap(), bytes);
+        }
+    }
+
 }

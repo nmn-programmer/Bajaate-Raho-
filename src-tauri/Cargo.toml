@@ -1,6 +1,6 @@
 [package]
 name = "bajaate-raho"
-version = "5.1.0"
+version = "5.2.2"
 description = "Bajaate Raho - High-Fidelity Desktop Audio Player & Tagging Engine"
 authors = ["Bajaate Raho"]
 edition = "2021"
@@ -20,7 +20,7 @@ id3 = "1.13"
 base64 = "0.23.1"
 metaflac = "0.2.8"
 lofty = "0.22"
-rodio = { version = "0.20", default-features = false, features = ["symphonia-all", "symphonia-alac", "symphonia-aiff"] }
+rodio = { version = "0.21.1", default-features = false, features = ["playback", "symphonia-all"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }

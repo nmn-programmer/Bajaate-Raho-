@@ -1,5 +1,6 @@
 'use client';
 
+import { isTauri } from '@/lib/native/desktopBridge';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSensors, useSensor, PointerSensor, TouchSensor } from '@dnd-kit/core';
@@ -1204,7 +1205,18 @@ function FullScreenPlayerModal() {
               <span>{playbackError.message}</span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {track && (
+              {track?.filePath && isTauri() && (
+                <Button size="xs" variant="soft" onClick={async () => {
+                  try {
+                    const { chooseReplacementAudio } = await import('@/lib/audio/relinkLocalAudio');
+                    const updated = await chooseReplacementAudio(track);
+                    if (updated) actions.playTrack(updated);
+                  } catch (error) {
+                    notify.error('Could not link audio', error instanceof Error ? error.message : String(error));
+                  }
+                }}>Choose replacement audio</Button>
+              )}
+              {track && !(track.filePath && isTauri()) && (
                 <>
                   <label className="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 px-2.5 py-1 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer" title="Pick the audio file from your device to restore playback">
                     <FolderPlus className="w-3.5 h-3.5" />

@@ -282,7 +282,7 @@ export function HomeView() {
 
   // 9. Albums Grouping (O(1) pre-indexed memoized aggregate)
   const albumsList = useMemo(() => {
-    return getAlbumsAggregate(tracks).slice(0, 8);
+    return getAlbumsAggregate(tracks);
   }, [tracks]);
 
   // 10. Artists Grouping (O(1) pre-indexed memoized aggregate)
@@ -379,7 +379,7 @@ export function HomeView() {
         subtitle={
           <>
             {currentTimeGreeting.subtext} ·{' '}
-            <span className="text-slate-300 font-semibold tabular-nums">{tracks.length} lossless tracks</span> ready in your local library.
+            <span className="text-slate-300 font-semibold tabular-nums">{tracks.length} tracks</span> ready in your library.
           </>
         }
         actions={
@@ -1354,6 +1354,12 @@ export function HomeView() {
             title="Albums in Your Vault"
           />
 
+          {albumsList.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-400">
+              <p>No albums in your library yet.</p>
+              <button onClick={() => actions.setActiveTab('library')} className="mt-3 font-bold text-orange-400 hover:text-orange-300">Add music to your library →</button>
+            </div>
+          ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {albumsList.slice(0, 6).map((album) => (
               <div
@@ -1382,6 +1388,7 @@ export function HomeView() {
               </div>
             ))}
           </div>
+          )}
         </motion.section>
 
         {/* Artists (5 Cols) */}
@@ -1406,6 +1413,9 @@ export function HomeView() {
             }
           />
 
+          {artistsList.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-400">Artists will appear here when you add music.</div>
+          ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {artistsList.slice(0, 6).map((artist) => (
               <div
@@ -1439,6 +1449,7 @@ export function HomeView() {
               </div>
             ))}
           </div>
+          )}
         </motion.section>
       </div>
 
@@ -1460,7 +1471,7 @@ export function HomeView() {
               <h2 className="text-base font-extrabold text-white tracking-tight">
                 Listening Stats & Library Health
               </h2>
-              <p className="text-xs text-slate-400">Real-time local catalog analysis & offline status</p>
+              <p className="text-xs text-slate-400">Real-time library analysis</p>
             </div>
           </div>
 
@@ -1473,19 +1484,11 @@ export function HomeView() {
             >
               <span>Equalizer DSP</span>
             </Button>
-            <Button
-              variant="success"
-              size="sm"
-              onClick={() => actions.setActiveTab('offline')}
-              leftIcon={<CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
-            >
-              <span>Offline Vault</span>
-            </Button>
           </div>
         </div>
 
         {/* 4 Stat Metric Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 pt-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 pt-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
             <p className="text-[11px] font-semibold text-slate-400">Total Playtime</p>
             <p className="text-lg sm:text-xl font-black text-white mt-1">{formattedTotalTime}</p>
@@ -1504,11 +1507,6 @@ export function HomeView() {
             <p className="text-2xs text-slate-500 mt-0.5">{Math.round((favoriteTracks.length / (tracks.length || 1)) * 100)}% liked ratio</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
-            <p className="text-[11px] font-semibold text-slate-400">Offline Ready</p>
-            <p className="text-lg sm:text-xl font-black text-emerald-400 mt-1">{cachedOfflineTrackIds.length}</p>
-            <p className="text-2xs text-slate-500 mt-0.5">Cached in IndexedDB</p>
-          </div>
         </div>
       </motion.section>
     </PageShell>

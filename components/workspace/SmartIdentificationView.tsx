@@ -296,7 +296,7 @@ export function SmartIdentificationView() {
 
   // Rewrite updated track to user's device, moving original to duplicates/ and saving companion .lrc & cover
   const handleSaveAndEmbedId3 = async () => {
-    if (!activeTrack) return;
+    if (!activeTrack || isRewriting) return;
     setIsRewriting(true);
     setRewriteStep('archiving');
     setRewriteMessage('Archiving original copy into duplicates/...');
@@ -304,7 +304,7 @@ export function SmartIdentificationView() {
     try {
       const updated = getCustomizedTrack() || activeTrack;
       // Pre-update store state
-      actions.updateTrack(activeTrack.id, updated);
+      actions.updateTrack(activeTrack.id, { ...updated, tagsDirty: true });
 
       const result = await deviceSyncEngine.rewriteAndArchiveTrack({
         track: activeTrack,
@@ -330,18 +330,19 @@ export function SmartIdentificationView() {
         },
       });
 
+      if (!result.success) throw new Error(result.error || 'The file could not be saved.');
       actions.updateTrack(activeTrack.id, result.updatedTrack);
-      actions.markTrackTagsSaved(activeTrack.id);
+      if (result.exportType !== 'zip_download') actions.markTrackTagsSaved(activeTrack.id);
 
       if (result.exportType === 'zip_download') {
         notify.success(
-          'Export Package Downloaded',
-          `${result.updatedTrack.title}: tagged audio, companion .lrc, cover art, and duplicates original packaged.`
+          'Export download started',
+          'A ZIP contains the updated MP3 and original backup. The original file on your device was not replaced.'
         );
       } else {
         notify.success(
           'Rewritten to Device',
-          `Original archived in /duplicates. Updated song placed in root library folder with companion .lrc & cover.`
+          `Original backed up in duplicates/. Updated audio and requested companion files saved.`
         );
       }
     } catch (err: any) {
@@ -397,13 +398,16 @@ export function SmartIdentificationView() {
 
       for (const item of res.succeeded) {
         actions.updateTrack(item.updatedTrack.id, item.updatedTrack);
-        actions.markTrackTagsSaved(item.updatedTrack.id);
+        if (item.exportType !== 'zip_download') actions.markTrackTagsSaved(item.updatedTrack.id);
       }
 
-      notify.success(
-        'Batch Rewrite Complete',
-        `Successfully rewrote ${res.succeeded.length} songs to root folder; original copies moved into /duplicates.`
-      );
+      const exported = res.succeeded.filter((item) => item.exportType === 'zip_download').length;
+      const saved = res.succeeded.length - exported;
+      if (res.failed.length) {
+        notify.error('Some files could not be saved', `${saved} saved, ${exported} export downloads started, ${res.failed.length} failed. Failed files remain unsaved.`);
+      } else {
+        notify.success('Batch save complete', `${saved} files saved; ${exported} export downloads started. Exported originals were not replaced.`);
+      }
     } catch (err: any) {
       notify.error('Batch Rewrite Error', err?.message || 'Failed during batch rewrite.');
     } finally {
@@ -742,7 +746,7 @@ export function SmartIdentificationView() {
                       )}
                       {track.tagsDirty ? (
                         <span data-anim="badge" className="rounded bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
-                          DIRTY
+                          Unsaved
                         </span>
                       ) : (
                         <span data-anim="badge" className="rounded bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-400">
@@ -787,6 +791,19 @@ export function SmartIdentificationView() {
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    onClick={handleSaveAndEmbedId3}
+                    disabled={isRewriting || isIdentifying}
+                    isLoading={isRewriting && !batchRewriteProgress}
+                    leftIcon={<Save className="h-4 w-4" />}
+                    title="Save pending metadata to your audio file, with a backup. Browser uploads download an updated MP3 package."
+                  >
+                    Save to file
+                  </Button>
                 <Button
                   type="button"
                   variant="accent"
@@ -798,6 +815,7 @@ export function SmartIdentificationView() {
                 >
                   <span>{isIdentifying ? 'Identifying...' : 'Identify Track'}</span>
                 </Button>
+                </div>
               </div>
 
               {/* Sequential Pipeline Stepper */}
@@ -1149,9 +1167,9 @@ export function SmartIdentificationView() {
                         disabled={isRewriting}
                         isLoading={isRewriting && !batchRewriteProgress}
                         leftIcon={<Save className="h-4 w-4" />}
-                        title="Rewrite updated song to root folder, move original copy into duplicates/, and save companion .lrc & cover"
+                        title="Save updated audio and companion files while preserving a backup of the original"
                       >
-                        <span>Rewrite & Archive to Device</span>
+                        <span>Save to file</span>
                       </Button>
                     </div>
                   </div>

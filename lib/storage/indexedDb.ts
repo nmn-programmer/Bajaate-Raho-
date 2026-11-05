@@ -125,6 +125,7 @@ export class AudioStorageDB {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -166,9 +167,10 @@ export class AudioStorageDB {
     return new Promise((resolve, reject) => {
       const tx = db.transaction('tracks', 'readwrite');
       const store = tx.objectStore('tracks');
-      const request = store.put(cleanTrack);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+      store.put(cleanTrack);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -180,6 +182,7 @@ export class AudioStorageDB {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -196,6 +199,7 @@ export class AudioStorageDB {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -255,42 +259,27 @@ export class AudioStorageDB {
     const permanentFlag = isPermanent || trackId.startsWith('local-file-') || !sourceUrl;
     const verifiedFlag = verified || permanentFlag || trackId.startsWith('local-file-');
 
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('audioBlobs', 'readwrite');
-        const store = tx.objectStore('audioBlobs');
-        const request = store.put({
-          trackId,
-          blob,
-          cachedAt: Date.now(),
-          sourceUrl: sourceUrl || null,
-          verified: verifiedFlag,
-          isPermanent: permanentFlag,
-        });
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
+    const writeBlob = () => new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('audioBlobs', 'readwrite');
+      // Request success precedes commit; only report a successful import once
+      // the transaction is durable. Aborts must reject, including quota errors.
+      tx.oncomplete = () => resolve();
+      // Wait for abort: during a bubbling request error tx.error can still be
+      // null, which would hide QuotaExceededError and bypass the safe retry.
+      tx.onabort = () => reject(tx.error || new Error('Audio storage transaction aborted'));
+      tx.objectStore('audioBlobs').put({
+        trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null,
+        verified: verifiedFlag, isPermanent: permanentFlag,
       });
+    });
+    try {
+      await writeBlob();
     } catch (err: any) {
-      if (err?.name === 'QuotaExceededError') {
-        console.warn('IndexedDB QuotaExceededError encountered. Evicting 5 oldest offline blobs and retrying...');
-        await this.evictOldestCachedTracks(5);
-        try {
-          const txRetry = db.transaction('audioBlobs', 'readwrite');
-          const storeRetry = txRetry.objectStore('audioBlobs');
-          storeRetry.put({ trackId, blob, cachedAt: Date.now(), sourceUrl: sourceUrl || null, verified });
-          await new Promise<void>((resolve, reject) => {
-            txRetry.oncomplete = () => resolve();
-            txRetry.onerror = () => reject(txRetry.error);
-          });
-        } catch {
-          notify.error(
-            'Storage Limit Reached',
-            'Browser storage is full. Clear older cached songs in the Offline Vault to free up space.'
-          );
-        }
-      } else {
-        throw err;
-      }
+      if (err?.name !== 'QuotaExceededError') throw err;
+      await this.evictOldestCachedTracks(5);
+      // Preserve permanent/verified flags on retry. Propagate failure so the
+      // importer cannot publish a track whose only audio copy was never saved.
+      await writeBlob();
     }
   }
 
@@ -396,6 +385,7 @@ export class AudioStorageDB {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -432,6 +422,7 @@ export class AudioStorageDB {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -595,7 +586,9 @@ export class AudioStorageDB {
   }
 
   // --- Persistent Queue & Left-Off Session Methods (T14a.5 — Slim Queue Persistence v2) ---
-  private queueSaveDebounceTimer: NodeJS.Timeout | null = null;
+  private queueSaveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingQueueWrite: (() => Promise<void>) | null = null;
+  private queueWaiters: Array<() => void> = [];
 
   async saveQueueState(data: {
     queue: Track[];
@@ -605,49 +598,57 @@ export class AudioStorageDB {
     activeTab?: string;
     savedAt?: string;
   }): Promise<void> {
-    if (this.queueSaveDebounceTimer) {
-      clearTimeout(this.queueSaveDebounceTimer);
-    }
+    this.pendingQueueWrite = async () => {
+      const db = await this.getDB();
+      const librarySet = data.libraryTrackIds
+        ? (data.libraryTrackIds instanceof Set ? data.libraryTrackIds : new Set(data.libraryTrackIds))
+        : null;
 
-    return new Promise((resolve) => {
-      this.queueSaveDebounceTimer = setTimeout(async () => {
-        try {
-          const db = await this.getDB();
-          const librarySet = data.libraryTrackIds
-            ? (data.libraryTrackIds instanceof Set ? data.libraryTrackIds : new Set(data.libraryTrackIds))
-            : null;
+      const queueIds: string[] = [];
+      const extras: Record<string, Track> = {};
 
-          const queueIds: string[] = [];
-          const extras: Record<string, Track> = {};
-
-          for (const track of data.queue || []) {
-            if (!track || !track.id) continue;
-            queueIds.push(track.id);
-            // If track is not part of the main library catalog, store as extra
-            if (!librarySet || !librarySet.has(track.id)) {
-              extras[track.id] = track;
-            }
-          }
-
-          const slimPayload = {
-            v: 2,
-            queueIds,
-            currentTrackId: data.currentTrackId,
-            currentTime: data.currentTime || 0,
-            activeTab: data.activeTab,
-            savedAt: data.savedAt || new Date().toISOString(),
-            extras,
-          };
-
-          const tx = db.transaction('appConfig', 'readwrite');
-          const store = tx.objectStore('appConfig');
-          store.put({ key: 'player_queue_state', value: slimPayload });
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch {
-          resolve();
+      for (const track of data.queue || []) {
+        if (!track || !track.id) continue;
+        queueIds.push(track.id);
+        // If track is not part of the main library catalog, store as extra
+        if (!librarySet || !librarySet.has(track.id)) {
+          extras[track.id] = track;
         }
-      }, 400); // 400ms trailing debounce
+      }
+
+      const slimPayload = {
+        v: 2,
+        queueIds,
+        currentTrackId: data.currentTrackId,
+        currentTime: data.currentTime || 0,
+        activeTab: data.activeTab,
+        savedAt: data.savedAt || new Date().toISOString(),
+        extras,
+      };
+
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      store.put({ key: 'player_queue_state', value: slimPayload });
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        tx.onerror = () => reject(tx.error);
+      });
+    };
+    return new Promise<void>((resolve) => {
+      this.queueWaiters.push(resolve);
+      if (this.queueSaveDebounceTimer !== null) return;
+      // A steady stream of playback updates must neither starve the write nor
+      // strand the promise of a repair/relink whose queue snapshot was superseded.
+      this.queueSaveDebounceTimer = setTimeout(async () => {
+        this.queueSaveDebounceTimer = null;
+        const write = this.pendingQueueWrite;
+        this.pendingQueueWrite = null;
+        const waiters = this.queueWaiters.splice(0);
+        try { await write?.(); }
+        catch (error) { console.warn('Queue snapshot could not be saved', error); }
+        finally { waiters.forEach((done) => done()); }
+      }, 400);
     });
   }
 
@@ -678,14 +679,46 @@ export class AudioStorageDB {
   }
 
   // --- Local Tracked Device Folders ---
+  /** Commit an import as one unit. A failed write must not leave playlists or
+   * folder configuration pointing to tracks from an uncommitted import. */
+  async saveLocalFolderImport(tracks: Track[], folders: LocalFolderConfig[], playlists: Playlist[], guard?: { isCurrent: () => boolean; subscribe: (listener: () => void) => () => void }): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      if (guard && !guard.isCurrent()) { reject(new Error('Folder scan was superseded')); return; }
+      const tx = db.transaction(['tracks', 'playlists', 'appConfig'], 'readwrite');
+      let stale = false;
+      const unsubscribe = guard?.subscribe(() => {
+        if (!guard.isCurrent()) { stale = true; try { tx.abort(); } catch {} }
+      });
+      tx.oncomplete = () => { unsubscribe?.(); resolve(); };
+      tx.onerror = () => { unsubscribe?.(); reject(tx.error || new Error('Folder import could not be saved')); };
+      tx.onabort = () => { unsubscribe?.(); reject(new Error(stale ? 'Folder scan was superseded' : tx.error?.message || 'Folder import was rolled back')); };
+      try {
+        const store = tx.objectStore('tracks');
+        for (const track of tracks) {
+          if (!track?.id) continue;
+          store.put({ ...track, title: track.title || 'Untitled', artist: track.artist || 'Unknown Artist',
+            duration: Number.isFinite(track.duration) && track.duration > 0 ? Math.round(track.duration * 10) / 10 : 0 });
+        }
+        const playlistStore = tx.objectStore('playlists');
+        for (const playlist of playlists) playlistStore.put(playlist);
+        tx.objectStore('appConfig').put({ key: 'local_folders_config', value: folders });
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  }
+
   async saveLocalFolders(folders: LocalFolderConfig[]): Promise<void> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('appConfig', 'readwrite');
       const store = tx.objectStore('appConfig');
-      const request = store.put({ key: 'local_folders_config', value: folders });
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+      store.put({ key: 'local_folders_config', value: folders });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -867,6 +900,7 @@ export class AudioStorageDB {
       };
 
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -1085,6 +1119,7 @@ export class AudioStorageDB {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -1165,24 +1200,39 @@ export class AudioStorageDB {
     }
   }
 
-  async clearCovers(): Promise<void> {
-    try {
-      const db = await this.getDB();
-      if (!db.objectStoreNames.contains('covers')) return;
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction('covers', 'readwrite');
-        const store = tx.objectStore('covers');
-        const request = store.clear();
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
-      });
-    } catch (err) {
-      console.warn('clearCovers error:', err);
-    }
+  /** Remove only orphaned cover entries. Referenced thumbnails may be the
+   * sole copy of migrated artwork and must not be deleted. */
+  async clearCovers(): Promise<{ removed: number; coverKeys: string[] }> {
+    const db = await this.getDB();
+    if (!db.objectStoreNames.contains('covers')) return { removed: 0, coverKeys: [] };
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['tracks', 'covers'], 'readwrite');
+      const tracksRequest = tx.objectStore('tracks').getAll();
+      const deletedKeys = new Set<string>();
+      let removed = 0;
+      tracksRequest.onsuccess = () => {
+        const referenced = new Set((tracksRequest.result as Track[]).map((track) => track?.coverKey).filter(Boolean));
+        const cursorRequest = tx.objectStore('covers').openCursor();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor) return;
+          const key = cursor.value?.coverKey;
+          if (typeof key === 'string' && !referenced.has(key)) {
+            cursor.delete();
+            deletedKeys.add(key);
+            removed++;
+          }
+          cursor.continue();
+        };
+      };
+      tx.oncomplete = () => resolve({ removed, coverKeys: [...deletedKeys] });
+      tx.onerror = () => reject(tx.error || new Error('Could not clear unused thumbnails'));
+      tx.onabort = () => reject(tx.error || new Error('Thumbnail cleanup was aborted'));
+    });
   }
 
   async clearOldCoverCache(_maxAgeDays?: number): Promise<void> {
-    return this.clearCovers();
+    await this.clearCovers();
   }
 
   async getCoversCount(): Promise<number> {
@@ -1225,6 +1275,7 @@ export class AudioStorageDB {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -1263,6 +1314,7 @@ export class AudioStorageDB {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -1290,6 +1342,7 @@ export class AudioStorageDB {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 
@@ -1317,6 +1370,7 @@ export class AudioStorageDB {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Storage transaction aborted'));
     });
   }
 

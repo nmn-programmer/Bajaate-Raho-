@@ -63,13 +63,13 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
     setKeyStatus('Testing...');
     try {
       const res = await checkKey(keyToTest);
-      if (res.valid) {
+      if (res.status === 'working') {
         setKeyStatus('Working');
         actions.setPrimaryApiKey(keyToTest);
-        notify.success('Key Verified', `Connected to Gemini (${res.model})`);
+        notify.success('Key Verified', `Connected to Gemini in ${res.latencyMs} ms.`);
       } else {
-        setKeyStatus('Invalid');
-        notify.error('Key Verification Failed', res.error || 'Invalid API key');
+        setKeyStatus(res.status === 'rate_limited' ? 'Rate limited' : res.status === 'invalid' ? 'Invalid' : 'Error');
+        notify.error('Key Verification Failed', res.error || 'Could not verify the API key.');
       }
     } catch (err: any) {
       setKeyStatus('Error');
@@ -124,10 +124,12 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
         <div className="space-y-3 pt-1">
           <Field
             label="Gemini API Key"
-            hint="Stored locally in your browser with server-side proxy encryption. Never logged or exposed."
+            htmlFor="gemini-primary-key"
+            description="Stored locally on this device and used to access Gemini."
           >
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <Input
+                id="gemini-primary-key"
                 type="password"
                 placeholder="AIzaSy..."
                 value={primaryKeyInput}

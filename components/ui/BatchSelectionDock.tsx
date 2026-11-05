@@ -22,6 +22,8 @@ import { uiTokens } from '@/lib/ui/tokens';
 
 export interface BatchSelectionDockProps {
   selectedCount: number;
+  placement?: 'top' | 'bottom';
+  confirmDelete?: boolean;
   totalCount: number;
   isAllSelected?: boolean;
   onToggleSelectAll?: () => void;
@@ -43,13 +45,14 @@ export interface BatchSelectionDockProps {
 
 export function BatchSelectionDock({
   selectedCount,
+  placement = 'bottom',
+  confirmDelete = true,
   totalCount,
   isAllSelected,
   onToggleSelectAll,
   onPlay,
   onAddToPlaylist,
   onEnqueue,
-  onSaveOffline,
   onDelete,
   onTag,
   onCreatePlaylist,
@@ -64,7 +67,8 @@ export function BatchSelectionDock({
   const allSelected = isAllSelected ?? (selectedCount === totalCount && totalCount > 0);
 
   const handleDeleteClick = () => {
-    setIsConfirmingDelete(true);
+    if (confirmDelete) setIsConfirmingDelete(true);
+    else onDelete?.();
   };
 
   const handleConfirmDelete = () => {
@@ -79,19 +83,16 @@ export function BatchSelectionDock({
         <div
           role="region"
           aria-label="Batch track actions dock"
-          className="fixed left-0 right-0 z-40 pointer-events-none px-2 sm:px-4"
-          style={{
-            bottom: 'calc(var(--bottom-stack, 0px) + 0.75rem)',
-          }}
+          className={`fixed left-0 right-0 z-40 pointer-events-none px-2 sm:px-4 ${placement === 'top' ? 'top-[calc(4.5rem+env(safe-area-inset-top))]' : 'bottom-[calc(var(--bottom-stack-mobile,0px)+0.75rem)] sm:bottom-[calc(var(--bottom-stack-desktop,0px)+0.75rem)]'}`}
         >
           <motion.div
             initial={{ y: 32, opacity: 0, scale: 0.95 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 32, opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="mx-auto w-full max-w-3xl pointer-events-auto"
+            className="mx-auto w-fit max-w-full pointer-events-auto"
           >
-            <div className={`flex items-center justify-between gap-1.5 sm:gap-2 p-1.5 sm:p-2.5 rounded-2xl bg-slate-900/95 border border-slate-800 backdrop-blur-xl shadow-2xl shadow-black/80 ring-1 ring-orange-500/20 select-none ${uiTokens.surfaces.glassDock}`}>
+            <div className={`flex flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto p-1.5 sm:p-2.5 rounded-2xl bg-slate-900/95 border border-slate-800 backdrop-blur-xl shadow-2xl shadow-black/80 ring-1 ring-orange-500/20 select-none ${uiTokens.surfaces.glassDock}`}>
               {/* Left Info & Count */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
                 <div className="flex items-center gap-1.5 rounded-xl bg-orange-500/15 border border-orange-500/30 px-2 sm:px-2.5 py-1 text-xs font-bold text-orange-400">
@@ -116,7 +117,7 @@ export function BatchSelectionDock({
               </div>
 
               {/* Mobile (< 640px): Compact primary buttons (≥ 44×44 hit target) */}
-              <div className="flex sm:hidden items-center gap-1 shrink-0">
+              <div className="hidden">
                 {onPlay && (
                   <button
                     type="button"
@@ -176,7 +177,7 @@ export function BatchSelectionDock({
               </div>
 
               {/* Desktop (≥ 640px): Inline buttons */}
-              <div className="hidden sm:flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
                 {onPlay && (
                   <Button
                     variant="primary"
@@ -222,19 +223,6 @@ export function BatchSelectionDock({
                   >
                     <ListPlus className="h-3.5 w-3.5 text-orange-400" aria-hidden="true" />
                     <span>Queue</span>
-                  </Button>
-                )}
-
-                {onSaveOffline && (
-                  <Button
-                    variant="success"
-                    size="sm"
-                    onClick={onSaveOffline}
-                    title="Cache selected tracks to offline vault"
-                  >
-                    <Download className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                    <span className="hidden md:inline">Save Offline</span>
-                    <span className="md:hidden">Offline</span>
                   </Button>
                 )}
 
@@ -316,22 +304,6 @@ export function BatchSelectionDock({
               leftIcon={<FolderPlus className="h-5 w-5" aria-hidden="true" />}
             >
               <span>Add to Playlist</span>
-            </Button>
-          )}
-
-          {onSaveOffline && (
-            <Button
-              type="button"
-              size="md"
-              variant="secondary"
-              onClick={() => {
-                onSaveOffline();
-                setIsMoreSheetOpen(false);
-              }}
-              className="w-full justify-start text-emerald-400"
-              leftIcon={<Download className="h-5 w-5" aria-hidden="true" />}
-            >
-              <span>Save to Offline Vault</span>
             </Button>
           )}
 
@@ -449,7 +421,7 @@ export function BatchSelectionDock({
                 <span className="text-sm font-bold text-white">Irreversible Action</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Permanently deletes the {selectedCount} selected tracks from your library, all playlists, and offline vault.
+                Permanently deletes the {selectedCount} selected tracks from your library, all playlists, and cached audio.
               </p>
             </div>
 

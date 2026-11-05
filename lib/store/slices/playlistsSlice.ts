@@ -18,6 +18,7 @@ import {
 import { libraryActions } from './librarySlice';
 import { generatePlaylist } from '@/lib/ai/playlist/engine';
 import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
+import { parsePlaylistImport } from '@/lib/playlists/importResolver';
 
 export const playlistsActions = {
   // Playlist navigation & selection
@@ -587,136 +588,35 @@ export const playlistsActions = {
 
   // Playlist Import (.m3u, .m3u8, .pls, .json)
   async importPlaylistFromContent(fileName: string, fileContent: string) {
-    const fileExt = fileName.split('.').pop()?.toLowerCase() || 'm3u';
-    const plName = fileName.replace(/\.[^/.]+$/, '');
-    const matchedTrackIds: string[] = [];
-    const lowerFileName = fileName.toLowerCase();
-
-    let isFavoritesImport =
-      lowerFileName.includes('favorite') ||
-      lowerFileName.includes('liked') ||
-      plName.toLowerCase().includes('favorite') ||
-      plName.toLowerCase().includes('liked');
-
-    const existingTracksMap = new Map<string, Track>();
-    globalState.tracks.forEach((t) => {
-      existingTracksMap.set(t.id, t);
-      existingTracksMap.set(t.title.toLowerCase().trim(), t);
-      if (t.remotePath) existingTracksMap.set(t.remotePath.toLowerCase().trim(), t);
-    });
-
-    if (fileExt === 'json') {
-      try {
-        const parsed = JSON.parse(fileContent);
-        if (parsed.isFavorites || parsed.isSystem || (parsed.name && (parsed.name.toLowerCase().includes('favorite') || parsed.name.toLowerCase().includes('liked')))) {
-          isFavoritesImport = true;
-        }
-
-        if (Array.isArray(parsed.tracks)) {
-          parsed.tracks.forEach((item: any) => {
-            const matched =
-              (item.id && existingTracksMap.get(item.id)) ||
-              (item.title && existingTracksMap.get(item.title.toLowerCase().trim())) ||
-              (item.url && existingTracksMap.get(item.url.toLowerCase().trim()));
-            if (matched && !matchedTrackIds.includes(matched.id)) {
-              matchedTrackIds.push(matched.id);
-            }
-          });
-        } else if (Array.isArray(parsed.trackIds)) {
-          parsed.trackIds.forEach((id: string) => {
-            const matched = existingTracksMap.get(id);
-            if (matched && !matchedTrackIds.includes(matched.id)) {
-              matchedTrackIds.push(matched.id);
-            }
-          });
-        }
-
-        if (isFavoritesImport) {
-          const nextTracks = globalState.tracks.map((t) => {
-            if (matchedTrackIds.includes(t.id)) {
-              const updated = { ...t, isFavorite: true };
-              audioStorage.updateTrack(updated).catch(silentCatch);
-              return updated;
-            }
-            return t;
-          });
-          const synced = ensureSystemFavoritesPlaylist(globalState.playlists, nextTracks);
-          await audioStorage.savePlaylists(synced);
-          updateState({ tracks: nextTracks, playlists: synced });
-          notify.success('Favorites Imported', `Merged ${matchedTrackIds.length} tracks into Favorites`);
-          return;
-        }
-
-        const name = parsed.name || plName;
-        const desc = parsed.description || 'Imported JSON Playlist';
-        const ids = matchedTrackIds.length > 0 ? matchedTrackIds : Array.isArray(parsed.trackIds) ? parsed.trackIds : [];
-        await playlistsActions.createPlaylist(name, desc, ids, {
-          isSmart: parsed.isSmart,
-          smartPrompt: parsed.smartPrompt,
-          smartRules: parsed.smartRules,
-        });
-        notify.success('Imported JSON Playlist', name);
-        return;
-      } catch (e) {
-        console.warn('JSON playlist parse failed:', e);
-      }
+    let imported: ReturnType<typeof parsePlaylistImport>;
+    try {
+      imported = parsePlaylistImport(fileName, fileContent, globalState.tracks);
+    } catch (error) {
+      notify.error('Playlist Import Failed', error instanceof Error ? error.message : 'Could not read this playlist.');
+      return;
     }
-
-    // M3U / M3U8 / PLS line parsing
-    const lines = fileContent.split(/\r?\n/);
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-
-      let trackRef = trimmed;
-      if (trimmed.includes('File') && trimmed.includes('=')) {
-        trackRef = trimmed.split('=')[1].trim();
-      }
-
-      const lowerRef = trackRef.toLowerCase();
-      let matched = existingTracksMap.get(lowerRef);
-
-      if (!matched) {
-        for (const tr of globalState.tracks) {
-          if (
-            lowerRef.includes(tr.title.toLowerCase()) ||
-            tr.title.toLowerCase().includes(lowerRef.replace(/^.*[\\/]/, '').replace(/\.[^/.]+$/, ''))
-          ) {
-            matched = tr;
-            break;
-          }
-        }
-      }
-
-      if (matched && !matchedTrackIds.includes(matched.id)) {
-        matchedTrackIds.push(matched.id);
-      }
-    }
-
-    if (isFavoritesImport) {
-      const nextTracks = globalState.tracks.map((t) => {
-        if (matchedTrackIds.includes(t.id)) {
-          const updated = { ...t, isFavorite: true };
-          audioStorage.updateTrack(updated).catch(silentCatch);
-          return updated;
-        }
-        return t;
-      });
+    const matchedTrackIds = imported.trackIds;
+    if (imported.isFavorites) {
+      const ids = new Set(matchedTrackIds);
+      const nextTracks = globalState.tracks.map((track) => ids.has(track.id) ? { ...track, isFavorite: true } : track);
+      await audioStorage.saveTracks(nextTracks.filter((track) => ids.has(track.id)));
       const synced = ensureSystemFavoritesPlaylist(globalState.playlists, nextTracks);
       await audioStorage.savePlaylists(synced);
       updateState({ tracks: nextTracks, playlists: synced });
-      notify.success('Favorites Imported', `Merged ${matchedTrackIds.length} tracks into Favorites`);
+      notify.success('Favorites Imported', `Merged ${ids.size} tracks into Favorites`);
       return;
     }
-
-    const fallbackIds = matchedTrackIds.length > 0 ? matchedTrackIds : globalState.tracks.slice(0, 5).map((t) => t.id);
     const newPl = await playlistsActions.createPlaylist(
-      plName,
-      `Imported from ${fileName} (${matchedTrackIds.length} matched tracks)`,
-      fallbackIds
+      imported.name,
+      imported.description || `Imported from ${fileName} (${matchedTrackIds.length} matched tracks)`,
+      matchedTrackIds,
+      { isSmart: imported.isSmart, smartPrompt: imported.smartPrompt, smartRules: imported.smartRules as Playlist['smartRules'] }
     );
-
-    notify.success('Imported Playlist', `${newPl.name} (${matchedTrackIds.length} tracks matched)`);
+    if (!matchedTrackIds.length) {
+      notify.info('Playlist Imported', `${newPl.name}: no library tracks matched the file references.`);
+    } else {
+      notify.success('Imported Playlist', `${newPl.name} (${matchedTrackIds.length} tracks matched)`);
+    }
   },
 
   // Playlist Export (.m3u, .m3u8, .pls, .json)

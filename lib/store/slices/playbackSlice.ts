@@ -1,3 +1,5 @@
+import { backgroundFolderScanner } from '@/lib/library/backgroundFolderScan';
+import { libraryActions } from './librarySlice';
 import { Track } from '@/types/audio';
 import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import {
@@ -146,24 +148,9 @@ export const playbackActions = {
       window.addEventListener('online', () => updateState({ isOnline: true }));
       window.addEventListener('offline', () => updateState({ isOnline: false }));
 
-      // Single batched IndexedDB read transaction with 2s timeout
-      const initialData = await Promise.race([
-        audioStorage.getInitialAppState(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('IndexedDB init timeout')), 2000)),
-      ]).catch((err) => {
-        console.warn('IndexedDB initial app state load fallback:', err);
-        return {
-          isInitialized: false,
-          apiKeyConfig: null,
-          remoteDrives: [],
-          tracks: INITIAL_TRACKS,
-          playlists: INITIAL_PLAYLISTS,
-          cachedTrackIds: [],
-          audioSettings: null,
-          customizationSettings: null,
-          queueState: null,
-        };
-      });
+      // The UI watchdog can release the loading screen independently. Never
+      // treat a slow or failed database read as a new, empty installation.
+      const initialData = await audioStorage.getInitialAppState();
 
       const {
         isInitialized,
@@ -289,6 +276,10 @@ export const playbackActions = {
         isPlaying: isAlreadyPlaying,
         cachedOfflineTrackIds: effectiveCachedIds,
       });
+
+      // Start only after the real folder/playlist snapshot has been restored.
+      backgroundFolderScanner.start(() => globalState.localFolders,
+        (id, progress) => libraryActions.backgroundRescanDeviceFolder(id, progress));
 
       if (!isInitialized) {
         await audioStorage.setStorageInitialized();
@@ -670,11 +661,12 @@ export const playbackActions = {
     const isYouTubeTrack = false;
 
     if (isLocalNative && track.filePath) {
+      // Discard delayed events from the old HTML audio source before pausing it.
+      updateState({ activePlaybackEngine: 'native-rust', isPlaying: true, isBuffering: false, playbackError: null });
       if (audioEl) {
         audioEl.pause();
       }
       youtubePlayer.pause();
-      updateState({ activePlaybackEngine: 'native-rust', isPlaying: true, isBuffering: false, playbackError: null });
 
       const nativeStarted = await nativeAudioBridge.play(
         track.filePath,
@@ -682,6 +674,7 @@ export const playbackActions = {
         globalState.isMuted ? 0 : globalState.volume
       );
 
+      if (playSessionId !== currentPlaySessionId) return;
       if (nativeStarted) {
         startNativeAudioSync(track);
       } else {

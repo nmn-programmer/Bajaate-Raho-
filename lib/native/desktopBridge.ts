@@ -1,3 +1,6 @@
+import { assertMp3Audio, backupBrowserFile, writeBrowserFile } from '@/lib/audio/browserFileSafety';
+import type { ScannedPlaylist } from '@/lib/playlists/folderImport';
+import { browserTrackId, nativeFolderId, nativeTrackId } from './localImportIdentity';
 /**
  * Unified Desktop & Device Audio File System Bridge
  * 
@@ -12,7 +15,7 @@
  *   when using Tag Editor or Smart Identification.
  */
 
-import { Track, TrackMetadata, LocalFolderConfig, Playlist } from '@/types/audio';
+import { Track, TrackMetadata, LocalFolderConfig } from '@/types/audio';
 import { extractId3Metadata, writeId3v2TagsToAudio, generateProceduralCoverArt, parseLrcLyrics } from '@/lib/audio/tagParser';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
@@ -40,11 +43,17 @@ export function isDesktopCapable(): boolean {
 // In-memory handle cache for the active session
 class FileHandleRegistry {
   private fileHandles = new Map<string, FileSystemFileHandle>();
+  private fileParents = new Map<string, FileSystemDirectoryHandle>();
   private dirHandles = new Map<string, FileSystemDirectoryHandle>();
   private activeBlobUrls = new Map<string, string>();
 
-  setFileHandle(trackId: string, handle: FileSystemFileHandle) {
+  setFileHandle(trackId: string, handle: FileSystemFileHandle, parent?: FileSystemDirectoryHandle) {
     this.fileHandles.set(trackId, handle);
+    if (parent) this.fileParents.set(trackId, parent);
+  }
+
+  getFileParent(trackId: string): FileSystemDirectoryHandle | undefined {
+    return this.fileParents.get(trackId);
   }
 
   getFileHandle(trackId: string): FileSystemFileHandle | undefined {
@@ -109,7 +118,13 @@ export async function persistDirectoryHandle(folderId: string, name: string, han
     const db = await getHandleDB();
     if (!db) return;
     const tx = db.transaction(HANDLE_STORE, 'readwrite');
-    tx.objectStore(HANDLE_STORE).put({ id: folderId, name, handle, savedAt: Date.now() });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Directory handle transaction aborted'));
+      tx.objectStore(HANDLE_STORE).put({ id: folderId, name, handle, savedAt: Date.now() });
+    });
+    db.close();
   } catch (err) {
     console.warn('Could not persist directory handle:', err);
   }
@@ -135,7 +150,13 @@ export async function removePersistedDirectoryHandle(folderId: string): Promise<
     const db = await getHandleDB();
     if (!db) return;
     const tx = db.transaction(HANDLE_STORE, 'readwrite');
-    tx.objectStore(HANDLE_STORE).delete(folderId);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Directory handle transaction aborted'));
+      tx.objectStore(HANDLE_STORE).delete(folderId);
+    });
+    db.close();
   } catch {}
 }
 
@@ -147,37 +168,21 @@ export async function scanDirectoryHandle(
   dirHandle: FileSystemDirectoryHandle,
   onProgress?: (count: number, currentName: string) => void,
   existingFolderId?: string
-): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists: Playlist[] }> {
+): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists: ScannedPlaylist[] }> {
   const tracks: Track[] = [];
-  const folderId = existingFolderId || `folder-${dirHandle.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}-${Date.now()}`;
+  const folderId = existingFolderId || `folder-${crypto.randomUUID()}`;
   fileRegistry.setDirHandle(folderId, dirHandle);
   await persistDirectoryHandle(folderId, dirHandle.name, dirHandle);
 
   const audioExtensions = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'wma', 'aiff', 'alac', 'm4b']);
-  const playlistExtensions = new Set(['m3u', 'm3u8']);
-  const scannedM3uList: { name: string; relativePath: string; text: string }[] = [];
-
-  function resolveM3uLinePath(m3uPath: string, line: string): string {
-    const m3uParts = m3uPath.split('/');
-    m3uParts.pop(); // remove filename
-    
-    const lineParts = line.replace(/\\/g, '/').split('/');
-    
-    for (const part of lineParts) {
-      if (part === '.') {
-        continue;
-      } else if (part === '..') {
-        m3uParts.pop();
-      } else {
-        m3uParts.push(part);
-      }
-    }
-    
-    return m3uParts.join('/');
-  }
+  const playlistExtensions = new Set(['m3u', 'm3u8', 'pls']);
+  const playlists: ScannedPlaylist[] = [];
 
   async function processDirectory(currentDir: FileSystemDirectoryHandle, relativePath: string = '') {
-    for await (const entry of (currentDir as any).values()) {
+    const entries: FileSystemHandle[] = [];
+    for await (const entry of (currentDir as any).values()) entries.push(entry);
+    const fileNames = new Map(entries.filter((entry) => entry.kind === 'file').map((entry) => [entry.name.toLowerCase(), entry.name]));
+    for (const entry of entries) {
       if (entry.kind === 'directory') {
         const lowerName = entry.name.toLowerCase();
         // Skip duplicate archives and backup directories
@@ -185,7 +190,7 @@ export async function scanDirectoryHandle(
           continue;
         }
         const subPath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
-        await processDirectory(entry, subPath.replace(/\\/g, '/'));
+        await processDirectory(entry as FileSystemDirectoryHandle, subPath.replace(/\\/g, '/'));
       } else if (entry.kind === 'file') {
         const ext = entry.name.split('.').pop()?.toLowerCase() || '';
         const normalizedRelative = (relativePath ? `${relativePath}/${entry.name}` : entry.name).replace(/\\/g, '/');
@@ -206,8 +211,8 @@ export async function scanDirectoryHandle(
                 (header10[9] & 0x7f);
             }
 
-            // Dynamically slice Math.max(512KB, id3TagSize + 4096) to extract full APIC art and metadata
-            const sliceSize = Math.min(file.size, Math.max(512 * 1024, id3TagSize + 4096));
+            // Cap declared tag sizes to avoid reading an unbounded file into memory.
+            const sliceSize = Math.min(file.size, 8 * 1024 * 1024, Math.max(512 * 1024, id3TagSize + 4096));
             const headerSlice = file.slice(0, sliceSize);
             const headerBuffer = await headerSlice.arrayBuffer();
             const extractedMeta = extractId3Metadata(headerBuffer, file.size);
@@ -219,13 +224,15 @@ export async function scanDirectoryHandle(
             let effectiveParsedLyrics = extractedMeta.parsedLyrics;
             if (!effectiveLrcLyrics) {
               try {
-                const lrcHandle = await (currentDir as any).getFileHandle(`${fileStem}.lrc`);
+                const lrcName = fileNames.get(`${fileStem}.lrc`.toLowerCase());
+                const lrcHandle = lrcName ? await currentDir.getFileHandle(lrcName) : null;
                 if (lrcHandle) {
                   const lrcFile = await lrcHandle.getFile();
-                  const lrcText = await lrcFile.text();
+                  const lrcText = lrcFile.size <= 1024 * 1024 ? await lrcFile.text() : '';
                   if (lrcText && lrcText.trim()) {
-                    effectiveLrcLyrics = lrcText.trim();
-                    effectiveParsedLyrics = parseLrcLyrics(effectiveLrcLyrics);
+                    const normalizedLyrics: string = lrcText.trim();
+                    effectiveLrcLyrics = normalizedLyrics;
+                    effectiveParsedLyrics = parseLrcLyrics(normalizedLyrics);
                   }
                 }
               } catch {}
@@ -234,13 +241,14 @@ export async function scanDirectoryHandle(
             // Sidecar Artwork Discovery: if no embedded cover, check for cover.jpg, folder.jpg, <stem>.jpg
             let rawCoverArt = extractedMeta.coverArt;
             if (!rawCoverArt) {
-              const imgCandidates = ['cover.jpg', 'cover.png', 'folder.jpg', 'folder.png', `${fileStem}.jpg`, `${fileStem}.png`];
+              const imgCandidates = ['cover', 'folder', 'album', 'front', fileStem].flatMap((stem) => ['jpg', 'jpeg', 'png', 'webp'].map((ext) => `${stem}.${ext}`));
               for (const cand of imgCandidates) {
                 try {
-                  const imgHandle = await (currentDir as any).getFileHandle(cand);
+                  const actualName = fileNames.get(cand.toLowerCase());
+                  const imgHandle = actualName ? await currentDir.getFileHandle(actualName) : null;
                   if (imgHandle) {
                     const imgFile = await imgHandle.getFile();
-                    if (imgFile.size > 200) {
+                    if (imgFile.size > 200 && imgFile.size <= 8 * 1024 * 1024) {
                       const imgBuf = await imgFile.arrayBuffer();
                       let binary = '';
                       const bytes = new Uint8Array(imgBuf);
@@ -256,8 +264,8 @@ export async function scanDirectoryHandle(
               }
             }
 
-            const trackId = `device-${entry.name.replace(/[^a-zA-Z0-9_-]/g, '_')}-${file.size}-${file.lastModified}`;
-            fileRegistry.setFileHandle(trackId, entry);
+            const trackId = browserTrackId(folderId, normalizedRelative);
+            fileRegistry.setFileHandle(trackId, entry as FileSystemFileHandle, currentDir);
 
             const pathParts = normalizedRelative.split('/');
             const folderAlbum = pathParts.length > 1 ? pathParts[pathParts.length - 2] : dirHandle.name;
@@ -289,9 +297,11 @@ export async function scanDirectoryHandle(
               title,
               artist,
               album: albumName,
-              year: extractedMeta.year || new Date(file.lastModified).getFullYear(),
+              year: extractedMeta.year || undefined,
               genre: extractedMeta.genre || 'Local Audio',
               bpm: extractedMeta.bpm,
+              musicalKey: extractedMeta.musicalKey,
+              comment: extractedMeta.comment,
               duration: extractedMeta.duration || 0,
               coverArt: coverArtValue,
               coverKey,
@@ -317,18 +327,17 @@ export async function scanDirectoryHandle(
               await new Promise((resolve) => setTimeout(resolve, 0));
             }
           } catch (fileErr) {
+            if (fileErr instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(fileErr.name)) throw fileErr;
             console.warn('Error reading device file header:', entry.name, fileErr);
           }
         } else if (playlistExtensions.has(ext)) {
           try {
             const file = await (entry as FileSystemFileHandle).getFile();
-            const text = await file.text();
-            scannedM3uList.push({
-              name: entry.name.replace(/\.[^/.]+$/, ''),
-              relativePath: normalizedRelative,
-              text,
-            });
+            if (file.size <= 2 * 1024 * 1024) {
+              playlists.push({ filePath: `${dirHandle.name}/${normalizedRelative}`, relativePath: normalizedRelative, content: await file.text() });
+            }
           } catch (e) {
+            if (e instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(e.name)) throw e;
             console.warn('Failed to parse local m3u file:', entry.name, e);
           }
         }
@@ -337,36 +346,6 @@ export async function scanDirectoryHandle(
   }
 
   await processDirectory(dirHandle);
-
-  const playlists: Playlist[] = [];
-  for (const m3u of scannedM3uList) {
-    const lines = m3u.text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0 && !line.startsWith('#'));
-    const trackIds: string[] = [];
-
-    for (const line of lines) {
-      const resolvedPath = resolveM3uLinePath(m3u.relativePath, line).toLowerCase();
-      const matchedTrack = tracks.find((t) => (t.remotePath || '').replace(/\\/g, '/').toLowerCase() === resolvedPath);
-      if (matchedTrack) {
-        trackIds.push(matchedTrack.id);
-      }
-    }
-
-    if (trackIds.length > 0) {
-      const playlistId = `playlist-${m3u.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}-${Date.now()}`;
-      playlists.push({
-        id: playlistId,
-        name: m3u.name,
-        description: `Imported playlist from local folder "${dirHandle.name}"`,
-        coverArt: tracks.find((t) => trackIds.includes(t.id))?.coverArt || generateProceduralCoverArt(m3u.name, 'Playlist'),
-        trackIds,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
-  }
 
   const folder: LocalFolderConfig = {
     id: folderId,
@@ -420,6 +399,7 @@ export interface NativeAudioProbe {
   format: string;
   nativeDecodable: boolean;
   decodeError?: string | null;
+  payloadStatus?: 'tagsOnly' | 'truncatedTag' | 'empty' | null;
   duration?: number | null;
   title?: string | null;
   artist?: string | null;
@@ -431,6 +411,18 @@ export interface NativeAudioProbe {
   bitrate?: number | null;
   sampleRate?: number | null;
   channels?: number | null;
+}
+
+function assertNativeScanResult(result: any): void {
+  if (!result || !Array.isArray(result.tracks) || !Array.isArray(result.playlists)) {
+    throw new Error('The desktop scan returned an invalid result. Restart with the latest desktop build.');
+  }
+}
+
+function surfaceScanWarnings(warnings: unknown): void {
+  if (!Array.isArray(warnings)) return;
+  const messages = warnings.filter((warning): warning is string => typeof warning === 'string');
+  if (messages.length) notify.warning(`Folder scanned with ${messages.length} warning${messages.length === 1 ? '' : 's'}`, messages[0]);
 }
 
 /**
@@ -445,15 +437,33 @@ export const desktopBridge = {
    * Tauri only: ask Rust to inspect a local file (exists / readable / decodable / true duration + tags).
    * Returns null outside Tauri or if the command fails.
    */
-  async probeLocalFile(track: Track): Promise<NativeAudioProbe | null> {
+  async probeLocalFile(track: Track, options: { throwOnError?: boolean } = {}): Promise<NativeAudioProbe | null> {
     if (!isTauri() || !track.filePath) return null;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       return await invoke<NativeAudioProbe>('probe_audio_file', { filePath: track.filePath });
     } catch (err) {
       console.warn('[DesktopBridge] probe_audio_file failed:', err);
+      if (options.throwOnError) {
+        const detail = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
+        throw new Error(`Native file inspection failed: ${detail}. If the command is unavailable, restart the app with the latest desktop build.`);
+      }
       return null;
     }
+  },
+
+  /** Explicit, read-only FFprobe inspection. Errors retain native details. */
+  async diagnoseLocalFileWithFfprobe(track: Track): Promise<{ resolvedPath: string; audioCodec: string; duration?: number | null; audioStreams: number; videoStreams: number }> {
+    if (!isTauri() || !track.filePath) throw new Error('FFprobe inspection requires a local file in the desktop app.');
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('diagnose_audio_with_ffprobe', { filePath: track.filePath });
+  },
+
+  /** Explicit conversion writes a new FLAC and preserves the source file. */
+  async repairLocalFileWithFfmpeg(track: Track): Promise<{ sourcePath: string; outputPath: string; warnings: string[] }> {
+    if (!isTauri() || !track.filePath) throw new Error('Native conversion requires a local file in the desktop app.');
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('repair_audio_with_ffmpeg', { filePath: track.filePath });
   },
 
   /**
@@ -470,7 +480,7 @@ export const desktopBridge = {
    */
   async pickAndScanMusicFolder(
     onProgress?: (count: number, currentName: string) => void
-  ): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists?: Playlist[] } | null> {
+  ): Promise<{ tracks: Track[]; folder: LocalFolderConfig; playlists: ScannedPlaylist[] } | null> {
     // 1. Tauri Native Desktop mode
     if (isTauri()) {
       try {
@@ -483,24 +493,27 @@ export const desktopBridge = {
 
         if (!selected || typeof selected !== 'string') return null;
 
-        const folderPath = selected;
-        const folderName = folderPath.split(/[/\\]/).filter(Boolean).pop() || 'Music Library';
+        let folderPath = selected;
+        let folderName = folderPath.split(/[/\\]/).filter(Boolean).pop() || 'Music Library';
 
         // Call Tauri backend to scan directory
         const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
         const result: any = await invoke('scan_local_folder', { folderPath });
+        assertNativeScanResult(result);
+        folderPath = result.folderPath || folderPath;
+        folderName = folderPath.split(/[/\\]/).filter(Boolean).pop() || folderName;
+        surfaceScanWarnings(result.warnings);
 
         const rawTracks: any[] = result?.tracks || [];
         const tracks: Track[] = [];
         const CHUNK_SIZE = 50;
 
-        const folderId = `tauri-folder-${Date.now()}`;
+        const folderId = nativeFolderId(folderPath);
         // Progressive chunking to prevent UI freezing on large libraries
         for (let i = 0; i < rawTracks.length; i += CHUNK_SIZE) {
           const chunk = rawTracks.slice(i, i + CHUNK_SIZE);
           for (let j = 0; j < chunk.length; j++) {
             const t = chunk[j];
-            const idx = i + j;
             const title = t.title || t.fileName.replace(/\.[^/.]+$/, '');
             const artist = t.artist || 'Unknown Artist';
 
@@ -518,14 +531,16 @@ export const desktopBridge = {
             const audioPlayUrl = convertFileSrc(t.filePath);
 
             tracks.push({
-              id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
+              id: nativeTrackId(t.filePath),
               title,
               artist,
               album: t.album || folderName,
-              year: t.year || new Date().getFullYear(),
+              year: t.year || undefined,
               genre: t.genre || 'Local Audio',
               bpm: t.bpm,
-              duration: t.duration || 180,
+              musicalKey: t.musicalKey || undefined,
+              comment: t.comment || undefined,
+              duration: t.duration || 0,
               coverArt: trackCoverArt,
               lrcLyrics: rawLyrics,
               parsedLyrics,
@@ -559,7 +574,7 @@ export const desktopBridge = {
           autoRescan: true,
         };
 
-        return { tracks, folder, playlists: [] };
+        return { tracks, folder, playlists: result?.playlists || [] };
       } catch (err: any) {
         console.error('Tauri folder pick failed:', err);
         notify.error('Folder Scan Failed', err?.message || 'Failed to scan directory');
@@ -572,11 +587,20 @@ export const desktopBridge = {
       try {
         const dirHandle = await (window as any).showDirectoryPicker({
           id: 'bajaate-raho-music-lib',
-          mode: 'readwrite',
+          mode: 'read',
         });
 
         if (!dirHandle) return null;
-        return await scanDirectoryHandle(dirHandle, onProgress);
+        // A directory label is not an identity: two mounted devices can both be Music.
+        const persisted = await getPersistedDirectoryHandles();
+        let existingFolderId: string | undefined;
+        for (const previous of persisted) {
+          if (await previous.handle.isSameEntry(dirHandle).catch(() => false)) {
+            existingFolderId = previous.id;
+            break;
+          }
+        }
+        return await scanDirectoryHandle(dirHandle, onProgress, existingFolderId);
       } catch (err: any) {
         if (err?.name === 'AbortError') return null; // User cancelled dialog
         // Handle iframe security restrictions or missing permission gracefully
@@ -596,12 +620,18 @@ export const desktopBridge = {
   /**
    * Rescan an existing tracked local folder
    */
-  async rescanFolder(folder: LocalFolderConfig): Promise<Track[]> {
+  async rescanFolder(folder: LocalFolderConfig, options: { background?: boolean; onProgress?: (count: number, name: string) => void } = {}): Promise<{ tracks: Track[]; playlists: ScannedPlaylist[] }> {
     if (isTauri()) {
       try {
-        const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
-        const result: any = await invoke('scan_local_folder', { folderPath: folder.path });
-        return (result?.tracks || []).map((t: any, idx: number) => {
+        const { invoke, convertFileSrc, Channel } = await import('@tauri-apps/api/core');
+        const progress = new Channel<{ count: number; name: string }>();
+        progress.onmessage = (event) => options.onProgress?.(event.count, event.name);
+        const result: any = options.onProgress
+          ? await invoke('scan_local_folder_progress', { folderPath: folder.path, onProgress: progress })
+          : await invoke('scan_local_folder', { folderPath: folder.path });
+        assertNativeScanResult(result);
+        if (!options.background) surfaceScanWarnings(result.warnings);
+        const tracks = (result?.tracks || []).map((t: any) => {
           const title = t.title || t.fileName.replace(/\.[^/.]+$/, '');
           const artist = t.artist || 'Unknown Artist';
           let trackCoverArt = t.coverArt;
@@ -617,14 +647,16 @@ export const desktopBridge = {
           const audioPlayUrl = convertFileSrc(t.filePath);
 
           return {
-            id: `tauri-${t.filePath.replace(/[^a-zA-Z0-9_-]/g, '_')}-${idx}`,
+            id: nativeTrackId(t.filePath),
             title,
             artist,
             album: t.album || folder.name,
-            year: t.year || new Date().getFullYear(),
+            year: t.year || undefined,
             genre: t.genre || 'Local Audio',
             bpm: t.bpm,
-            duration: t.duration || 180,
+            musicalKey: t.musicalKey || undefined,
+            comment: t.comment || undefined,
+            duration: t.duration || 0,
             coverArt: trackCoverArt,
             lrcLyrics: rawLyrics,
             parsedLyrics,
@@ -639,35 +671,35 @@ export const desktopBridge = {
             isOfflineCached: true,
           };
         });
+        return { tracks, playlists: result?.playlists || [] };
       } catch (e) {
         console.error('Rescan failed:', e);
-        return [];
+        throw new Error(`Could not scan ${folder.name}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
 
     const cachedDir = fileRegistry.getDirHandle(folder.id);
-    if (cachedDir) {
-      const res = await scanDirectoryHandle(cachedDir, undefined, folder.id);
-      return res.tracks;
-    }
-
-    // Attempt to retrieve from persisted IndexedDB handles
-    const persisted = await getPersistedDirectoryHandles();
-    const match = persisted.find((p) => p.name === folder.name || p.id === folder.id);
-    if (match) {
+    const persisted = cachedDir ? [] : await getPersistedDirectoryHandles();
+    const handle = cachedDir || persisted.find((p) => p.id === folder.id)?.handle;
+    if (handle) {
       try {
-        // Query permission
-        const permission = await (match.handle as any).requestPermission({ mode: 'readwrite' });
+        const permissionHandle = handle as FileSystemDirectoryHandle & {
+          queryPermission?: (options: { mode: 'read' }) => Promise<PermissionState>;
+          requestPermission?: (options: { mode: 'read' }) => Promise<PermissionState>;
+        };
+        const permission = options.background
+          ? await permissionHandle.queryPermission?.({ mode: 'read' })
+          : await permissionHandle.requestPermission?.({ mode: 'read' });
         if (permission === 'granted') {
-          const res = await scanDirectoryHandle(match.handle, undefined, folder.id);
-          return res.tracks;
+          const res = await scanDirectoryHandle(handle, options.onProgress, folder.id);
+          return { tracks: res.tracks, playlists: res.playlists };
         }
       } catch (e) {
-        console.warn('Could not re-activate persisted handle:', e);
+        if (!options.background) console.warn('Could not re-activate persisted handle:', e);
       }
     }
 
-    return [];
+    throw new Error(`Access to ${folder.name} is unavailable. Reconnect the folder and grant access to rescan it.`);
   },
 
   /**
@@ -715,19 +747,18 @@ export const desktopBridge = {
     if (!handle && (track.remotePath || track.filePath) && supportsFileSystemAccess()) {
       try {
         const persisted = await getPersistedDirectoryHandles();
-        const dirMatch = persisted.find(
-          (p) =>
-            p.name === track.localFolderName ||
-            (track.filePath && track.filePath.replace(/\\/g, '/').startsWith(p.name)) ||
-            p.id === track.localFolderId
-        ) || (persisted.length === 1 ? persisted[0] : undefined);
+        const dirMatch = track.localFolderId
+          ? persisted.find((p) => p.id === track.localFolderId)
+          : persisted.filter((p) => p.name === track.localFolderName).length === 1
+            ? persisted.find((p) => p.name === track.localFolderName)
+            : undefined;
 
         if (dirMatch?.handle) {
           fileRegistry.setDirHandle(dirMatch.id, dirMatch.handle);
           const cleanRel = (track.remotePath || track.filePath || '').replace(/\\/g, '/');
           const parts = cleanRel.split('/').filter(Boolean);
           // If first part is folder name, shift it
-          if (parts.length > 1 && parts[0] === dirMatch.name) {
+          if (!track.remotePath && parts.length > 1 && parts[0] === dirMatch.name) {
             parts.shift();
           }
 
@@ -739,7 +770,7 @@ export const desktopBridge = {
             const fileName = parts[parts.length - 1];
             const rehydratedHandle = await (currentDir as any).getFileHandle(fileName);
             if (rehydratedHandle) {
-              fileRegistry.setFileHandle(track.id, rehydratedHandle);
+              fileRegistry.setFileHandle(track.id, rehydratedHandle, currentDir);
               handle = rehydratedHandle;
             }
           }
@@ -814,7 +845,7 @@ export const desktopBridge = {
         return { success: true };
       } catch (err: any) {
         console.error('Tauri native tag write error:', err);
-        return { success: false, error: err?.message || 'Native tag write failed' };
+        return { success: false, error: (typeof err === 'string' ? err : err?.message) || 'Native tag write failed' };
       }
     }
 
@@ -828,9 +859,15 @@ export const desktopBridge = {
 
     if (handle) {
       try {
+        const parent = fileRegistry.getFileParent(track.id);
+        if (!parent) throw new Error('Reconnect the original folder before saving so a backup can be created.');
+        const writableParent = parent as FileSystemDirectoryHandle & { requestPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState> };
+        if (writableParent.requestPermission && await writableParent.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+          throw new Error('Write access was denied. The original file was preserved.');
+        }
         const file = await handle.getFile();
         const buffer = await file.arrayBuffer();
-
+        assertMp3Audio(buffer, track.format);
         const fullMeta: TrackMetadata = {
           title: updatedMeta.title ?? track.title,
           artist: updatedMeta.artist ?? track.artist,
@@ -856,10 +893,9 @@ export const desktopBridge = {
 
         const updatedTaggedBuffer = writeId3v2TagsToAudio(buffer, fullMeta, coverBytes, imgData?.mimeType);
 
-        // Strict in-place overwrite on the same physical file path without creating duplicates
-        const writable = await (handle as any).createWritable({ keepExistingData: false });
-        await writable.write(updatedTaggedBuffer);
-        await writable.close();
+        if (updatedTaggedBuffer === buffer) throw new Error('Tag encoding failed. The original file was preserved.');
+        await backupBrowserFile(parent, file);
+        await writeBrowserFile(handle, updatedTaggedBuffer);
 
         return { success: true };
       } catch (err: any) {

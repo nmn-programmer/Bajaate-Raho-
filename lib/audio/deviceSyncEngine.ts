@@ -1,3 +1,4 @@
+import { assertMp3Audio, backupBrowserFile, findBrowserFile, writeBrowserFile } from '@/lib/audio/browserFileSafety';
 /**
  * DeviceSyncEngine - Production-grade Audio Import, Export & Device Rewriting Engine
  * 
@@ -22,7 +23,7 @@ import JSZip from 'jszip';
 
 export interface DeviceRewriteOptions {
   track: Track;
-  updatedMetadata: Partial<TrackMetadata>;
+  updatedMetadata: Partial<TrackMetadata> & { coverArt?: string };
   lyrics?: string;
   artworkUrl?: string;
   targetRootFolderId?: string;
@@ -146,7 +147,7 @@ export class DeviceSyncEngine {
 
     const payload = {
       filePath: track.filePath,
-      rootFolderPath: options.targetRootFolderPath || track.localFolderName,
+      rootFolderPath: options.targetRootFolderPath,
       targetFileName,
       createSidecarLrc: options.createSidecarLrc ?? true,
       createSidecarCover: options.createSidecarCover ?? true,
@@ -217,196 +218,92 @@ export class DeviceSyncEngine {
    * Execution path for Chromium File System Access API
    */
   private async rewriteTrackChromium(options: DeviceRewriteOptions): Promise<DeviceRewriteResult | null> {
-    const { track, updatedMetadata, lyrics, artworkUrl, onStepProgress } = options;
-    const targetArtwork = artworkUrl || updatedMetadata.coverArt || track.coverArt;
-    const targetLyrics = lyrics ?? updatedMetadata.lrcLyrics ?? track.lrcLyrics;
-    const ext = (track.format || track.remotePath?.split('.').pop() || 'mp3').toLowerCase();
-
-    // 1. Resolve root directory handle
+    const { track, updatedMetadata, onStepProgress } = options;
+    const targetLyrics = options.lyrics ?? updatedMetadata.lrcLyrics ?? track.lrcLyrics;
+    const targetArtwork = options.artworkUrl || updatedMetadata.coverArt || track.coverArt;
     const folderId = options.targetRootFolderId || track.localFolderId;
-    let rootDirHandle: FileSystemDirectoryHandle | undefined = folderId ? fileRegistry.getDirHandle(folderId) : undefined;
-
-    if (!rootDirHandle) {
+    let root = folderId ? fileRegistry.getDirHandle(folderId) : undefined;
+    if (!root) {
       const persisted = await getPersistedDirectoryHandles();
-      const match = persisted.find((p) => p.id === folderId || p.name === track.localFolderName) || persisted[0];
-      if (match) {
-        rootDirHandle = match.handle;
-        fileRegistry.setDirHandle(match.id, match.handle);
+      const matches = persisted.filter((entry) => folderId ? entry.id === folderId : entry.name === track.localFolderName);
+      if (matches.length === 1) root = matches[0].handle;
+    }
+    if (!root) return null;
+    const permission = await (root as any).requestPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') throw new Error('Write permission was denied. Your original files were preserved.');
+
+    let handle = fileRegistry.getFileHandle(track.id);
+    if (!handle && track.remotePath) {
+      const parts = track.remotePath.replace(/\\/g, '/').split('/').filter(Boolean);
+      if (parts[0] === root.name) parts.shift();
+      if (parts.some((part) => part === '.' || part === '..')) throw new Error('Invalid original file path.');
+      let parent = root;
+      for (const part of parts.slice(0, -1)) parent = await parent.getDirectoryHandle(part);
+      if (parts.length) {
+        handle = await findBrowserFile(parent, parts[parts.length - 1]);
+        if (handle) fileRegistry.setFileHandle(track.id, handle, parent);
       }
     }
-
-    if (!rootDirHandle) {
-      return null; // Fallback to web export bundle
+    if (!handle) return null;
+    const original = await handle.getFile();
+    const buffer = await original.arrayBuffer();
+    assertMp3Audio(buffer, track.format);
+    const targetName = options.targetFileName || deriveStandardFileName(updatedMetadata, original.name.replace(/\.[^/.]+$/, ''), 'mp3');
+    if (targetName !== sanitizeFileName(targetName) || !targetName.toLowerCase().endsWith('.mp3')) {
+      throw new Error('The destination must be a plain MP3 filename.');
+    }
+    const existingDestination = await findBrowserFile(root, targetName);
+    if (existingDestination && !(await existingDestination.isSameEntry(handle))) {
+      throw new Error(`A different file named "${targetName}" already exists. Choose a different name before saving.`);
     }
 
-    // Verify or request readwrite permission
+    onStepProgress?.('embedding', 'Preparing MP3 metadata and artwork...');
+    const imgData = targetArtwork?.startsWith('data:image/svg+xml') ? null : await resolveImageBytes(targetArtwork);
+    if (targetArtwork && !targetArtwork.startsWith('data:image/svg+xml') && !imgData) {
+      throw new Error('Could not load the artwork. No audio files were changed.');
+    }
+    const coverBytes = imgData ? Uint8Array.from(atob(imgData.dataBase64), (char) => char.charCodeAt(0)) : undefined;
+    const metadata = { ...track, ...updatedMetadata, lrcLyrics: targetLyrics };
+    const tagged = writeId3v2TagsToAudio(buffer, metadata, coverBytes, imgData?.mimeType);
+    if (tagged === buffer) throw new Error('MP3 tag encoding failed. The original file was preserved.');
+    const stem = targetName.replace(/\.[^/.]+$/, '');
+    const imageExt = imgData?.mimeType.includes('png') ? 'png' : imgData?.mimeType.includes('webp') ? 'webp' : 'jpg';
+    const sidecars: Array<{ name: string; data: string | Uint8Array; kind: 'lyrics' | 'artwork' }> = [];
+    if ((options.createSidecarLrc ?? true) && targetLyrics?.trim()) sidecars.push({ name: `${stem}.lrc`, data: targetLyrics.trim(), kind: 'lyrics' });
+    if ((options.createSidecarCover ?? true) && coverBytes?.length) sidecars.push({ name: `${stem}.${imageExt}`, data: coverBytes, kind: 'artwork' });
+
+    onStepProgress?.('archiving', 'Backing up originals before writing...');
+    const archived = await backupBrowserFile(root, original);
+    for (const sidecar of sidecars) {
+      const existing = await findBrowserFile(root, sidecar.name);
+      if (existing) await backupBrowserFile(root, await existing.getFile());
+    }
+    // Browser writes commit on close. If any companion fails, surface the partial save and retain dirty state.
     try {
-      const perm = await (rootDirHandle as any).requestPermission({ mode: 'readwrite' });
-      if (perm !== 'granted') return null;
-    } catch {
-      return null;
-    }
-
-    // 2. Locate original audio file handle
-    let fileHandle = fileRegistry.getFileHandle(track.id);
-    if (!fileHandle && track.remotePath) {
-      try {
-        const parts = track.remotePath.replace(/\\/g, '/').split('/').filter(Boolean);
-        if (parts[0] === rootDirHandle.name) parts.shift();
-        let curr = rootDirHandle;
-        for (let i = 0; i < parts.length - 1; i++) {
-          curr = await (curr as any).getDirectoryHandle(parts[i]);
-        }
-        if (parts.length > 0) {
-          fileHandle = await (curr as any).getFileHandle(parts[parts.length - 1]);
-          if (fileHandle) fileRegistry.setFileHandle(track.id, fileHandle);
-        }
-      } catch (err) {
-        console.warn('Could not re-resolve original file handle:', err);
+      const destination = existingDestination || await root.getFileHandle(targetName, { create: true });
+      await writeBrowserFile(destination, tagged);
+      for (const sidecar of sidecars) {
+        onStepProgress?.(sidecar.kind === 'lyrics' ? 'writing_lrc' : 'writing_cover', `Writing ${sidecar.name}...`);
+        await writeBrowserFile(await root.getFileHandle(sidecar.name, { create: true }), sidecar.data);
       }
+      fileRegistry.setFileHandle(track.id, destination, root);
+    } catch (error) {
+      throw new Error(`The save did not finish; some files may have changed. Originals are backed up in duplicates/. ${error instanceof Error ? error.message : String(error)}`);
     }
-
-    if (!fileHandle) {
-      return null;
-    }
-
-    // 3. Step: Archive original file into duplicates/ subfolder
-    onStepProgress?.('archiving', `Archiving original into duplicates/...`);
-    const originalFile = await fileHandle.getFile();
-    const originalBuffer = await originalFile.arrayBuffer();
-
-    const duplicatesDir = await rootDirHandle.getDirectoryHandle('duplicates', { create: true });
-    const origFileName = originalFile.name;
-    const origStem = origFileName.replace(/\.[^/.]+$/, '');
-
-    // Collision-proof filename in duplicates/
-    let archiveFileName = origFileName;
-    let counter = 1;
-    let fileExistsInDup = true;
-    while (fileExistsInDup) {
-      try {
-        await duplicatesDir.getFileHandle(archiveFileName);
-        // Exists -> try next counter
-        archiveFileName = `${origStem} (${counter}).${ext}`;
-        counter++;
-      } catch {
-        // File does not exist yet -> good to write!
-        fileExistsInDup = false;
-      }
-    }
-
-    const archiveHandle = await duplicatesDir.getFileHandle(archiveFileName, { create: true });
-    const archiveWritable = await (archiveHandle as any).createWritable();
-    await archiveWritable.write(originalBuffer);
-    await archiveWritable.close();
-
-    // 4. Step: Embed ID3v2 Tags & Artwork into audio stream
-    onStepProgress?.('embedding', `Encoding ID3 tags and cover art...`);
-    const imgData = await resolveImageBytes(targetArtwork);
-    let coverBytes: Uint8Array | undefined;
-    if (imgData?.dataBase64) {
-      const binary = atob(imgData.dataBase64);
-      coverBytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        coverBytes[i] = binary.charCodeAt(i);
-      }
-    }
-
-    const fullMeta: TrackMetadata = {
-      title: updatedMetadata.title ?? track.title,
-      artist: updatedMetadata.artist ?? track.artist,
-      album: updatedMetadata.album ?? track.album,
-      year: updatedMetadata.year ?? track.year,
-      genre: updatedMetadata.genre ?? track.genre,
-      bpm: updatedMetadata.bpm ?? track.bpm,
-      musicalKey: updatedMetadata.musicalKey ?? track.musicalKey,
-      comment: updatedMetadata.comment ?? track.comment,
-      lrcLyrics: targetLyrics,
-      duration: track.duration,
-      trackNumber: updatedMetadata.trackNumber ?? track.trackNumber,
-    };
-
-    const taggedBuffer = writeId3v2TagsToAudio(originalBuffer, fullMeta, coverBytes, imgData?.mimeType);
-
-    // 5. Determine Destination Audio File in Root Folder
-    const targetFileName = options.targetFileName || deriveStandardFileName(updatedMetadata, origStem, ext);
-    const destAudioHandle = await rootDirHandle.getFileHandle(targetFileName, { create: true });
-    const destWritable = await (destAudioHandle as any).createWritable({ keepExistingData: false });
-    await destWritable.write(taggedBuffer);
-    await destWritable.close();
-
-    // 6. Step: Companion Sidecar .lrc File
-    let newLrcPath: string | undefined;
-    if ((options.createSidecarLrc ?? true) && targetLyrics && targetLyrics.trim()) {
-      onStepProgress?.('writing_lrc', `Writing companion .lrc synced lyrics...`);
-      try {
-        const lrcStem = targetFileName.replace(/\.[^/.]+$/, '');
-        const lrcHandle = await rootDirHandle.getFileHandle(`${lrcStem}.lrc`, { create: true });
-        const lrcWritable = await (lrcHandle as any).createWritable();
-        await lrcWritable.write(targetLyrics.trim());
-        await lrcWritable.close();
-        newLrcPath = `${rootDirHandle.name}/${lrcStem}.lrc`;
-      } catch (lrcErr) {
-        console.warn('Could not write sidecar .lrc file in directory handle:', lrcErr);
-      }
-    }
-
-    // 7. Step: Companion Sidecar Cover Image
-    let newCoverPath: string | undefined;
-    if ((options.createSidecarCover ?? true) && coverBytes && coverBytes.length > 0) {
-      onStepProgress?.('writing_cover', `Writing companion album artwork...`);
-      try {
-        const imgExt = (imgData?.mimeType || '').includes('png') ? 'png' : 'jpg';
-        const coverName = `cover.${imgExt}`;
-        const coverHandle = await rootDirHandle.getFileHandle(coverName, { create: true });
-        const coverWritable = await (coverHandle as any).createWritable();
-        await coverWritable.write(coverBytes);
-        await coverWritable.close();
-        newCoverPath = `${rootDirHandle.name}/${coverName}`;
-      } catch (coverErr) {
-        console.warn('Could not write sidecar cover file in directory handle:', coverErr);
-      }
-    }
-
-    // Register new handle for immediate audio streaming
-    const newTrackId = `device-${targetFileName.replace(/[^a-zA-Z0-9_-]/g, '_')}-${taggedBuffer.byteLength}-${Date.now()}`;
-    fileRegistry.setFileHandle(newTrackId, destAudioHandle);
-    fileRegistry.setFileHandle(track.id, destAudioHandle);
-
-    const newBlob = new Blob([taggedBuffer], { type: `audio/${ext}` });
-    const newPlayUrl = URL.createObjectURL(newBlob);
-    fileRegistry.registerBlobUrl(track.id, newPlayUrl);
-
-    onStepProgress?.('verifying', `Updated song successfully placed in root library folder.`);
-
-    const updatedTrack: Track = {
-      ...track,
-      title: updatedMetadata.title ?? track.title,
-      artist: updatedMetadata.artist ?? track.artist,
-      album: updatedMetadata.album ?? track.album,
-      year: updatedMetadata.year ?? track.year,
-      genre: updatedMetadata.genre ?? track.genre,
-      bpm: updatedMetadata.bpm ?? track.bpm,
-      musicalKey: updatedMetadata.musicalKey ?? track.musicalKey,
-      comment: updatedMetadata.comment ?? track.comment,
-      lrcLyrics: targetLyrics,
-      parsedLyrics: targetLyrics ? parseLrcLyrics(targetLyrics) : track.parsedLyrics,
-      coverArt: targetArtwork,
-      remotePath: targetFileName,
-      filePath: `${rootDirHandle.name}/${targetFileName}`,
-      url: newPlayUrl,
-      fileSize: taggedBuffer.byteLength,
-      tagsDirty: false,
-      isOfflineCached: true,
-    };
-
+    onStepProgress?.('verifying', 'Updated file saved; originals retained in duplicates/.');
     return {
       success: true,
-      archivedDuplicatePath: `${rootDirHandle.name}/duplicates/${archiveFileName}`,
-      newAudioPath: `${rootDirHandle.name}/${targetFileName}`,
-      newLrcPath,
-      newCoverPath,
-      updatedTrack,
+      archivedDuplicatePath: `${root.name}/${archived}`,
+      newAudioPath: `${root.name}/${targetName}`,
+      newLrcPath: sidecars.some((item) => item.kind === 'lyrics') ? `${root.name}/${stem}.lrc` : undefined,
+      newCoverPath: sidecars.some((item) => item.kind === 'artwork') ? `${root.name}/${stem}.${imageExt}` : undefined,
+      updatedTrack: {
+        ...track, ...updatedMetadata, lrcLyrics: targetLyrics,
+        parsedLyrics: targetLyrics ? parseLrcLyrics(targetLyrics) : track.parsedLyrics,
+        coverArt: targetArtwork,
+        remotePath: targetName, filePath: `${root.name}/${targetName}`, url: `device://${track.id}`,
+        fileSize: tagged.byteLength, tagsDirty: false, isOfflineCached: true,
+      },
       exportType: 'chromium_fsa',
     };
   }
@@ -421,26 +318,33 @@ export class DeviceSyncEngine {
     const targetLyrics = lyrics ?? updatedMetadata.lrcLyrics ?? track.lrcLyrics;
     const ext = (track.format || 'mp3').toLowerCase();
 
+    if (ext !== 'mp3') throw new Error('Browser file exports currently support MP3 only. Use the desktop app for FLAC.');
+
     onStepProgress?.('archiving', `Packaging original into duplicates archive...`);
 
     // Fetch original audio bytes
     let originalBuffer: ArrayBuffer;
     try {
       const cached = await audioStorage.getCachedTrackAudioEntry(track.id);
-      if (cached?.blob) {
+      if (cached?.blob && (cached.verified || (track.source === 'local_dir' && track.id.startsWith('local-file-')))) {
         originalBuffer = await cached.blob.arrayBuffer();
-      } else if (track.url) {
-        const res = await fetch(track.url);
-        originalBuffer = await res.arrayBuffer();
       } else {
-        throw new Error('No audio source data found to package.');
+        const { desktopBridge } = await import('@/lib/native/desktopBridge');
+        const sourceUrl = await desktopBridge.resolveTrackAudioUrl(track);
+        if (!sourceUrl) throw new Error('No readable audio source. Reconnect the original folder.');
+        const res = await fetch(sourceUrl);
+        if (!res.ok) throw new Error(`Audio download failed: ${res.status}`);
+        originalBuffer = await res.arrayBuffer();
       }
     } catch {
       throw new Error('Could not read original track audio data for export.');
     }
 
+    assertMp3Audio(originalBuffer, ext);
+
     onStepProgress?.('embedding', `Encoding ID3v2 tags and studio cover art...`);
-    const imgData = await resolveImageBytes(targetArtwork);
+    const imgData = targetArtwork?.startsWith('data:image/svg+xml') ? null : await resolveImageBytes(targetArtwork);
+    if (targetArtwork && !targetArtwork.startsWith('data:image/svg+xml') && !imgData) throw new Error('Could not load the artwork for export.');
     let coverBytes: Uint8Array | undefined;
     if (imgData?.dataBase64) {
       const binary = atob(imgData.dataBase64);
@@ -466,23 +370,26 @@ export class DeviceSyncEngine {
 
     const taggedBuffer = writeId3v2TagsToAudio(originalBuffer, fullMeta, coverBytes, imgData?.mimeType);
 
+    if (taggedBuffer === originalBuffer) throw new Error('MP3 tag encoding failed. The original file was preserved.');
+
     // Build ZIP package containing root audio, .lrc, cover.jpg, and duplicates/<original>
     const zip = new JSZip();
     const origStem = track.title || 'track';
     const targetFileName = options.targetFileName || deriveStandardFileName(updatedMetadata, origStem, ext);
+    if (targetFileName !== sanitizeFileName(targetFileName) || !targetFileName.toLowerCase().endsWith('.mp3')) throw new Error('The destination must be a plain MP3 filename.');
     const stem = targetFileName.replace(/\.[^/.]+$/, '');
 
     // 1. Root updated audio file
     zip.file(targetFileName, taggedBuffer);
 
     // 2. Companion .lrc
-    if (targetLyrics && targetLyrics.trim()) {
+    if ((options.createSidecarLrc ?? true) && targetLyrics && targetLyrics.trim()) {
       onStepProgress?.('writing_lrc', `Bundling companion .lrc synced lyrics...`);
       zip.file(`${stem}.lrc`, targetLyrics.trim());
     }
 
     // 3. Companion Artwork
-    if (coverBytes && coverBytes.length > 0) {
+    if ((options.createSidecarCover ?? true) && coverBytes && coverBytes.length > 0) {
       onStepProgress?.('writing_cover', `Bundling companion cover art...`);
       const imgExt = (imgData?.mimeType || '').includes('png') ? 'png' : 'jpg';
       zip.file(`cover.${imgExt}`, coverBytes);
@@ -490,7 +397,7 @@ export class DeviceSyncEngine {
 
     // 4. Duplicates folder with original file safely preserved
     const dupFolder = zip.folder('duplicates');
-    dupFolder?.file(`original_${track.title}.${ext}`, originalBuffer);
+    dupFolder?.file(`original_${sanitizeFileName(track.title)}.${ext}`, originalBuffer);
 
     onStepProgress?.('verifying', `Generating export archive...`);
     const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
@@ -504,14 +411,9 @@ export class DeviceSyncEngine {
     a.click();
     document.body.removeChild(a);
 
-    // Update in-memory track with new tags
-    const newBlob = new Blob([taggedBuffer], { type: `audio/${ext}` });
-    const newPlayUrl = URL.createObjectURL(newBlob);
-    fileRegistry.registerBlobUrl(track.id, newPlayUrl);
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 15000);
 
-    // Cache updated audio in IndexedDB
-    await audioStorage.cacheTrackAudio(track.id, newBlob).catch(() => {});
-
+    // A download does not replace or re-cache the original audio file.
     const updatedTrack: Track = {
       ...track,
       title: updatedMetadata.title ?? track.title,
@@ -525,9 +427,7 @@ export class DeviceSyncEngine {
       lrcLyrics: targetLyrics,
       parsedLyrics: targetLyrics ? parseLrcLyrics(targetLyrics) : track.parsedLyrics,
       coverArt: targetArtwork,
-      url: newPlayUrl,
-      fileSize: taggedBuffer.byteLength,
-      tagsDirty: false,
+      tagsDirty: true,
       isOfflineCached: true,
     };
 
@@ -535,8 +435,8 @@ export class DeviceSyncEngine {
       success: true,
       archivedDuplicatePath: `duplicates/original_${track.title}.${ext}`,
       newAudioPath: targetFileName,
-      newLrcPath: `${stem}.lrc`,
-      newCoverPath: `cover.jpg`,
+      newLrcPath: (options.createSidecarLrc ?? true) && targetLyrics?.trim() ? `${stem}.lrc` : undefined,
+      newCoverPath: (options.createSidecarCover ?? true) && coverBytes?.length ? `cover.${imgData?.mimeType.includes('png') ? 'png' : 'jpg'}` : undefined,
       updatedTrack,
       exportType: 'zip_download',
     };
@@ -548,7 +448,7 @@ export class DeviceSyncEngine {
   public async rewriteBatch(
     items: Array<{
       track: Track;
-      updatedMetadata: Partial<TrackMetadata>;
+      updatedMetadata: Partial<TrackMetadata> & { coverArt?: string };
       lyrics?: string;
       artworkUrl?: string;
     }>,

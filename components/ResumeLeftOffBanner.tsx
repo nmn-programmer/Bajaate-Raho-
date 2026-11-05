@@ -95,7 +95,7 @@ export function ResumeLeftOffBanner() {
       case 'keys':
         return 'API Keys Studio';
       case 'offline':
-        return 'Offline Vault';
+        return 'Library';
       case 'settings':
         return 'Settings';
       default:

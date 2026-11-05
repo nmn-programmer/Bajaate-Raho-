@@ -147,13 +147,20 @@ export function handlePlaybackCircuitBreaker(failedTrack?: Track | null, _reason
 
     recordRepairAttempt(failedTrack.id);
 
+    // Native local inspection refreshes metadata; it does not repair or transcode
+    // audio. Do not repeatedly retry a file under the guise of an automatic fix.
+    if (failedTrack.filePath && typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+      tripBreaker(`Could not play "${failedTrack.title}". Check the file path and available audio codecs in Settings → Playback Logs & Diagnostics.`);
+      return;
+    }
+
     import('@/lib/audio/mediaInspector').then(async ({ autoFixTrackAudio }) => {
       // If user intervened or changed tracks before transcode starts, discard
       if (epoch !== autoSkipEpoch || globalState.currentTrack?.id !== failedTrackId) {
         return;
       }
 
-      notify.info('Auto-Repairing Stream', `Transcoding "${failedTrack.title}" to universal 320kbps MP3...`);
+      notify.info('Auto-Repairing Stream', `Checking whether the audio for "${failedTrack.title}" can be recovered…`);
       const fixResult = await autoFixTrackAudio(failedTrack);
 
       // If user intervened or picked another track during the async transcode, DISCARD result
@@ -752,22 +759,26 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     }
 
     globalAudioElement.addEventListener('waiting', () => {
+      if (globalState.activePlaybackEngine !== 'html5') return;
       if (globalState.isPlaying) {
         updateState({ isBuffering: true });
       }
     });
 
     globalAudioElement.addEventListener('playing', () => {
+      if (globalState.activePlaybackEngine !== 'html5') return;
       consecutiveErrorCount = 0;
       updateState({ isBuffering: false, playbackError: null });
     });
 
     globalAudioElement.addEventListener('ended', () => {
+      if (globalState.activePlaybackEngine !== 'html5') return;
       updateState({ isPlaying: false, isBuffering: false });
       playerStoreActions.nextTrack?.(true);
     });
 
     globalAudioElement.addEventListener('error', (e) => {
+      if (globalState.activePlaybackEngine !== 'html5') return;
       console.warn('Audio element error encountered:', e);
       const track = globalState.currentTrack;
 

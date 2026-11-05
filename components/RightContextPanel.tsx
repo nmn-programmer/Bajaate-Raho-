@@ -112,34 +112,6 @@ export function RightContextPanel() {
               className="rounded-full"
               icon={<Heart className={`h-4 w-4 ${track.isFavorite ? 'fill-current' : ''}`} />}
             />
-            <IconButton
-              type="button"
-              size="sm"
-              variant={cachedOfflineTrackIds.includes(track.id) ? 'primary' : 'secondary'}
-              onClick={() =>
-                cachedOfflineTrackIds.includes(track.id)
-                  ? actions.removeTrackOffline(track.id)
-                  : actions.cacheTrackOffline(track.id)
-              }
-              aria-label={
-                cachedOfflineTrackIds.includes(track.id)
-                  ? 'Downloaded for offline play'
-                  : 'Cache track in IndexedDB offline vault'
-              }
-              tooltip={
-                cachedOfflineTrackIds.includes(track.id)
-                  ? 'Downloaded for offline play'
-                  : 'Cache track in IndexedDB offline vault'
-              }
-              className="rounded-full"
-              icon={
-                cachedOfflineTrackIds.includes(track.id) ? (
-                  <CheckCircle className="h-4 w-4" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )
-              }
-            />
           </div>
 
           <div className="absolute bottom-3 left-3 right-3 z-10">

@@ -19,6 +19,7 @@ export interface DialogProps {
   closeOnOverlayClick?: boolean;
   children: React.ReactNode;
   className?: string;
+  contentClassName?: string;
   overlayClassName?: string;
   showCloseButton?: boolean;
   closeButtonAriaLabel?: string;
@@ -46,6 +47,7 @@ export function Dialog({
   children,
   className,
   overlayClassName,
+  contentClassName,
   showCloseButton = true,
   closeButtonAriaLabel = 'Close dialog',
   initialFocusRef,
@@ -128,7 +130,7 @@ export function Dialog({
               </div>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-spotify">
+            <div className={cn("flex-1 min-h-0 overflow-y-auto scrollbar-spotify", contentClassName)}>
               {children}
             </div>
 

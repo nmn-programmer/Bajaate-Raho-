@@ -228,7 +228,6 @@ export function UniversalContextMenu() {
     const track = data.track;
     const batch = data.selectedTracks && data.selectedTracks.length > 1 ? data.selectedTracks : null;
     const count = batch ? batch.length : 1;
-    const isOffline = cachedOfflineTrackIds.includes(track.id);
     const isFav = Boolean(track.isFavorite);
 
     const handlePlayNow = () => {
@@ -280,16 +279,6 @@ export function UniversalContextMenu() {
 
     const handleToggleFavorite = () => {
       actions.toggleFavorite(track.id);
-      closeMenu();
-    };
-
-    const handleToggleOffline = () => {
-      if (batch) {
-        batch.forEach((t) => actions.cacheTrackOffline(t.id));
-        notify.success(`Caching ${batch.length} tracks offline`);
-      } else {
-        actions.cacheTrackOffline(track.id);
-      }
       closeMenu();
     };
 
@@ -513,17 +502,6 @@ export function UniversalContextMenu() {
             </button>
           )}
 
-          {/* Toggle Offline */}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={handleToggleOffline}
-            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
-          >
-            <Download className={`h-3.5 w-3.5 ${isOffline ? 'text-emerald-400' : 'text-slate-400'}`} />
-            <span className="font-medium">{isOffline ? 'Offline Available' : 'Save Offline'}</span>
-          </button>
-
           <div className="my-1 border-t border-slate-800/80" />
 
           {/* Show in File Manager / Copy Track Path */}
@@ -614,18 +592,6 @@ export function UniversalContextMenu() {
             <span className="font-medium">{playlist.isPinned ? 'Unpin from Home' : 'Pin to Home'}</span>
           </button>
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              actions.togglePlaylistOffline(playlist.id);
-              closeMenu();
-            }}
-            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-slate-800 hover:text-white transition-colors text-left"
-          >
-            <Download className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="font-medium">Cache Entire Playlist Offline</span>
-          </button>
         </div>
       </div>
     );

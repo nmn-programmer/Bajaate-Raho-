@@ -238,17 +238,6 @@ export function ArtistTracksSheet({
     actions.selectionClear?.();
   }, [selectedTrackIds, filteredAndSortedTracks, actions]);
 
-  const handleBatchCacheOffline = useCallback(async () => {
-    if (selectedTrackIds.length === 0) return;
-    let cachedCount = 0;
-    for (const id of selectedTrackIds) {
-      await actions.cacheTrackOffline?.(id);
-      cachedCount++;
-    }
-    notify.success('Saved Offline', `${cachedCount} tracks cached to offline storage`);
-    actions.selectionClear?.();
-  }, [selectedTrackIds, actions]);
-
   if (!artist) return null;
 
   return (
@@ -375,7 +364,6 @@ export function ArtistTracksSheet({
           onToggleSelectAll={handleToggleSelectAll}
           onAddToPlaylist={handleBatchAddToPlaylist}
           onEnqueue={handleBatchEnqueue}
-          onSaveOffline={handleBatchCacheOffline}
           onClearSelection={() => actions.selectionClear?.()}
         />
 

@@ -25,6 +25,43 @@ export interface MediaHealthDiagnostic {
   issues: string[];
   repaired: boolean;
   canAutoFix: boolean;
+  canNativeTranscode?: boolean;
+  probeError?: string;
+  nativeStatus?: 'missing' | 'unreadable' | 'tagsOnly' | 'truncatedTag' | 'empty' | 'noAudio' | 'inspectionUnavailable' | 'unsupported' | 'decodable';
+  statusLabel?: string;
+  technicalDetails?: string;
+}
+
+export interface AudioRepairResult {
+  success: boolean;
+  message: string;
+  repairedTrack?: Track;
+  outcome: 'repaired' | 'metadata_updated' | 'unchanged' | 'failed';
+  warnings?: string[];
+}
+
+export interface AudioRepairOptions {
+  /** User-authorized conversion to a new FLAC; the original stays on disk. */
+  nativeTranscode?: boolean;
+  signal?: AbortSignal;
+}
+
+const errorMessage = (error: unknown) => typeof error === 'string' ? error : error instanceof Error ? error.message : String(error);
+
+export async function persistUpdatedAudioTrack(track: Track): Promise<void> {
+  await audioStorage.updateTrack(track);
+  const replace = (existing: Track) => existing.id === track.id ? { ...existing, ...track } : existing;
+  updateState({
+    tracks: globalState.tracks.map(replace),
+    queue: globalState.queue.map(replace),
+    history: globalState.history.map(replace),
+    currentTrack: globalState.currentTrack ? replace(globalState.currentTrack) : null,
+  });
+  await audioStorage.saveQueueState({
+    queue: globalState.queue, currentTrackId: globalState.currentTrack?.id || null,
+    currentTime: globalState.currentTime, activeTab: globalState.activeTab,
+    libraryTrackIds: globalState.tracks.map((entry) => entry.id),
+  });
 }
 
 /**
@@ -168,69 +205,67 @@ const fmtDur = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec
  */
 async function diagnoseNativeLocalTrack(track: Track): Promise<MediaHealthDiagnostic> {
   const { desktopBridge } = await import('@/lib/native/desktopBridge');
-  const probe = await desktopBridge.probeLocalFile(track);
-
-  const ext = (probe?.format || track.format || 'mp3').toLowerCase();
-  const issues: string[] = [];
-  let health: MediaHealthDiagnostic['health'] = 'healthy';
-  let healthScore = 100;
-  let canAutoFix = false;
-  let fileSizeMb = track.fileSize ? Math.round((track.fileSize / (1024 * 1024)) * 10) / 10 : 0;
-
-  if (!probe) {
-    issues.push('Could not inspect file (native probe unavailable)');
-    health = 'warning';
-    healthScore = 80;
-  } else if (!probe.exists) {
-    issues.push(`File not found on disk (${track.filePath}) — drive unmounted, or file moved/renamed`);
-    health = 'corrupt';
-    healthScore = 0;
-  } else if (!probe.readable) {
-    issues.push('File exists but cannot be opened — check file permissions (owner/chmod) or mount options');
-    health = 'corrupt';
-    healthScore = 10;
-  } else {
-    fileSizeMb = Math.round((probe.fileSize / (1024 * 1024)) * 10) / 10;
-    if (probe.fileSize < 1000) {
-      issues.push('Empty or truncated file (< 1KB)');
-      health = 'corrupt';
-      healthScore = 10;
-    } else {
-      if (!probe.nativeDecodable) {
-        issues.push(
-          `Native engine cannot decode this file${probe.decodeError ? ` (${probe.decodeError})` : ''} — falls back to WebKit/GStreamer`
-        );
-        healthScore -= 25;
-        health = 'warning';
-      }
-      if (!track.duration || track.duration <= 1) {
-        issues.push('Missing or invalid track duration (<= 1s)');
-        healthScore -= 20;
-        health = 'warning';
-        canAutoFix = Boolean(probe.duration);
-      } else if (probe.duration && Math.abs(probe.duration - track.duration) > 2) {
-        issues.push(`Stored duration ${fmtDur(track.duration)} differs from the file's real duration ${fmtDur(probe.duration)}`);
-        healthScore -= 15;
-        health = 'warning';
-        canAutoFix = true;
-      }
-    }
+  let probe: Awaited<ReturnType<typeof desktopBridge.probeLocalFile>> = null;
+  let probeError: string | undefined;
+  try { probe = await desktopBridge.probeLocalFile(track, { throwOnError: true }); }
+  catch (error) { probeError = errorMessage(error); }
+  let ffprobe: Awaited<ReturnType<typeof desktopBridge.diagnoseLocalFileWithFfprobe>> | undefined;
+  // Rodio's decoder does not cover every M4A codec. FFprobe is an independent read-only fallback.
+  if (!probe || (probe.exists && probe.readable && !probe.nativeDecodable && !(probe as { payloadStatus?: string }).payloadStatus && probe.fileSize !== 0)) {
+    try { ffprobe = await desktopBridge.diagnoseLocalFileWithFfprobe(track); }
+    catch (error) { probeError = [probeError, `FFprobe: ${errorMessage(error)}`].filter(Boolean).join(' '); }
   }
 
+  const ext = (probe?.format || track.format || '').toLowerCase();
+  const payload = probe?.payloadStatus;
+  const audioConfirmed = Boolean(ffprobe && ffprobe.audioStreams > 0);
+  let nativeStatus: NonNullable<MediaHealthDiagnostic['nativeStatus']>;
+  let issue: string;
+  let health: MediaHealthDiagnostic['health'] = 'corrupt';
+  let healthScore = 0;
+  let statusLabel: string;
+  if (probe && !probe.exists) {
+    nativeStatus = 'missing'; statusLabel = 'File missing';
+    issue = 'The linked file is missing. Reconnect the drive or choose its current location.';
+  } else if (probe && !probe.readable) {
+    nativeStatus = 'unreadable'; statusLabel = 'Cannot read file';
+    issue = 'The file cannot be read. Check drive access and file permissions, then scan again.';
+  } else if (payload || probe?.fileSize === 0) {
+    nativeStatus = payload || 'empty';
+    statusLabel = nativeStatus === 'tagsOnly' ? 'Tags only' : nativeStatus === 'truncatedTag' ? 'Incomplete file' : 'Empty file';
+    issue = nativeStatus === 'tagsOnly' ? 'This file contains tags but no audio payload. Choose a complete audio file.'
+      : nativeStatus === 'truncatedTag' ? 'The metadata tag is cut off. Choose a complete copy of the audio file.'
+      : 'This file is empty. Choose a complete audio file.';
+  } else if (probe?.nativeDecodable) {
+    nativeStatus = 'decodable'; statusLabel = 'No issues detected'; health = 'healthy'; healthScore = 100;
+    issue = '';
+  } else if (probe && audioConfirmed) {
+    nativeStatus = 'unsupported'; statusLabel = 'Decoder unsupported'; health = 'unsupported'; healthScore = 75;
+    issue = 'Audio was detected, but the native decoder could not open it. Conversion creates a separate FLAC, keeps the original, and uses additional disk space. Playback should be checked afterward.';
+  } else if (ffprobe && ffprobe.audioStreams === 0) {
+    nativeStatus = 'noAudio'; statusLabel = 'No audio stream';
+    issue = 'Inspection found no audio stream. Choose a complete audio file; conversion cannot recreate missing audio.';
+  } else {
+    nativeStatus = 'inspectionUnavailable'; statusLabel = 'Inspection incomplete'; health = 'warning'; healthScore = 50;
+    issue = 'Audio could not be verified. Check the inspection tools and try scanning again.';
+  }
+  const issues = issue ? [issue] : [];
+  const measuredDuration = probe?.duration || ffprobe?.duration;
+  const canAutoFix = nativeStatus === 'decodable' && Boolean(measuredDuration && (!track.duration || Math.abs(measuredDuration - track.duration) > 2));
+  if (canAutoFix) {
+    issues.push('Stored duration differs from the file. Refresh metadata to update it.');
+    health = 'warning'; healthScore = 85; statusLabel = 'Metadata outdated';
+  }
   return {
-    trackId: track.id,
-    title: track.title,
-    artist: track.artist,
-    health,
-    healthScore: Math.max(0, healthScore),
-    codec: ext.toUpperCase(),
-    container: 'Local file (read from disk)',
-    mimeType: MIME_BY_EXT[ext] || 'audio/mpeg',
-    fileSizeMb,
-    durationSec: probe?.duration || track.duration || 0,
-    issues,
-    repaired: false,
-    canAutoFix,
+    trackId: track.id, title: track.title, artist: track.artist, health, healthScore,
+    codec: ffprobe?.audioCodec || (probe?.nativeDecodable ? ext.toUpperCase() : 'Unverified'),
+    container: ext ? ext.toUpperCase() : 'Unknown', mimeType: MIME_BY_EXT[ext] || 'Unknown',
+    fileSizeMb: probe ? Math.round(probe.fileSize / (1024 * 1024) * 10) / 10 : 0,
+    durationSec: measuredDuration || track.duration || 0, issues, repaired: false, canAutoFix,
+    canNativeTranscode: nativeStatus === 'unsupported' && audioConfirmed,
+    nativeStatus, statusLabel, probeError,
+    technicalDetails: [`Path: ${probe?.resolvedPath || track.filePath}`, `Native decoder: ${probe?.nativeDecodable ?? 'unavailable'}`,
+      probe?.decodeError, probeError, ffprobe ? `FFprobe audio streams: ${ffprobe.audioStreams}; codec: ${ffprobe.audioCodec}` : 'FFprobe did not confirm an audio stream.'].filter(Boolean).join('\n'),
   };
 }
 
@@ -238,18 +273,18 @@ async function diagnoseNativeLocalTrack(track: Track): Promise<MediaHealthDiagno
  * Repair for Tauri / desktop tracks: re-reads the real duration, tags, artwork and lyrics from the file on disk
  * and updates the library entry. Never copies the audio into memory/IndexedDB and never transcodes.
  */
-async function repairNativeLocalTrack(track: Track): Promise<{ success: boolean; message: string; repairedTrack?: Track }> {
+async function repairNativeLocalTrack(track: Track): Promise<AudioRepairResult> {
   const { desktopBridge } = await import('@/lib/native/desktopBridge');
-  const probe = await desktopBridge.probeLocalFile(track);
+  const probe = await desktopBridge.probeLocalFile(track, { throwOnError: true });
 
   if (!probe) {
-    return { success: false, message: `Could not inspect "${track.title}" — native file probe is unavailable.` };
+    return { success: false, outcome: 'failed', message: `Could not inspect "${track.title}" — native file probe is unavailable.` };
   }
   if (!probe.exists) {
-    return { success: false, message: `"${track.title}" was not found on disk (${track.filePath}). Is the drive mounted? Re-scan the folder after fixing the path.` };
+    return { success: false, outcome: 'failed', message: `"${track.title}" was not found on disk (${track.filePath}). Is the drive mounted? Re-scan the folder after fixing the path.` };
   }
   if (!probe.readable) {
-    return { success: false, message: `"${track.title}" exists but cannot be opened. Check file permissions (e.g. ls -l, chown/chmod) or the mount options of the drive.` };
+    return { success: false, outcome: 'failed', message: `"${track.title}" exists but cannot be opened. Check file permissions (e.g. ls -l, chown/chmod) or the mount options of the drive.` };
   }
 
   const next: Track = { ...track };
@@ -281,17 +316,44 @@ async function repairNativeLocalTrack(track: Track): Promise<{ success: boolean;
 
   if (changes.length === 0) {
     const decodeNote = probe.nativeDecodable
-      ? 'The file is intact and plays through the native engine — nothing to repair.'
-      : `The native engine cannot decode it${probe.decodeError ? ` (${probe.decodeError})` : ''}; it plays via WebKit/GStreamer (install gst-plugins-good, gst-plugins-bad, gst-plugins-ugly and gst-libav).`;
-    return { success: false, message: `"${track.title}": ${decodeNote}` };
+      ? 'The decoder can open this file; no metadata updates were needed. This does not verify the complete audio stream.'
+      : `The native engine cannot decode it${probe.decodeError ? ` (${probe.decodeError})` : ''}; WebKit/GStreamer playback may still work if the required codec is installed.`;
+    return { success: false, outcome: 'unchanged', message: `"${track.title}": ${decodeNote}` };
   }
 
-  await audioStorage.updateTrack(next);
-  const updatedTracks = globalState.tracks.map((t) => (t.id === next.id ? { ...t, ...next } : t));
-  const nextCurrent = globalState.currentTrack?.id === next.id ? { ...globalState.currentTrack, ...next } : globalState.currentTrack;
-  updateState({ tracks: updatedTracks, currentTrack: nextCurrent });
+  await persistUpdatedAudioTrack(next);
+  return { success: true, outcome: 'metadata_updated', message: `Updated library metadata for "${next.title}": ${changes.join(', ')}. Audio bytes were not repaired or converted.`, repairedTrack: next };
+}
 
-  return { success: true, message: `Updated "${next.title}": ${changes.join(', ')}.`, repairedTrack: next };
+async function transcodeNativeLocalTrack(track: Track): Promise<AudioRepairResult> {
+  const { desktopBridge } = await import('@/lib/native/desktopBridge');
+  const converted = await desktopBridge.repairLocalFileWithFfmpeg(track);
+  if (!converted.outputPath || converted.outputPath === converted.sourcePath) throw new Error('The converter did not return a separate output file.');
+  const { convertFileSrc } = await import('@tauri-apps/api/core');
+  // Read current metadata after conversion so edits made during the operation survive.
+  const current = globalState.tracks.find((entry) => entry.id === track.id) || track;
+  const root = current.localFolderId ? globalState.localFolders.find((folder) => folder.id === current.localFolderId)?.path?.replace(/\\/g, '/').replace(/\/$/, '') : undefined;
+  const outputPath = converted.outputPath.replace(/\\/g, '/');
+  const warnings = [...(converted.warnings || [])];
+  let probe: Awaited<ReturnType<typeof desktopBridge.probeLocalFile>> = null;
+  try { probe = await desktopBridge.probeLocalFile({ ...current, filePath: outputPath }, { throwOnError: true }); }
+  catch (error) { warnings.push(`Converted file could not be re-inspected: ${errorMessage(error)}`); }
+  const next: Track = {
+    ...current, filePath: outputPath, url: convertFileSrc(outputPath), format: 'flac',
+    remotePath: root && outputPath.startsWith(`${root}/`) ? outputPath.slice(root.length + 1) : outputPath.split('/').pop(),
+    duration: probe?.duration && probe.duration > 0 ? probe.duration : current.duration,
+    fileSize: probe?.fileSize || undefined,
+    isOfflineCached: true,
+    // The original contains the authoritative tags; preserve pending user metadata for later save.
+    tagsDirty: true,
+  };
+  try { await persistUpdatedAudioTrack(next); }
+  catch (error) {
+    return { success: false, outcome: 'failed', repairedTrack: next, warnings,
+      message: `A new FLAC was created at ${outputPath}; the original remains at ${converted.sourcePath}. The library could not be saved: ${errorMessage(error)}` };
+  }
+  return { success: true, outcome: 'repaired', repairedTrack: next, warnings,
+    message: `Converted "${current.title}" to a new FLAC. Original retained at ${converted.sourcePath}.${warnings.length ? ` ${warnings.join(' ')}` : ''} Playback should be checked; conversion does not guarantee recovery of damaged audio.` };
 }
 
 /**
@@ -420,12 +482,27 @@ export async function diagnoseTrackHealth(track: Track): Promise<MediaHealthDiag
  * 3. Transcodes the buffer into a pristine, universal 16-bit WAV Blob.
  * 4. Re-saves the track in IndexedDB and updates the global player store.
  */
-export async function autoFixTrackAudio(track: Track): Promise<{ success: boolean; message: string; repairedTrack?: Track }> {
+// Shared across both inspector panels and component remounts. Concurrent repair
+// requests must never create multiple converted copies of the same track.
+const repairsInFlight = new Set<string>();
+export async function autoFixTrackAudio(track: Track, options: AudioRepairOptions = {}): Promise<AudioRepairResult> {
+  if (repairsInFlight.has(track.id)) return { success: false, outcome: 'unchanged', message: 'This track is already being processed.' };
+  repairsInFlight.add(track.id);
+  try { return await performTrackRepair(track, options); }
+  finally { repairsInFlight.delete(track.id); }
+}
+
+async function performTrackRepair(track: Track, options: AudioRepairOptions = {}): Promise<AudioRepairResult> {
   try {
-    // Desktop (Tauri) files: repair metadata/duration from disk, never load the file into the webview.
+    if (options.signal?.aborted) return { success: false, outcome: 'unchanged', message: 'Repair cancelled before starting.' };
+    // Native conversion is explicit; automatic playback recovery only refreshes metadata.
     const { isTauri } = await import('@/lib/native/desktopBridge');
     if (isTauri() && track.filePath) {
-      return await repairNativeLocalTrack(track);
+      const diagnostic = await diagnoseNativeLocalTrack(track);
+      if (options.nativeTranscode ? !diagnostic.canNativeTranscode : !diagnostic.canAutoFix) {
+        return { success: false, outcome: 'unchanged', message: diagnostic.issues[0] || 'No metadata updates are needed. Audio bytes were not changed.' };
+      }
+      return options.nativeTranscode ? await transcodeNativeLocalTrack(track) : await repairNativeLocalTrack(track);
     }
 
     const { playbackDiagnostics } = await import('@/lib/audio/playbackDiagnostics');
@@ -483,6 +560,7 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
       });
       return {
         success: false,
+        outcome: 'failed',
         message: failMsg,
       };
     }
@@ -522,7 +600,7 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
         try {
           const decodedBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
           repairedBlob = audioBufferToWavBlob(decodedBuffer);
-          transcodeMethod = 'Web Audio 16-bit 44.1kHz WAV PCM';
+          transcodeMethod = 'Web Audio 16-bit WAV PCM';
         } catch (decodeErr) {
           console.warn('Web Audio decode failed:', decodeErr);
         } finally {
@@ -533,8 +611,7 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
 
     // Tertiary Fallback: Corrected MIME Wrapper
     if (!repairedBlob || repairedBlob.size < 1000) {
-      repairedBlob = new Blob([arrayBuffer], { type: info.mimeType });
-      transcodeMethod = `MIME Header Normalization (${info.mimeType})`;
+      return { success: false, outcome: 'failed', message: `Could not decode or transcode "${track.title}". MIME relabelling cannot repair the audio; the original was preserved.` };
     }
 
     if (!repairedBlob || repairedBlob.size < 1000) {
@@ -553,13 +630,14 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
       });
       return {
         success: false,
+        outcome: 'failed',
         message: errDetail,
       };
     }
 
     // Extract updated duration if available
     const meta = extractAudioMetadata(arrayBuffer);
-    const newDuration = meta.duration || track.duration || 180;
+    const newDuration = meta.duration || track.duration || 0;
     const isMp3 = repairedBlob.type === 'audio/mpeg';
 
     const repairedTrack: Track = {
@@ -578,9 +656,7 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
     const finalRepairedTrack = { ...repairedTrack, url: newObjUrl };
 
     // Update global store state so player and views update immediately
-    const updatedTracks = globalState.tracks.map((t) => (t.id === finalRepairedTrack.id ? finalRepairedTrack : t));
-    const nextCurrentTrack = globalState.currentTrack?.id === finalRepairedTrack.id ? finalRepairedTrack : globalState.currentTrack;
-    updateState({ tracks: updatedTracks, currentTrack: nextCurrentTrack });
+    await persistUpdatedAudioTrack(finalRepairedTrack);
 
     const successMsg = `Successfully repaired and transcoded "${track.title}" from ${info.codec} (${info.container}) via ${transcodeMethod}!`;
 
@@ -593,12 +669,13 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
       trackFormat: finalRepairedTrack.format,
       message: successMsg,
       technicalDetails: `Method: ${transcodeMethod}\nOutput Size: ${Math.round((repairedBlob.size / 1024 / 1024) * 10) / 10} MB\nMIME: ${repairedBlob.type}`,
-      recommendedAction: 'Track is now 100% playable.',
+      recommendedAction: 'Try playback and inspect the converted audio.',
       canAutoFix: false,
     });
 
     return {
       success: true,
+      outcome: 'repaired',
       message: successMsg,
       repairedTrack: finalRepairedTrack,
     };
@@ -606,7 +683,8 @@ export async function autoFixTrackAudio(track: Track): Promise<{ success: boolea
     console.error('Auto-fix track audio error:', err);
     return {
       success: false,
-      message: `Failed to auto-fix track: ${err?.message || 'Unknown error'}`,
+      outcome: 'failed',
+      message: `Failed to auto-fix track: ${errorMessage(err)}`,
     };
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
@@ -369,7 +370,6 @@ export function LibraryView() {
       isPlaying,
       searchQuery,
       selectedTaggingTrackIds,
-      cachedOfflineTrackIds,
       playlists,
       isAiProcessing,
       aiStatusMessage,
@@ -383,7 +383,6 @@ export function LibraryView() {
     isPlaying: s.isPlaying,
     searchQuery: s.searchQuery,
     selectedTaggingTrackIds: s.selectedTaggingTrackIds,
-    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
     playlists: s.playlists,
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
@@ -393,7 +392,7 @@ export function LibraryView() {
 
   const viewMode = libraryViewState.viewMode;
   const sortBy = libraryViewState.sortBy;
-  const activeShelf = libraryViewState.activeShelf;
+  const activeShelf = libraryViewState.activeShelf === 'offline' ? 'all' : libraryViewState.activeShelf;
 
   const setViewMode = (mode: 'list' | 'grid') => actions.setLibraryViewState({ viewMode: mode });
   const setSortBy = (sort: 'title' | 'artist' | 'bpm' | 'energy' | 'duration') => actions.setLibraryViewState({ sortBy: sort });
@@ -456,7 +455,6 @@ export function LibraryView() {
       ) {
         return false;
       }
-      if (activeShelf === 'offline' && !cachedOfflineTrackIds.includes(t.id)) return false;
       if (activeShelf === 'unsaved' && !t.tagsDirty) return false;
 
       // Search Query Matching
@@ -478,7 +476,7 @@ export function LibraryView() {
       if (sortBy === 'duration') return b.duration - a.duration;
       return 0;
     });
-  }, [tracks, deferredSearch, activeShelf, cachedOfflineTrackIds, sortBy, isUnfiltered]);
+  }, [tracks, deferredSearch, activeShelf, sortBy, isUnfiltered]);
 
   // List Virtualizer Hook (renders only 10-15 visible nodes in viewport with overscan 10)
   const listParentRef = useRef<HTMLDivElement>(null);
@@ -652,12 +650,6 @@ export function LibraryView() {
     const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
     selected.forEach((t) => actions.addToQueue(t));
     notify.success(`Added ${selected.length} tracks to queue`);
-  };
-
-  const handleBulkCacheOffline = () => {
-    const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
-    selected.forEach((t) => actions.cacheTrackOffline(t.id));
-    notify.success(`Caching ${selected.length} tracks for offline playback`);
   };
 
   const handleOpenFolderSelect = async () => {
@@ -917,19 +909,6 @@ export function LibraryView() {
         </button>
 
         <button
-          onClick={() => setActiveShelf('offline')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
-            activeShelf === 'offline'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
-          }`}
-        >
-          <Download className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Offline Vault</span>
-          <span className="text-2xs opacity-75 font-mono">({cachedOfflineTrackIds.length})</span>
-        </button>
-
-        <button
           onClick={() => setActiveShelf('unsaved')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all ${
             activeShelf === 'unsaved'
@@ -946,26 +925,23 @@ export function LibraryView() {
       </div>
 
       {/* Floating Batch Action Dock */}
+      {typeof document !== 'undefined' && document.getElementById('app-shell') && createPortal(
       <BatchSelectionDock
+        placement="top"
+        confirmDelete={false}
         selectedCount={selectedTaggingTrackIds.length}
         totalCount={sortedTracks.length}
         isAllSelected={sortedTracks.length > 0 && selectedTaggingTrackIds.length === sortedTracks.length}
         onToggleSelectAll={handleSelectAll}
         onAddToPlaylist={() => actions.openAddToPlaylistModal(selectedTaggingTrackIds)}
         onEnqueue={handleBulkAddToQueue}
-        onSaveOffline={handleBulkCacheOffline}
         onDelete={() => setShowBatchDeleteConfirm(true)}
         onTag={() => actions.setActiveTab('tagging')}
         onClearSelection={() => actions.setSelectedTaggingTracks([])}
-        customActions={[
-          {
-            label: `Play (${selectedTaggingTrackIds.length})`,
-            icon: <Play className="h-3.5 w-3.5 fill-current" />,
-            onClick: handleBulkPlay,
-            variant: 'primary',
-          },
-        ]}
-      />
+        onPlay={handleBulkPlay}
+      />,
+      document.getElementById('app-shell')!
+      )}
 
       {/* Skeletons on Loading / Hydration or Transition Pending */}
       {(isTransitionPending || !isStorageLoaded || (tracks.length === 0 && isAiProcessing)) && (
@@ -1171,12 +1147,14 @@ export function LibraryView() {
 
                     {/* Title & Artist with Lazy Cover Art */}
                     <div className="flex-1 min-w-0 flex items-center gap-3 pl-2">
-                      <img
+                      <ArtworkImage
                         src={track.coverArt}
+                        coverKey={track.coverKey}
                         alt={track.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-10 w-10 shrink-0 rounded-lg object-cover border border-slate-800 shadow"
+                        width={40}
+                        height={40}
+                        containerClassName="rounded-lg border border-slate-800 shadow"
+                        className="rounded-lg"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">

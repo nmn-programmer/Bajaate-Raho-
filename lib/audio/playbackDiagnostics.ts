@@ -3,7 +3,6 @@
 // MIME type mismatches, and network failures with instant 1-click repair actions.
 
 import { Track } from '@/types/audio';
-import { detectAudioContainerAndMime } from './mediaInspector';
 
 export interface PlaybackLogEntry {
   id: string;
@@ -170,29 +169,24 @@ class PlaybackDiagnosticsManager {
     const currentSrc = audioEl.src || track?.url || '';
 
     let diagnosis = errMeta.explanation;
-    let recommendation = 'Click "Auto-Fix (Transcode)" in Settings or Media Inspector to convert to 100% playable 320kbps MP3.';
-    let canAutoFix = true;
-
-    // Deep analysis based on track format and src
+    let recommendation = 'Check the source file and playback engine. Try Audio Repair where available; recovery is not guaranteed.';
+    const canAutoFix = Boolean(track && track.source !== 'youtube');
     const fmt = (track?.format as string)?.toLowerCase() || '';
-    if (fmt === 'm4a' || fmt === 'alac' || currentSrc.includes('.m4a')) {
-      diagnosis = 'Apple ALAC (Apple Lossless) or non-AAC M4A container detected. Chromium and WebKit do not support ALAC natively in <audio> elements.';
-      recommendation = 'Transcode ALAC to standard 320kbps MP3 using the built-in FFmpeg transcode engine.';
-    } else if (fmt === 'aiff' || fmt === 'aif') {
-      diagnosis = 'AIFF audio format is unsupported by Chromium browsers without transcoding.';
-      recommendation = 'Transcode AIFF to PCM WAV or MP3 via built-in Transcode API.';
-    } else if (fmt === 'wma') {
-      diagnosis = 'Windows Media Audio (WMA) proprietary codec is unsupported in web browsers.';
-      recommendation = 'Convert to MP3 via server-side FFmpeg transcoder.';
-    } else if (currentSrc.startsWith('http://') && typeof window !== 'undefined' && window.location.protocol === 'https:') {
-      diagnosis = 'Mixed Content Blocked: Browser refused to load insecure HTTP audio on HTTPS origin.';
-      recommendation = 'Stream audio through the server-side stream proxy (/api/stream?url=...).';
+    if (fmt === 'm4a' || /\.m4a(?:[?#]|$)/i.test(currentSrc)) {
+      diagnosis += ' M4A is a container and can hold AAC, ALAC, or other audio. The extension alone does not identify the codec.';
+    } else if (fmt === 'alac' || fmt === 'aiff' || fmt === 'aif' || fmt === 'wma') {
+      diagnosis += ' Browser support for this format varies; native desktop playback uses different codecs.';
+    }
+    if (currentSrc.startsWith('http://') && typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      diagnosis += ' An insecure HTTP source on an HTTPS page may be blocked as mixed content.';
+      recommendation = 'Use an HTTPS audio source or check the source connection.';
     } else if (errorCode === 2) {
-      diagnosis = 'Network / CORS Error: The remote server refused connection or did not send CORS headers.';
-      recommendation = 'Use Server Stream Proxy (/api/stream?url=...) to bypass CORS restrictions.';
-    } else if (errorCode === 3) {
-      diagnosis = 'Decoder Error: The audio bitstream has corrupted frame headers or a non-standard bit depth (e.g. 32-bit float WAV).';
-      recommendation = 'Re-encode headers and PCM samples into standardized 16-bit 44.1kHz audio.';
+      recommendation = 'Check the connection, source URL, permissions, and server response. This error alone does not identify a CORS failure.';
+    } else if (errorCode === 1) {
+      recommendation = 'Retry playback if the interruption was unexpected.';
+    }
+    if (track?.filePath) {
+      recommendation += ' For a linked desktop file, Convert to FLAC creates a separate file, keeps the original, and uses additional disk space.';
     }
 
     this.log({
@@ -207,7 +201,7 @@ class PlaybackDiagnosticsManager {
       browserErrorName: errMeta.name,
       browserErrorMessage: errorMsg || errMeta.explanation,
       message: `Playback failed for "${title}": ${errMeta.name}`,
-      technicalDetails: `Code: ${errorCode || 'N/A'} (${errMeta.name})\nSource URL: ${currentSrc}\nBrowser Message: ${errorMsg || 'None provided'}\n${extraContext ? `Context: ${extraContext}` : ''}`,
+      technicalDetails: `Diagnosis: ${diagnosis}\nCode: ${errorCode || 'N/A'} (${errMeta.name})\nSource URL: ${currentSrc}\nBrowser Message: ${errorMsg || 'None provided'}\n${extraContext ? `Context: ${extraContext}` : ''}`,
       recommendedAction: recommendation,
       canAutoFix,
     });

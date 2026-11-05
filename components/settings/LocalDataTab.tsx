@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioStorage } from '@/lib/storage/indexedDb';
+import { coverLruManager } from '@/lib/audio/covers';
 import { notify } from '@/lib/toast';
 import { Button, IconButton, Dialog } from '@/components/ui';
 import { DuplicateManagerSection } from './DuplicateManagerSection';
@@ -58,9 +59,10 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
   const handleClearCoverCache = async () => {
     setIsPurgingCovers(true);
     try {
-      await audioStorage.clearCovers();
+      const result = await audioStorage.clearCovers();
+      coverLruManager.revokeKeys(result.coverKeys);
       onRefreshStorage();
-      notify.success('Cover Cache Cleared', 'Generated album cover thumbnails refreshed.');
+      notify.success('Unused Thumbnails Cleared', `Removed ${result.removed} cached images. Artwork used by your library was preserved.`);
     } catch (err: any) {
       notify.error('Clear Failed', err.message || 'Could not clear cover cache');
     } finally {
@@ -176,9 +178,9 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
 
           <div className="rounded-xl bg-slate-950/70 p-4 border border-slate-800/80 flex flex-col justify-between space-y-3">
             <div>
-              <h4 className="text-xs font-bold text-white">Clear Album Art Thumbnails</h4>
+              <h4 className="text-xs font-bold text-white">Clear Unused Album Art Thumbnails</h4>
               <p className="text-2xs text-slate-400 mt-1 leading-relaxed">
-                Clears generated WebP cover art thumbnails. Thumbnails will re-generate cleanly on demand.
+                Removes unused cached thumbnails while preserving artwork referenced by your library.
               </p>
             </div>
             <Button
@@ -189,7 +191,7 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
               leftIcon={<RefreshCw className="h-3.5 w-3.5 text-amber-400" />}
               className="w-full justify-center"
             >
-              Refresh Cover Thumbnails
+              Clear Unused Thumbnails
             </Button>
           </div>
         </div>
@@ -214,6 +216,16 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
       {/* 3. Library Backup & Restore */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <BackupRestoreSection />
+      </div>
+
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-white">Duplicate Manager</h3>
+          <p className="text-xs text-slate-400">Review library matches or scan a desktop music folder for identical files.</p>
+        </div>
+        <Button variant="soft" size="sm" onClick={() => setShowDuplicateModal(true)} leftIcon={<Copy className="h-4 w-4" />}>
+          Find duplicates
+        </Button>
       </div>
 
       {/* Duplicate Manager Modal */}

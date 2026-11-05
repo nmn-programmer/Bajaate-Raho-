@@ -460,20 +460,16 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       // Update Track in Store and IndexedDB
       await actions.updateTrack(track.id, updates);
 
-      // Attempt native physical write via desktop bridge if in desktop app
-      if (track.filePath) {
+      if (track.filePath || track.source === 'local_dir') {
         try {
-          await desktopBridge.writeTrackTags(track.filePath, {
-            title: updates.title,
-            artist: updates.artist,
-            album: updates.album,
-            year: updates.year,
-            genre: updates.genre,
-            coverArtUrl: updates.coverArt,
-            lrcLyrics: updates.lrcLyrics,
-          });
-        } catch (e) {
-          console.warn('Native tag file update skipped:', e);
+          const saved = await desktopBridge.writeTagsToDisk(track, updates);
+          if (saved.success) {
+            actions.markTrackTagsSaved(track.id);
+          } else {
+            notify.error('Library saved; file write failed', saved.error || 'File changes remain unsaved.');
+          }
+        } catch (error: any) {
+          notify.error('Library saved; file write failed', error?.message || 'File changes remain unsaved.');
         }
       }
 

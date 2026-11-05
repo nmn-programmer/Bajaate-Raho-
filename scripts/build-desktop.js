@@ -9,10 +9,19 @@ console.log('\n======================================================');
 console.log(' [Bajaate Raho] Multi-Target Desktop Bundler');
 console.log('======================================================\n');
 
-// 1. Run Tauri build with configured targets (AppImage, Deb, NSIS)
+// Select the native Fedora package without changing the defaults on other platforms.
+let isFedora = false;
+if (process.platform === 'linux') {
+  try {
+    const osRelease = fs.readFileSync('/etc/os-release', 'utf8');
+    isFedora = /^ID=fedora$/m.test(osRelease) || /^ID_LIKE=.*\bfedora\b/m.test(osRelease);
+  } catch { /* Keep Tauri's platform defaults. */ }
+}
+
+// 1. Run Tauri build with distribution-appropriate targets.
 try {
   console.log('[Desktop Build] Initiating Tauri release build...');
-  execSync('npx tauri build', {
+  execSync(isFedora ? 'npx tauri build --bundles rpm' : 'npx tauri build', {
     cwd: rootDir,
     stdio: 'inherit',
     shell: true,
@@ -42,11 +51,9 @@ if (process.platform === 'linux') {
   console.log('\n[Desktop Build] Linux build detected.');
   if (isCachyOrArch) {
     console.log('[Desktop Build] CachyOS / Arch Linux environment detected!');
-  } else {
-    console.log('[Desktop Build] Generating CachyOS / Arch pacman package alongside AppImage & Deb...');
   }
 
-  try {
+  if (isCachyOrArch) try {
     execSync('node scripts/build-cachyos-package.js', {
       cwd: rootDir,
       stdio: 'inherit',
@@ -61,6 +68,7 @@ console.log('\n======================================================');
 console.log(' [Desktop Build] Multi-Target Packaging Finished!');
 console.log(' Check `src-tauri/target/release/bundle/` for:');
 console.log('   - cachyos/  (.pkg.tar.zst for CachyOS & Arch pacman)');
-console.log('   - appimage/ (.AppImage universal portable Linux binary)');
+console.log('   - rpm/      (.rpm for Fedora and other RPM distributions)');
+console.log('   - appimage/ (.AppImage, when explicitly requested)');
 console.log('   - deb/      (.deb for Debian & Ubuntu)');
 console.log('======================================================\n');

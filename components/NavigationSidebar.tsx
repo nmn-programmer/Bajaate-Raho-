@@ -47,7 +47,6 @@ export function NavigationSidebar() {
       case 'playlists': return playlistsCount;
       case 'tagging': return dirtyTagsCount || undefined;
       case 'drives': return remoteDrivesCount || undefined;
-      case 'offline': return offlineCount || undefined;
       default: return undefined;
     }
   };
