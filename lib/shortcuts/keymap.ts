@@ -73,7 +73,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'open_equalizer', description: 'Open 10-Band Equalizer', category: 'Navigation', defaultCombo: 'G', allowCustom: true },
   { id: 'save_metadata', description: 'Save metadata changes in the editor', category: 'Editing', defaultCombo: 'Alt+S', allowCustom: true, tauriOnly: true },
   { id: 'open_shortcuts', description: 'Open Keyboard Shortcuts & Keybind Studio', category: 'Navigation', defaultCombo: '?', allowCustom: false },
-  { id: 'tab_1', description: 'Navigate to Home & For You', category: 'Navigation', defaultCombo: '1', allowCustom: true },
+  { id: 'tab_1', description: 'Navigate to Home', category: 'Navigation', defaultCombo: '1', allowCustom: true },
   { id: 'tab_2', description: 'Navigate to Audio Library', category: 'Navigation', defaultCombo: '2', allowCustom: true },
   { id: 'tab_3', description: 'Navigate to Artists Catalog', category: 'Navigation', defaultCombo: '3', allowCustom: true },
   { id: 'tab_4', description: 'Navigate to Playlists', category: 'Navigation', defaultCombo: '4', allowCustom: true },

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use rodio::Source;
 
-use crate::native_decoder::{open_decoder, DecoderTelemetry, InstrumentedDecoder};
+use crate::native_decoder::{DecoderTelemetry, InstrumentedDecoder};
 
 pub const EQ_FREQUENCIES: [f32; 10] = [
     32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,

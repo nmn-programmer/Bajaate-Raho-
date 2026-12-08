@@ -8,8 +8,16 @@ use std::time::Duration;
 use rodio::{Decoder, Source};
 
 pub fn open_decoder(file: File) -> Result<Decoder<BufReader<File>>, String> {
+    open_decoder_with_capacity(file, 8 * 1024)
+}
+
+pub fn open_decoder_with_capacity(
+    file: File,
+    buffer_capacity: usize,
+) -> Result<Decoder<BufReader<File>>, String> {
     // A malformed file must not terminate the native audio command thread.
-    std::panic::catch_unwind(|| Decoder::try_from(file))
+    let reader = BufReader::with_capacity(buffer_capacity.max(8 * 1024), file);
+    std::panic::catch_unwind(|| Decoder::try_from(reader))
         .map_err(|_| "Audio decoder failed while opening this file; try a separate converted copy".to_string())?
         .map_err(|error| error.to_string())
 }
@@ -89,7 +97,15 @@ pub fn open_instrumented_decoder(
     file: File,
     telemetry: Arc<DecoderTelemetry>,
 ) -> Result<InstrumentedDecoder, String> {
-    let inner = open_decoder(file)?;
+    open_instrumented_decoder_with_capacity(file, telemetry, 8 * 1024)
+}
+
+pub fn open_instrumented_decoder_with_capacity(
+    file: File,
+    telemetry: Arc<DecoderTelemetry>,
+    buffer_capacity: usize,
+) -> Result<InstrumentedDecoder, String> {
+    let inner = open_decoder_with_capacity(file, buffer_capacity)?;
     Ok(InstrumentedDecoder { inner, telemetry })
 }
 

@@ -39,7 +39,7 @@ impl FolderWatcherState {
         }
     }
 
-    pub fn ensure_started(&self, app: tauri::AppHandle) -> Result<Sender<WatcherMsg>, String> {
+    fn ensure_started(&self, app: tauri::AppHandle) -> Result<Sender<WatcherMsg>, String> {
         let mut guard = self
             .tx
             .lock()

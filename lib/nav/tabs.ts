@@ -54,7 +54,7 @@ export interface TabItem {
 export const TABS: readonly TabItem[] = [
   {
     id: 'home',
-    label: 'Home & For You',
+    label: 'Home',
     icon: Home,
     shortcut: '1',
     showOnMobile: true,

@@ -11,7 +11,6 @@ import {
   Mic2,
   Gauge,
   Activity,
-  Zap,
 } from 'lucide-react';
 
 interface AudioEngineTabProps {
@@ -93,59 +92,7 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
         </div>
       </div>
 
-      {/* 2. Streaming & Transcoding Audio Quality */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
-            <Zap className="h-4.5 w-4.5" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-white">Audio Quality & Pre-Buffering</h3>
-            <p className="text-xs text-slate-400">Configure playback bitrate and memory cache budget</p>
-          </div>
-        </div>
-
-        <div className="space-y-3 pt-1">
-          <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-2">Default Streaming Bitrate</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: 'lossless', label: 'Lossless', sub: 'FLAC / WAV source' },
-                { id: 'high_320', label: 'High (320k)', sub: 'Crystal clear MP3' },
-                { id: 'standard_256', label: 'Standard (256k)', sub: 'Balanced AAC' },
-                { id: 'eco_128', label: 'Data Saver', sub: 'Low bandwidth 128k' },
-              ].map((q) => {
-                const isSelected = (audioSettings.preBufferSeconds === 10 && q.id === 'lossless') ||
-                  (audioSettings.preBufferSeconds === 5 && q.id === 'high_320') ||
-                  (audioSettings.preBufferSeconds === 3 && q.id === 'standard_256') ||
-                  (audioSettings.preBufferSeconds === 1 && q.id === 'eco_128') ||
-                  (q.id === 'high_320' && !audioSettings.preBufferSeconds);
-
-                return (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => {
-                      const bufferSecs = q.id === 'lossless' ? 10 : q.id === 'high_320' ? 5 : q.id === 'standard_256' ? 3 : 1;
-                      actions.setAudioSettings({ preBufferSeconds: bufferSecs });
-                    }}
-                    className={`focus-ring hit-44 flex flex-col items-center justify-center rounded-xl p-2.5 text-center border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-sm'
-                        : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className="text-xs font-bold">{q.label}</span>
-                    <span className="text-2xs text-slate-400 mt-0.5">{q.sub}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. 10-Band Graphic Equalizer */}
+      {/* 2. 10-Band Graphic Equalizer */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

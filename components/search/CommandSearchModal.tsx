@@ -32,6 +32,7 @@ import {
   LayoutGrid,
   Eye,
   Volume2,
+  Copy,
 } from 'lucide-react';
 
 interface CommandSearchModalProps {
@@ -336,6 +337,14 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       icon: Sliders,
       description: 'Search, inspect, and customize all desktop keyboard shortcuts',
     },
+    {
+      type: 'dsp',
+      id: 'cmd-duplicate-manager',
+      label: 'Library: Find Duplicate Songs',
+      action: () => window.dispatchEvent(new CustomEvent('open-duplicate-manager')),
+      icon: Copy,
+      description: 'Open the duplicates manager to review groups, scan identical local files, and restore archived copies',
+    },
   ], [actions]);
 
   // Static AI Quick Actions
@@ -359,16 +368,6 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       },
       icon: Sparkles,
       description: `Curate a playlist matching the sonic atmosphere of "${currentTrack?.title || 'active track'}"`,
-    },
-    {
-      type: 'ai',
-      id: 'ai-scan-duplicates',
-      label: 'AI: Scan For Duplicate Songs',
-      action: () => {
-        actions.setActiveTab('settings');
-      },
-      icon: Sparkles,
-      description: 'Run multi-source acoustic deduplication across library',
     },
   ], [actions, currentTrack]);
 

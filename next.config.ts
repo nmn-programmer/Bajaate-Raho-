@@ -4,6 +4,7 @@ const isTauriExport = process.env.NEXT_EXPORT === 'true';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  outputFileTracingRoot: process.cwd(),
   devIndicators: false,
   allowedDevOrigins: [
     'localhost:3000',

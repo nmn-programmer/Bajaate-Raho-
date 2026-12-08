@@ -154,6 +154,15 @@ export const settingsActions = {
       ...globalState.audioSettings,
       ...partial,
     };
+    if (partial.smartPreBufferEnabled !== undefined) {
+      nextSettings.smartPreBufferEnabled = Boolean(partial.smartPreBufferEnabled);
+    }
+    if (partial.smartPreBufferSeconds !== undefined) {
+      const requestedSeconds = Number(partial.smartPreBufferSeconds);
+      nextSettings.smartPreBufferSeconds = Number.isFinite(requestedSeconds)
+        ? Math.round(Math.max(3, Math.min(60, requestedSeconds)))
+        : 10;
+    }
     if (partial.volumeNormalization !== undefined || partial.targetLUFS !== undefined) {
       audioEngine.setVolumeNormalization(nextSettings.volumeNormalization, nextSettings.targetLUFS);
     }
@@ -182,7 +191,17 @@ export const settingsActions = {
     }
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
-    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
+    if (
+      partial.volumeNormalization !== undefined ||
+      partial.targetLUFS !== undefined ||
+      partial.karaokeVocalSuppressor !== undefined ||
+      partial.equalizerEnabled !== undefined ||
+      partial.equalizerGains !== undefined ||
+      partial.bassBoostDb !== undefined ||
+      partial.playbackSpeed !== undefined
+    ) {
+      nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
+    }
   },
 
   async setAudioOutputDevice(deviceId: string) {

@@ -649,6 +649,12 @@ export const playbackActions = {
       let effectiveAudioSettings = savedAudioSettings
         ? { ...DEFAULT_AUDIO_SETTINGS, ...savedAudioSettings }
         : { ...DEFAULT_AUDIO_SETTINGS };
+      effectiveAudioSettings.smartPreBufferEnabled =
+        effectiveAudioSettings.smartPreBufferEnabled !== false;
+      const requestedPreBufferSeconds = Number(effectiveAudioSettings.smartPreBufferSeconds);
+      effectiveAudioSettings.smartPreBufferSeconds = Number.isFinite(requestedPreBufferSeconds)
+        ? Math.round(Math.max(3, Math.min(60, requestedPreBufferSeconds)))
+        : DEFAULT_AUDIO_SETTINGS.smartPreBufferSeconds;
 
       if (typeof window !== 'undefined') {
         try {
@@ -1125,7 +1131,11 @@ export const playbackActions = {
       const nativeStarted = await nativeAudioBridge.play(
         track.filePath,
         initialSeekTime,
-        globalState.isMuted ? 0 : globalState.volume
+        globalState.isMuted ? 0 : globalState.volume,
+        {
+          smartPreBufferEnabled: globalState.audioSettings.smartPreBufferEnabled,
+          smartPreBufferSeconds: globalState.audioSettings.smartPreBufferSeconds,
+        }
       );
 
       if (playSessionId !== currentPlaySessionId) return;

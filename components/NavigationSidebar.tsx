@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
-import { getArtistsAggregate } from '@/lib/store/libraryIndex';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
 import { IconButton } from '@/components/ui';
 import { TABS, TabItem } from '@/lib/nav/tabs';
@@ -24,11 +23,9 @@ const preloadTabChunk = (tab: PlayerState['activeTab']) => {
 
 export function NavigationSidebar() {
   const [
-    { tracks, playlistsCount, remoteDrivesCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
+    { remoteDrivesCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
     actions,
   ] = usePlayerStore((s) => ({
-    tracks: s.tracks,
-    playlistsCount: s.playlists.length,
     remoteDrivesCount: s.remoteDrives.length,
     activeTab: s.activeTab,
     isLeftSidebarCollapsed: s.isLeftSidebarCollapsed,
@@ -37,26 +34,9 @@ export function NavigationSidebar() {
 
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
 
-  const trackCount = tracks.length;
-  const artistsCount = useMemo(() => getArtistsAggregate(tracks).length, [tracks]);
-  const dirtyTagsCount = useMemo(() => {
-    let count = 0;
-    for (let i = 0; i < tracks.length; i++) {
-      if (tracks[i].tagsDirty) count++;
-    }
-    return count;
-  }, [tracks]);
-
   const { discoverItems, systemItems } = useMemo(() => {
     const getBadgeForTab = (id: PlayerState['activeTab']) => {
-      switch (id) {
-        case 'library': return trackCount;
-        case 'artists': return artistsCount;
-        case 'playlists': return playlistsCount;
-        case 'tagging': return dirtyTagsCount || undefined;
-        case 'drives': return remoteDrivesCount || undefined;
-        default: return undefined;
-      }
+      return id === 'drives' ? remoteDrivesCount || undefined : undefined;
     };
     return {
       discoverItems: TABS.filter((t) => t.category === 'discover').map((t) => ({
@@ -68,7 +48,7 @@ export function NavigationSidebar() {
         badge: getBadgeForTab(t.id),
       })),
     };
-  }, [trackCount, artistsCount, playlistsCount, dirtyTagsCount, remoteDrivesCount]);
+  }, [remoteDrivesCount]);
 
   const isCollapsed = isLeftSidebarCollapsed;
 

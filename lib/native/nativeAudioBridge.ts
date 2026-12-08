@@ -86,6 +86,8 @@ let nativeVisualizerConsumerCount = 0;
 export interface NativePlayOptions {
   crossfadeSecs?: number;
   measuredLufs?: number;
+  smartPreBufferEnabled?: boolean;
+  smartPreBufferSeconds?: number;
 }
 
 export const nativeAudioBridge = {
@@ -114,6 +116,8 @@ export const nativeAudioBridge = {
         volume,
         crossfadeSecs: options?.crossfadeSecs ?? null,
         measuredLufs: options?.measuredLufs ?? null,
+        smartPreBufferEnabled: options?.smartPreBufferEnabled ?? true,
+        smartPreBufferSeconds: options?.smartPreBufferSeconds ?? 10,
       });
       return true;
     } catch (err) {
@@ -122,13 +126,19 @@ export const nativeAudioBridge = {
     }
   },
 
-  async preloadNext(filePath: string, measuredLufs?: number): Promise<void> {
+  async preloadNext(
+    filePath: string,
+    measuredLufs?: number,
+    options?: Pick<NativePlayOptions, 'smartPreBufferEnabled' | 'smartPreBufferSeconds'>
+  ): Promise<void> {
     if (!isTauri() || !filePath) return;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('native_audio_preload_next', {
         filePath,
         measuredLufs: measuredLufs ?? null,
+        smartPreBufferEnabled: options?.smartPreBufferEnabled ?? true,
+        smartPreBufferSeconds: options?.smartPreBufferSeconds ?? 10,
       });
     } catch (err) {
       console.warn('[NativeAudio] preloadNext error:', err);

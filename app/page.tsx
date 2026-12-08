@@ -123,6 +123,10 @@ const ManualMetadataModal = dynamic(
   () => import('@/components/modals/ManualMetadataModal').then((m) => m.ManualMetadataModal),
   { ssr: false }
 );
+const DuplicateManagerModal = dynamic(
+  () => import('@/components/modals/DuplicateManagerModal').then((m) => m.DuplicateManagerModal),
+  { ssr: false }
+);
 
 function useWorkspaceInitialization(activeTab: string) {
   useEffect(() => {
@@ -175,6 +179,7 @@ export default function HomePage() {
   // Preserve center workspace scroll across OLED Background Mode unmounts
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
+  const [isDuplicateManagerOpen, setIsDuplicateManagerOpen] = useState(false);
 
   const savedScrollTopRef = useRef(0);
   const wasBackgroundModeRef = useRef(false);
@@ -332,6 +337,9 @@ export default function HomePage() {
       setIsShortcutsOpen(true);
       setHasOpenedShortcuts(true);
     };
+    const handleOpenDuplicateManagerEvent = () => {
+      setIsDuplicateManagerOpen(true);
+    };
 
     let resolvedMap = getResolvedKeymap();
     const syncKeymap = () => {
@@ -340,6 +348,7 @@ export default function HomePage() {
 
     window.addEventListener('open-command-search', handleOpenSearchEvent);
     window.addEventListener('open-keyboard-shortcuts', handleOpenShortcutsEvent);
+    window.addEventListener('open-duplicate-manager', handleOpenDuplicateManagerEvent);
     window.addEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
 
     const isTextEditingTarget = (el: HTMLElement | null): boolean => {
@@ -585,6 +594,7 @@ export default function HomePage() {
     return () => {
       window.removeEventListener('open-command-search', handleOpenSearchEvent);
       window.removeEventListener('open-keyboard-shortcuts', handleOpenShortcutsEvent);
+      window.removeEventListener('open-duplicate-manager', handleOpenDuplicateManagerEvent);
       window.removeEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
@@ -742,6 +752,12 @@ export default function HomePage() {
       {hasOpenedMediaHealth && <MediaHealthModal />}
       {hasOpenedOutputModal && <AudioOutputModal />}
       {hasOpenedMetadataEditor && <ManualMetadataModal />}
+      {isDuplicateManagerOpen && (
+        <DuplicateManagerModal
+          isOpen={isDuplicateManagerOpen}
+          onClose={() => setIsDuplicateManagerOpen(false)}
+        />
+      )}
 
       {/* Desktop PiP Mini-Dock */}
       <CompactMiniDock />

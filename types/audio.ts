@@ -222,7 +222,8 @@ export interface AudioEngineSettings {
   volumeNormalization: boolean;
   targetLUFS: number; // default -14
   gaplessPlayback: boolean;
-  preBufferSeconds: number; // default 5
+  smartPreBufferEnabled: boolean;
+  smartPreBufferSeconds: number; // local native read-ahead duration, 3-60 seconds
   karaokeVocalSuppressor: boolean;
   equalizerEnabled: boolean;
   equalizerPreset: string;

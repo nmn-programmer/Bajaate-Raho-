@@ -20,7 +20,7 @@ import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
 import { globalState } from '@/lib/store/core';
 import { reconcileDuplicateArchive, type NativeDuplicateArchiveResult } from '@/lib/audio/reconcileDuplicateArchive';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { Button, Select, SegmentedControl, Dialog } from '@/components/ui';
+import { Button, Select, Dialog, SearchInput } from '@/components/ui';
 import {
   Copy,
   Trash2,
@@ -43,6 +43,7 @@ import {
   FolderDown,
   ExternalLink,
   Undo2,
+  Search,
 } from 'lucide-react';
 
 interface DuplicateManagerSectionProps {
@@ -104,6 +105,7 @@ export function DuplicateManagerSection({
   // Filter & Sort
   const [filterType, setFilterType] = useState<'all' | 'same_duration' | 'different_format'>('all');
   const [sortBy, setSortBy] = useState<'space' | 'copies' | 'name'>('space');
+  const [clusterSearchQuery, setClusterSearchQuery] = useState('');
 
   // Confirmation modal state
   const [confirmModalPlan, setConfirmModalPlan] = useState<CleanupPlan | null>(null);
@@ -168,6 +170,18 @@ export function DuplicateManagerSection({
   const visibleClusters = useMemo(() => {
     let list = rawClusters.filter((c) => !ignoredClusterIds.has(getClusterId(c)));
 
+    const query = clusterSearchQuery.trim().toLocaleLowerCase();
+    if (query) {
+      list = list.filter((cluster) => {
+        const names = cluster.trackIds
+          .map((id) => trackMap.get(id))
+          .filter(Boolean)
+          .flatMap((track) => [track!.title, track!.artist, track!.album, track!.filePath || '']);
+        return [cluster.groupName, cluster.canonicalTitle, ...names]
+          .some((value) => value?.toLocaleLowerCase().includes(query));
+      });
+    }
+
     if (filterType === 'same_duration') {
       list = list.filter((c) => {
         const clusterTracks = c.trackIds.map((id) => trackMap.get(id)).filter(Boolean) as Track[];
@@ -196,7 +210,7 @@ export function DuplicateManagerSection({
       const planB = planCleanup([b], keepOverrides, tracks, playlists);
       return planB.reclaimBytes - planA.reclaimBytes;
     });
-  }, [rawClusters, ignoredClusterIds, filterType, sortBy, keepOverrides, tracks, playlists, trackMap]);
+  }, [rawClusters, ignoredClusterIds, filterType, sortBy, keepOverrides, tracks, playlists, trackMap, clusterSearchQuery]);
 
   // Global Plan for all visible clusters
   const globalPlan = useMemo(() => {
@@ -338,14 +352,14 @@ export function DuplicateManagerSection({
   });
 
   return (
-    <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 sm:p-6 space-y-6">
+    <div className="min-w-0 space-y-4 overflow-x-hidden rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3 sm:space-y-5 sm:p-5">
       {/* Header Info & Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-        <div className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-col gap-3 border-b border-slate-800/80 pb-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-orange-500/20 text-orange-400 border border-orange-500/30 shrink-0">
             <Copy className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-base font-black text-white">Smart Audio Deduplication Studio</h3>
               <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-xs font-mono font-bold text-orange-400 border border-orange-500/30">
@@ -359,7 +373,7 @@ export function DuplicateManagerSection({
         </div>
 
         {/* Global Action & Undo */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           {canUndo && (
             <Button
               type="button"
@@ -380,39 +394,40 @@ export function DuplicateManagerSection({
             disabled={visibleClusters.length === 0 || globalPlan.removeIds.length === 0}
             onClick={() => setConfirmModalPlan(globalPlan)}
             leftIcon={<Sparkles className="h-4 w-4" />}
+            className="w-full justify-center whitespace-normal sm:w-auto"
           >
-            <span>Keep Recommended in All Groups</span>
+            <span>Keep Recommended in Visible Groups</span>
           </Button>
         </div>
       </div>
 
       {isTauri() && (
-        <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-4 space-y-3">
+        <div className="min-w-0 rounded-xl border border-slate-700 bg-slate-950/70 p-3 sm:p-4 space-y-3">
           <div>
             <h4 className="text-sm font-bold text-white">Scan identical files on disk</h4>
             <p className="text-xs text-slate-400">Only byte-identical files are moved to this folder’s duplicates archive. One copy is kept. Music files are not scanned until you start.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="Music folder to scan" value={activeLocalFolder?.id || ''} onChange={(event) => setSelectedFolderId(event.target.value)} className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <select aria-label="Music folder to scan" value={activeLocalFolder?.id || ''} onChange={(event) => setSelectedFolderId(event.target.value)} className="min-h-11 min-w-0 w-full truncate rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white sm:max-w-full">
               {!localFolders?.length && <option value="">No imported folder</option>}
               {localFolders?.map((folder) => <option key={folder.id} value={folder.id}>{folder.path || folder.name}</option>)}
             </select>
-            <Button type="button" variant="accent" size="sm" onClick={handleScanIdenticalFiles} disabled={!activeLocalFolder || isScanningFiles || storeState.isPlaying} isLoading={isScanningFiles}>
+            <Button type="button" variant="accent" size="sm" className="w-full justify-center sm:w-auto" onClick={handleScanIdenticalFiles} disabled={!activeLocalFolder || isScanningFiles || storeState.isPlaying} isLoading={isScanningFiles}>
               Scan &amp; move identical files
             </Button>
           </div>
           {storeState.isPlaying && <p className="text-xs text-amber-300">Pause playback before scanning so files are not moved while in use.</p>}
-          {scanMessages.length > 0 && <details className="text-xs text-slate-300"><summary>Scan details ({scanMessages.length})</summary><ul className="mt-2 max-h-40 overflow-auto space-y-1">{scanMessages.map((message, index) => <li key={`${index}:${message}`}>{message}</li>)}</ul></details>}
+          {scanMessages.length > 0 && <details className="text-xs text-slate-300"><summary>Scan details ({scanMessages.length})</summary><ul className="mt-2 max-h-40 overflow-auto space-y-1 break-all">{scanMessages.map((message, index) => <li key={`${index}:${message}`}>{message}</li>)}</ul></details>}
         </div>
       )}
 
       {/* View Switcher: Acoustic Clusters vs Device /duplicates Archive */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 p-1.5 rounded-xl border border-slate-800">
-        <div className="flex items-center gap-1.5 flex-wrap">
+      <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-1.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid min-w-0 grid-cols-1 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
           <button
             type="button"
             onClick={() => setMainView('clusters')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+            className={`min-h-10 px-3 py-2 text-left text-xs font-semibold rounded-lg transition-all sm:text-center ${
               mainView === 'clusters'
                 ? 'bg-orange-500 text-white shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -423,7 +438,7 @@ export function DuplicateManagerSection({
           <button
             type="button"
             onClick={() => setMainView('device_archive')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
+            className={`min-h-10 px-3 py-2 text-left text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 sm:text-center ${
               mainView === 'device_archive'
                 ? 'bg-orange-500 text-white shadow-sm'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -459,7 +474,7 @@ export function DuplicateManagerSection({
               Whenever songs are identified or rewritten, original files are never deleted—they are safely moved to your music directory&apos;s <code className="text-orange-300 font-mono">duplicates/</code> subfolder. You can restore any original file back into the root library folder with one click.
             </p>
             {activeLocalFolder && (
-              <p className="text-2xs text-slate-500 font-mono">
+              <p className="break-all text-2xs text-slate-500 font-mono">
                 Location: {activeLocalFolder.path || activeLocalFolder.name}/duplicates
               </p>
             )}
@@ -551,21 +566,34 @@ export function DuplicateManagerSection({
         </div>
       )}
 
+          {mainView === 'clusters' && (
+            <div className="min-w-0">
+              <SearchInput
+                value={clusterSearchQuery}
+                onChange={(event) => setClusterSearchQuery(event.target.value)}
+                onClear={() => setClusterSearchQuery('')}
+                placeholder="Search duplicate songs or artists..."
+                aria-label="Search duplicate groups by song, artist, album, or file path"
+              />
+            </div>
+          )}
+
       {/* Filter & Sort Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex min-w-0 flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1 mr-1">
             <Filter className="h-3.5 w-3.5" /> Filter:
           </span>
-          <SegmentedControl
+          <Select
             size="sm"
             aria-label="Filter duplicate clusters"
             value={filterType}
-            onChange={(val) => setFilterType(val)}
+            onChange={(event) => setFilterType(event.target.value as typeof filterType)}
+            className="w-full sm:w-auto"
             options={[
               { value: 'all', label: `All (${rawClusters.length})` },
               { value: 'same_duration', label: 'Same Duration' },
-              { value: 'different_format', label: 'Different Bitrate/Format' },
+              { value: 'different_format', label: 'Different format' },
             ]}
           />
 
@@ -582,7 +610,7 @@ export function DuplicateManagerSection({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
             <ArrowUpDown className="h-3.5 w-3.5" /> Sort:
           </span>
@@ -591,6 +619,7 @@ export function DuplicateManagerSection({
             aria-label="Sort duplicate clusters"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
+            className="min-w-0 flex-1 sm:flex-none"
             options={[
               { value: 'space', label: 'Most Reclaimable Space' },
               { value: 'copies', label: 'Most Duplicate Copies' },
@@ -603,16 +632,31 @@ export function DuplicateManagerSection({
       {/* Main List Area */}
       {visibleClusters.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-8 text-center space-y-3">
-          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
-          <h4 className="text-base font-bold text-white">Your Library is Clean!</h4>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            No redundant audio files detected. All tracks in your library have unique acoustic metadata and duration fingerprints.
-          </p>
+          {clusterSearchQuery.trim() || filterType !== 'all' || ignoredClusterIds.size > 0 ? (
+            <>
+              <Search className="mx-auto h-10 w-10 text-slate-500" />
+              <h4 className="text-base font-bold text-white">No duplicate groups match these filters</h4>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">Try a different search or reset the filters to see the remaining groups.</p>
+              <Button type="button" size="sm" variant="soft" onClick={() => {
+                setClusterSearchQuery('');
+                setFilterType('all');
+                if (ignoredClusterIds.size > 0) void handleResetIgnored();
+              }}>Reset filters</Button>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
+              <h4 className="text-base font-bold text-white">Your Library is Clean!</h4>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                No redundant audio files detected. All tracks in your library have unique acoustic metadata and duration fingerprints.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div
           ref={parentRef}
-          className="max-h-[620px] overflow-y-auto pr-1 space-y-4 rounded-xl"
+          className="max-h-[min(56dvh,620px)] overflow-y-auto overscroll-contain pr-1 space-y-4 rounded-xl sm:max-h-[620px]"
         >
           <div
             style={{
@@ -655,7 +699,7 @@ export function DuplicateManagerSection({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-orange-400">
+                          <span className="break-words text-xs font-bold text-orange-400">
                             Group #{virtualRow.index + 1}: {cluster.groupName || cluster.canonicalTitle}
                           </span>
                           <span className="text-2xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full font-mono font-semibold">

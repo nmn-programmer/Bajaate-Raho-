@@ -186,42 +186,43 @@ export function AudioSection({ remainingSleepSeconds }: AudioSectionProps) {
             />
           </SettingRow>
 
-          {/* Smart Pre-buffering */}
+          {/* Smart local playback read-ahead */}
           <SettingRow
             icon={<Activity className="h-4 w-4 text-emerald-400" />}
             title="Smart Pre-buffering"
-            description="Reduces latency during track transitions by pre-buffering upcoming audio data in the background."
+            description="Read ahead from local music files to help smooth brief storage delays during playback."
             control={
               <Switch
-                id="pref-gapless"
+                id="pref-smart-prebuffer"
                 aria-label="Smart Pre-buffering"
                 tone="emerald"
-                checked={audioSettings.gaplessPlayback}
+                checked={audioSettings.smartPreBufferEnabled}
                 onCheckedChange={(checked) =>
-                  actions.setAudioSettings({ gaplessPlayback: checked })
+                  actions.setAudioSettings({ smartPreBufferEnabled: checked })
                 }
               />
             }
           >
-            {audioSettings.gaplessPlayback && (
+            {audioSettings.smartPreBufferEnabled && (
               <div className="pt-2 border-t border-slate-800/60 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">Lookahead Buffer:</span>
+                  <span className="text-slate-400">Local file read-ahead:</span>
                   <span className="font-mono font-bold text-emerald-400">
-                    {audioSettings.preBufferSeconds || 5}s
+                    {audioSettings.smartPreBufferSeconds}s
                   </span>
                 </div>
                 <Slider
-                  aria-label="Lookahead Buffer Seconds"
+                  aria-label="Smart pre-buffer duration in seconds"
                   tone="emerald"
-                  min={2}
-                  max={15}
+                  min={3}
+                  max={60}
                   step={1}
-                  value={audioSettings.preBufferSeconds || 5}
+                  value={audioSettings.smartPreBufferSeconds}
                   onChange={(val) =>
-                    actions.setAudioSettings({ preBufferSeconds: Math.round(val) })
+                    actions.setAudioSettings({ smartPreBufferSeconds: Math.round(val) })
                   }
                 />
+                <p className="text-[11px] leading-relaxed text-slate-500">Applies to native local-file playback when a track starts. The read-ahead memory is capped automatically.</p>
               </div>
             )}
           </SettingRow>

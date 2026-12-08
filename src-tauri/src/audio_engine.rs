@@ -14,7 +14,9 @@ use crate::dsp_engine::{
     VisualizerFrame,
 };
 use crate::library_scanner::{read_audio_meta, resolve_audio_file_path};
-use crate::native_decoder::{open_instrumented_decoder, DecoderTelemetry, InstrumentedDecoder};
+use crate::native_decoder::{
+    open_instrumented_decoder_with_capacity, DecoderTelemetry, InstrumentedDecoder,
+};
 use crate::tag_writer::set_global_backup_before_write;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -94,16 +96,17 @@ pub enum AudioCommand {
         start_secs: f64,
         volume: f32,
         crossfade_secs: f32,
+        pre_buffer_secs: f32,
         measured_lufs: Option<f32>,
         reply: std::sync::mpsc::Sender<Result<(), String>>,
     },
     PreloadNext {
         file_path: String,
         measured_lufs: Option<f32>,
+        pre_buffer_secs: f32,
     },
     Pause,
     Resume,
-    TogglePause,
     Seek {
         pos_secs: f64,
     },
@@ -119,10 +122,35 @@ pub enum AudioCommand {
 
 struct PreloadedTrack {
     file_path: String,
+    pre_buffer_secs: f32,
     source: InstrumentedDecoder,
     telemetry: Arc<DecoderTelemetry>,
     duration_secs: Option<f64>,
     measured_lufs: Option<f32>,
+}
+
+const MAX_AUDIO_READ_AHEAD_BYTES: usize = 32 * 1024 * 1024;
+const FALLBACK_AUDIO_BITRATE_BYTES_PER_SECOND: f64 = 64.0 * 1024.0;
+
+fn audio_read_ahead_capacity(path: &Path, file: &File, seconds: f32) -> usize {
+    let seconds = if seconds.is_finite() && seconds > 0.0 {
+        seconds.clamp(3.0, 60.0) as f64
+    } else {
+        return 8 * 1024;
+    };
+    let file_size = file.metadata().ok().map(|metadata| metadata.len()).unwrap_or(0);
+    let duration = read_audio_meta(path)
+        .ok()
+        .and_then(|metadata| metadata.duration)
+        .map(|duration| duration as f64)
+        .filter(|duration| duration.is_finite() && *duration > 0.0);
+
+    let estimated_bytes = duration
+        .map(|duration| (file_size as f64 * seconds / duration).ceil() as usize)
+        .unwrap_or_else(|| (seconds * FALLBACK_AUDIO_BITRATE_BYTES_PER_SECOND).ceil() as usize);
+
+    let file_bound = (file_size as usize).clamp(8 * 1024, MAX_AUDIO_READ_AHEAD_BYTES);
+    estimated_bytes.clamp(8 * 1024, file_bound)
 }
 
 fn default_cpal_output_name(host: &rodio::cpal::Host) -> Option<String> {
@@ -346,6 +374,7 @@ impl NativeAudioPlayerState {
                 let mut preloaded: Option<PreloadedTrack> = None;
 
                 let mut current_file: Option<String> = None;
+                let mut current_pre_buffer_secs = 0.0f32;
                 let mut current_volume: f32 = 1.0;
                 let mut current_duration_secs: Option<f64> = None;
                 let mut current_telemetry: Option<Arc<DecoderTelemetry>> = None;
@@ -366,6 +395,7 @@ impl NativeAudioPlayerState {
                                                fade_in_ref: &mut Option<(Instant, Duration)>,
                                                cur_file: &Option<String>,
                                                cur_vol: f32,
+                                               pre_buffer_secs: f32,
                                                telemetry_ref: &mut Option<Arc<DecoderTelemetry>>,
                                                progress_ref: &mut Option<Arc<PlaybackProgressTracker>>,
                                                dur_ref: &mut Option<f64>,
@@ -405,8 +435,13 @@ impl NativeAudioPlayerState {
                             let path = Path::new(file_path);
                             if let Ok(file) = File::open(path) {
                                 let telemetry = Arc::new(DecoderTelemetry::new());
-                                if let Ok(decoder) =
-                                    open_instrumented_decoder(file, Arc::clone(&telemetry))
+                                let buffer_capacity =
+                                    audio_read_ahead_capacity(path, &file, pre_buffer_secs);
+                                if let Ok(decoder) = open_instrumented_decoder_with_capacity(
+                                    file,
+                                    Arc::clone(&telemetry),
+                                    buffer_capacity,
+                                )
                                 {
                                     if dur_ref.is_none() {
                                         *dur_ref = decoder.total_duration().map(|d| d.as_secs_f64());
@@ -462,6 +497,7 @@ impl NativeAudioPlayerState {
                                 start_secs,
                                 volume,
                                 crossfade_secs,
+                                pre_buffer_secs,
                                 measured_lufs,
                                 reply,
                             } => {
@@ -530,7 +566,11 @@ impl NativeAudioPlayerState {
                                     // Consume preloaded decoder when it matches file_path & starts from beginning
                                     let taken_preload = preloaded
                                         .take()
-                                        .filter(|p| p.file_path == file_path && start_secs <= 0.05);
+                                        .filter(|p| {
+                                            p.file_path == file_path
+                                                && start_secs <= 0.05
+                                                && (p.pre_buffer_secs - pre_buffer_secs).abs() < 0.5
+                                        });
 
                                     let (mut decoder, telemetry, probed_dur, track_lufs) =
                                         if let Some(pre) = taken_preload {
@@ -552,9 +592,12 @@ impl NativeAudioPlayerState {
                                                 }
                                             };
                                             let telemetry = Arc::new(DecoderTelemetry::new());
-                                            let source = match open_instrumented_decoder(
+                                            let buffer_capacity =
+                                                audio_read_ahead_capacity(path, &file, pre_buffer_secs);
+                                            let source = match open_instrumented_decoder_with_capacity(
                                                 file,
                                                 Arc::clone(&telemetry),
+                                                buffer_capacity,
                                             ) {
                                                 Ok(s) => s,
                                                 Err(e) => {
@@ -626,6 +669,7 @@ impl NativeAudioPlayerState {
 
                                     sink = Some(new_sink);
                                     current_file = Some(file_path.clone());
+                                    current_pre_buffer_secs = pre_buffer_secs;
                                     current_telemetry = Some(telemetry);
                                     current_progress = Some(prog);
                                     last_samples_seen = 0;
@@ -638,6 +682,7 @@ impl NativeAudioPlayerState {
                             AudioCommand::PreloadNext {
                                 file_path,
                                 measured_lufs,
+                                pre_buffer_secs,
                             } => {
                                 let path = Path::new(&file_path);
                                 if path.is_file() {
@@ -648,9 +693,15 @@ impl NativeAudioPlayerState {
                                     if !already_loaded {
                                         if let Ok(file) = File::open(path) {
                                             let telemetry = Arc::new(DecoderTelemetry::new());
-                                            if let Ok(source) = open_instrumented_decoder(
+                                            let buffer_capacity = audio_read_ahead_capacity(
+                                                path,
+                                                &file,
+                                                pre_buffer_secs,
+                                            );
+                                            if let Ok(source) = open_instrumented_decoder_with_capacity(
                                                 file,
                                                 Arc::clone(&telemetry),
+                                                buffer_capacity,
                                             ) {
                                                 let dur = source
                                                     .total_duration()
@@ -663,6 +714,7 @@ impl NativeAudioPlayerState {
                                                     });
                                                 preloaded = Some(PreloadedTrack {
                                                     file_path,
+                                                    pre_buffer_secs,
                                                     source,
                                                     telemetry,
                                                     duration_secs: dur,
@@ -691,6 +743,7 @@ impl NativeAudioPlayerState {
                                         &mut fade_in_state,
                                         &current_file,
                                         current_volume,
+                                        current_pre_buffer_secs,
                                         &mut current_telemetry,
                                         &mut current_progress,
                                         &mut current_duration_secs,
@@ -706,22 +759,6 @@ impl NativeAudioPlayerState {
                                 if let Some(ref s) = sink {
                                     s.play();
                                     last_progress_instant = Instant::now();
-                                }
-                            }
-                            AudioCommand::TogglePause => {
-                                if let Some(ref s) = sink {
-                                    if s.is_paused() {
-                                        if let Some((ref fs, _, _, _)) = fading_sink {
-                                            fs.play();
-                                        }
-                                        s.play();
-                                        last_progress_instant = Instant::now();
-                                    } else {
-                                        if let Some((ref fs, _, _, _)) = fading_sink {
-                                            fs.pause();
-                                        }
-                                        s.pause();
-                                    }
                                 }
                             }
                             AudioCommand::Seek { pos_secs } => {
@@ -760,6 +797,7 @@ impl NativeAudioPlayerState {
                                     &mut fade_in_state,
                                     &current_file,
                                     current_volume,
+                                    current_pre_buffer_secs,
                                     &mut current_telemetry,
                                     &mut current_progress,
                                     &mut current_duration_secs,
@@ -874,6 +912,7 @@ impl NativeAudioPlayerState {
                                     &mut fade_in_state,
                                     &current_file,
                                     current_volume,
+                                    current_pre_buffer_secs,
                                     &mut current_telemetry,
                                     &mut current_progress,
                                     &mut current_duration_secs,
@@ -920,6 +959,7 @@ impl NativeAudioPlayerState {
                                         &mut fade_in_state,
                                         &current_file,
                                         current_volume,
+                                        current_pre_buffer_secs,
                                         &mut current_telemetry,
                                         &mut current_progress,
                                         &mut current_duration_secs,
@@ -1111,6 +1151,8 @@ pub async fn native_audio_play(
     start_secs: Option<f64>,
     volume: Option<f32>,
     crossfade_secs: Option<f32>,
+    smart_pre_buffer_enabled: Option<bool>,
+    smart_pre_buffer_seconds: Option<f32>,
     measured_lufs: Option<f32>,
 ) -> Result<(), String> {
     let resolved = resolve_audio_file_path(&file_path)
@@ -1131,11 +1173,17 @@ pub async fn native_audio_play(
     }
 
     let (reply_tx, reply_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let pre_buffer_secs = if smart_pre_buffer_enabled.unwrap_or(true) {
+        smart_pre_buffer_seconds.unwrap_or(10.0)
+    } else {
+        0.0
+    };
     state.send_cmd(AudioCommand::Play {
         file_path: resolved_str,
         start_secs: start_secs.unwrap_or(0.0),
         volume: volume.unwrap_or(1.0),
         crossfade_secs: crossfade_secs.unwrap_or(0.0),
+        pre_buffer_secs,
         measured_lufs,
         reply: reply_tx,
     })?;
@@ -1151,6 +1199,8 @@ pub fn native_audio_preload_next(
     state: tauri::State<NativeAudioPlayerState>,
     file_path: String,
     measured_lufs: Option<f32>,
+    smart_pre_buffer_enabled: Option<bool>,
+    smart_pre_buffer_seconds: Option<f32>,
 ) -> Result<(), String> {
     let Some(resolved) = resolve_audio_file_path(&file_path) else {
         return Ok(());
@@ -1166,6 +1216,11 @@ pub fn native_audio_preload_next(
     state.send_cmd(AudioCommand::PreloadNext {
         file_path: resolved.to_string_lossy().into_owned(),
         measured_lufs,
+        pre_buffer_secs: if smart_pre_buffer_enabled.unwrap_or(true) {
+            smart_pre_buffer_seconds.unwrap_or(10.0)
+        } else {
+            0.0
+        },
     })
 }
 

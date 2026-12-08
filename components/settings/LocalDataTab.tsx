@@ -5,8 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { coverLruManager } from '@/lib/audio/covers';
 import { notify } from '@/lib/toast';
-import { Button, IconButton, Dialog } from '@/components/ui';
-import { DuplicateManagerSection } from './DuplicateManagerSection';
+import { Button, IconButton } from '@/components/ui';
 import { BackupRestoreSection } from './BackupRestoreSection';
 import {
   HardDrive,
@@ -37,7 +36,6 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
   const [isPurgingAudio, setIsPurgingAudio] = useState(false);
   const [isPurgingCovers, setIsPurgingCovers] = useState(false);
   const [isReindexing, setIsReindexing] = useState(false);
-  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
 
   const usageMB = storageEstimate?.usageMB ?? 0;
   const quotaMB = storageEstimate?.quotaMB ?? 1024;
@@ -223,30 +221,10 @@ export function LocalDataTab({ storageEstimate, onRefreshStorage }: LocalDataTab
           <h3 className="text-sm font-bold text-white">Duplicate Manager</h3>
           <p className="text-xs text-slate-400">Review library matches or scan a desktop music folder for identical files.</p>
         </div>
-        <Button variant="soft" size="sm" onClick={() => setShowDuplicateModal(true)} leftIcon={<Copy className="h-4 w-4" />}>
+        <Button variant="soft" size="sm" onClick={() => window.dispatchEvent(new CustomEvent('open-duplicate-manager'))} leftIcon={<Copy className="h-4 w-4" />}>
           Find duplicates
         </Button>
       </div>
-
-      {/* Duplicate Manager Modal */}
-      {showDuplicateModal && (
-        <Dialog
-          isOpen={showDuplicateModal}
-          onClose={() => setShowDuplicateModal(false)}
-          title="Library Duplicate Manager"
-          description="Identify and clean up duplicate songs across your library"
-          size="lg"
-        >
-          <div className="space-y-4 pt-2">
-            <DuplicateManagerSection
-              tracks={tracks}
-              playlists={playlists}
-              onRefreshStorage={onRefreshStorage}
-              updateStoreState={actions.updateState}
-            />
-          </div>
-        </Dialog>
-      )}
     </div>
   );
 }
