@@ -3,7 +3,7 @@ import { Track, TrackMetadata, RemoteDriveConfig, LocalFolderConfig } from '@/ty
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import { notify } from '@/lib/toast';
-import { desktopBridge, fileRegistry } from '@/lib/native/desktopBridge';
+import { desktopBridge, fileRegistry, isTauri } from '@/lib/native/desktopBridge';
 import { normalizeLocalPath, reconcileLocalTracks } from '@/lib/native/localImportIdentity';
 import { importFolderPlaylists } from '@/lib/playlists/folderImport';
 import {
@@ -600,12 +600,27 @@ export const libraryActions = {
     }));
   },
 
-  async saveTrackMetadataLocally(trackId: string, metadata?: Partial<TrackMetadata>) {
+  async saveTrackMetadataLocally(
+    trackId: string,
+    metadata?: Partial<TrackMetadata> & { coverArt?: string }
+  ) {
     const track = globalState.tracks.find((t) => t.id === trackId);
     if (!track) return;
+
+    const nextLrc = metadata?.lrcLyrics !== undefined ? metadata.lrcLyrics : track.lrcLyrics;
+    const nextParsedLyrics =
+      metadata?.lrcLyrics !== undefined
+        ? nextLrc
+          ? parseLrcLyrics(nextLrc)
+          : undefined
+        : track.parsedLyrics;
+
     const updated: Track = {
       ...track,
       ...(metadata || {}),
+      lrcLyrics: nextLrc,
+      parsedLyrics: nextParsedLyrics,
+      lastModifiedMs: Date.now(),
       tagsDirty: Boolean(track.source === 'local_dir' || track.filePath),
     };
 
@@ -645,11 +660,23 @@ export const libraryActions = {
           });
           const newBlob = new Blob([taggedBuf], { type: cachedEntry.blob.type || 'audio/mpeg' });
           await audioStorage.cacheTrackAudio(trackId, newBlob, cachedEntry.sourceUrl || undefined, cachedEntry.verified);
+          updated.tagsDirty = false;
         }
       } catch (embErr) {
         diskError = embErr instanceof Error ? embErr.message : String(embErr);
         updated.tagsDirty = true;
       }
+    } else {
+      updated.tagsDirty = false;
+    }
+
+    if (updated.coverArt && updated.coverArt !== track.coverArt && globalState.currentTrack?.id === trackId) {
+      extractArtworkColors(updated.coverArt, updated.coverKey)
+        .then((dynColors) => {
+          updateState({ dynamicColors: dynColors });
+          applyThemeVariablesToDocument(dynColors);
+        })
+        .catch(silentCatch);
     }
 
     await audioStorage.updateTrack(updated);
@@ -657,11 +684,17 @@ export const libraryActions = {
       tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
       queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
       currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+      ...(prev.currentTrack?.id === trackId
+        ? { activeLyricIndex: computeActiveLyricIndex(updated, prev.currentTime) }
+        : {}),
     }));
     if (diskError) {
       notify.error('Library saved; disk write failed', diskError);
     } else {
-      notify.success('Tags Saved Locally', updated.title);
+      notify.success(
+        track.filePath && isTauri() ? 'Metadata Saved to File' : 'Tags Saved Locally',
+        updated.title
+      );
     }
   },
 

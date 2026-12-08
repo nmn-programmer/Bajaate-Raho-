@@ -76,27 +76,157 @@ function writePersistedVolumeState(volume: number, isMuted: boolean) {
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
 let nativeAudioGovernorUnsub: (() => void) | null = null;
-let nativeAudioEndedListenerAttached = false;
+let tauriPlaybackListenersAttached = false;
 let lastNativeEndedHandledAt = 0;
 let currentPlaySessionId = 0;
 let lastRecordedPlay = { trackId: '', timestamp: 0 };
 
-function ensureNativeEndedListener() {
-  if (nativeAudioEndedListenerAttached || typeof window === 'undefined' || !isTauri()) return;
-  nativeAudioEndedListenerAttached = true;
+function ensureTauriPlaybackListeners() {
+  if (tauriPlaybackListenersAttached || typeof window === 'undefined' || !isTauri()) return;
+  tauriPlaybackListenersAttached = true;
+
   import('@tauri-apps/api/event')
-    .then(({ listen }) =>
-      listen('native-audio-ended', () => {
-        const now = Date.now();
-        if (now - lastNativeEndedHandledAt < 400) return;
-        if (globalState.activePlaybackEngine !== 'native-rust' || !globalState.isPlaying) return;
-        lastNativeEndedHandledAt = now;
-        stopNativeAudioSync();
-        playerStoreActions.nextTrack?.(true);
-      })
-    )
+    .then(async ({ listen }) => {
+      await Promise.all([
+        listen('native-audio-ended', () => {
+          const now = Date.now();
+          if (now - lastNativeEndedHandledAt < 400) return;
+          if (globalState.activePlaybackEngine !== 'native-rust' || !globalState.isPlaying) return;
+          lastNativeEndedHandledAt = now;
+          stopNativeAudioSync();
+          playerStoreActions.nextTrack?.(true);
+        }),
+
+        listen('native-media-action', (event: any) => {
+          const payload = event?.payload || {};
+          const action = payload.action as string | undefined;
+          const curTrack = globalState.currentTrack;
+          const isNativeEngine = globalState.activePlaybackEngine === 'native-rust';
+
+          switch (action) {
+            case 'play': {
+              if (isNativeEngine) {
+                updateState({ isPlaying: true });
+                if (curTrack) {
+                  startNativeAudioSync(curTrack);
+                  mediaSessionManager.updateMetadata(curTrack, true, globalState.duration, globalState.currentTime);
+                }
+              } else {
+                playerStoreActions.resumeIfPaused?.();
+              }
+              break;
+            }
+            case 'pause':
+            case 'stop': {
+              if (isNativeEngine) {
+                updateState({ isPlaying: false });
+                if (curTrack) {
+                  mediaSessionManager.updateMetadata(curTrack, false, globalState.duration, globalState.currentTime);
+                }
+              } else {
+                playerStoreActions.pauseIfPlaying?.();
+              }
+              break;
+            }
+            case 'toggle': {
+              if (isNativeEngine) {
+                const nextPlaying = !globalState.isPlaying;
+                updateState({ isPlaying: nextPlaying });
+                if (curTrack) {
+                  if (nextPlaying) startNativeAudioSync(curTrack);
+                  mediaSessionManager.updateMetadata(curTrack, nextPlaying, globalState.duration, globalState.currentTime);
+                }
+              } else {
+                playerStoreActions.togglePlayPause?.();
+              }
+              break;
+            }
+            case 'next': {
+              playerStoreActions.nextTrack?.();
+              break;
+            }
+            case 'prev': {
+              playerStoreActions.prevTrack?.();
+              break;
+            }
+            case 'seek-to': {
+              const pos = Number(payload.positionSecs);
+              if (!Number.isFinite(pos)) break;
+              if (isNativeEngine) {
+                const clamped = Math.max(0, Math.min(globalState.duration || pos, pos));
+                setCurrentTimeSilently(clamped);
+                updateState({
+                  currentTime: clamped,
+                  activeLyricIndex: computeActiveLyricIndex(curTrack, clamped),
+                });
+                mediaSessionManager.updatePosition(clamped, globalState.duration, 1.0, true);
+              } else {
+                playerStoreActions.seekTo?.(pos);
+              }
+              break;
+            }
+            case 'seek-by': {
+              const delta = Number(payload.deltaSecs);
+              if (!Number.isFinite(delta)) break;
+              const target = Math.max(0, Math.min(globalState.duration || 0, (globalState.currentTime || 0) + delta));
+              playerStoreActions.seekTo?.(target);
+              break;
+            }
+          }
+        }),
+
+        listen('native-tray-action', (event: any) => {
+          const action = event?.payload as string | undefined;
+          const curTrack = globalState.currentTrack;
+          const isNativeEngine = globalState.activePlaybackEngine === 'native-rust';
+
+          if (action === 'play-pause') {
+            if (isNativeEngine) {
+              const nextPlaying = !globalState.isPlaying;
+              updateState({ isPlaying: nextPlaying });
+              if (curTrack) {
+                if (nextPlaying) startNativeAudioSync(curTrack);
+                mediaSessionManager.updateMetadata(curTrack, nextPlaying, globalState.duration, globalState.currentTime);
+              }
+            } else {
+              playerStoreActions.togglePlayPause?.();
+            }
+          } else if (action === 'next') {
+            playerStoreActions.nextTrack?.();
+          } else if (action === 'prev') {
+            playerStoreActions.prevTrack?.();
+          }
+        }),
+
+        listen('native-audio-device-disconnected', () => {
+          if (globalState.audioSettings.pauseOnOutputDisconnect === false) return;
+          const curTrack = globalState.currentTrack;
+          if (globalState.isPlaying) {
+            if (globalState.activePlaybackEngine === 'native-rust') {
+              updateState({ isPlaying: false });
+              if (curTrack) {
+                mediaSessionManager.updateMetadata(curTrack, false, globalState.duration, globalState.currentTime);
+              }
+            } else {
+              playerStoreActions.pauseIfPlaying?.();
+            }
+          }
+          notify.info(
+            'Audio Output Disconnected',
+            'Playback paused automatically after headphones or speaker disconnected.'
+          );
+        }),
+
+        listen('native-audio-device-changed', (event: any) => {
+          const deviceName = event?.payload?.deviceName;
+          if (deviceName) {
+            notify.info('Audio Output Switched', `Now playing through ${deviceName}`);
+          }
+        }),
+      ]);
+    })
     .catch(() => {
-      nativeAudioEndedListenerAttached = false;
+      tauriPlaybackListenersAttached = false;
     });
 }
 
@@ -156,11 +286,12 @@ function stopNativeAudioSync() {
 
 function startNativeAudioSync(track: Track) {
   stopNativeAudioSync();
-  ensureNativeEndedListener();
+  ensureTauriPlaybackListeners();
 
   const expectedSessionId = currentPlaySessionId;
   let inactivePollCount = 0;
   let hasSelfHealedDuration = false;
+  let hasSyncedOsMediaOnce = false;
   let isPollInFlight = false;
 
   const pollStatusOnce = async () => {
@@ -217,6 +348,10 @@ function startNativeAudioSync(track: Track) {
             isBuffering: false,
             activeLyricIndex: nextLyricIndex,
           });
+        }
+        if (!hasSyncedOsMediaOnce || playingChanged || durChanged) {
+          hasSyncedOsMediaOnce = true;
+          mediaSessionManager.updateMetadata(latestTrack, status.isPlaying, effectiveDur, status.positionSecs);
         }
         if (effectiveDur > 0) {
           mediaSessionManager.updatePosition(status.positionSecs, effectiveDur, 1.0);
@@ -698,16 +833,19 @@ export const playbackActions = {
       const logs = await audioStorage.getFailoverLogs();
       if (logs) updateState({ failoverLogs: logs.slice(0, 50) });
 
-      // Init Audio Engine & sync full persisted volume + DSP chain
+      // Init Audio Engine lazily: avoid spinning up Web Audio AudioContext when desktop starts on a native-rust local track
       const audioEl = getGlobalAudioElement();
       const effectiveGain = globalState.isMuted ? 0 : globalState.volume;
       const effectiveSpeed = Math.max(0.5, Math.min(2.0, globalState.audioSettings.playbackSpeed || 1.0));
+      const isNativeStartupTrack = isTauri() && Boolean(globalState.currentTrack?.filePath);
 
       audioEngine.setMasterVolume(effectiveGain);
       if (audioEl) {
         audioEl.volume = effectiveGain;
         audioEl.playbackRate = effectiveSpeed;
-        audioEngine.init(audioEl);
+        if (!isNativeStartupTrack) {
+          audioEngine.init(audioEl);
+        }
       }
       audioEngine.setMasterVolume(effectiveGain);
       audioEngine.setEqGains(globalState.audioSettings.equalizerGains);
@@ -727,6 +865,14 @@ export const playbackActions = {
       }
       youtubePlayer.setPlaybackRate(effectiveSpeed);
       nativeAudioBridge.setVolume(effectiveGain).catch(() => {});
+      nativeAudioBridge
+        .syncPlaybackBehaviorConfig({
+          closeToTray: effectiveAudioSettings.closeToTray ?? true,
+          pauseOnOutputDisconnect: effectiveAudioSettings.pauseOnOutputDisconnect ?? true,
+          audioOutputDeviceId: effectiveAudioSettings.audioOutputDeviceId || 'system-default',
+        })
+        .catch(() => {});
+      ensureTauriPlaybackListeners();
 
       // Set up Media Session API Handlers (Issue 6, PB-05 Idempotent Handlers)
       mediaSessionManager.setupHandlers({
@@ -742,7 +888,12 @@ export const playbackActions = {
       });
 
       if (globalState.currentTrack) {
-        mediaSessionManager.updateMetadata(globalState.currentTrack, false);
+        mediaSessionManager.updateMetadata(
+          globalState.currentTrack,
+          false,
+          globalState.duration || globalState.currentTrack.duration,
+          globalState.currentTime || 0
+        );
       }
       clearTimeout(watchdogTimer);
       updateState({ isStorageLoaded: true });
@@ -762,7 +913,11 @@ export const playbackActions = {
     if (!audioEl) return;
 
     const playSessionId = ++currentPlaySessionId;
-    audioEngine.resume();
+    const isNativeTarget = isTauri() && Boolean(track.filePath);
+    if (!isNativeTarget) {
+      audioEngine.init(audioEl);
+      audioEngine.resume();
+    }
 
     // Crossfade: If music currently playing and crossfade > 0, smoothly fade out
     const crossfadeSec = globalState.audioSettings.crossfadeDuration || 0;
@@ -961,11 +1116,14 @@ export const playbackActions = {
 
       if (playSessionId !== currentPlaySessionId) return;
       if (nativeStarted) {
+        audioEngine.suspend();
         startNativeAudioSync(track);
       } else {
         // Fallback to HTML5 audio if native hardware initialization was unavailable
         console.info(`[Player] Native audio unavailable for "${track.title}", routing to HTML5 WebKit engine.`);
         updateState({ activePlaybackEngine: 'html5' });
+        audioEngine.init(audioEl);
+        audioEngine.resume();
         const fallbackUrl = await desktopBridge.resolveTrackAudioUrl(track);
         const resolvedSrc = fallbackUrl || playUrl;
         if (audioEl.src !== resolvedSrc) {
@@ -1062,7 +1220,7 @@ export const playbackActions = {
 
     if (playSessionId !== currentPlaySessionId) return;
 
-    mediaSessionManager.updateMetadata(track, true);
+    mediaSessionManager.updateMetadata(track, true, globalState.duration || track.duration, initialSeekTime);
     await recordTrackPlayback(track);
   },
 
@@ -1071,22 +1229,27 @@ export const playbackActions = {
     if (!globalState.isPlaying) {
       cancelAutoSkip();
     }
-    audioEngine.resume();
     const curTrack = globalState.currentTrack;
 
     if (globalState.activePlaybackEngine === 'native-rust') {
       if (globalState.isPlaying) {
         nativeAudioBridge.pause();
         updateState({ isPlaying: false });
+        if (curTrack) {
+          mediaSessionManager.updateMetadata(curTrack, false, globalState.duration, globalState.currentTime);
+        }
       } else {
         nativeAudioBridge.resume();
         updateState({ isPlaying: true });
         if (curTrack) {
           startNativeAudioSync(curTrack);
+          mediaSessionManager.updateMetadata(curTrack, true, globalState.duration, globalState.currentTime);
         }
       }
       return;
     }
+
+    audioEngine.resume();
 
     let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
 
@@ -1162,19 +1325,21 @@ export const playbackActions = {
   },
 
   seekTo(timeInSec: number) {
-    audioEngine.resume();
     const curTrack = globalState.currentTrack;
     const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
 
     if (globalState.activePlaybackEngine === 'native-rust') {
       nativeAudioBridge.seek(targetTime);
+      setCurrentTimeSilently(targetTime);
       updateState({
         currentTime: targetTime,
         activeLyricIndex: computeActiveLyricIndex(curTrack, targetTime),
       });
-      mediaSessionManager.updatePosition(targetTime, globalState.duration, 1.0);
+      mediaSessionManager.updatePosition(targetTime, globalState.duration, 1.0, true);
       return;
     }
+
+    audioEngine.resume();
 
     let isYouTubeTrack = Boolean(curTrack) && globalState.activePlaybackEngine === 'youtube-iframe';
 

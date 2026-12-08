@@ -62,7 +62,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'toggle_karaoke', description: 'Switch Art & Lyrics / Karaoke focus', category: 'Playback', defaultCombo: 'K', allowCustom: true },
   { id: 'toggle_queue', description: 'Toggle Up Next queue panel', category: 'Playback', defaultCombo: 'Q', allowCustom: true },
   { id: 'toggle_track_info', description: 'Toggle Track Info side panel', category: 'Playback', defaultCombo: 'T', allowCustom: true },
-  { id: 'toggle_background', description: 'Toggle Background Saver Mode', category: 'Playback', defaultCombo: 'Z', allowCustom: true },
+  { id: 'toggle_background', description: 'Toggle Background Mode (OLED Minimal)', category: 'Playback', defaultCombo: 'Z', allowCustom: true },
   { id: 'toggle_left_sidebar', description: 'Collapse / expand left navigation sidebar', category: 'Navigation', defaultCombo: '[', allowCustom: true },
   { id: 'toggle_right_panel', description: 'Collapse / expand right side panel', category: 'Navigation', defaultCombo: ']', allowCustom: true },
   { id: 'command_search', description: 'Open Spotlight Search & Command Palette', category: 'Navigation', defaultCombo: 'Mod+K', allowCustom: true },

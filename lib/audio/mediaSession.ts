@@ -1,5 +1,7 @@
 import { Track } from '@/types/audio';
 import { logMediaTrace } from '@/lib/debug/mediaTrace';
+import { isTauri } from '@/lib/native/desktopBridge';
+import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 
 export interface MediaSessionCallbacks {
   onPlay: () => void;
@@ -16,6 +18,43 @@ export interface MediaSessionCallbacks {
 class MediaSessionManager {
   private isSupported = typeof window !== 'undefined' && 'mediaSession' in navigator;
   private currentTrackId: string | null = null;
+  private currentTrack: Track | null = null;
+  private lastIsPlaying: boolean = false;
+  private lastNativePosSyncAt: number = 0;
+
+  private resolveSafeCoverUrl(track: Track | null): string {
+    if (!track) return '';
+    let resolvedCover = '';
+    if (track.coverArt) {
+      if (
+        track.coverArt.startsWith('http://') ||
+        track.coverArt.startsWith('https://') ||
+        track.coverArt.startsWith('data:image/') ||
+        track.coverArt.startsWith('blob:') ||
+        track.coverArt.startsWith('asset://')
+      ) {
+        resolvedCover = track.coverArt;
+      } else if (track.coverArt.startsWith('/') && typeof window !== 'undefined') {
+        resolvedCover = `${window.location.origin}${track.coverArt}`;
+      }
+    }
+    if (!resolvedCover && typeof window !== 'undefined') {
+      resolvedCover = `${window.location.origin}/app-icon.png`;
+    }
+    return resolvedCover;
+  }
+
+  private resolveNativeOsCoverUrl(track: Track | null): string | null {
+    if (!track?.coverArt) return null;
+    if (
+      track.coverArt.startsWith('http://') ||
+      track.coverArt.startsWith('https://') ||
+      track.coverArt.startsWith('file://')
+    ) {
+      return track.coverArt;
+    }
+    return null;
+  }
 
   public setupHandlers(callbacks: MediaSessionCallbacks) {
     if (!this.isSupported) return;
@@ -90,58 +129,81 @@ class MediaSessionManager {
     }
   }
 
-  public updateMetadata(track: Track | null, isPlaying: boolean) {
-    if (!this.isSupported) return;
+  public updateMetadata(
+    track: Track | null,
+    isPlaying: boolean,
+    durationSecs?: number,
+    positionSecs?: number
+  ) {
+    this.currentTrack = track;
+    this.lastIsPlaying = isPlaying;
 
     if (!track) {
-      try {
-        navigator.mediaSession.metadata = null;
-        navigator.mediaSession.playbackState = 'none';
-      } catch {}
+      if (this.isSupported) {
+        try {
+          navigator.mediaSession.metadata = null;
+          navigator.mediaSession.playbackState = 'none';
+        } catch {}
+      }
       this.currentTrackId = null;
+      if (isTauri()) {
+        nativeAudioBridge.updateOsMediaState({ playbackState: 'none' }).catch(() => {});
+      }
       return;
     }
+
+    const effectiveDur =
+      typeof durationSecs === 'number' && isFinite(durationSecs) && durationSecs > 0
+        ? durationSecs
+        : track.duration || undefined;
+
+    if (isTauri()) {
+      this.lastNativePosSyncAt = Date.now();
+      nativeAudioBridge
+        .updateOsMediaState({
+          title: track.title || 'Untitled',
+          artist: track.artist || 'Unknown Artist',
+          album: track.album || 'Bajaate Raho',
+          coverUrl: this.resolveNativeOsCoverUrl(track),
+          durationSecs: effectiveDur,
+          positionSecs: typeof positionSecs === 'number' && isFinite(positionSecs) ? Math.max(0, positionSecs) : 0,
+          playbackState: isPlaying ? 'playing' : 'paused',
+        })
+        .catch(() => {});
+    }
+
+    if (!this.isSupported) return;
 
     try {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
 
       const isNewTrack = this.currentTrackId !== track.id;
-      if (isNewTrack || !navigator.mediaSession.metadata) {
+      const metadataChanged =
+        isNewTrack ||
+        !navigator.mediaSession.metadata ||
+        navigator.mediaSession.metadata.title !== (track.title || 'Untitled') ||
+        navigator.mediaSession.metadata.artist !== (track.artist || 'Unknown Artist');
+
+      if (metadataChanged) {
         this.currentTrackId = track.id;
         const artworkSizes = ['96x96', '128x128', '192x192', '256x256', '384x384', '512x512'];
-        
-        // Resolve absolute artwork URL for OS MediaSession compatibility (Lockscreen / Notification center)
-        let resolvedCover = '';
-        if (track.coverArt) {
-          if (
-            track.coverArt.startsWith('http://') ||
-            track.coverArt.startsWith('https://') ||
-            track.coverArt.startsWith('data:image/') ||
-            track.coverArt.startsWith('blob:') ||
-            track.coverArt.startsWith('asset://')
-          ) {
-            resolvedCover = track.coverArt;
-          } else if (track.coverArt.startsWith('/') && typeof window !== 'undefined') {
-            resolvedCover = `${window.location.origin}${track.coverArt}`;
-          }
-        }
-        if (!resolvedCover && typeof window !== 'undefined') {
-          resolvedCover = `${window.location.origin}/app-icon.png`;
-        }
+        const resolvedCover = this.resolveSafeCoverUrl(track);
 
         navigator.mediaSession.metadata = new MediaMetadata({
           title: track.title || 'Untitled',
           artist: track.artist || 'Unknown Artist',
           album: track.album || 'Bajaate Raho',
-          artwork: artworkSizes.map((sizes) => ({
-            src: resolvedCover,
-            sizes,
-            type: resolvedCover.startsWith('data:image/png') ? 'image/png' : 'image/jpeg',
-          })),
+          artwork: resolvedCover
+            ? artworkSizes.map((sizes) => ({
+                src: resolvedCover,
+                sizes,
+                type: resolvedCover.startsWith('data:image/png') ? 'image/png' : 'image/jpeg',
+              }))
+            : [],
         });
 
         // Trigger native desktop notification (OSD) on track switch
-        if (isPlaying) {
+        if (isNewTrack && isPlaying && !isTauri()) {
           this.notifyTrackChange(track);
         }
       }
@@ -158,9 +220,12 @@ class MediaSessionManager {
 
     const dispatch = () => {
       try {
-        const cover = track.coverArt && (track.coverArt.startsWith('http') || track.coverArt.startsWith('/'))
-          ? (track.coverArt.startsWith('/') ? `${window.location.origin}${track.coverArt}` : track.coverArt)
-          : undefined;
+        const cover =
+          track.coverArt && (track.coverArt.startsWith('http') || track.coverArt.startsWith('/'))
+            ? track.coverArt.startsWith('/')
+              ? `${window.location.origin}${track.coverArt}`
+              : track.coverArt
+            : undefined;
 
         const n = new Notification(track.title, {
           body: `${track.artist}${track.album ? ` • ${track.album}` : ''}`,
@@ -177,32 +242,60 @@ class MediaSessionManager {
     if (Notification.permission === 'granted') {
       dispatch();
     } else if (Notification.permission === 'default') {
-      Notification.requestPermission().then((perm) => {
-        if (perm === 'granted') dispatch();
-      }).catch(() => {});
+      Notification.requestPermission()
+        .then((perm) => {
+          if (perm === 'granted') dispatch();
+        })
+        .catch(() => {});
     }
   }
 
-  public updatePosition(currentTime: number, duration: number, playbackRate: number = 1.0) {
-    if (!this.isSupported || typeof navigator.mediaSession.setPositionState !== 'function') return;
-    try {
-      if (
-        isFinite(duration) &&
-        isFinite(currentTime) &&
-        duration > 0.5 &&
-        currentTime >= 0
-      ) {
-        const safeDuration = Math.round(duration * 1000) / 1000;
-        const safePosition = Math.min(Math.max(0, Math.round(currentTime * 1000) / 1000), safeDuration);
-        const safeRate = isFinite(playbackRate) && playbackRate > 0 ? Math.max(0.25, Math.min(4.0, playbackRate)) : 1.0;
-        navigator.mediaSession.setPositionState({
-          duration: safeDuration,
-          playbackRate: safeRate,
-          position: safePosition,
-        });
+  public updatePosition(
+    currentTime: number,
+    duration: number,
+    playbackRate: number = 1.0,
+    forceNativeSync: boolean = false
+  ) {
+    if (
+      isFinite(duration) &&
+      isFinite(currentTime) &&
+      duration > 0.5 &&
+      currentTime >= 0
+    ) {
+      const safeDuration = Math.round(duration * 1000) / 1000;
+      const safePosition = Math.min(Math.max(0, Math.round(currentTime * 1000) / 1000), safeDuration);
+      const safeRate =
+        isFinite(playbackRate) && playbackRate > 0 ? Math.max(0.25, Math.min(4.0, playbackRate)) : 1.0;
+
+      if (this.isSupported && typeof navigator.mediaSession.setPositionState === 'function') {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: safeDuration,
+            playbackRate: safeRate,
+            position: safePosition,
+          });
+        } catch {
+          // Browsers throw if position > duration or non-finite float
+        }
       }
-    } catch {
-      // Browsers throw if position > duration or non-finite float
+
+      if (isTauri() && this.currentTrack) {
+        const now = Date.now();
+        if (forceNativeSync || now - this.lastNativePosSyncAt >= 1000) {
+          this.lastNativePosSyncAt = now;
+          nativeAudioBridge
+            .updateOsMediaState({
+              title: this.currentTrack.title || 'Untitled',
+              artist: this.currentTrack.artist || 'Unknown Artist',
+              album: this.currentTrack.album || 'Bajaate Raho',
+              coverUrl: this.resolveNativeOsCoverUrl(this.currentTrack),
+              durationSecs: safeDuration,
+              positionSecs: safePosition,
+              playbackState: this.lastIsPlaying ? 'playing' : 'paused',
+            })
+            .catch(() => {});
+        }
+      }
     }
   }
 }

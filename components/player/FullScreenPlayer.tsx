@@ -6,7 +6,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useSensors, useSensor, PointerSensor, TouchSensor } from '@dnd-kit/core';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { FullScreenZenScrubber } from './FullScreenScrubberLeaf';
 import { SeekBar } from './SeekBar';
 import { VolumeSlider } from './VolumeSlider';
 import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
@@ -58,12 +57,12 @@ import {
   Radio,
   Share2,
   Info,
-  Maximize2,
   Music2,
   Flame,
   AudioWaveform,
   Menu,
   Headphones,
+  Pencil,
 } from 'lucide-react';
 
 export function FullScreenPlayer() {
@@ -159,11 +158,23 @@ function FullScreenPlayerModal() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const inputType =
+        target?.tagName === 'INPUT' ? ((target as HTMLInputElement).type || 'text').toLowerCase() : '';
       const isTextInput =
         Boolean(target) &&
-        (['INPUT', 'TEXTAREA', 'SELECT'].includes(target!.tagName) ||
+        (['TEXTAREA', 'SELECT'].includes(target!.tagName) ||
+          (target!.tagName === 'INPUT' &&
+            !['range', 'button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'color', 'image'].includes(
+              inputType
+            )) ||
           target!.isContentEditable ||
-          Boolean(target!.closest?.('[contenteditable="true"], input, textarea, select')));
+          Boolean(
+            target!.closest?.(
+              '[contenteditable="true"], textarea, select, [role="textbox"], [role="combobox"]'
+            )
+          ));
+
+      const isSliderControl = Boolean(target?.closest?.('input[type="range"], [role="slider"]'));
 
       const hasExternalDialog = Boolean(
         document.querySelector(
@@ -188,6 +199,10 @@ function FullScreenPlayerModal() {
         return;
       }
 
+      if (isSliderControl && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        return;
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -205,63 +220,84 @@ function FullScreenPlayerModal() {
         return;
       }
 
-      if (matchesShortcut(e, resolvedMap.toggle_background)) {
+      if (!e.repeat && matchesShortcut(e, resolvedMap.toggle_background)) {
         e.preventDefault();
         e.stopPropagation();
         actions.toggleBackgroundMode();
         return;
       }
 
-      if (matchesShortcut(e, resolvedMap.toggle_fullscreen) || matchesShortcut(e, resolvedMap.minimize_player)) {
+      if (
+        !e.repeat &&
+        (matchesShortcut(e, resolvedMap.toggle_fullscreen) ||
+          matchesShortcut(e, resolvedMap.minimize_player))
+      ) {
         e.preventDefault();
+        e.stopPropagation();
         actions.toggleFullPlayer(false);
-      } else if (matchesShortcut(e, resolvedMap.toggle_left_sidebar)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.toggle_left_sidebar)) {
         e.preventDefault();
+        e.stopPropagation();
         actions.toggleLeftSidebar();
-      } else if (matchesShortcut(e, resolvedMap.toggle_right_panel)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.toggle_right_panel)) {
         e.preventDefault();
+        e.stopPropagation();
         actions.toggleRightPanel();
-      } else if (matchesShortcut(e, resolvedMap.play_pause)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.play_pause)) {
         e.preventDefault();
         e.stopPropagation();
         actions.togglePlayPause();
-      } else if (matchesShortcut(e, resolvedMap.next_track)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.next_track)) {
         e.preventDefault();
+        e.stopPropagation();
         actions.nextTrack();
-      } else if (matchesShortcut(e, resolvedMap.prev_track)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.prev_track)) {
         e.preventDefault();
+        e.stopPropagation();
         actions.prevTrack();
       } else if (matchesShortcut(e, resolvedMap.seek_forward)) {
         e.preventDefault();
+        e.stopPropagation();
         const st = usePlayerStore.getState();
         actions.seekTo(Math.min(st.duration || 0, (st.currentTime || 0) + 5));
       } else if (matchesShortcut(e, resolvedMap.seek_backward)) {
         e.preventDefault();
+        e.stopPropagation();
         const st = usePlayerStore.getState();
         actions.seekTo(Math.max(0, (st.currentTime || 0) - 5));
       } else if (matchesShortcut(e, resolvedMap.volume_up)) {
         e.preventDefault();
+        e.stopPropagation();
         const st = usePlayerStore.getState();
         actions.setVolume(Math.min(1, (st.volume ?? 1) + 0.05));
       } else if (matchesShortcut(e, resolvedMap.volume_down)) {
         e.preventDefault();
+        e.stopPropagation();
         const st = usePlayerStore.getState();
         actions.setVolume(Math.max(0, (st.volume ?? 1) - 0.05));
-      } else if (matchesShortcut(e, resolvedMap.toggle_mute)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.toggle_mute)) {
         e.preventDefault();
+        e.stopPropagation();
         actions.toggleMute();
-      } else if (matchesShortcut(e, resolvedMap.toggle_karaoke) || matchesShortcut(e, resolvedMap.toggle_lyrics)) {
+      } else if (
+        !e.repeat &&
+        (matchesShortcut(e, resolvedMap.toggle_karaoke) ||
+          matchesShortcut(e, resolvedMap.toggle_lyrics))
+      ) {
         e.preventDefault();
         e.stopPropagation();
         setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
-      } else if (matchesShortcut(e, resolvedMap.toggle_queue)) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.toggle_queue)) {
         e.preventDefault();
+        e.stopPropagation();
         actions.toggleQueueDrawer(!showQueueDrawer);
-      } else if (matchesShortcut(e, resolvedMap.ai_enrich) && track) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.ai_enrich) && track) {
         e.preventDefault();
+        e.stopPropagation();
         actions.openSongAssistant(track);
-      } else if (matchesShortcut(e, resolvedMap.download_offline) && track) {
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.download_offline) && track) {
         e.preventDefault();
+        e.stopPropagation();
         downloadTrackWithCoverArt(track).catch(() => {});
       }
     };
@@ -315,176 +351,7 @@ function FullScreenPlayerModal() {
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } })
   );
 
-  if (!track) return null;
-
-  // OLED MINIMAL & EXTREME BATTERY SAVER MODE VIEW
-  if (isBackgroundMode) {
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        data-fullscreen-player="true"
-        aria-label="Background mode minimal player"
-        className="fixed inset-0 z-50 flex flex-col justify-between p-6 sm:p-12 select-none text-white font-sans"
-        style={{ backgroundColor: '#000000' }}
-      >
-        {/* Top Header: Status & Exit Button */}
-        <header className="flex items-center justify-between border-b border-white/10 pb-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-3 w-3 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
-            </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">
-                  Background Mode Active
-                </span>
-                <span className="text-2xs rounded px-1.5 py-0.5 bg-white/10 text-white/70 font-mono">
-                  OLED Pure Black
-                </span>
-              </div>
-              <p className="text-2xs text-white/40">
-                Visualizers suspended • Throttled to 1Hz • Zero GPU shaders
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => actions.toggleBackgroundMode(false)}
-              leftIcon={<Maximize2 className="h-4 w-4 text-emerald-400" />}
-            >
-              <span>Exit Background Mode</span>
-            </Button>
-            <IconButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label="Close Fullscreen Player"
-              onClick={() => {
-                actions.toggleBackgroundMode(false);
-                actions.toggleFullPlayer(false);
-              }}
-              title="Close Fullscreen Player"
-            >
-              <X className="h-4 w-4" />
-            </IconButton>
-          </div>
-        </header>
-
-        {/* Center: Minimalist Typography & Track Presentation */}
-        <div className="my-auto flex flex-col items-center text-center max-w-xl mx-auto space-y-4 px-4 w-full">
-          <div className="flex items-center justify-center h-16 w-16 rounded-full border border-white/20 bg-white/5 mb-2">
-            <Moon className="h-8 w-8 text-emerald-400" />
-          </div>
-          
-          <div className="space-y-1.5 w-full">
-            <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white truncate">
-              {track.title}
-            </h2>
-            <p className="text-sm sm:text-base font-medium text-white/60 truncate">
-              {track.artist}
-              {track.album && <span className="text-white/30"> • {track.album}</span>}
-            </p>
-          </div>
-
-          {/* Minimal Seek Trackbar (isolated leaf) */}
-          <FullScreenZenScrubber duration={duration} />
-
-          {/* Minimal Transport Controls */}
-          <div className="flex items-center justify-center gap-6 pt-4">
-            <button
-              type="button"
-              onClick={() => actions.toggleShuffle()}
-              aria-label="Shuffle"
-              className={`focus-ring hit-44 p-2 transition-colors cursor-pointer rounded-xl ${
-                shuffle ? 'text-emerald-400' : 'text-white/30 hover:text-white'
-              }`}
-              title="Shuffle"
-            >
-              <Shuffle className="h-5 w-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => actions.prevTrack()}
-              aria-label="Previous Track"
-              className="focus-ring hit-44 p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95 rounded-xl"
-              title="Previous Track"
-            >
-              <SkipBack className="h-7 w-7" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => actions.togglePlayPause()}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="focus-ring hit-44 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400 bg-emerald-500 text-black shadow-none hover:bg-emerald-400 transition-transform active:scale-95 cursor-pointer"
-              title={isPlaying ? 'Pause' : 'Play'}
-            >
-              {isPlaying ? (
-                <Pause className="h-7 w-7 fill-black" />
-              ) : (
-                <Play className="h-7 w-7 fill-black ml-1" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => actions.nextTrack()}
-              aria-label="Next Track"
-              className="focus-ring hit-44 p-3 text-white/80 hover:text-white transition-colors cursor-pointer active:scale-95 rounded-xl"
-              title="Next Track"
-            >
-              <SkipForward className="h-7 w-7" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => actions.cycleRepeat()}
-              aria-label="Repeat"
-              className={`focus-ring hit-44 p-2 transition-colors cursor-pointer rounded-xl ${
-                repeatMode !== 'off' ? 'text-emerald-400' : 'text-white/30 hover:text-white'
-              }`}
-              title="Repeat"
-            >
-              {repeatMode === 'one' ? <Repeat1 className="h-5 w-5" /> : <Repeat className="h-5 w-5" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom Status Bar */}
-        <footer className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between text-xs font-mono text-white/40 gap-2">
-          <span>OLED DISPLAY PROTOCOL • BATTERY CONSERVATION LEVEL: MAX</span>
-          <div className="flex items-center gap-4">
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => actions.openOutputDeviceModal()}
-              leftIcon={<Headphones className="h-3.5 w-3.5" />}
-            >
-              <span>Output</span>
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => actions.toggleMute()}
-              leftIcon={isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            >
-              <span>{isMuted ? 'Muted' : `${Math.round(volume * 100)}%`}</span>
-            </Button>
-            <span>{audioFormatInfo.label}</span>
-          </div>
-        </footer>
-      </div>
-    );
-  }
+  if (!track || isBackgroundMode) return null;
 
   return (
     <motion.div
@@ -718,6 +585,24 @@ function FullScreenPlayerModal() {
                     </span>
                   </button>
 
+                  {/* Manual Edit Metadata Action */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actions.openMetadataEditor(track);
+                      setShowUtilityDropdown(false);
+                    }}
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-colors font-semibold cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Pencil className="h-3.5 w-3.5 text-cyan-400" />
+                      <span>Edit Metadata...</span>
+                    </div>
+                    <span className="text-2xs uppercase font-mono text-slate-400">
+                      Manual
+                    </span>
+                  </button>
+
                   {/* Add to Playlist Action */}
                   <button
                     type="button"
@@ -863,6 +748,21 @@ function FullScreenPlayerModal() {
                 className="focus-ring hit-44 flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
               >
                 <Sliders className="h-4 w-4 text-purple-400" /> 10-Band EQ
+              </button>
+
+              {/* Mobile Edit Metadata Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  actions.openMetadataEditor(track);
+                  setShowMobileMenu(false);
+                }}
+                className="focus-ring hit-44 flex items-center justify-between col-span-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20"
+              >
+                <span className="flex items-center gap-2">
+                  <Pencil className="h-4 w-4 text-amber-400" /> Edit Media Metadata
+                </span>
+                <span className="text-2xs font-mono text-amber-400">TAGS & ART</span>
               </button>
 
               {/* Mobile Smart Assistant Button */}

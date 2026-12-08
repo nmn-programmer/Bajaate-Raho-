@@ -355,7 +355,9 @@ let userGestureListenersAttached = false;
 if (typeof window !== 'undefined' && !userGestureListenersAttached) {
   userGestureListenersAttached = true;
   const resumeAudioContextOnUserGesture = () => {
-    audioEngine.resume();
+    if (globalState.activePlaybackEngine !== 'native-rust') {
+      audioEngine.resume();
+    }
     window.removeEventListener('click', resumeAudioContextOnUserGesture);
     window.removeEventListener('keydown', resumeAudioContextOnUserGesture);
     window.removeEventListener('touchstart', resumeAudioContextOnUserGesture);
@@ -422,6 +424,8 @@ export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
   sleepTimerEndAt: null,
   bassBoostDb: 0,
   customEqPresets: [],
+  closeToTray: true,
+  pauseOnOutputDisconnect: true,
 };
 
 export function triggerHaptic(durationMs = 25) {
@@ -486,6 +490,8 @@ export let globalState: PlayerState = {
   removeFromPlaylistsTarget: null,
   isSongAssistantModalOpen: false,
   songAssistantTargetTrack: null,
+  isMetadataEditorModalOpen: false,
+  metadataEditorTargetTrack: null,
   isLeftSidebarCollapsed: true,
   isRightPanelOpen: false,
   rightPanelTab: 'now_playing',
@@ -781,7 +787,9 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('play', () => {
       consecutiveErrorCount = 0;
       hasPrecachedUpcomingTrack = false;
-      audioEngine.resume();
+      if (globalState.activePlaybackEngine !== 'native-rust') {
+        audioEngine.resume();
+      }
       mediaSessionManager.updateMetadata(globalState.currentTrack, true);
       updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     });
@@ -803,9 +811,9 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
     if (typeof window !== 'undefined') {
       window.addEventListener('bajaate-audio-device-disconnected', () => {
-        if (globalState.isPlaying) {
-          playerStoreActions.togglePlayPause?.();
-          notify.info('Audio Output Changed', 'Playback paused cleanly because an audio device was disconnected.');
+        if (globalState.isPlaying && globalState.audioSettings.pauseOnOutputDisconnect !== false) {
+          playerStoreActions.pauseIfPlaying?.();
+          notify.info('Headphones Disconnected', 'Playback paused cleanly because your audio output device disconnected.');
         }
       });
 

@@ -138,8 +138,11 @@ export function MiniPlayer() {
                 {track.title}
               </h4>
               {track.tagsDirty && (
-                <span className="rounded bg-amber-500/20 px-1 text-2xs font-bold text-amber-400">
-                  EDITED
+                <span
+                  title="Tag edits not yet written to the audio file"
+                  className="rounded bg-amber-500/20 px-1 text-2xs font-bold text-amber-400"
+                >
+                  UNSAVED
                 </span>
               )}
             </div>

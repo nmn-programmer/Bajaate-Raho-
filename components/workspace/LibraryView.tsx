@@ -60,6 +60,7 @@ import {
   Search,
   Zap,
   Plus,
+  Pencil,
 } from 'lucide-react';
 import { animIndex, ANIM_CAP } from '@/lib/motion/stagger';
 
@@ -976,7 +977,10 @@ export function LibraryView() {
                             </span>
                           )}
                           {track.tagsDirty && (
-                            <span className="rounded bg-amber-500/20 px-1 text-2xs font-bold text-amber-400">
+                            <span
+                              title="Tag edits not yet written to the audio file"
+                              className="rounded bg-amber-500/20 px-1 text-2xs font-bold text-amber-400"
+                            >
                               UNSAVED
                             </span>
                           )}
@@ -1303,6 +1307,19 @@ export function LibraryView() {
                   </button>
 
                   <div className="my-1 border-t border-slate-800/80" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      actions.openMetadataEditor(activeMenuTrack);
+                      setActiveTrackMenu(null);
+                    }}
+                    className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-slate-800 text-slate-200 hover:text-white transition-colors font-medium cursor-pointer text-left"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                    <span>Edit Metadata...</span>
+                  </button>
 
                   <button
                     type="button"

@@ -561,7 +561,7 @@ export class SmartIdentificationManager {
       parsedLyrics,
       aiConfidence: result.compositeConfidence || track.aiConfidence,
       aiIdentified: true,
-      tagsDirty: true,
+      tagsDirty: Boolean(track.source === 'local_dir' || track.filePath),
       lastModifiedMs: Date.now(),
     };
 

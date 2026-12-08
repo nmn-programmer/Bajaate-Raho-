@@ -268,6 +268,20 @@ export const uiActions = {
     this.closeSongAssistant();
   },
 
+  openMetadataEditor(track: Track) {
+    updateState({
+      isMetadataEditorModalOpen: true,
+      metadataEditorTargetTrack: track,
+    });
+  },
+
+  closeMetadataEditor() {
+    updateState({
+      isMetadataEditorModalOpen: false,
+      metadataEditorTargetTrack: null,
+    });
+  },
+
   openAddToPlaylistModal(target: Track | string[] | { track?: Track | null; trackIds?: string[] }) {
     if (Array.isArray(target)) {
       updateState({

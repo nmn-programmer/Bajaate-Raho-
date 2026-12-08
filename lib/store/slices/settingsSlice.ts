@@ -161,6 +161,17 @@ export const settingsActions = {
     if (partial.bassBoostDb !== undefined) {
       audioEngine.setBassBoost(nextSettings.bassBoostDb || 0);
     }
+    if (
+      partial.closeToTray !== undefined ||
+      partial.pauseOnOutputDisconnect !== undefined ||
+      partial.audioOutputDeviceId !== undefined
+    ) {
+      nativeAudioBridge.syncPlaybackBehaviorConfig({
+        closeToTray: nextSettings.closeToTray,
+        pauseOnOutputDisconnect: nextSettings.pauseOnOutputDisconnect,
+        audioOutputDeviceId: nextSettings.audioOutputDeviceId,
+      }).catch(() => {});
+    }
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },

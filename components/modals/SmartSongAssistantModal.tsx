@@ -453,14 +453,15 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         }
       }
 
+      const hasLocalFile = Boolean(track.filePath || track.source === 'local_dir');
       updates.aiConfidence = result.confidenceScore || 95;
       updates.aiIdentified = true;
-      updates.tagsDirty = true;
+      updates.tagsDirty = hasLocalFile;
 
       // Update Track in Store and IndexedDB
-      await actions.updateTrack(track.id, updates);
+      actions.updateTrack(track.id, updates);
 
-      if (track.filePath || track.source === 'local_dir') {
+      if (hasLocalFile) {
         try {
           const saved = await desktopBridge.writeTagsToDisk(track, updates);
           if (saved.success) {

@@ -132,7 +132,12 @@ export class WebAudioEngine {
             }
           } catch {}
 
-          if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
+          if (
+            this.ctx &&
+            (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted') &&
+            this.primaryAudioElement &&
+            !this.primaryAudioElement.paused
+          ) {
             this.resume();
           }
         });
@@ -208,7 +213,7 @@ export class WebAudioEngine {
           filter.Q.setValueAtTime(1.4, this.ctx!.currentTime);
         }
         filter.frequency.setValueAtTime(freq, this.ctx!.currentTime);
-        filter.gain.setValueAtTime(0, this.ctx!.currentTime);
+        filter.gain.setValueAtTime(this.currentEqGains[idx] ?? 0, this.ctx!.currentTime);
         return filter;
       });
 
@@ -312,6 +317,15 @@ export class WebAudioEngine {
     if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
       this.ctx.resume().catch(() => {
         // Will be resumed on next user interaction gesture
+      });
+    }
+  }
+
+  public suspend() {
+    this.cancelIdleSuspend();
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {
+        // Ignore suspend errors
       });
     }
   }
@@ -436,9 +450,17 @@ export class WebAudioEngine {
    * Set background battery saving mode: disconnects non-essential AnalyserNode from graph
    */
   public setBackgroundMode(isBg: boolean) {
-    if (this.isBackgroundMode === isBg) return;
-    this.isBackgroundMode = isBg;
-    this.rebuildAudioGraph();
+    if (this.isBackgroundMode !== isBg) {
+      this.isBackgroundMode = isBg;
+      this.rebuildAudioGraph();
+    }
+    if (isBg) {
+      const primaryIdle = !this.primaryAudioElement || this.primaryAudioElement.paused || this.primaryAudioElement.ended;
+      const secondaryIdle = !this.secondaryAudioElement || this.secondaryAudioElement.paused || this.secondaryAudioElement.ended;
+      if (primaryIdle && secondaryIdle) {
+        this.suspend();
+      }
+    }
   }
 
   /**

@@ -24,6 +24,7 @@ import {
   Disc,
   User,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 
 export interface ContextMenuTargetTrack {
@@ -485,6 +486,22 @@ export function UniversalContextMenu() {
             >
               <Radio className="h-3.5 w-3.5 text-purple-400" />
               <span className="font-medium">Start Instant Radio</span>
+            </button>
+          )}
+
+          {/* Manual Metadata Editor */}
+          {!batch && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                actions.openMetadataEditor(track);
+                closeMenu();
+              }}
+              className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-amber-500/20 hover:text-amber-300 transition-colors text-left"
+            >
+              <Pencil className="h-3.5 w-3.5 text-amber-400" />
+              <span className="font-medium">Edit Metadata...</span>
             </button>
           )}
 

@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { isTauri } from '@/lib/native/desktopBridge';
 import { checkKey } from '@/lib/ai/gemini/keyCheck';
 import { notify } from '@/lib/toast';
-import { Button, Input, Field, Dialog, Kbd } from '@/components/ui';
+import { Button, Input, Field, Dialog, Kbd, Switch } from '@/components/ui';
 import {
   KeyRound,
   ShieldCheck,
@@ -17,6 +18,7 @@ import {
   AlertTriangle,
   RefreshCw,
   Zap,
+  AppWindow,
 } from 'lucide-react';
 
 interface SystemTabProps {
@@ -30,12 +32,16 @@ interface SystemTabProps {
 
 export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
   const [
-    { apiKeyConfig, isAiProcessing },
+    { apiKeyConfig, isAiProcessing, audioSettings },
     actions,
   ] = usePlayerStore((s) => ({
     apiKeyConfig: s.apiKeyConfig,
     isAiProcessing: s.isAiProcessing,
+    audioSettings: s.audioSettings,
   }));
+
+  const isDesktop = isTauri();
+  const closeToTray = audioSettings.closeToTray !== false;
 
   const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
   const [isTestingKey, setIsTestingKey] = useState(false);
@@ -106,7 +112,7 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
     { keys: ['P'], action: 'Toggle compact mini-dock / PiP mode' },
     { keys: ['L'], action: 'Toggle synchronized lyrics panel' },
     { keys: ['K'], action: 'Switch Art & Karaoke in full-screen player' },
-    { keys: ['Z'], action: 'Toggle Background Saver Mode' },
+    { keys: ['Z'], action: 'Toggle Background Mode (OLED Minimal)' },
     { keys: ['['], action: 'Collapse / expand left sidebar' },
     { keys: [']'], action: 'Collapse / expand right panel' },
     { keys: ['⌘ / Ctrl', 'K'], action: 'Open universal command & settings search' },
@@ -116,6 +122,47 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
 
   return (
     <div className="space-y-5">
+      {/* Desktop & Window Behavior (Tauri only) */}
+      {isDesktop && (
+        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <AppWindow className="h-4.5 w-4.5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-white">Desktop &amp; Window Behavior</h3>
+                <p className="text-xs text-slate-400">
+                  Control whether closing the window keeps audio playing in the system tray or exits completely
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white">Close to System Tray</p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                When enabled, clicking Close hides the window to the tray and puts the UI to sleep. Turn off to exit completely.
+              </p>
+            </div>
+            <Switch
+              checked={closeToTray}
+              onCheckedChange={(checked) => {
+                actions.setAudioSettings({ closeToTray: checked });
+                notify.info(
+                  checked ? 'Close to Tray Enabled' : 'Exit on Close Enabled',
+                  checked
+                    ? 'Closing the window hides to the system tray and keeps music playing.'
+                    : 'Closing the window will exit Bajaate Raho completely.'
+                );
+              }}
+              aria-label="Close to System Tray"
+            />
+          </div>
+        </div>
+      )}
+
       {/* 1. Google Gemini AI Engine & API Key */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-3">

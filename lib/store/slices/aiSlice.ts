@@ -10,6 +10,48 @@ import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
 import { globalState, updateState, computeActiveLyricIndex } from '../core';
 import { runEnrichTask } from '@/lib/ai/tasks/enrich';
 import { runLyricsTask } from '@/lib/ai/tasks/lyrics';
+import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+
+async function persistIdentifiedTagsIfLocal(
+  originalTrack: Track,
+  updatedTrack: Track
+): Promise<{ savedToDisk: boolean; tagsDirty: boolean; diskError?: string }> {
+  const isLocalTauriFile = isTauri() && Boolean(originalTrack.filePath);
+  const isLocalDirTrack = originalTrack.source === 'local_dir' || Boolean(originalTrack.filePath);
+
+  if (!isLocalDirTrack) {
+    return { savedToDisk: false, tagsDirty: false };
+  }
+
+  if (isLocalTauriFile || originalTrack.localFileHandleId) {
+    try {
+      const diskRes = await desktopBridge.writeTagsToDisk(originalTrack, {
+        title: updatedTrack.title,
+        artist: updatedTrack.artist,
+        album: updatedTrack.album,
+        year: updatedTrack.year,
+        genre: updatedTrack.genre,
+        bpm: updatedTrack.bpm,
+        musicalKey: updatedTrack.musicalKey,
+        comment: updatedTrack.comment,
+        lrcLyrics: updatedTrack.lrcLyrics,
+        coverArt: updatedTrack.coverArt,
+      });
+      if (diskRes.success) {
+        return { savedToDisk: true, tagsDirty: false };
+      }
+      return { savedToDisk: false, tagsDirty: true, diskError: diskRes.error };
+    } catch (err: any) {
+      return {
+        savedToDisk: false,
+        tagsDirty: true,
+        diskError: err?.message || 'Could not write tags to disk.',
+      };
+    }
+  }
+
+  return { savedToDisk: false, tagsDirty: true };
+}
 
 export const aiActions = {
   // --- Smart Zero-Cost Identification Operations with Lyric Resolution ---
@@ -94,11 +136,17 @@ export const aiActions = {
       // 2. Dual-Property Assignment: Always parse LRC and populate both lrcLyrics and parsedLyrics
       const parsedLyrics = lrcText ? parseLrcLyrics(lrcText) : undefined;
 
-      const finalTrack: Track = {
+      const draftTrack: Track = {
         ...identifiedTrack,
         lrcLyrics: lrcText,
         parsedLyrics,
-        tagsDirty: true,
+        tagsDirty: Boolean(track.source === 'local_dir' || track.filePath),
+      };
+
+      const diskSync = await persistIdentifiedTagsIfLocal(track, draftTrack);
+      const finalTrack: Track = {
+        ...draftTrack,
+        tagsDirty: diskSync.tagsDirty,
       };
 
       await audioStorage.updateTrack(finalTrack);
@@ -111,10 +159,19 @@ export const aiActions = {
         aiStatusMessage: '',
       }));
 
-      notify.success(
-        res.fromCache ? 'Loaded from Local Cache' : 'Smart Identification Complete',
-        `${finalTrack.artist} — ${finalTrack.title}${parsedLyrics && parsedLyrics.length > 0 ? ' (with Synced Lyrics)' : ''}`
-      );
+      if (diskSync.diskError && isTauri()) {
+        notify.info(
+          'Identified (Saved in Library)',
+          `${finalTrack.artist} — ${finalTrack.title}. File tag write skipped: ${diskSync.diskError}`
+        );
+      } else {
+        notify.success(
+          res.fromCache ? 'Loaded from Local Cache' : 'Smart Identification Complete',
+          `${finalTrack.artist} — ${finalTrack.title}${
+            parsedLyrics && parsedLyrics.length > 0 ? ' (with Synced Lyrics)' : ''
+          }${diskSync.savedToDisk ? ' • Saved to File' : ''}`
+        );
+      }
 
       return finalTrack;
     } catch (err: any) {
@@ -159,10 +216,11 @@ export const aiActions = {
         enrichedMap.set(item.id, item);
       }
 
-      const nextTracks = globalState.tracks.map((t) => {
+      const nextTracks: Track[] = [];
+      for (const t of globalState.tracks) {
         if (enrichedMap.has(t.id)) {
           const enrich = enrichedMap.get(t.id);
-          return {
+          const draft: Track = {
             ...t,
             title: enrich.title ?? t.title,
             artist: enrich.artist ?? t.artist,
@@ -175,11 +233,14 @@ export const aiActions = {
             musicalKey: enrich.musicalKey ?? t.musicalKey,
             lrcLyrics: enrich.lrcLyrics ?? t.lrcLyrics,
             parsedLyrics: enrich.lrcLyrics ? parseLrcLyrics(enrich.lrcLyrics) : t.parsedLyrics,
-            tagsDirty: true,
+            tagsDirty: Boolean(t.source === 'local_dir' || t.filePath),
           };
+          const diskSync = await persistIdentifiedTagsIfLocal(t, draft);
+          nextTracks.push({ ...draft, tagsDirty: diskSync.tagsDirty });
+        } else {
+          nextTracks.push(t);
         }
-        return t;
-      });
+      }
 
       await audioStorage.saveTracks(nextTracks);
 
@@ -187,6 +248,7 @@ export const aiActions = {
 
       updateState((prev) => ({
         tracks: nextTracks,
+        queue: prev.queue.map((qt) => nextTracks.find((nt) => nt.id === qt.id) || qt),
         currentTrack: prev.currentTrack ? nextTracks.find((t) => t.id === prev.currentTrack!.id) || prev.currentTrack : null,
         failoverLogs: newLogs.slice(0, 50),
         isAiProcessing: false,
@@ -361,13 +423,19 @@ export const aiActions = {
       nextParsedLyrics = updates.parsedLyrics;
     }
 
-    const updated: Track = {
+    const draftUpdated: Track = {
       ...track,
       ...updates,
       parsedLyrics: nextParsedLyrics,
-      tagsDirty: true,
+      tagsDirty: Boolean(track.source === 'local_dir' || track.filePath),
       aiIdentified: true,
       aiConfidence: updates.aiConfidence ?? track.aiConfidence ?? 96,
+    };
+
+    const diskSync = await persistIdentifiedTagsIfLocal(track, draftUpdated);
+    const updated: Track = {
+      ...draftUpdated,
+      tagsDirty: diskSync.tagsDirty,
     };
 
     await audioStorage.updateTrack(updated);
@@ -391,7 +459,16 @@ export const aiActions = {
       songAssistantTargetTrack: null,
     }));
 
-    notify.success('Track Enriched', 'Updated metadata and synchronized lyrics saved.');
+    if (diskSync.diskError && isTauri()) {
+      notify.info('Library Saved; Disk Write Skipped', diskSync.diskError);
+    } else {
+      notify.success(
+        'Track Enriched',
+        diskSync.savedToDisk
+          ? 'Updated metadata and saved directly to audio file.'
+          : 'Updated metadata and synchronized lyrics saved.'
+      );
+    }
   },
 
   async nudgeTrackLyricsSync(trackId: string, shiftMs: number, reset: boolean = false) {

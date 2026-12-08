@@ -28,9 +28,25 @@ mod sidecars;
 use native_decoder::{open_decoder, open_instrumented_decoder, DecoderTelemetry};
 
 #[cfg(target_os = "windows")]
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+};
+#[cfg(target_os = "windows")]
+use windows::core::Interface;
+#[cfg(target_os = "windows")]
+use windows::Win32::Foundation::{CloseHandle, BOOL};
+#[cfg(target_os = "windows")]
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+#[cfg(target_os = "windows")]
 use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
 #[cfg(target_os = "windows")]
-use windows::Win32::System::Threading::GetCurrentProcess;
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SET_QUOTA,
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ScannedNativeTrack {
@@ -1520,6 +1536,46 @@ fn trim_process_memory() {
     #[cfg(target_os = "windows")]
     unsafe {
         let _ = EmptyWorkingSet(GetCurrentProcess());
+        let root_pid = GetCurrentProcessId();
+        if let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut entry = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut edges: Vec<(u32, u32)> = Vec::new();
+            if Process32FirstW(snapshot, &mut entry).is_ok() {
+                loop {
+                    edges.push((entry.th32ParentProcessID, entry.th32ProcessID));
+                    if Process32NextW(snapshot, &mut entry).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snapshot);
+
+            let mut queue = std::collections::VecDeque::new();
+            let mut visited = std::collections::HashSet::new();
+            queue.push_back(root_pid);
+            visited.insert(root_pid);
+
+            while let Some(parent_pid) = queue.pop_front() {
+                for &(ppid, pid) in &edges {
+                    if ppid == parent_pid && visited.insert(pid) {
+                        queue.push_back(pid);
+                        if pid != root_pid {
+                            if let Ok(proc_handle) = OpenProcess(
+                                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA,
+                                false,
+                                pid,
+                            ) {
+                                let _ = EmptyWorkingSet(proc_handle);
+                                let _ = CloseHandle(proc_handle);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     #[cfg(target_os = "linux")]
     unsafe {
@@ -1527,9 +1583,117 @@ fn trim_process_memory() {
     }
 }
 
+fn set_webview_sleep_state(window: &tauri::WebviewWindow, sleeping: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window.with_webview(move |webview| unsafe {
+            let controller = webview.controller();
+            let _ = controller.SetIsVisible(BOOL::from(!sleeping));
+            if let Ok(core) = controller.CoreWebView2() {
+                if let Ok(webview19) = core.cast::<ICoreWebView2_19>() {
+                    let level = if sleeping {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                    } else {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                    };
+                    let _ = webview19.SetMemoryUsageTargetLevel(level);
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, sleeping);
+    }
+}
+
 #[tauri::command]
 fn trim_memory() -> Result<(), String> {
     trim_process_memory();
+    Ok(())
+}
+
+// =========================================================================
+// OS MEDIA CONTROLS (Windows SMTC / Bluetooth Headphones / macOS / MPRIS)
+// =========================================================================
+
+pub struct OsMediaControlsState {
+    controls: Mutex<Option<souvlaki::MediaControls>>,
+}
+
+impl OsMediaControlsState {
+    pub fn empty() -> Self {
+        Self {
+            controls: Mutex::new(None),
+        }
+    }
+
+    pub fn set_controls(&self, ctrl: souvlaki::MediaControls) {
+        if let Ok(mut guard) = self.controls.lock() {
+            *guard = Some(ctrl);
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NativeMediaUpdatePayload {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    #[serde(rename = "coverUrl")]
+    pub cover_url: Option<String>,
+    #[serde(rename = "durationSecs")]
+    pub duration_secs: Option<f64>,
+    #[serde(rename = "positionSecs")]
+    pub position_secs: Option<f64>,
+    #[serde(rename = "playbackState")]
+    pub playback_state: String,
+}
+
+#[tauri::command]
+fn native_media_update_state(
+    media_state: tauri::State<OsMediaControlsState>,
+    payload: NativeMediaUpdatePayload,
+) -> Result<(), String> {
+    let Ok(mut guard) = media_state.controls.lock() else {
+        return Ok(());
+    };
+    let Some(controls) = guard.as_mut() else {
+        return Ok(());
+    };
+
+    if payload.playback_state == "none" {
+        let _ = controls.set_playback(souvlaki::MediaPlayback::Stopped);
+        return Ok(());
+    }
+
+    let safe_cover = payload.cover_url.as_deref().filter(|u| {
+        u.starts_with("http://") || u.starts_with("https://") || u.starts_with("file://")
+    });
+    let safe_duration = payload
+        .duration_secs
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .map(std::time::Duration::from_secs_f64);
+
+    let _ = controls.set_metadata(souvlaki::MediaMetadata {
+        title: payload.title.as_deref(),
+        artist: payload.artist.as_deref(),
+        album: payload.album.as_deref(),
+        cover_url: safe_cover,
+        duration: safe_duration,
+    });
+
+    let progress = payload
+        .position_secs
+        .filter(|p| p.is_finite() && *p >= 0.0)
+        .map(|p| souvlaki::MediaPosition(std::time::Duration::from_secs_f64(p)));
+
+    let pb = match payload.playback_state.as_str() {
+        "playing" => souvlaki::MediaPlayback::Playing { progress },
+        "paused" => souvlaki::MediaPlayback::Paused { progress },
+        _ => souvlaki::MediaPlayback::Stopped,
+    };
+    let _ = controls.set_playback(pb);
     Ok(())
 }
 
@@ -1658,6 +1822,7 @@ fn emit_native_ended(
 
 fn show_and_focus_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        set_webview_sleep_state(&window, false);
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -2322,7 +2487,7 @@ fn main() {
         if std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_err() {
             std::env::set_var(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--disable-service-workers --disable-background-networking --disable-features=TranslateUI --enable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling --renderer-process-limit=1 --enable-zero-copy --disable-breakpad --disable-component-update",
+                "--disable-service-workers --disable-background-networking --disable-features=TranslateUI --enable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling --renderer-process-limit=1 --disable-breakpad --disable-component-update",
             );
         }
     }
@@ -2351,14 +2516,149 @@ fn main() {
     }
 
     let audio_player_state = NativeAudioPlayerState::new();
+    let os_media_state = OsMediaControlsState::empty();
     let prev_minimized = Arc::new(AtomicBool::new(false));
     let prev_focused = Arc::new(AtomicBool::new(true));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            show_and_focus_main_window(app);
+            let _ = app.emit(
+                "single-instance",
+                serde_json::json!({
+                    "args": args,
+                    "cwd": cwd
+                }),
+            );
+        }))
         .manage(audio_player_state)
+        .manage(os_media_state)
         .setup(|app| {
             app.state::<NativeAudioPlayerState>()
                 .attach_app_handle(app.handle().clone());
+
+            // Initialize OS-level media transport controls (headphone buttons, Bluetooth AVRCP, media keys, lockscreen)
+            {
+                let media_app_handle = app.handle().clone();
+                #[cfg(target_os = "windows")]
+                let hwnd: Option<*mut std::ffi::c_void> = app
+                    .get_webview_window("main")
+                    .and_then(|win| {
+                        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                        win.window_handle().ok().and_then(|h| match h.as_raw() {
+                            RawWindowHandle::Win32(w) => Some(w.hwnd.get() as *mut std::ffi::c_void),
+                            _ => None,
+                        })
+                    });
+                #[cfg(not(target_os = "windows"))]
+                let hwnd: Option<*mut std::ffi::c_void> = None;
+
+                let config = souvlaki::PlatformConfig {
+                    dbus_name: "com.bajaateraho.player",
+                    display_name: "Bajaate Raho",
+                    hwnd,
+                };
+                if let Ok(mut controls) = souvlaki::MediaControls::new(config) {
+                    let attach_ok = controls.attach(move |event: souvlaki::MediaControlEvent| {
+                        use souvlaki::{MediaControlEvent, SeekDirection};
+                        let native_state = media_app_handle.state::<NativeAudioPlayerState>();
+                        let native_active = native_state.get_status().is_active;
+
+                        match event {
+                            MediaControlEvent::Play => {
+                                if native_active {
+                                    let _ = native_state.send_cmd(AudioCommand::Resume);
+                                }
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "play" }),
+                                );
+                            }
+                            MediaControlEvent::Pause => {
+                                if native_active {
+                                    let _ = native_state.send_cmd(AudioCommand::Pause);
+                                }
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "pause" }),
+                                );
+                            }
+                            MediaControlEvent::Toggle => {
+                                if native_active {
+                                    let _ = native_state.send_cmd(AudioCommand::TogglePause);
+                                }
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "toggle" }),
+                                );
+                            }
+                            MediaControlEvent::Next => {
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "next" }),
+                                );
+                            }
+                            MediaControlEvent::Previous => {
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "prev" }),
+                                );
+                            }
+                            MediaControlEvent::Stop => {
+                                if native_active {
+                                    let _ = native_state.send_cmd(AudioCommand::Pause);
+                                }
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "stop" }),
+                                );
+                            }
+                            MediaControlEvent::SetPosition(pos) => {
+                                let secs = pos.0.as_secs_f64();
+                                if native_active && secs.is_finite() {
+                                    let _ = native_state.send_cmd(AudioCommand::Seek { pos_secs: secs });
+                                }
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "seek-to", "positionSecs": secs }),
+                                );
+                            }
+                            MediaControlEvent::Seek(dir) => {
+                                let delta = match dir {
+                                    SeekDirection::Forward => 10.0,
+                                    SeekDirection::Backward => -10.0,
+                                };
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "seek-by", "deltaSecs": delta }),
+                                );
+                            }
+                            MediaControlEvent::SeekBy(dir, dur) => {
+                                let secs = dur.0.as_secs_f64();
+                                let delta = match dir {
+                                    SeekDirection::Forward => secs,
+                                    SeekDirection::Backward => -secs,
+                                };
+                                let _ = media_app_handle.emit(
+                                    "native-media-action",
+                                    serde_json::json!({ "action": "seek-by", "deltaSecs": delta }),
+                                );
+                            }
+                            MediaControlEvent::Raise => {
+                                show_and_focus_main_window(&media_app_handle);
+                            }
+                            MediaControlEvent::Quit => {
+                                let _ = native_state.send_cmd(AudioCommand::Stop);
+                                media_app_handle.exit(0);
+                            }
+                            _ => {}
+                        }
+                    });
+                    if attach_ok.is_ok() {
+                        app.state::<OsMediaControlsState>().set_controls(controls);
+                    }
+                }
+            }
 
             let play_pause_item = MenuItemBuilder::with_id("tray-play-pause", "Play / Pause").build(app)?;
             let next_item = MenuItemBuilder::with_id("tray-next", "Next Track").build(app)?;
@@ -2434,6 +2734,7 @@ fn main() {
                     if close_to_tray {
                         api.prevent_close();
                         let _ = window.hide();
+                        set_webview_sleep_state(window, true);
                         prev_minimized.store(true, Ordering::Relaxed);
                         prev_focused.store(false, Ordering::Relaxed);
                         let _ = window.emit(
@@ -2445,6 +2746,11 @@ fn main() {
                             }),
                         );
                         trim_process_memory();
+                    } else {
+                        let _ = window
+                            .state::<NativeAudioPlayerState>()
+                            .send_cmd(AudioCommand::Stop);
+                        window.app_handle().exit(0);
                     }
                 }
                 tauri::WindowEvent::Focused(focused) => {
@@ -2458,8 +2764,14 @@ fn main() {
                             "isHiddenToTray": false
                         }));
                     }
+                    if *focused && !is_min {
+                        set_webview_sleep_state(window, false);
+                    }
                     if !was_min && is_min {
+                        set_webview_sleep_state(window, true);
                         trim_process_memory();
+                    } else if was_min && !is_min {
+                        set_webview_sleep_state(window, false);
                     }
                 }
                 tauri::WindowEvent::Resized(_) => {
@@ -2473,7 +2785,10 @@ fn main() {
                             "isHiddenToTray": false
                         }));
                         if !was_min && is_min {
+                            set_webview_sleep_state(window, true);
                             trim_process_memory();
+                        } else if was_min && !is_min {
+                            set_webview_sleep_state(window, false);
                         }
                     }
                 }
@@ -2503,7 +2818,8 @@ fn main() {
             native_audio_get_status,
             list_audio_output_devices,
             set_audio_output_device,
-            set_playback_behavior_config
+            set_playback_behavior_config,
+            native_media_update_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running Bajaate Raho desktop application");

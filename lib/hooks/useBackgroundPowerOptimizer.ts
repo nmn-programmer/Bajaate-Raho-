@@ -159,6 +159,7 @@ export function useBackgroundPowerOptimizer() {
 
     let unlistenTauriEvent: (() => void) | null = null;
     let unlistenFocusChanged: (() => void) | null = null;
+    let unlistenSingleInstance: (() => void) | null = null;
 
     if (isTauri()) {
       import('@tauri-apps/api/event')
@@ -185,6 +186,43 @@ export function useBackgroundPowerOptimizer() {
         .catch((err) => {
           console.warn('[PowerOptimizer] Could not attach Tauri event listener:', err);
         });
+
+      import('@tauri-apps/api/event')
+        .then(({ listen }) =>
+          listen('single-instance', (event: any) => {
+            if (isDisposed) return;
+            const args: unknown = event?.payload?.args;
+            if (!Array.isArray(args) || args.length <= 1) return;
+            const audioExtPattern = /\.(mp3|flac|wav|ogg|m4a|aac|opus|webm|wma)$/i;
+            const candidatePath = args
+              .slice(1)
+              .find((arg): arg is string => typeof arg === 'string' && audioExtPattern.test(arg.trim()));
+            if (!candidatePath) return;
+
+            const normalizedCandidate = candidatePath.trim().replace(/\\/g, '/').toLowerCase();
+            Promise.all([
+              import('@/lib/store/playerStore'),
+            ])
+              .then(([{ usePlayerStore, playerStoreActions }]) => {
+                const tracks = usePlayerStore.getState().tracks;
+                const matched = tracks.find(
+                  (t) => t.filePath && t.filePath.replace(/\\/g, '/').toLowerCase() === normalizedCandidate
+                );
+                if (matched) {
+                  playerStoreActions.playTrack(matched);
+                }
+              })
+              .catch(() => {});
+          })
+        )
+        .then((unlistenFn) => {
+          if (isDisposed) {
+            unlistenFn();
+          } else {
+            unlistenSingleInstance = unlistenFn;
+          }
+        })
+        .catch(() => {});
 
       import('@tauri-apps/api/window')
         .then(({ getCurrentWindow }) => {
@@ -222,6 +260,10 @@ export function useBackgroundPowerOptimizer() {
       if (unlistenFocusChanged) {
         unlistenFocusChanged();
         unlistenFocusChanged = null;
+      }
+      if (unlistenSingleInstance) {
+        unlistenSingleInstance();
+        unlistenSingleInstance = null;
       }
     };
   }, [isExplicitBackgroundMode, lowPowerMode]);

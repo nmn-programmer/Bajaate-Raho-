@@ -231,21 +231,27 @@ export function SmartIdentificationView() {
             const updated = smartIdManager.applyResultToTrack(original, current);
             actions.updateTrack(original.id, updated);
 
-            if (isTauri() && original.filePath) {
+            if ((isTauri() && original.filePath) || original.localFileHandleId) {
               desktopBridge
-                .saveTagsToAudioFile(original.filePath, {
+                .writeTagsToDisk(original, {
                   title: updated.title,
                   artist: updated.artist,
                   album: updated.album,
                   year: updated.year,
                   genre: updated.genre,
-                  coverArtUrl: updated.coverArt,
-                  lyrics: updated.lrcLyrics,
+                  bpm: updated.bpm,
+                  musicalKey: updated.musicalKey,
+                  comment: updated.comment,
+                  trackNumber: updated.trackNumber,
+                  coverArt: updated.coverArt,
+                  lrcLyrics: updated.lrcLyrics,
                 })
-                .then((success) => {
-                  if (success) actions.markTrackTagsSaved(original.id);
+                .then((res) => {
+                  if (res.success) actions.markTrackTagsSaved(original.id);
                 })
                 .catch(() => {});
+            } else {
+              actions.markTrackTagsSaved(original.id);
             }
           }
         },
@@ -282,15 +288,47 @@ export function SmartIdentificationView() {
         : activeTrack.coverArt,
       lrcLyrics: selectedFields.lyrics ? activeResult.lyrics?.syncedLyrics || activeTrack.lrcLyrics : activeTrack.lrcLyrics,
       parsedLyrics: selectedFields.lyrics ? activeResult.lyrics?.parsedLines || activeTrack.parsedLyrics : activeTrack.parsedLyrics,
-      tagsDirty: true,
+      aiIdentified: true,
+      tagsDirty: Boolean(activeTrack.source === 'local_dir' || activeTrack.filePath),
     };
   };
 
-  // Apply resolved identification result to active track in store
-  const handleApplyResult = () => {
+  // Apply resolved identification result to active track in store (and auto-write to disk in Tauri)
+  const handleApplyResult = async () => {
     const updated = getCustomizedTrack();
     if (!updated || !activeTrack) return;
     actions.updateTrack(activeTrack.id, updated);
+
+    const isLocalFile = Boolean((isTauri() && activeTrack.filePath) || activeTrack.localFileHandleId);
+    if (isLocalFile) {
+      try {
+        const diskRes = await desktopBridge.writeTagsToDisk(activeTrack, {
+          title: updated.title,
+          artist: updated.artist,
+          album: updated.album,
+          year: updated.year,
+          genre: updated.genre,
+          bpm: updated.bpm,
+          musicalKey: updated.musicalKey,
+          comment: updated.comment,
+          trackNumber: updated.trackNumber,
+          coverArt: updated.coverArt,
+          lrcLyrics: updated.lrcLyrics,
+        });
+        if (diskRes.success) {
+          actions.markTrackTagsSaved(activeTrack.id);
+          notify.success('Metadata Saved to File', `${updated.artist} — ${updated.title}`);
+          return;
+        }
+        notify.info('Metadata Applied (File Unsaved)', diskRes.error || 'Could not write tags directly to the audio file.');
+        return;
+      } catch (err: any) {
+        notify.info('Metadata Applied (File Unsaved)', err?.message || 'Could not write tags directly to the audio file.');
+        return;
+      }
+    }
+
+    actions.markTrackTagsSaved(activeTrack.id);
     notify.success('Metadata Applied to Track', `${updated.artist} — ${updated.title}`);
   };
 
@@ -745,8 +783,12 @@ export function SmartIdentificationView() {
                         </span>
                       )}
                       {track.tagsDirty ? (
-                        <span data-anim="badge" className="rounded bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-300">
-                          Unsaved
+                        <span
+                          data-anim="badge"
+                          title="Tag edits not yet written to the audio file"
+                          className="rounded bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-300"
+                        >
+                          UNSAVED
                         </span>
                       ) : (
                         <span data-anim="badge" className="rounded bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-400">

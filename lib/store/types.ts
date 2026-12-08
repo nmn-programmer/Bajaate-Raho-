@@ -62,6 +62,8 @@ export interface PlayerState {
   removeFromPlaylistsTarget: { track?: Track | null; trackIds: string[] } | null;
   isSongAssistantModalOpen: boolean;
   songAssistantTargetTrack: Track | null;
+  isMetadataEditorModalOpen: boolean;
+  metadataEditorTargetTrack: Track | null;
   isLeftSidebarCollapsed: boolean;
   isRightPanelOpen: boolean;
   rightPanelTab: 'now_playing' | 'queue' | 'lyrics';

@@ -47,6 +47,16 @@ export interface NativeDeviceChangedPayload {
   reconnected?: boolean;
 }
 
+export interface OsMediaStatePayload {
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  coverUrl?: string | null;
+  durationSecs?: number | null;
+  positionSecs?: number | null;
+  playbackState: 'playing' | 'paused' | 'none';
+}
+
 export const nativeAudioBridge = {
   isAvailable(): boolean {
     return isTauri();
@@ -180,6 +190,16 @@ export const nativeAudioBridge = {
       await invoke('set_playback_behavior_config', { config });
     } catch (err) {
       console.warn('[NativeAudio] syncPlaybackBehaviorConfig error:', err);
+    }
+  },
+
+  async updateOsMediaState(payload: OsMediaStatePayload): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('native_media_update_state', { payload });
+    } catch {
+      // Non-fatal if OS media session daemon is unavailable
     }
   },
 
