@@ -4,7 +4,7 @@ import React from 'react';
 import { Track } from '@/types/audio';
 import { ArtworkImage, IconButton } from '@/components/ui';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
-import { GripVertical, MoreVertical, CornerDownRight, X } from 'lucide-react';
+import { GripVertical, MoreVertical } from 'lucide-react';
 
 export interface QueueRowProps {
   track: Track;
@@ -45,7 +45,11 @@ export function QueueRow({
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    openContextMenuGlobal(e, { type: 'track', track });
+    openContextMenuGlobal(e, {
+      type: 'track',
+      track,
+      onRemoveFromQueue: !isCurrent && onRemove ? () => onRemove(track.id) : undefined,
+    });
   };
 
   const handleRowClick = () => {
@@ -63,13 +67,13 @@ export function QueueRow({
       onClick={handleRowClick}
       role="listitem"
       aria-label={`${track.title} by ${track.artist}${isCurrent ? ' (Currently playing)' : ''}`}
-      className={`group relative flex items-center justify-between gap-2.5 rounded-2xl border transition-all duration-150 select-none cursor-pointer ${
-        compact ? 'p-2' : 'p-2.5 sm:p-3'
+      className={`group relative flex items-center justify-between gap-2.5 rounded-2xl border transition-[background-color,border-color,box-shadow] duration-150 select-none cursor-pointer ${
+        compact ? 'px-2 py-1.5 min-h-[44px]' : 'p-2.5 sm:p-3 min-h-[56px]'
       } ${
         isOverlay
-          ? 'bg-slate-900 border-orange-500/80 shadow-2xl ring-2 ring-orange-500/30'
+          ? 'bg-slate-900 border-[var(--accent)] shadow-2xl ring-2 ring-[var(--accent-border)]'
           : isCurrent
-          ? 'bg-orange-500/15 border-orange-500/50 text-white shadow-sm'
+          ? 'bg-[var(--accent-surface)] border-[var(--accent-border)] text-white shadow-sm'
           : 'bg-slate-950/60 hover:bg-slate-900/80 border-slate-800/80 hover:border-slate-700/80 text-slate-200'
       }`}
     >
@@ -82,20 +86,24 @@ export function QueueRow({
             onClick={(e) => e.stopPropagation()}
             aria-label={`Reorder ${track.title}`}
             title="Drag or use Space/Arrows to reorder"
-            className="focus-ring hit-44 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-orange-400 focus-visible:text-orange-400 cursor-grab active:cursor-grabbing touch-none select-none transition-colors -ml-1"
+            className="focus-ring hit-44 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-[var(--accent-strong)] focus-visible:text-[var(--accent-strong)] cursor-grab active:cursor-grabbing touch-none select-none transition-colors -ml-1"
           >
             <GripVertical className="h-4 w-4 pointer-events-none" aria-hidden="true" />
           </button>
         )}
 
-        {/* 40px Cover Art with Now-Playing Equalizer Overlay */}
-        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-slate-900 border border-slate-800/80">
+        {/* Cover Art with Now-Playing Equalizer Overlay */}
+        <div
+          className={`relative shrink-0 overflow-hidden rounded-xl bg-slate-900 border border-slate-800/80 ${
+            compact ? 'h-9 w-9' : 'h-10 w-10'
+          }`}
+        >
           <ArtworkImage
             src={track.coverArt}
             coverKey={track.coverKey}
             alt={track.title}
-            width={40}
-            height={40}
+            width={compact ? 36 : 40}
+            height={compact ? 36 : 40}
             className="h-full w-full object-cover"
           />
 
@@ -105,17 +113,17 @@ export function QueueRow({
               aria-label={isPlaying ? 'Now playing' : 'Paused'}
             >
               <span
-                className={`w-1 rounded-full bg-orange-400 transition-all ${
+                className={`w-1 rounded-full bg-[var(--accent-strong)] transition-[height,opacity] ${
                   isPlaying ? 'animate-[bounce_0.8s_infinite] h-3.5' : 'h-1.5 opacity-60'
                 }`}
               />
               <span
-                className={`w-1 rounded-full bg-orange-500 transition-all ${
+                className={`w-1 rounded-full bg-[var(--accent)] transition-[height,opacity] ${
                   isPlaying ? 'animate-[bounce_0.8s_infinite_0.2s] h-4' : 'h-3 opacity-60'
                 }`}
               />
               <span
-                className={`w-1 rounded-full bg-rose-500 transition-all ${
+                className={`w-1 rounded-full bg-[var(--accent-secondary)] transition-[height,opacity] ${
                   isPlaying ? 'animate-[bounce_0.8s_infinite_0.4s] h-2.5' : 'h-1.5 opacity-60'
                 }`}
               />
@@ -127,7 +135,7 @@ export function QueueRow({
         <div className="min-w-0 flex-1 text-left">
           <p
             className={`text-xs font-bold truncate line-clamp-1 ${
-              isCurrent ? 'text-orange-400' : 'text-slate-100'
+              isCurrent ? 'text-[var(--accent-strong)]' : 'text-slate-100'
             }`}
           >
             {track.title}
@@ -138,50 +146,17 @@ export function QueueRow({
         </div>
       </div>
 
-      {/* Right side: Duration + Action Buttons (Accessible by touch and keyboard, no group-hover hidden gating) */}
+      {/* Right side: Duration + Single Overflow Menu Button */}
       <div
         className="flex items-center gap-1 shrink-0 ml-1"
         onClick={(e) => e.stopPropagation()}
         role="group"
         aria-label="Track queue options"
       >
-        <span className="text-2xs font-mono text-slate-400 tabular-nums min-w-[2.2rem] text-right mr-0.5">
+        <span className="text-2xs font-mono text-slate-400 tabular-nums min-w-[2.2rem] text-right">
           {formatDuration(track.duration)}
         </span>
 
-        {/* Play Next quick button (only when not current) */}
-        {!isCurrent && onPlayNext && (
-          <IconButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={(e) => {
-              e.stopPropagation();
-              onPlayNext(track);
-            }}
-            aria-label={`Play ${track.title} next`}
-            tooltip="Play next"
-            icon={<CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
-          />
-        )}
-
-        {/* Remove from queue button (only when not current) */}
-        {!isCurrent && onRemove && (
-          <IconButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemove(track.id);
-            }}
-            aria-label={`Remove ${track.title} from queue`}
-            tooltip="Remove from queue"
-            icon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
-          />
-        )}
-
-        {/* Overflow Menu (⋯) button */}
         <IconButton
           type="button"
           size="sm"

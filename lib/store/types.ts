@@ -12,6 +12,7 @@ import {
   LocalFolderConfig,
 } from '@/types/audio';
 import { DynamicThemeColors } from '@/lib/audio/colorExtractor';
+import type { LibrarySortField, PlaylistSortField, SortDirection } from '@/lib/library/trackSort';
 
 export interface SelectionState {
   scope: string | null;
@@ -49,6 +50,11 @@ export interface PlayerState {
   isLyricsOpen: boolean;
   isEqualizerModalOpen: boolean;
   isMediaInspectorOpen: boolean;
+  isOutputDeviceModalOpen: boolean;
+  settingsNavigationTarget: {
+    tab: 'playback' | 'audio_engine' | 'appearance' | 'local_data' | 'system';
+    settingId?: string;
+  } | null;
   isYouTubeImportModalOpen: boolean;
   isAddToPlaylistModalOpen: boolean;
   addToPlaylistTarget: { track?: Track | null; trackIds: string[] } | null;
@@ -75,10 +81,12 @@ export interface PlayerState {
   selectedTaggingTrackIds: string[];
   libraryViewState: {
     viewMode: 'list' | 'grid';
-    sortBy: 'title' | 'artist' | 'bpm' | 'energy' | 'duration';
+    sortBy: LibrarySortField;
+    sortDirection: SortDirection;
     activeShelf: 'all' | 'favorites' | 'high-energy' | 'chill' | 'offline' | 'unsaved';
     scrollOffset: number;
   };
+  playlistViewSorts: Record<string, { sortBy: PlaylistSortField; sortDirection: SortDirection }>;
   aiMagicViewState: {
     magicMode: 'sharded_playlist' | 'dynamic_rules' | 'vibe_search';
     vibeQuery: string;

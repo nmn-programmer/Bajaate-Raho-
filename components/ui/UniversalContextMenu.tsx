@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { isTauri, desktopBridge } from '@/lib/native/desktopBridge';
+import { ArtworkImage } from '@/components/ui/ArtworkImage';
 import {
   Play,
   CornerDownRight,
@@ -22,12 +23,14 @@ import {
   Check,
   Disc,
   User,
+  Trash2,
 } from 'lucide-react';
 
 export interface ContextMenuTargetTrack {
   type: 'track';
   track: Track;
   selectedTracks?: Track[];
+  onRemoveFromQueue?: () => void;
 }
 
 export interface ContextMenuTargetPlaylist {
@@ -213,9 +216,13 @@ export function UniversalContextMenu() {
 
     window.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('blur', closeMenu);
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('blur', closeMenu);
     };
   }, [menuState.isOpen, closeMenu, activeSubmenu]);
 
@@ -324,13 +331,16 @@ export function UniversalContextMenu() {
       >
         {/* Track header summary */}
         <div className="flex items-center gap-2.5 px-2.5 py-2 border-b border-slate-800/80 mb-1">
-          <img
+          <ArtworkImage
             src={track.coverArt}
+            coverKey={track.coverKey}
             alt={track.title}
+            width={32}
+            height={32}
             className="h-8 w-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
           />
           <div className="min-w-0">
-            <p className="font-bold text-white truncate text-[11px]">
+            <p className="font-bold text-white truncate text-xs">
               {batch ? `${batch.length} Tracks Selected` : track.title}
             </p>
             <p className="text-2xs text-slate-400 truncate">
@@ -345,9 +355,9 @@ export function UniversalContextMenu() {
             type="button"
             role="menuitem"
             onClick={handlePlayNow}
-            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-[var(--accent-surface)] hover:text-[var(--accent-strong)] transition-colors text-left"
           >
-            <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
+            <Play className="h-3.5 w-3.5 text-[var(--accent-strong)] fill-current" />
             <span className="font-medium">Play {count > 1 ? `(${count})` : 'Now'}</span>
           </button>
 
@@ -437,7 +447,7 @@ export function UniversalContextMenu() {
                       actions.openAddToPlaylistModal(batch ? batch.map((t) => t.id) : track);
                       closeMenu();
                     }}
-                    className="focus-ring flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-orange-400 hover:bg-orange-500/15 font-semibold text-left"
+                    className="focus-ring flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-[var(--accent-strong)] hover:bg-[var(--accent-surface)] font-semibold text-left"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>New Playlist...</span>
@@ -458,9 +468,9 @@ export function UniversalContextMenu() {
                 actions.openArtist(track.artist);
                 closeMenu();
               }}
-              className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+              className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-[var(--accent-surface)] hover:text-[var(--accent-strong)] transition-colors text-left"
             >
-              <User className="h-3.5 w-3.5 text-orange-400" />
+              <User className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
               <span className="font-medium truncate">Go to Artist ({track.artist})</span>
             </button>
           )}
@@ -516,6 +526,24 @@ export function UniversalContextMenu() {
               {track.filePath ? 'Show in Files / Copy Path' : 'Copy Track Info'}
             </span>
           </button>
+
+          {data.onRemoveFromQueue && (
+            <>
+              <div className="my-1 border-t border-slate-800/80" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  data.onRemoveFromQueue?.();
+                  closeMenu();
+                }}
+                className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-rose-500/20 hover:text-rose-300 transition-colors text-left text-rose-400"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="font-medium">Remove from Queue</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -546,9 +574,9 @@ export function UniversalContextMenu() {
               if (plTracks.length > 0) actions.playTrack(plTracks[0], plTracks);
               closeMenu();
             }}
-            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-[var(--accent-surface)] hover:text-[var(--accent-strong)] transition-colors text-left"
           >
-            <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
+            <Play className="h-3.5 w-3.5 text-[var(--accent-strong)] fill-current" />
             <span className="font-medium">Play Playlist</span>
           </button>
 
@@ -621,9 +649,9 @@ export function UniversalContextMenu() {
               if (albumTracks.length > 0) actions.playTrack(albumTracks[0], albumTracks);
               closeMenu();
             }}
-            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-orange-500/20 hover:text-orange-300 transition-colors text-left"
+            className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-[var(--accent-surface)] hover:text-[var(--accent-strong)] transition-colors text-left"
           >
-            <Play className="h-3.5 w-3.5 text-orange-400 fill-current" />
+            <Play className="h-3.5 w-3.5 text-[var(--accent-strong)] fill-current" />
             <span className="font-medium">Play Album</span>
           </button>
 

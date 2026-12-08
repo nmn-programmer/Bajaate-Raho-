@@ -10,6 +10,7 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
 import { coverLruManager } from '@/lib/audio/covers';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
@@ -43,6 +44,35 @@ import {
 import { isUiSuspended, subscribeBackgroundGovernor, waitWhileUiSuspended } from '@/lib/power/backgroundGovernor';
 import { parseModelId } from '@/lib/ai/gemini/modelId';
 import { migrateTrackFolderIds } from '@/lib/store/folderMigration';
+
+const VOLUME_STATE_KEY = 'bajaate_volume_state_v1';
+const AUDIO_TRANSPARENT_MIGRATION_KEY = 'audio_defaults_transparent_v1';
+
+function readPersistedVolumeState(): { volume: number; isMuted: boolean } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(VOLUME_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const volume =
+      typeof parsed?.volume === 'number' && Number.isFinite(parsed.volume)
+        ? Math.max(0, Math.min(1, parsed.volume))
+        : 1.0;
+    return {
+      volume,
+      isMuted: Boolean(parsed?.isMuted),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedVolumeState(volume: number, isMuted: boolean) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(VOLUME_STATE_KEY, JSON.stringify({ volume, isMuted }));
+  } catch {}
+}
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
 let nativeAudioGovernorUnsub: (() => void) | null = null;
@@ -479,9 +509,50 @@ export const playbackActions = {
         await audioStorage.setStorageInitialized();
       }
 
-      // Load Audio Settings & Customization
-      if (savedAudioSettings) {
-        updateState({ audioSettings: { ...DEFAULT_AUDIO_SETTINGS, ...savedAudioSettings } });
+      // Load Audio Settings & Customization (including one-time transparent bit-faithful migration)
+      let effectiveAudioSettings = savedAudioSettings
+        ? { ...DEFAULT_AUDIO_SETTINGS, ...savedAudioSettings }
+        : { ...DEFAULT_AUDIO_SETTINGS };
+
+      if (typeof window !== 'undefined') {
+        try {
+          const migrated = localStorage.getItem(AUDIO_TRANSPARENT_MIGRATION_KEY);
+          if (!migrated) {
+            if (savedAudioSettings) {
+              const isUntouchedLegacyDefaults =
+                savedAudioSettings.volumeNormalization === true &&
+                savedAudioSettings.equalizerEnabled === true &&
+                savedAudioSettings.equalizerPreset === 'electronic' &&
+                Number(savedAudioSettings.crossfadeDuration ?? 1.5) === 1.5;
+              if (isUntouchedLegacyDefaults) {
+                effectiveAudioSettings = {
+                  ...effectiveAudioSettings,
+                  volumeNormalization: false,
+                  equalizerEnabled: false,
+                  equalizerPreset: 'flat',
+                  equalizerGains: new Array(10).fill(0),
+                  crossfadeDuration: 0,
+                  bassBoostDb: 0,
+                  karaokeVocalSuppressor: false,
+                  playbackSpeed: 1.0,
+                };
+                audioStorage.saveAudioSettings(effectiveAudioSettings).catch(silentCatch);
+              }
+            }
+            localStorage.setItem(AUDIO_TRANSPARENT_MIGRATION_KEY, '1');
+          }
+        } catch {}
+      }
+
+      const persistedVol = readPersistedVolumeState();
+      if (persistedVol) {
+        updateState({
+          audioSettings: effectiveAudioSettings,
+          volume: persistedVol.volume,
+          isMuted: persistedVol.isMuted,
+        });
+      } else {
+        updateState({ audioSettings: effectiveAudioSettings });
       }
 
       if (savedCustomization) {
@@ -627,15 +698,35 @@ export const playbackActions = {
       const logs = await audioStorage.getFailoverLogs();
       if (logs) updateState({ failoverLogs: logs.slice(0, 50) });
 
-      // Init Audio Engine
+      // Init Audio Engine & sync full persisted volume + DSP chain
       const audioEl = getGlobalAudioElement();
+      const effectiveGain = globalState.isMuted ? 0 : globalState.volume;
+      const effectiveSpeed = Math.max(0.5, Math.min(2.0, globalState.audioSettings.playbackSpeed || 1.0));
+
+      audioEngine.setMasterVolume(effectiveGain);
       if (audioEl) {
+        audioEl.volume = effectiveGain;
+        audioEl.playbackRate = effectiveSpeed;
         audioEngine.init(audioEl);
-        audioEngine.setMasterVolume(globalState.volume);
-        audioEngine.setEqGains(globalState.audioSettings.equalizerGains);
-        audioEngine.setEqEnabled(globalState.audioSettings.equalizerEnabled);
-        audioEngine.setVolumeNormalization(globalState.audioSettings.volumeNormalization, globalState.audioSettings.targetLUFS);
       }
+      audioEngine.setMasterVolume(effectiveGain);
+      audioEngine.setEqGains(globalState.audioSettings.equalizerGains);
+      audioEngine.setEqEnabled(globalState.audioSettings.equalizerEnabled);
+      audioEngine.setVolumeNormalization(
+        globalState.audioSettings.volumeNormalization,
+        globalState.audioSettings.targetLUFS
+      );
+      audioEngine.setBassBoost(globalState.audioSettings.bassBoostDb || 0);
+      audioEngine.setKaraokeEnabled(Boolean(globalState.audioSettings.karaokeVocalSuppressor));
+
+      if (globalState.isMuted) {
+        youtubePlayer.mute();
+      } else {
+        youtubePlayer.unMute();
+        youtubePlayer.setVolume(globalState.volume);
+      }
+      youtubePlayer.setPlaybackRate(effectiveSpeed);
+      nativeAudioBridge.setVolume(effectiveGain).catch(() => {});
 
       // Set up Media Session API Handlers (Issue 6, PB-05 Idempotent Handlers)
       mediaSessionManager.setupHandlers({
@@ -1192,9 +1283,11 @@ export const playbackActions = {
             const overlap = cand.mood.filter((m) => seedTrack.mood?.includes(m)).length;
             score += overlap * 25;
           }
-          if (seedTrack.energy !== undefined && cand.energy !== undefined) {
-            const diff = Math.abs(seedTrack.energy - cand.energy);
-            if (diff < 0.3) score += 20;
+          const seedEnergy = getTrackEnergyPercent(seedTrack);
+          const candEnergy = getTrackEnergyPercent(cand);
+          if (seedEnergy !== null && candEnergy !== null) {
+            const diff = Math.abs(seedEnergy - candEnergy);
+            if (diff < 25) score += 20;
           }
           if (seedTrack.bpm && cand.bpm) {
             const bpmDiff = Math.abs(seedTrack.bpm - cand.bpm);
@@ -1263,20 +1356,28 @@ export const playbackActions = {
   setVolume(vol: number) {
     const audioEl = getGlobalAudioElement();
     const clamped = Math.max(0, Math.min(1, vol));
+    const nextMuted = clamped === 0;
     if (audioEl) {
       audioEl.volume = clamped;
     }
-    youtubePlayer.setVolume(clamped);
+    if (nextMuted) {
+      youtubePlayer.mute();
+    } else {
+      youtubePlayer.unMute();
+      youtubePlayer.setVolume(clamped);
+    }
     audioEngine.setMasterVolume(clamped);
     nativeAudioBridge.setVolume(clamped).catch(() => {});
-    updateState({ volume: clamped, isMuted: clamped === 0 });
+    writePersistedVolumeState(clamped, nextMuted);
+    updateState({ volume: clamped, isMuted: nextMuted });
   },
 
   toggleMute() {
     const audioEl = getGlobalAudioElement();
     const nextMuted = !globalState.isMuted;
+    const effectiveGain = nextMuted ? 0 : globalState.volume;
     if (audioEl) {
-      audioEl.volume = nextMuted ? 0 : globalState.volume;
+      audioEl.volume = effectiveGain;
     }
     if (nextMuted) {
       youtubePlayer.mute();
@@ -1284,8 +1385,9 @@ export const playbackActions = {
       youtubePlayer.unMute();
       youtubePlayer.setVolume(globalState.volume);
     }
-    audioEngine.setMasterVolume(nextMuted ? 0 : globalState.volume);
-    nativeAudioBridge.setVolume(nextMuted ? 0 : globalState.volume).catch(() => {});
+    audioEngine.setMasterVolume(effectiveGain);
+    nativeAudioBridge.setVolume(effectiveGain).catch(() => {});
+    writePersistedVolumeState(globalState.volume, nextMuted);
     updateState({ isMuted: nextMuted });
   },
 

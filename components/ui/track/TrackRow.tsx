@@ -83,7 +83,9 @@ export const TrackRow = memo(function TrackRow({
   className,
   style,
 }: TrackRowProps) {
-  const [, actions] = usePlayerStore((s) => ({}));
+  const [{ compactDensity }, actions] = usePlayerStore((s) => ({
+    compactDensity: Boolean(s.customization?.compactDensity),
+  }));
 
   const isTrackPlaying = isCurrent && isPlaying;
   const isSelected = Boolean(selection?.isSelected);
@@ -112,7 +114,7 @@ export const TrackRow = memo(function TrackRow({
     });
   };
 
-  const isCompact = variant === 'compact' || density === 'dense';
+  const isCompact = variant === 'compact' || density === 'dense' || compactDensity;
   const coverSize = isCompact ? 36 : 42;
 
   // Track Badges
@@ -132,11 +134,11 @@ export const TrackRow = memo(function TrackRow({
       {...(selection?.press || {})}
       className={cn(
         'group relative flex items-center justify-between w-full rounded-2xl select-none transition-colors cursor-pointer content-visibility-auto',
-        isCompact ? 'px-2.5 py-1.5 min-h-[44px]' : 'px-3 sm:px-3.5 py-2.5 min-h-[48px]',
+        isCompact ? 'px-2.5 py-1.5 min-h-[44px]' : 'px-3 sm:px-3.5 py-2.5 min-h-[56px]',
         isSelected
-          ? 'bg-orange-500/20 text-white font-semibold'
+          ? 'bg-[var(--accent-surface)] text-white font-semibold'
           : isCurrent
-          ? 'bg-orange-500/10 text-orange-400 font-semibold'
+          ? 'bg-[var(--accent-surface)] text-[var(--accent-strong)] font-semibold'
           : 'hover:bg-slate-800/60 text-slate-200',
         className
       )}
@@ -159,7 +161,7 @@ export const TrackRow = memo(function TrackRow({
               className={cn(
                 'w-4 h-4 rounded border flex items-center justify-center transition-colors',
                 isSelected
-                  ? 'bg-orange-500 border-orange-500 text-slate-950'
+                  ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-contrast)]'
                   : 'border-slate-600 bg-slate-800/80 group-hover:border-slate-500'
               )}
             >
@@ -173,18 +175,18 @@ export const TrackRow = memo(function TrackRow({
           <div className="relative flex h-6 w-6 items-center justify-center shrink-0 text-slate-500">
             {isTrackPlaying ? (
               <div className="flex items-end gap-0.5 h-3.5 w-3.5 justify-center">
-                <span className="w-1 bg-orange-400 h-full animate-pulse" />
-                <span className="w-1 bg-orange-400 h-2/3 animate-pulse delay-75" />
-                <span className="w-1 bg-orange-400 h-4/5 animate-pulse delay-150" />
+                <span className="w-1 bg-[var(--accent)] h-full animate-pulse" />
+                <span className="w-1 bg-[var(--accent)] h-2/3 animate-pulse delay-75" />
+                <span className="w-1 bg-[var(--accent)] h-4/5 animate-pulse delay-150" />
               </div>
             ) : isCurrent ? (
-              <Play className="h-3.5 w-3.5 fill-current text-orange-400" />
+              <Play className="h-3.5 w-3.5 fill-current text-[var(--accent-strong)]" />
             ) : (
               <>
                 <span className="text-xs font-mono tabular-nums group-hover:hidden">
                   {index + 1}
                 </span>
-                <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-orange-400 ml-0.5" />
+                <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-[var(--accent-strong)] ml-0.5" />
               </>
             )}
           </div>
@@ -200,12 +202,13 @@ export const TrackRow = memo(function TrackRow({
               src={track.coverArt}
               coverKey={track.coverKey}
               alt={track.title}
-              fill
+              width={coverSize}
+              height={coverSize}
               className="h-full w-full object-cover"
             />
             {isTrackPlaying && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/55">
-                <Pause className="h-4 w-4 text-white fill-white" />
+                <Pause className="h-4 w-4 text-white keep-white-text fill-white" />
               </div>
             )}
           </div>
@@ -217,7 +220,7 @@ export const TrackRow = memo(function TrackRow({
             <p
               className={cn(
                 'text-xs sm:text-sm font-semibold truncate',
-                isCurrent ? 'text-orange-400 font-bold' : 'text-slate-100 group-hover:text-white'
+                isCurrent ? 'text-[var(--accent-strong)] font-bold' : 'text-slate-100 group-hover:text-white'
               )}
             >
               {track.title}
@@ -227,17 +230,17 @@ export const TrackRow = memo(function TrackRow({
             {showBadges && (
               <div className="hidden sm:flex items-center gap-1 shrink-0">
                 {isLocal && (
-                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 text-3xs font-bold text-sky-400">
+                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.2 text-2xs font-bold text-sky-400">
                     <HardDrive className="w-2.5 h-2.5" /> LOCAL
                   </span>
                 )}
                 {isYouTube && (
-                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.2 text-3xs font-bold text-rose-400">
+                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.2 text-2xs font-bold text-rose-400">
                     <Youtube className="w-2.5 h-2.5" /> YT
                   </span>
                 )}
                 {track.format && (
-                  <span className="rounded bg-slate-800/80 px-1 py-0.2 text-3xs font-mono text-slate-400 uppercase">
+                  <span className="rounded bg-slate-800/80 px-1 py-0.2 text-2xs font-mono text-slate-400 uppercase">
                     {track.format}
                   </span>
                 )}
@@ -314,6 +317,10 @@ export const TrackRow = memo(function TrackRow({
     prev.track.artist === next.track.artist &&
     prev.track.album === next.track.album &&
     prev.track.coverArt === next.track.coverArt &&
+    prev.track.coverKey === next.track.coverKey &&
+    prev.track.tagsDirty === next.track.tagsDirty &&
+    prev.track.bpm === next.track.bpm &&
+    prev.track.format === next.track.format &&
     prev.track.duration === next.track.duration &&
     prev.track.isFavorite === next.track.isFavorite &&
     prev.track.isOfflineCached === next.track.isOfflineCached &&

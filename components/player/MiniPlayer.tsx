@@ -8,6 +8,7 @@ import { notify } from '@/lib/toast';
 import { MiniPlayerTimeLabels } from './MiniPlayerScrubber';
 import { SeekBar } from './SeekBar';
 import { VolumeSlider } from './VolumeSlider';
+import { ArtworkImage } from '@/components/ui';
 import {
   Play,
   Pause,
@@ -89,7 +90,7 @@ export function MiniPlayer() {
           // ignore
         }
       }}
-      className="fixed bottom-[calc(3.25rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/98 transition-[bottom,background-color,border-color] duration-200 shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
+      className="fixed bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-25 border-t border-slate-800/90 bg-slate-950/98 transition-[bottom,background-color,border-color] duration-200 shadow-[0_-10px_30px_rgba(0,0,0,0.5)]"
       style={{
         boxShadow: '0 -6px 24px var(--track-accent-glow, rgba(249, 115, 22, 0.45))',
       }}
@@ -103,7 +104,7 @@ export function MiniPlayer() {
           data-context-type="track"
           data-track-id={track.id}
           onClick={() => actions.toggleFullPlayer(true)}
-          className="flex cursor-pointer items-center gap-3 min-w-0 max-w-[45%] md:max-w-[30%] group"
+          className="flex flex-1 cursor-pointer items-center gap-2.5 sm:gap-3 min-w-0 max-w-[58%] sm:max-w-[44%] md:max-w-[30%] group"
         >
           <div
             className={`relative h-11 w-11 shrink-0 overflow-hidden border border-slate-800 shadow-md transition-transform duration-300 group-hover:scale-105 ${
@@ -116,13 +117,13 @@ export function MiniPlayer() {
                 : ''
             }`}
           >
-            <img
+            <ArtworkImage
               src={track.coverArt}
+              coverKey={track.coverKey}
               alt={`${track.title} by ${track.artist}`}
               width={44}
               height={44}
-              loading="eager"
-              decoding="async"
+              priority
               className="h-full w-full object-cover"
             />
             {physics.artworkMotionMode === 'vinyl_spin' && (
@@ -133,7 +134,7 @@ export function MiniPlayer() {
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h4 className="truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400 transition-colors">
+              <h4 className="truncate text-xs sm:text-sm font-bold text-white group-hover:text-[var(--accent-strong)] transition-colors">
                 {track.title}
               </h4>
               {track.tagsDirty && (
@@ -176,7 +177,7 @@ export function MiniPlayer() {
               aria-pressed={Boolean(shuffle)}
               title="Shuffle Queue"
               className={`hidden sm:block p-1.5 transition-colors cursor-pointer ${
-                shuffle ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
+                shuffle ? 'text-[var(--accent-strong)] font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
               <Shuffle className="h-4 w-4" aria-hidden="true" />
@@ -203,7 +204,7 @@ export function MiniPlayer() {
               aria-label={isPlaying ? 'Pause playback' : 'Start playback'}
               aria-pressed={isPlaying}
               title={isPlaying ? 'Pause' : 'Play'}
-              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/30 cursor-pointer"
+              className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--accent-secondary)] text-[var(--accent-contrast)] shadow-lg cursor-pointer"
             >
               {isPlaying ? <Pause className="h-5 w-5 fill-current" aria-hidden="true" /> : <Play className="h-5 w-5 fill-current ml-0.5" aria-hidden="true" />}
             </motion.button>
@@ -229,7 +230,7 @@ export function MiniPlayer() {
               aria-pressed={repeatMode !== 'off'}
               title={`Repeat: ${repeatMode}`}
               className={`hidden sm:block p-1.5 transition-colors cursor-pointer ${
-                repeatMode !== 'off' ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-white'
+                repeatMode !== 'off' ? 'text-[var(--accent-strong)] font-bold' : 'text-slate-400 hover:text-white'
               }`}
             >
               {repeatMode === 'one' ? <Repeat1 className="h-4 w-4" aria-hidden="true" /> : <Repeat className="h-4 w-4" aria-hidden="true" />}
@@ -241,47 +242,41 @@ export function MiniPlayer() {
         </div>
 
         {/* Right: Extra Controls, Volume & Expand */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          {/* Quick Lyrics toggle */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Quick Lyrics symmetric toggle */}
           <motion.button
             type="button"
             {...physics.buttonSpring}
-            onClick={() => actions.toggleLyrics()}
+            onClick={() => actions.toggleRightPanelTab('lyrics')}
             aria-label="Toggle synced karaoke lyrics"
-            aria-pressed={Boolean(isLyricsOpen)}
-            title="Toggle Synced Karaoke Lyrics"
-            className={`hidden md:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
-              isLyricsOpen
-                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
+            aria-pressed={Boolean(isRightPanelOpen && rightPanelTab === 'lyrics') || Boolean(isLyricsOpen)}
+            title="Toggle Synced Karaoke Lyrics (L)"
+            className={`hidden sm:flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
+              (isRightPanelOpen && rightPanelTab === 'lyrics') || isLyricsOpen
+                ? 'bg-[var(--accent-surface)] text-[var(--accent-strong)] border border-[var(--accent-border)] font-bold'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
             <Mic2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="text-[11px]">Lyrics</span>
+            <span className="hidden md:inline text-xs">Lyrics</span>
           </motion.button>
 
-          {/* Quick Queue toggle: on small screens (< 1024px) opens Queue drawer, on desktop opens right panel queue tab */}
+          {/* Quick Queue symmetric toggle across desktop side panel and mobile sheet */}
           <motion.button
             type="button"
             {...physics.buttonSpring}
-            onClick={() => {
-              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                actions.toggleQueueDrawer(true);
-              } else {
-                actions.setRightPanelTab('queue');
-              }
-            }}
+            onClick={() => actions.toggleRightPanelTab('queue')}
             aria-label="Toggle up next queue"
             aria-pressed={(isRightPanelOpen && rightPanelTab === 'queue') || isQueueDrawerOpen}
-            title="Toggle Up Next Queue"
+            title="Toggle Up Next Queue (Q)"
             className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors cursor-pointer ${
               (isRightPanelOpen && rightPanelTab === 'queue') || isQueueDrawerOpen
-                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold'
+                ? 'bg-[var(--accent-surface)] text-[var(--accent-strong)] border border-[var(--accent-border)] font-bold'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
             <ListMusic className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="text-[11px]">Queue</span>
+            <span className="hidden sm:inline text-xs">Queue</span>
           </motion.button>
 
           {/* Volume Control */}
@@ -313,7 +308,7 @@ export function MiniPlayer() {
             className="hidden sm:flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
             title="Compact Mini-Dock Mode (P)"
           >
-            <PictureInPicture2 className="h-3.5 w-3.5 text-orange-400" aria-hidden="true" />
+            <PictureInPicture2 className="h-3.5 w-3.5 text-[var(--accent-strong)]" aria-hidden="true" />
             <span className="hidden xl:inline">Mini-Dock</span>
           </motion.button>
 
@@ -327,7 +322,7 @@ export function MiniPlayer() {
             className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
             title="Expand Full Screen Player"
           >
-            <ChevronUp className="h-4 w-4 md:hidden text-orange-400" aria-hidden="true" />
+            <ChevronUp className="h-4 w-4 md:hidden text-[var(--accent-strong)]" aria-hidden="true" />
             <Maximize2 className="h-3.5 w-3.5 hidden md:block" aria-hidden="true" />
             <span className="hidden sm:inline">Expand</span>
           </motion.button>

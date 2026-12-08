@@ -47,7 +47,7 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
       {/* 1. Volume Normalization & Loudness Processing */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/15 text-orange-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-surface)] text-[var(--accent-strong)]">
             <Volume2 className="h-4.5 w-4.5" />
           </div>
           <div>
@@ -73,7 +73,7 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
             <div className="rounded-xl bg-slate-950/70 p-4 border border-slate-800 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-300">Target Loudness</span>
-                <span className="text-xs font-mono font-bold text-orange-400">{targetLUFS} LUFS</span>
+                <span className="text-xs font-mono font-bold text-[var(--accent-strong)]">{targetLUFS} LUFS</span>
               </div>
               <Slider
                 min={-23}
@@ -198,16 +198,20 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
                     <span className="text-2xs font-mono text-slate-400">
                       {gain > 0 ? `+${gain}` : gain}dB
                     </span>
-                    <input
-                      type="range"
-                      min={-12}
-                      max={12}
-                      step={1}
-                      value={gain}
-                      onChange={(e) => actions.setEqualizerBandGain(idx, parseFloat(e.target.value))}
-                      className="h-28 w-2 accent-pink-500 appearance-none bg-slate-800 rounded-full cursor-pointer [writing-mode:vertical-lr] [direction:rtl]"
-                      aria-label={`${freq} Gain`}
-                    />
+                    <div className="h-28 flex items-center justify-center">
+                      <Slider
+                        orientation="vertical"
+                        size="sm"
+                        tone="pink"
+                        min={-12}
+                        max={12}
+                        step={1}
+                        value={gain}
+                        onChange={(val) => actions.setEqualizerBandGain(idx, val)}
+                        aria-label={`${freq} Gain`}
+                        aria-valuetext={`${gain > 0 ? `+${gain}` : gain} dB`}
+                      />
+                    </div>
                     <span className="text-2xs font-mono font-bold text-slate-300">{freq}</span>
                   </div>
                 );

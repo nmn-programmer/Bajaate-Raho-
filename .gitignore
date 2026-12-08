@@ -53,3 +53,7 @@ Thumbs.db
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+# Tooling Artifacts & Upload Staging
+.aistudio/
+public/assets/aistudio/

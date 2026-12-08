@@ -101,7 +101,7 @@ export function ArtworkImage({
     return (
       <div
         className={cn(
-          'relative flex flex-col items-center justify-center overflow-hidden select-none transition-all',
+          'relative flex flex-col items-center justify-center overflow-hidden select-none transition-colors',
           fill ? 'h-full w-full aspect-square' : 'rounded-lg shrink-0',
           containerClassName,
           className
@@ -118,8 +118,7 @@ export function ArtworkImage({
             <div
               className="flex items-center justify-center rounded-full p-1.5 transition-transform"
               style={{
-                backgroundColor: 'rgba(255, 255, 255, 0.45)',
-                backdropFilter: 'blur(4px)',
+                backgroundColor: 'rgba(255, 255, 255, 0.55)',
                 color: pastel.textColor,
               }}
             >
@@ -127,7 +126,7 @@ export function ArtworkImage({
             </div>
             {!isTiny && (
               <span
-                className="mt-1 text-[10px] font-bold tracking-wider leading-none opacity-90"
+                className="mt-1 text-[11px] font-bold tracking-wider leading-none opacity-90"
                 style={{ color: pastel.textColor }}
               >
                 {pastel.initials}

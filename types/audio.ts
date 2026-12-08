@@ -144,6 +144,7 @@ export interface Playlist {
   importFolderId?: string;
   lastImportedTrackIds?: string[]; // Membership last read from the playlist file
   importSourcePath?: string; // Source identity for playlists discovered during a folder scan
+  importSourceLabel?: string; // Discreet provenance text shown only inside playlist overflow/edit metadata
   sourceFolderId?: string;
   sourceFolderSync?: boolean;
   excludedTrackIds?: string[];
@@ -233,6 +234,9 @@ export interface AudioEngineSettings {
   sleepTimerEndAt: number | null; // timestamp in ms or null
   bassBoostDb?: number; // 0 to 12 dB low-shelf punch
   customEqPresets?: EqualizerPreset[]; // User-saved custom EQ curves
+  closeToTray?: boolean; // Minimize/hide to system tray when closing desktop window
+  pauseOnOutputDisconnect?: boolean; // Safely pause when active output device disconnects
+  audioOutputDeviceId?: string; // 'system-default' or OS device ID/name
 }
 
 export interface KeyFailoverLog {

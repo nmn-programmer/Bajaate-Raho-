@@ -1,5 +1,11 @@
 import { Track } from '@/types/audio';
 import { generateProceduralCoverArt } from '@/lib/audio/tagParser';
+import {
+  sortTracks,
+  getDefaultSortDirection,
+  AnyTrackSortField,
+  SortDirection,
+} from '@/lib/library/trackSort';
 
 /**
  * Intelligent Artist Identification Model
@@ -319,32 +325,19 @@ export function getLibraryMetrics(tracks: Track[], cachedOfflineTrackIds: string
   return cachedMetrics;
 }
 
-export function getSortedTracks(tracks: Track[], sortBy: string): Track[] {
+export function getSortedTracks(
+  tracks: Track[],
+  sortBy: AnyTrackSortField | string = 'default',
+  direction?: SortDirection
+): Track[] {
   ensureCacheFreshness(tracks);
-  const hit = sortedCache.get(sortBy);
+  const field = (sortBy || 'default') as AnyTrackSortField;
+  const dir = direction ?? getDefaultSortDirection(field);
+  const cacheKey = `${field}:${dir}`;
+  const hit = sortedCache.get(cacheKey);
   if (hit) return hit;
 
-  const copy = [...tracks];
-  switch (sortBy) {
-    case 'title':
-      copy.sort((a, b) => a.title.localeCompare(b.title));
-      break;
-    case 'artist':
-      copy.sort((a, b) => a.artist.localeCompare(b.artist));
-      break;
-    case 'bpm':
-      copy.sort((a, b) => (b.bpm || 0) - (a.bpm || 0));
-      break;
-    case 'energy':
-      copy.sort((a, b) => (b.energy || 0) - (a.energy || 0));
-      break;
-    case 'duration':
-      copy.sort((a, b) => (b.duration || 0) - (a.duration || 0));
-      break;
-    default:
-      break;
-  }
-
-  sortedCache.set(sortBy, copy);
-  return copy;
+  const sorted = sortTracks(tracks, field, dir);
+  sortedCache.set(cacheKey, sorted);
+  return sorted;
 }

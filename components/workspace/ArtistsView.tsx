@@ -22,7 +22,8 @@ import {
   SegmentedControl,
   Checkbox,
 } from '@/components/ui';
-import { ArtistGridSkeleton, ArtistListSkeleton, SongListSkeleton } from '@/components/ui/GranularSkeleton';
+import { ArtistGridSkeleton, ArtistListSkeleton } from '@/components/ui/GranularSkeleton';
+import { ArtworkImage } from '@/components/ui/ArtworkImage';
 import { useResponsiveColumns } from '@/lib/hooks/useResponsiveColumns';
 import { uiTokens } from '@/lib/ui/tokens';
 import { usePressToSelect } from '@/lib/hooks/usePressToSelect';
@@ -94,6 +95,7 @@ interface ArtistTrackRowItemProps {
   measureElement: (element: HTMLElement | null) => void;
   isCurrent: boolean;
   isTrackPlaying: boolean;
+  compactDensity: boolean;
   orderedIds: string[];
   filteredArtistTracks: Track[];
   actions: typeof playerStoreActions;
@@ -108,6 +110,7 @@ function ArtistTrackRowItem({
   measureElement,
   isCurrent,
   isTrackPlaying,
+  compactDensity,
   orderedIds,
   filteredArtistTracks,
   actions,
@@ -116,7 +119,6 @@ function ArtistTrackRowItem({
 }: ArtistTrackRowItemProps) {
   const {
     isSelected,
-    isSelectionActive,
     isPressing,
     bindProps,
   } = usePressToSelect({
@@ -145,13 +147,15 @@ function ArtistTrackRowItem({
         transform: `translateY(${virtualRow.start}px)`,
       }}
       {...bindProps}
-      className={`group flex items-center justify-between px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer select-none ${
+      className={`group flex items-center justify-between px-3.5 sm:px-4 transition-colors cursor-pointer select-none ${
+        compactDensity ? 'py-1.5 min-h-[44px]' : 'py-2.5 min-h-[56px]'
+      } ${
         isCurrent
-          ? 'bg-orange-500/10 text-orange-400'
+          ? 'bg-[var(--accent-surface)] text-[var(--accent-strong)]'
           : isSelected
-          ? 'bg-orange-500/20 text-white'
+          ? 'bg-[var(--accent-surface)] text-white'
           : isPressing
-          ? 'bg-orange-500/10 scale-[0.995]'
+          ? 'bg-[var(--accent-surface)] scale-[0.995]'
           : 'hover:bg-slate-800/60 text-slate-200'
       }`}
     >
@@ -179,13 +183,13 @@ function ArtistTrackRowItem({
         {/* Number or Play/Pause Trigger */}
         <div className="relative flex h-6 w-6 items-center justify-center shrink-0">
           {isTrackPlaying ? (
-            <Pause className="h-3.5 w-3.5 fill-current text-orange-400" />
+            <Pause className="h-3.5 w-3.5 fill-current text-[var(--accent-strong)]" />
           ) : (
             <>
-              <span className={`text-xs font-mono tabular-nums group-hover:hidden ${isCurrent ? 'text-orange-400 font-bold' : 'text-slate-500'}`}>
+              <span className={`text-xs font-mono tabular-nums group-hover:hidden ${isCurrent ? 'text-[var(--accent-strong)] font-bold' : 'text-slate-500'}`}>
                 {idx + 1}
               </span>
-              <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-orange-400 ml-0.5" />
+              <Play className="hidden group-hover:block h-3.5 w-3.5 fill-current text-[var(--accent-strong)] ml-0.5" />
             </>
           )}
         </div>
@@ -193,7 +197,7 @@ function ArtistTrackRowItem({
         {/* Title & Badge */}
         <div className="min-w-0 pr-2 sm:pr-4 flex-1">
           <div className="flex items-center gap-2">
-            <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-orange-400 font-bold' : 'group-hover:text-white'}`}>
+            <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-[var(--accent-strong)] font-bold' : 'group-hover:text-white'}`}>
               {track.title}
             </p>
             {track.format && (
@@ -286,6 +290,7 @@ export function ArtistsView() {
   }));
 
   const reduceMotion = Boolean(customization?.reduceMotion);
+  const compactDensity = Boolean(customization?.compactDensity);
 
   // Instant artist rendering (no artificial transition delay)
   const [isTransitionPending] = useState(false);
@@ -459,7 +464,7 @@ export function ArtistsView() {
   const artistListVirtualizer = useVirtualizer({
     count: filteredArtists.length,
     getScrollElement: () => artistListParentRef.current,
-    estimateSize: () => 64,
+    estimateSize: () => (compactDensity ? 52 : 64),
     overscan: 8,
   });
 
@@ -537,9 +542,14 @@ export function ArtistsView() {
   const discographyVirtualizer = useVirtualizer({
     count: filteredArtistTracks.length,
     getScrollElement: () => discographyTrackParentRef.current,
-    estimateSize: () => 52,
+    estimateSize: () => (compactDensity ? 44 : 56),
     overscan: 8,
   });
+
+  useEffect(() => {
+    discographyVirtualizer.measure();
+    artistListVirtualizer.measure();
+  }, [compactDensity, discographyVirtualizer, artistListVirtualizer]);
 
   // Check if all artist tracks are favorites
   const areAllFavorites = useMemo(() => {
@@ -779,7 +789,7 @@ export function ArtistsView() {
                 </span>
               </div>
               <div className="rounded-2xl border border-slate-800/80 bg-slate-950/60 p-3 sm:p-4 text-center">
-                <span className="block text-xl sm:text-2xl font-black text-orange-400 font-mono tabular-nums">
+                <span className="block text-xl sm:text-2xl font-black text-[var(--accent-strong)] font-mono tabular-nums">
                   {metrics.totalTracks}
                 </span>
                 <span className="text-[11px] font-medium text-slate-400">
@@ -795,7 +805,7 @@ export function ArtistsView() {
                 </span>
               </div>
               <div className="rounded-2xl border border-slate-800/80 bg-slate-950/60 p-3 sm:p-4 text-center">
-                <span className="block text-xs sm:text-sm font-bold text-white truncate max-w-[90px] mx-auto">
+                <span className="block text-xs sm:text-sm font-bold text-white truncate w-full px-1">
                   {metrics.topArtist ? metrics.topArtist.artist : '—'}
                 </span>
                 <span className="text-[11px] font-medium text-slate-400">
@@ -858,9 +868,9 @@ export function ArtistsView() {
                     key={genre}
                     type="button"
                     onClick={() => handleGenreChange(genre)}
-                    className={`focus-ring hit-44 whitespace-nowrap rounded-xl px-3 py-1 text-xs font-semibold transition-all ${
+                    className={`focus-ring hit-44 whitespace-nowrap rounded-xl px-3 py-1 text-xs font-semibold transition-[background-color,border-color,color] ${
                       isSelected
-                        ? 'bg-orange-500 text-slate-950 font-bold shadow-md shadow-orange-500/20'
+                        ? 'bg-[var(--accent)] text-[var(--accent-contrast)] font-bold shadow-md'
                         : 'bg-slate-900/60 border border-slate-800/80 text-slate-400 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
@@ -899,7 +909,7 @@ export function ArtistsView() {
               <Button
                 variant="secondary"
                 size="md"
-                leftIcon={<UploadCloud className="h-4 w-4 text-orange-400" />}
+                leftIcon={<UploadCloud className="h-4 w-4 text-[var(--accent-strong)]" />}
                 onClick={() => document.getElementById('hidden-file-input')?.click()}
               >
                 Import Audio Files
@@ -966,25 +976,22 @@ export function ArtistsView() {
                         <div
                           key={artist.artist}
                           onClick={() => actions.openArtist(artist.artist)}
-                          className="group relative flex flex-col items-center text-center rounded-3xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3.5 sm:p-4 transition-all duration-200 cursor-pointer hover:border-orange-500/40 hover:shadow-xl shadow-slate-950/40 min-w-0"
+                          className="group relative flex flex-col items-center text-center rounded-3xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3.5 sm:p-4 transition-[background-color,border-color,box-shadow] duration-200 cursor-pointer hover:border-[var(--accent-border)] hover:shadow-xl shadow-slate-950/40 min-w-0"
                         >
                           {/* Circular Avatar with Vinyl Groove Ring */}
                           <div className="relative mb-3 h-24 w-24 sm:h-32 sm:w-32 shrink-0">
                             {/* Vinyl Outer Ring Styling */}
-                            <div className="absolute inset-0 rounded-full border-2 border-slate-800/80 group-hover:border-orange-500/50 transition-colors" />
+                            <div className="absolute inset-0 rounded-full border-2 border-slate-800/80 group-hover:border-[var(--accent-border)] transition-colors" />
                             <div className="absolute inset-1 rounded-full border border-slate-800/40" />
 
                             <div className="relative h-full w-full overflow-hidden rounded-full bg-slate-950 shadow-md">
-                              <img
+                              <ArtworkImage
                                 src={fallbackArt}
+                                coverKey={artist.topTrack?.coverKey ?? artist.tracks[0]?.coverKey}
                                 alt={artist.artist}
-                                onError={(e) => {
-                                  const target = e.currentTarget;
-                                  target.onerror = null;
-                                  target.src = generateProceduralCoverArt(artist.artist, 'Artist');
-                                }}
-                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-108"
-                                loading="lazy"
+                                fill
+                                sizes="128px"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                               />
 
                               {/* Play Button Overlay on Hover / Active */}
@@ -1004,7 +1011,7 @@ export function ArtistsView() {
                                 title={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play songs by ${artist.artist}`}
                                 aria-label={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play songs by ${artist.artist}`}
                               >
-                                <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-lg hover:bg-orange-400 active:scale-95 transition-transform">
+                                <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-lg active:scale-95 transition-transform">
                                   {isThisArtistPlaying ? (
                                     <Pause className="h-5 w-5 fill-current" />
                                   ) : (
@@ -1017,14 +1024,14 @@ export function ArtistsView() {
                             {/* Playing pulse indicator */}
                             {isThisArtistPlaying && (
                               <span className="absolute bottom-1 right-1 flex h-3.5 w-3.5 items-center justify-center">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75" />
-                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange-500" />
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent)] opacity-75" />
+                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
                               </span>
                             )}
                           </div>
 
                           {/* Artist Details */}
-                          <h3 className="w-full truncate text-xs sm:text-sm font-bold text-white group-hover:text-orange-400 transition-colors">
+                          <h3 className="w-full truncate text-xs sm:text-sm font-bold text-white group-hover:text-[var(--accent-strong)] transition-colors">
                             {artist.artist}
                           </h3>
 
@@ -1083,7 +1090,9 @@ export function ArtistsView() {
                       transform: `translateY(${virtualRow.start}px)`,
                     }}
                     onClick={() => actions.openArtist(artist.artist)}
-                    className="group flex items-center justify-between gap-3 rounded-2xl p-2.5 sm:px-4 hover:bg-slate-800/60 cursor-pointer transition-colors"
+                    className={`group flex items-center justify-between gap-3 rounded-2xl hover:bg-slate-800/60 cursor-pointer transition-colors ${
+                      compactDensity ? 'p-1.5 sm:px-3 min-h-[44px]' : 'p-2.5 sm:px-4'
+                    }`}
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <span className="w-5 text-center text-xs font-mono tabular-nums text-slate-500">
@@ -1091,26 +1100,24 @@ export function ArtistsView() {
                       </span>
 
                       {/* Circular Avatar */}
-                      <div className="relative h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-full bg-slate-950 border border-slate-800">
-                        <img
+                      <div className={`relative shrink-0 overflow-hidden rounded-full bg-slate-950 border border-slate-800 ${compactDensity ? 'h-9 w-9' : 'h-11 w-11 sm:h-12 sm:w-12'}`}>
+                        <ArtworkImage
                           src={fallbackArt}
+                          coverKey={artist.topTrack?.coverKey ?? artist.tracks[0]?.coverKey}
                           alt={artist.artist}
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            target.onerror = null;
-                            target.src = generateProceduralCoverArt(artist.artist, 'Artist');
-                          }}
+                          fill
+                          sizes="48px"
                           className="h-full w-full object-cover"
                         />
                         {isThisArtistPlaying && (
                           <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                            <span className="h-2.5 w-2.5 rounded-full bg-orange-400 animate-ping" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)] animate-ping" />
                           </div>
                         )}
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                        <p className="text-sm font-bold text-white truncate group-hover:text-[var(--accent-strong)] transition-colors">
                           {artist.artist}
                         </p>
                         <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1142,7 +1149,7 @@ export function ArtistsView() {
                             handlePlayArtist(artist);
                           }
                         }}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 group-hover:bg-orange-500 text-slate-300 group-hover:text-slate-950 transition-colors shadow-sm"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 group-hover:bg-[var(--accent)] text-slate-300 group-hover:text-[var(--accent-contrast)] transition-colors shadow-sm"
                         title={isThisArtistPlaying ? `Pause ${artist.artist}` : `Play ${artist.artist}`}
                       >
                         {isThisArtistPlaying ? (
@@ -1174,7 +1181,7 @@ export function ArtistsView() {
     <PageShell className="space-y-7 pb-24">
       {/* 1. Atmospheric Hero Header (GPU-cheap gradient backdrop instead of blur-2xl scaled artwork) */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-slate-900/95 p-5 sm:p-8 md:p-10 shadow-xl">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(249,115,22,0.18),transparent_62%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,var(--accent-surface),transparent_62%)]" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-transparent" />
 
         <div className="relative z-10 space-y-6">
@@ -1194,22 +1201,21 @@ export function ArtistsView() {
           {/* Artist Bio & Visual Lockup */}
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5 sm:gap-8 text-center sm:text-left">
             {/* Glowing Circular Avatar */}
-            <div className="relative h-28 w-28 sm:h-36 sm:w-36 md:h-40 md:w-40 shrink-0 overflow-hidden rounded-full bg-slate-950 border-4 border-slate-800/90 shadow-2xl ring-4 ring-orange-500/20">
-              <img
+            <div className="relative h-28 w-28 sm:h-36 sm:w-36 md:h-40 md:w-40 shrink-0 overflow-hidden rounded-full bg-slate-950 border-4 border-slate-800/90 shadow-2xl ring-4 ring-[var(--accent-border)]">
+              <ArtworkImage
                 src={currentArtistArt}
+                coverKey={currentArtist.topTrack?.coverKey ?? currentArtist.tracks[0]?.coverKey}
                 alt={currentArtist.artist}
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  target.onerror = null;
-                  target.src = generateProceduralCoverArt(currentArtist.artist, 'Artist');
-                }}
+                fill
+                priority
+                sizes="160px"
                 className="h-full w-full object-cover"
               />
             </div>
 
             {/* Title & Metadata */}
             <div className="space-y-2 min-w-0 flex-1">
-              <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold text-orange-400">
+              <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-semibold text-[var(--accent-strong)]">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>VERIFIED ARTIST PROFILE</span>
               </div>
@@ -1230,7 +1236,7 @@ export function ArtistsView() {
                 {currentArtist.dominantGenre && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-orange-400 font-semibold">{currentArtist.dominantGenre}</span>
+                    <span className="text-[var(--accent-strong)] font-semibold">{currentArtist.dominantGenre}</span>
                   </>
                 )}
               </div>
@@ -1268,7 +1274,7 @@ export function ArtistsView() {
               variant="secondary"
               size="md"
               onClick={() => handlePlayArtist(currentArtist, true)}
-              leftIcon={<Shuffle className="h-4 w-4 text-orange-400" />}
+              leftIcon={<Shuffle className="h-4 w-4 text-[var(--accent-strong)]" />}
             >
               <span>Shuffle</span>
             </Button>
@@ -1343,9 +1349,9 @@ export function ArtistsView() {
                       actions.playTrack(track, currentArtist.tracks);
                     }
                   }}
-                  className={`group flex items-center justify-between gap-3 rounded-2xl p-2 sm:px-3.5 transition-all cursor-pointer ${
+                  className={`group flex items-center justify-between gap-3 rounded-2xl p-2 sm:px-3.5 transition-[background-color,border-color] cursor-pointer ${
                     isCurrent
-                      ? 'bg-orange-500/15 border border-orange-500/30'
+                      ? 'bg-[var(--accent-surface)] border border-[var(--accent-border)]'
                       : 'hover:bg-slate-800/60 border border-transparent'
                   }`}
                 >
@@ -1355,25 +1361,23 @@ export function ArtistsView() {
                     </span>
 
                     <div className="relative h-9 w-9 sm:h-10 sm:w-10 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10">
-                      <img
+                      <ArtworkImage
                         src={trackArt}
+                        coverKey={track.coverKey}
                         alt={track.title}
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          target.onerror = null;
-                          target.src = generateProceduralCoverArt(track.album || track.title, track.artist);
-                        }}
+                        fill
+                        sizes="40px"
                         className="h-full w-full object-cover"
                       />
                       {isTrackPlaying && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                          <span className="h-2 w-2 rounded-full bg-orange-400 animate-ping" />
+                          <span className="h-2 w-2 rounded-full bg-[var(--accent)] animate-ping" />
                         </div>
                       )}
                     </div>
 
                     <div className="min-w-0">
-                      <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-white'}`}>
+                      <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-[var(--accent-strong)]' : 'text-white'}`}>
                         {track.title}
                       </p>
                       <p className="text-[11px] text-slate-400 truncate">
@@ -1436,26 +1440,24 @@ export function ArtistsView() {
                 <div
                   key={album.albumName}
                   onClick={() => handlePlayAlbum(album.tracks, album.albumName)}
-                  className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg min-w-0"
+                  className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-[background-color,border-color,box-shadow] cursor-pointer hover:border-[var(--accent-border)] hover:shadow-lg min-w-0"
                 >
                   <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm mb-2.5">
-                    <img
+                    <ArtworkImage
                       src={albumArt}
+                      coverKey={album.tracks[0]?.coverKey}
                       alt={album.albumName}
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        target.onerror = null;
-                        target.src = generateProceduralCoverArt(album.albumName, currentArtist.artist);
-                      }}
+                      fill
+                      sizes="180px"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-md">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-md">
                         <Play className="h-4 w-4 fill-current ml-0.5" />
                       </div>
                     </div>
                   </div>
-                  <h4 className="text-xs font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                  <h4 className="text-xs font-bold text-white truncate group-hover:text-[var(--accent-strong)] transition-colors">
                     {album.albumName}
                   </h4>
                   <p className="text-[11px] text-slate-400 truncate">
@@ -1539,7 +1541,7 @@ export function ArtistsView() {
               <button
                 type="button"
                 onClick={() => setTrackSearch('')}
-                className="mt-2 text-xs font-bold text-orange-400 hover:underline"
+                className="mt-2 text-xs font-bold text-[var(--accent-strong)] hover:underline"
               >
                 Clear filter
               </button>
@@ -1568,6 +1570,7 @@ export function ArtistsView() {
                       measureElement={discographyVirtualizer.measureElement}
                       isCurrent={currentTrack?.id === track.id}
                       isTrackPlaying={currentTrack?.id === track.id && isPlaying}
+                      compactDensity={compactDensity}
                       orderedIds={filteredArtistTracks.map((t) => t.id)}
                       filteredArtistTracks={filteredArtistTracks}
                       actions={actions}

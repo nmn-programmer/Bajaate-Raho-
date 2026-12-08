@@ -76,7 +76,7 @@ export function useCurrentTime(): number {
 export const usePlaybackTime = useCurrentTime;
 
 // Selector-based React hook to access state slice
-export function usePlayerStore<T = PlayerState>(
+function usePlayerStoreBase<T = PlayerState>(
   selector?: (state: PlayerState) => T,
   equalityFn: (a: T, b: T) => boolean = shallowEqual
 ): [T, typeof playerStoreActions] {
@@ -156,3 +156,7 @@ export function usePlayerStore<T = PlayerState>(
 
   return [slice, playerStoreActions];
 }
+
+export const usePlayerStore = Object.assign(usePlayerStoreBase, {
+  getState: (): PlayerState => globalState,
+});

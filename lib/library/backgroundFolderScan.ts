@@ -15,6 +15,12 @@ export interface BackgroundFolderScanStatus {
 }
 const idle: BackgroundFolderScanStatus = { phase: 'idle', folderName: '', fileName: '', discovered: 0, completed: 0, total: 0, synced: [], disconnected: [], skipped: [], failed: [] };
 
+export interface BackgroundScanHooks {
+  onStart?: (totalFolders: number, initial: BackgroundFolderScanStatus) => void;
+  onUpdate?: (status: BackgroundFolderScanStatus) => void;
+  onComplete?: (status: BackgroundFolderScanStatus) => void;
+}
+
 // One scheduler per loaded app, independent of React mounts/Strict Mode effects.
 // Dependencies are injected so sequencing and reload guards can be tested without UI or disk access.
 export function createBackgroundFolderScanner(options: {
@@ -25,9 +31,11 @@ export function createBackgroundFolderScanner(options: {
   let started = false;
   let status = idle;
   const listeners = new Set<() => void>();
+  let activeHooks: BackgroundScanHooks | undefined;
   const publish = (patch: Partial<BackgroundFolderScanStatus>) => {
     status = { ...status, ...patch };
     listeners.forEach((listener) => listener());
+    activeHooks?.onUpdate?.(status);
   };
   return {
     getSnapshot: () => status,
@@ -36,10 +44,12 @@ export function createBackgroundFolderScanner(options: {
     start(
       getFolders: () => LocalFolderConfig[],
       scan: (id: string, onProgress: (count: number, name: string) => void) => Promise<FolderResult>,
-      waitIfSuspended?: () => Promise<void> | void
+      waitIfSuspended?: () => Promise<void> | void,
+      hooks?: BackgroundScanHooks
     ) {
       if (started) return;
       started = true;
+      activeHooks = hooks;
       const checkPause = waitIfSuspended || options.waitIfSuspended;
       (options.schedule || setTimeout)(() => {
         void (async () => {
@@ -48,7 +58,9 @@ export function createBackgroundFolderScanner(options: {
           const enabled = folders.filter((folder) => folder.autoRescan !== false);
           const synced: string[] = [], disconnected: string[] = [], failed: string[] = [];
           const skipped = folders.filter((folder) => folder.autoRescan === false).map((folder) => `${folder.name} (automatic scan off)`);
-          publish({ ...idle, phase: 'running', total: enabled.length, skipped: [...skipped] });
+          status = { ...idle, phase: 'running', total: enabled.length, skipped: [...skipped] };
+          listeners.forEach((listener) => listener());
+          activeHooks?.onStart?.(enabled.length, status);
           for (const [index, folder] of enabled.entries()) {
             const pausePromise = checkPause?.();
             if (pausePromise) await pausePromise;
@@ -80,6 +92,7 @@ export function createBackgroundFolderScanner(options: {
             publish({ completed: index + 1, synced: [...synced], disconnected: [...disconnected], skipped: [...skipped], failed: [...failed] });
           }
           publish({ phase: 'complete', folderName: '', fileName: '' });
+          activeHooks?.onComplete?.(status);
         })();
       }, 5000);
     },

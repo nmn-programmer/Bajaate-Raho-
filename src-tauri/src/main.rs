@@ -13,16 +13,19 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager};
 use walkdir::WalkDir;
 
-use rodio::{OutputStreamBuilder, Sink};
+use rodio::cpal::traits::{DeviceTrait, HostTrait};
+use rodio::{OutputStream, OutputStreamBuilder, Sink, Source};
 
 mod audio_payload;
 mod native_decoder;
 mod local_paths;
 mod sidecars;
-use native_decoder::open_decoder;
+use native_decoder::{open_decoder, open_instrumented_decoder, DecoderTelemetry};
 
 #[cfg(target_os = "windows")]
 use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
@@ -108,9 +111,57 @@ pub struct NativeAudioStatus {
     pub is_ended: bool,
     #[serde(rename = "positionSecs")]
     pub position_secs: f64,
+    #[serde(rename = "durationSecs")]
+    pub duration_secs: Option<f64>,
     #[serde(rename = "currentFile")]
     pub current_file: Option<String>,
     pub volume: f32,
+    #[serde(rename = "decodeStalledPrematurely")]
+    pub decode_stalled_prematurely: bool,
+    #[serde(rename = "lastDecodeError")]
+    pub last_decode_error: Option<String>,
+    #[serde(rename = "activeDeviceName")]
+    pub active_device_name: Option<String>,
+    #[serde(rename = "sampleRate")]
+    pub sample_rate: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AudioOutputDeviceInfo {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "isDefault")]
+    pub is_default: bool,
+    #[serde(rename = "isActive")]
+    pub is_active: bool,
+    #[serde(rename = "sampleRate")]
+    pub sample_rate: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct NativeAudioEndedPayload {
+    #[serde(rename = "filePath")]
+    pub file_path: Option<String>,
+    #[serde(rename = "positionSecs")]
+    pub position_secs: f64,
+    #[serde(rename = "durationSecs")]
+    pub duration_secs: Option<f64>,
+    #[serde(rename = "decodeStalledPrematurely")]
+    pub decode_stalled_prematurely: bool,
+    #[serde(rename = "lastDecodeError")]
+    pub last_decode_error: Option<String>,
+    #[serde(rename = "wasPremature")]
+    pub was_premature: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PlaybackBehaviorConfig {
+    #[serde(rename = "closeToTray")]
+    pub close_to_tray: Option<bool>,
+    #[serde(rename = "pauseOnOutputDisconnect")]
+    pub pause_on_output_disconnect: Option<bool>,
+    #[serde(rename = "audioOutputDeviceId")]
+    pub audio_output_device_id: Option<String>,
 }
 
 fn find_sidecar_lyrics(path: &Path) -> Option<String> {
@@ -1465,8 +1516,7 @@ fn reveal_file(file_path: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn trim_memory() -> Result<(), String> {
+fn trim_process_memory() {
     #[cfg(target_os = "windows")]
     unsafe {
         let _ = EmptyWorkingSet(GetCurrentProcess());
@@ -1475,6 +1525,11 @@ fn trim_memory() -> Result<(), String> {
     unsafe {
         libc::malloc_trim(0);
     }
+}
+
+#[tauri::command]
+fn trim_memory() -> Result<(), String> {
+    trim_process_memory();
     Ok(())
 }
 
@@ -1493,19 +1548,136 @@ pub enum AudioCommand {
     },
     Pause,
     Resume,
+    TogglePause,
     Seek {
         pos_secs: f64,
     },
     SetVolume {
         volume: f32,
     },
+    SetOutputDevice {
+        device_id: String,
+        reply: std::sync::mpsc::Sender<Result<(), String>>,
+    },
     Stop,
+}
+
+fn default_cpal_output_name(host: &rodio::cpal::Host) -> Option<String> {
+    host.default_output_device().and_then(|d| d.name().ok())
+}
+
+fn enumerate_cpal_output_devices(active_name: Option<&str>) -> Vec<AudioOutputDeviceInfo> {
+    let host = rodio::cpal::default_host();
+    let default_name = default_cpal_output_name(&host);
+    let mut devices = Vec::new();
+    if let Ok(iter) = host.output_devices() {
+        for dev in iter {
+            let Ok(name) = dev.name() else { continue };
+            let sample_rate = dev.default_output_config().ok().map(|c| c.sample_rate().0);
+            let is_default = default_name.as_deref() == Some(name.as_str());
+            let is_active = active_name.map(|a| a == name.as_str()).unwrap_or(is_default);
+            devices.push(AudioOutputDeviceInfo {
+                id: name.clone(),
+                name,
+                is_default,
+                is_active,
+                sample_rate,
+            });
+        }
+    }
+    devices
+}
+
+fn open_output_stream_for(
+    device_id: &str,
+) -> Result<(OutputStream, Option<String>, Option<u32>, Option<String>), String> {
+    let host = rodio::cpal::default_host();
+    let default_name = default_cpal_output_name(&host);
+    let target_device = if device_id.is_empty() || device_id == "system-default" {
+        host.default_output_device()
+    } else {
+        host.output_devices()
+            .ok()
+            .and_then(|mut devs| devs.find(|d| d.name().ok().as_deref() == Some(device_id)))
+            .or_else(|| host.default_output_device())
+    };
+
+    let Some(device) = target_device else {
+        return Err("No audio output device available".to_string());
+    };
+    let dev_name = device.name().ok();
+    let sample_rate = device.default_output_config().ok().map(|c| c.sample_rate().0);
+    let builder = OutputStreamBuilder::from_device(device)
+        .map_err(|e| format!("Failed to prepare audio device: {e}"))?;
+    let stream = builder
+        .open_stream_or_fallback()
+        .map_err(|e| format!("Failed to open audio output stream: {e}"))?;
+    Ok((stream, dev_name, sample_rate, default_name))
+}
+
+fn emit_device_changed(
+    app_handle: &Arc<Mutex<Option<tauri::AppHandle>>>,
+    device_id: &str,
+    device_name: Option<&str>,
+    sample_rate: Option<u32>,
+    reconnected: bool,
+) {
+    if let Ok(guard) = app_handle.lock() {
+        if let Some(ref app) = *guard {
+            let _ = app.emit(
+                "native-audio-device-changed",
+                serde_json::json!({
+                    "deviceId": device_id,
+                    "deviceName": device_name,
+                    "sampleRate": sample_rate,
+                    "reconnected": reconnected
+                }),
+            );
+        }
+    }
+}
+
+fn emit_device_disconnected(app_handle: &Arc<Mutex<Option<tauri::AppHandle>>>) {
+    if let Ok(guard) = app_handle.lock() {
+        if let Some(ref app) = *guard {
+            let _ = app.emit("native-audio-device-disconnected", ());
+        }
+    }
+}
+
+fn emit_native_ended(
+    app_handle: &Arc<Mutex<Option<tauri::AppHandle>>>,
+    payload: NativeAudioEndedPayload,
+) {
+    if let Ok(guard) = app_handle.lock() {
+        if let Some(ref app) = *guard {
+            let _ = app.emit("native-audio-ended", payload);
+        }
+    }
+}
+
+fn show_and_focus_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        let _ = window.emit(
+            "desktop-window-state",
+            serde_json::json!({
+                "isMinimized": false,
+                "isFocused": true,
+                "isHiddenToTray": false
+            }),
+        );
+    }
 }
 
 pub struct NativeAudioPlayerState {
     sender: Mutex<std::sync::mpsc::Sender<AudioCommand>>,
     status: Arc<Mutex<NativeAudioStatus>>,
     app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
+    close_to_tray: Arc<AtomicBool>,
+    pause_on_output_disconnect: Arc<AtomicBool>,
 }
 
 impl NativeAudioPlayerState {
@@ -1513,6 +1685,18 @@ impl NativeAudioPlayerState {
         if let Ok(mut guard) = self.app_handle.lock() {
             *guard = Some(handle);
         }
+    }
+
+    pub fn should_close_to_tray(&self) -> bool {
+        self.close_to_tray.load(Ordering::Relaxed)
+    }
+
+    pub fn set_close_to_tray(&self, enabled: bool) {
+        self.close_to_tray.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn set_pause_on_output_disconnect(&self, enabled: bool) {
+        self.pause_on_output_disconnect.store(enabled, Ordering::Relaxed);
     }
 
     pub fn new() -> Self {
@@ -1523,19 +1707,37 @@ impl NativeAudioPlayerState {
             is_paused: false,
             is_ended: false,
             position_secs: 0.0,
+            duration_secs: None,
             current_file: None,
             volume: 1.0,
+            decode_stalled_prematurely: false,
+            last_decode_error: None,
+            active_device_name: None,
+            sample_rate: None,
         };
         let status = Arc::new(Mutex::new(initial_status));
         let thread_status = Arc::clone(&status);
         let app_handle = Arc::new(Mutex::new(None::<tauri::AppHandle>));
         let thread_app_handle = Arc::clone(&app_handle);
+        let close_to_tray = Arc::new(AtomicBool::new(true));
+        let pause_on_output_disconnect = Arc::new(AtomicBool::new(true));
+        let thread_pause_on_disconnect = Arc::clone(&pause_on_output_disconnect);
 
         let _ = std::thread::Builder::new()
             .name("bajaate-native-audio".to_string())
             .spawn(move || {
-                let mut stream = match OutputStreamBuilder::open_default_stream() {
-                    Ok(s) => Some(s),
+                let mut selected_device_id = "system-default".to_string();
+                let mut active_device_name: Option<String> = None;
+                let mut active_sample_rate: Option<u32> = None;
+                let mut last_default_device_name: Option<String> = None;
+
+                let mut stream: Option<OutputStream> = match open_output_stream_for(&selected_device_id) {
+                    Ok((s, dev_name, sr, def_name)) => {
+                        active_device_name = dev_name;
+                        active_sample_rate = sr;
+                        last_default_device_name = def_name;
+                        Some(s)
+                    }
                     Err(e) => {
                         eprintln!("[NativeAudio] Failed to open default audio output stream: {}", e);
                         None
@@ -1545,14 +1747,85 @@ impl NativeAudioPlayerState {
                 let mut sink: Option<Sink> = None;
                 let mut current_file: Option<String> = None;
                 let mut current_volume: f32 = 1.0;
+                let mut current_duration_secs: Option<f64> = None;
+                let mut current_telemetry: Option<Arc<DecoderTelemetry>> = None;
                 let mut was_playing = false;
+                let mut decode_stalled_prematurely = false;
+                let mut last_decode_error: Option<String> = None;
+                let mut last_samples_seen: u64 = 0;
+                let mut last_pos_seen: f64 = 0.0;
+                let mut last_progress_instant = std::time::Instant::now();
+                let mut last_topology_check = std::time::Instant::now();
+
+                let hotswap_stream_and_sink = |target_id: &str,
+                                               stream_ref: &mut Option<OutputStream>,
+                                               sink_ref: &mut Option<Sink>,
+                                               cur_file: &Option<String>,
+                                               cur_vol: f32,
+                                               telemetry_ref: &mut Option<Arc<DecoderTelemetry>>,
+                                               dur_ref: &mut Option<f64>,
+                                               dev_name_ref: &mut Option<String>,
+                                               sr_ref: &mut Option<u32>,
+                                               def_name_ref: &mut Option<String>,
+                                               progress_instant_ref: &mut std::time::Instant|
+                 -> Result<(), String> {
+                    let (resume_pos, was_paused, had_sink) = if let Some(ref s) = sink_ref {
+                        (s.get_pos().as_secs_f64(), s.is_paused(), !s.empty())
+                    } else {
+                        (0.0, true, false)
+                    };
+
+                    if let Some(s) = sink_ref.take() {
+                        s.stop();
+                    }
+                    *stream_ref = None;
+
+                    let (new_stream, dev_name, sr, def_name) = open_output_stream_for(target_id)?;
+                    *dev_name_ref = dev_name;
+                    *sr_ref = sr;
+                    if def_name.is_some() {
+                        *def_name_ref = def_name;
+                    }
+
+                    if had_sink {
+                        if let Some(ref file_path) = cur_file {
+                            let path = Path::new(file_path);
+                            if let Ok(file) = File::open(path) {
+                                let telemetry = Arc::new(DecoderTelemetry::new());
+                                if let Ok(source) = open_instrumented_decoder(file, Arc::clone(&telemetry)) {
+                                    if dur_ref.is_none() {
+                                        *dur_ref = source.total_duration().map(|d| d.as_secs_f64());
+                                    }
+                                    let new_sink = Sink::connect_new(new_stream.mixer());
+                                    new_sink.set_volume(cur_vol);
+                                    new_sink.append(source);
+                                    if resume_pos.is_finite() && resume_pos > 0.05 {
+                                        let _ = new_sink.try_seek(std::time::Duration::from_secs_f64(resume_pos));
+                                    }
+                                    if was_paused {
+                                        new_sink.pause();
+                                    } else {
+                                        new_sink.play();
+                                    }
+                                    *telemetry_ref = Some(telemetry);
+                                    *sink_ref = Some(new_sink);
+                                    *progress_instant_ref = std::time::Instant::now();
+                                }
+                            }
+                        }
+                    }
+
+                    *stream_ref = Some(new_stream);
+                    Ok(())
+                };
 
                 loop {
-                    // Poll for commands with a short timeout to maintain accurate position telemetry (~20Hz)
                     match rx.recv_timeout(std::time::Duration::from_millis(50)) {
                         Ok(cmd) => match cmd {
                             AudioCommand::Play { file_path, start_secs, volume, reply } => {
                                 was_playing = false;
+                                decode_stalled_prematurely = false;
+                                last_decode_error = None;
                                 let outcome: Result<(), String> = 'play: {
                                     let path = Path::new(&file_path);
                                     if !path.is_file() {
@@ -1560,7 +1833,12 @@ impl NativeAudioPlayerState {
                                     }
 
                                     if stream.is_none() {
-                                        stream = OutputStreamBuilder::open_default_stream().ok();
+                                        if let Ok((new_s, dev_name, sr, def_name)) = open_output_stream_for(&selected_device_id) {
+                                            active_device_name = dev_name;
+                                            active_sample_rate = sr;
+                                            last_default_device_name = def_name;
+                                            stream = Some(new_s);
+                                        }
                                     }
                                     let output = match stream.as_ref() {
                                         Some(output) => output,
@@ -1575,13 +1853,21 @@ impl NativeAudioPlayerState {
                                         Ok(f) => f,
                                         Err(e) => break 'play Err(format!("Cannot open {}: {}", path.display(), e)),
                                     };
-                                    let source = match open_decoder(file) {
+                                    let telemetry = Arc::new(DecoderTelemetry::new());
+                                    let source = match open_instrumented_decoder(file, Arc::clone(&telemetry)) {
                                         Ok(s) => s,
                                         Err(e) => {
                                             eprintln!("[NativeAudio] Decoder error for {}: {}", path.display(), e);
+                                            last_decode_error = Some(e.clone());
                                             break 'play Err(format!("Decoder error: {}", e));
                                         }
                                     };
+
+                                    let probed_dur = source
+                                        .total_duration()
+                                        .map(|d| d.as_secs_f64())
+                                        .or_else(|| read_audio_meta(path).ok().and_then(|m| m.duration).map(|d| d as f64));
+                                    current_duration_secs = probed_dur;
 
                                     let new_sink = Sink::connect_new(output.mixer());
 
@@ -1595,9 +1881,12 @@ impl NativeAudioPlayerState {
 
                                     sink = Some(new_sink);
                                     current_file = Some(file_path.clone());
+                                    current_telemetry = Some(telemetry);
+                                    last_samples_seen = 0;
+                                    last_pos_seen = start_secs.max(0.0);
+                                    last_progress_instant = std::time::Instant::now();
                                     Ok(())
                                 };
-                                // Tell the caller whether playback really started (so the UI can fall back to WebKit).
                                 let _ = reply.send(outcome);
                             }
                             AudioCommand::Pause => {
@@ -1606,13 +1895,41 @@ impl NativeAudioPlayerState {
                                 }
                             }
                             AudioCommand::Resume => {
+                                if stream.is_none() {
+                                    let _ = hotswap_stream_and_sink(
+                                        &selected_device_id,
+                                        &mut stream,
+                                        &mut sink,
+                                        &current_file,
+                                        current_volume,
+                                        &mut current_telemetry,
+                                        &mut current_duration_secs,
+                                        &mut active_device_name,
+                                        &mut active_sample_rate,
+                                        &mut last_default_device_name,
+                                        &mut last_progress_instant,
+                                    );
+                                }
                                 if let Some(ref s) = sink {
                                     s.play();
+                                    last_progress_instant = std::time::Instant::now();
+                                }
+                            }
+                            AudioCommand::TogglePause => {
+                                if let Some(ref s) = sink {
+                                    if s.is_paused() {
+                                        s.play();
+                                        last_progress_instant = std::time::Instant::now();
+                                    } else {
+                                        s.pause();
+                                    }
                                 }
                             }
                             AudioCommand::Seek { pos_secs } => {
                                 if let Some(ref s) = sink.as_ref().filter(|_| pos_secs.is_finite() && pos_secs >= 0.0) {
                                     let _ = s.try_seek(std::time::Duration::from_secs_f64(pos_secs));
+                                    last_pos_seen = pos_secs;
+                                    last_progress_instant = std::time::Instant::now();
                                 }
                             }
                             AudioCommand::SetVolume { volume } => {
@@ -1621,19 +1938,51 @@ impl NativeAudioPlayerState {
                                     s.set_volume(current_volume);
                                 }
                             }
+                            AudioCommand::SetOutputDevice { device_id, reply } => {
+                                let normalized = if device_id.trim().is_empty() {
+                                    "system-default".to_string()
+                                } else {
+                                    device_id
+                                };
+                                selected_device_id = normalized.clone();
+                                let res = hotswap_stream_and_sink(
+                                    &selected_device_id,
+                                    &mut stream,
+                                    &mut sink,
+                                    &current_file,
+                                    current_volume,
+                                    &mut current_telemetry,
+                                    &mut current_duration_secs,
+                                    &mut active_device_name,
+                                    &mut active_sample_rate,
+                                    &mut last_default_device_name,
+                                    &mut last_progress_instant,
+                                );
+                                if res.is_ok() {
+                                    emit_device_changed(
+                                        &thread_app_handle,
+                                        &selected_device_id,
+                                        active_device_name.as_deref(),
+                                        active_sample_rate,
+                                        false,
+                                    );
+                                }
+                                let _ = reply.send(res);
+                            }
                             AudioCommand::Stop => {
                                 was_playing = false;
+                                decode_stalled_prematurely = false;
+                                last_decode_error = None;
                                 if let Some(s) = sink.take() {
                                     s.stop();
                                 }
                                 current_file = None;
+                                current_duration_secs = None;
+                                current_telemetry = None;
                             }
                         },
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            // Timeout is expected during normal playback to allow updating the position timer
-                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                            // Channel closed, graceful thread termination
                             if let Some(s) = sink.take() {
                                 s.stop();
                             }
@@ -1641,8 +1990,96 @@ impl NativeAudioPlayerState {
                         }
                     }
 
-                    // Update shared thread-safe status snapshot
-                    let (is_playing, is_paused, pos_secs, is_ended) = if let Some(ref s) = sink {
+                    // Periodic OS audio topology check (~600ms) for Bluetooth / device hot-swap & disconnects
+                    if last_topology_check.elapsed() >= std::time::Duration::from_millis(600) {
+                        last_topology_check = std::time::Instant::now();
+                        let host = rodio::cpal::default_host();
+                        let new_default = default_cpal_output_name(&host);
+                        let pause_on_disconnect = thread_pause_on_disconnect.load(Ordering::Relaxed);
+
+                        if selected_device_id == "system-default" {
+                            if new_default.is_none() && last_default_device_name.is_some() {
+                                last_default_device_name = None;
+                                if pause_on_disconnect {
+                                    if let Some(ref s) = sink {
+                                        s.pause();
+                                    }
+                                    was_playing = false;
+                                }
+                                emit_device_disconnected(&thread_app_handle);
+                            } else if new_default.is_some() && new_default != last_default_device_name {
+                                last_default_device_name = new_default.clone();
+                                if hotswap_stream_and_sink(
+                                    &selected_device_id,
+                                    &mut stream,
+                                    &mut sink,
+                                    &current_file,
+                                    current_volume,
+                                    &mut current_telemetry,
+                                    &mut current_duration_secs,
+                                    &mut active_device_name,
+                                    &mut active_sample_rate,
+                                    &mut last_default_device_name,
+                                    &mut last_progress_instant,
+                                )
+                                .is_ok()
+                                {
+                                    emit_device_changed(
+                                        &thread_app_handle,
+                                        "system-default",
+                                        active_device_name.as_deref(),
+                                        active_sample_rate,
+                                        true,
+                                    );
+                                }
+                            }
+                        } else if let Some(ref active_name) = active_device_name.clone() {
+                            let still_present = host
+                                .output_devices()
+                                .ok()
+                                .map(|mut devs| devs.any(|d| d.name().ok().as_deref() == Some(active_name.as_str())))
+                                .unwrap_or(true);
+                            if !still_present {
+                                if pause_on_disconnect {
+                                    if let Some(ref s) = sink {
+                                        s.pause();
+                                    }
+                                    stream = None;
+                                    active_device_name = None;
+                                    was_playing = false;
+                                    emit_device_disconnected(&thread_app_handle);
+                                } else {
+                                    selected_device_id = "system-default".to_string();
+                                    if hotswap_stream_and_sink(
+                                        &selected_device_id,
+                                        &mut stream,
+                                        &mut sink,
+                                        &current_file,
+                                        current_volume,
+                                        &mut current_telemetry,
+                                        &mut current_duration_secs,
+                                        &mut active_device_name,
+                                        &mut active_sample_rate,
+                                        &mut last_default_device_name,
+                                        &mut last_progress_instant,
+                                    )
+                                    .is_ok()
+                                    {
+                                        emit_device_changed(
+                                            &thread_app_handle,
+                                            "system-default",
+                                            active_device_name.as_deref(),
+                                            active_sample_rate,
+                                            true,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Update shared thread-safe status snapshot + premature stop / stall watchdog
+                    let (mut is_playing, is_paused, pos_secs, mut is_ended) = if let Some(ref s) = sink {
                         let paused = s.is_paused();
                         let empty = s.empty();
                         let playing = !paused && !empty;
@@ -1654,13 +2091,53 @@ impl NativeAudioPlayerState {
 
                     if is_playing {
                         was_playing = true;
+                        let cur_samples = current_telemetry.as_ref().map(|t| t.samples()).unwrap_or(0);
+                        if cur_samples != last_samples_seen || (pos_secs - last_pos_seen).abs() > 0.02 {
+                            last_samples_seen = cur_samples;
+                            last_pos_seen = pos_secs;
+                            last_progress_instant = std::time::Instant::now();
+                        } else if last_progress_instant.elapsed() >= std::time::Duration::from_millis(2600) {
+                            decode_stalled_prematurely = true;
+                            last_decode_error = Some("Native audio decoder stalled mid-stream".to_string());
+                            was_playing = false;
+                            is_playing = false;
+                            is_ended = true;
+                            if let Some(s) = sink.take() {
+                                s.stop();
+                            }
+                            emit_native_ended(
+                                &thread_app_handle,
+                                NativeAudioEndedPayload {
+                                    file_path: current_file.clone(),
+                                    position_secs: pos_secs,
+                                    duration_secs: current_duration_secs,
+                                    decode_stalled_prematurely: true,
+                                    last_decode_error: last_decode_error.clone(),
+                                    was_premature: true,
+                                },
+                            );
+                        }
                     } else if is_ended && was_playing {
                         was_playing = false;
-                        if let Ok(guard) = thread_app_handle.lock() {
-                            if let Some(ref app) = *guard {
-                                let _ = app.emit("native-audio-ended", ());
-                            }
+                        let eof_reached = current_telemetry.as_ref().map(|t| t.is_eof()).unwrap_or(true);
+                        let early_by_duration = current_duration_secs
+                            .map(|d| d > 5.0 && pos_secs > 0.25 && pos_secs < d - 2.5)
+                            .unwrap_or(false);
+                        let was_premature = decode_stalled_prematurely || !eof_reached || early_by_duration;
+                        if was_premature && last_decode_error.is_none() {
+                            last_decode_error = Some("Native audio stream stopped before track end".to_string());
                         }
+                        emit_native_ended(
+                            &thread_app_handle,
+                            NativeAudioEndedPayload {
+                                file_path: current_file.clone(),
+                                position_secs: pos_secs,
+                                duration_secs: current_duration_secs,
+                                decode_stalled_prematurely,
+                                last_decode_error: last_decode_error.clone(),
+                                was_premature,
+                            },
+                        );
                     }
 
                     if let Ok(mut st) = thread_status.lock() {
@@ -1669,8 +2146,13 @@ impl NativeAudioPlayerState {
                         st.is_paused = is_paused;
                         st.is_ended = is_ended;
                         st.position_secs = pos_secs;
+                        st.duration_secs = current_duration_secs;
                         st.current_file = current_file.clone();
                         st.volume = current_volume;
+                        st.decode_stalled_prematurely = decode_stalled_prematurely;
+                        st.last_decode_error = last_decode_error.clone();
+                        st.active_device_name = active_device_name.clone();
+                        st.sample_rate = active_sample_rate;
                     }
                 }
             });
@@ -1679,6 +2161,8 @@ impl NativeAudioPlayerState {
             sender: Mutex::new(tx),
             status,
             app_handle,
+            close_to_tray,
+            pause_on_output_disconnect,
         }
     }
 
@@ -1697,8 +2181,13 @@ impl NativeAudioPlayerState {
                 is_paused: false,
                 is_ended: false,
                 position_secs: 0.0,
+                duration_secs: None,
                 current_file: None,
                 volume: 1.0,
+                decode_stalled_prematurely: false,
+                last_decode_error: None,
+                active_device_name: None,
+                sample_rate: None,
             }
         }
     }
@@ -1717,8 +2206,6 @@ async fn native_audio_play(
     let resolved_str = resolved.to_string_lossy().to_string();
     let ext = resolved.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
 
-    // WMA has no Rust decoder here -> let the WebKit engine handle it.
-    // Everything else is attempted natively; if the decoder rejects it we return Err and the UI falls back to WebKit.
     if ext == "wma" {
         return Err(format!("Format .{} will be rendered via WebKit hardware engine", ext));
     }
@@ -1784,6 +2271,51 @@ fn native_audio_get_status(
     Ok(state.get_status())
 }
 
+#[tauri::command]
+fn list_audio_output_devices(
+    state: tauri::State<NativeAudioPlayerState>,
+) -> Result<Vec<AudioOutputDeviceInfo>, String> {
+    let active_name = state.get_status().active_device_name;
+    Ok(enumerate_cpal_output_devices(active_name.as_deref()))
+}
+
+#[tauri::command]
+async fn set_audio_output_device(
+    state: tauri::State<'_, NativeAudioPlayerState>,
+    device_id: String,
+) -> Result<(), String> {
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    state.send_cmd(AudioCommand::SetOutputDevice {
+        device_id,
+        reply: reply_tx,
+    })?;
+    match reply_rx.recv_timeout(std::time::Duration::from_secs(6)) {
+        Ok(result) => result,
+        Err(_) => Err("Timed out switching audio output device".to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_playback_behavior_config(
+    state: tauri::State<NativeAudioPlayerState>,
+    config: PlaybackBehaviorConfig,
+) -> Result<(), String> {
+    if let Some(close_to_tray) = config.close_to_tray {
+        state.set_close_to_tray(close_to_tray);
+    }
+    if let Some(pause_on_disconnect) = config.pause_on_output_disconnect {
+        state.set_pause_on_output_disconnect(pause_on_disconnect);
+    }
+    if let Some(device_id) = config.audio_output_device_id {
+        let (reply_tx, _) = std::sync::mpsc::channel::<Result<(), String>>();
+        let _ = state.send_cmd(AudioCommand::SetOutputDevice {
+            device_id,
+            reply: reply_tx,
+        });
+    }
+    Ok(())
+}
+
 fn main() {
     #[cfg(target_os = "windows")]
     {
@@ -1799,25 +2331,21 @@ fn main() {
     {
         // Smooth WebKitGTK rendering under Wayland and X11 on Arch Linux & CachyOS (Intel/AMD/Nvidia)
         if std::env::var("GDK_BACKEND").is_err() {
-            // Prioritize native Wayland backend on Niri/Hyprland/Sway/GNOME Wayland
             std::env::set_var("GDK_BACKEND", "wayland,x11");
         }
         if std::env::var("WEBKIT_FORCE_COMPOSITING_MODE").is_err() {
-            // Force hardware EGL compositing
             std::env::set_var("WEBKIT_FORCE_COMPOSITING_MODE", "1");
         }
         if std::env::var("WEBKIT_DISABLE_COMPOSITING_MODE").is_err() {
             std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "0");
         }
         if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
-            // Ensure zero-copy DMA-BUF GPU buffer sharing with Wayland compositor
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "0");
         }
         if std::env::var("WEBKIT_USE_POLICY_CACHE").is_err() {
             std::env::set_var("WEBKIT_USE_POLICY_CACHE", "1");
         }
         if std::env::var("LIBVA_DRIVER_NAME").is_err() {
-            // Intel hardware video & image decode driver (Intel Core 5 210H / Iris Xe / Arc)
             std::env::set_var("LIBVA_DRIVER_NAME", "iHD");
         }
     }
@@ -1831,6 +2359,67 @@ fn main() {
         .setup(|app| {
             app.state::<NativeAudioPlayerState>()
                 .attach_app_handle(app.handle().clone());
+
+            let play_pause_item = MenuItemBuilder::with_id("tray-play-pause", "Play / Pause").build(app)?;
+            let next_item = MenuItemBuilder::with_id("tray-next", "Next Track").build(app)?;
+            let prev_item = MenuItemBuilder::with_id("tray-prev", "Previous Track").build(app)?;
+            let show_item = MenuItemBuilder::with_id("tray-show", "Show Bajaate Raho").build(app)?;
+            let quit_item = MenuItemBuilder::with_id("tray-quit", "Quit").build(app)?;
+
+            let tray_menu = MenuBuilder::new(app)
+                .item(&play_pause_item)
+                .item(&next_item)
+                .item(&prev_item)
+                .separator()
+                .item(&show_item)
+                .item(&quit_item)
+                .build()?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("bajaate-raho-tray")
+                .tooltip("Bajaate Raho")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| {
+                    match event.id().as_ref() {
+                        "tray-play-pause" => {
+                            let state = app.state::<NativeAudioPlayerState>();
+                            if state.get_status().is_active {
+                                let _ = state.send_cmd(AudioCommand::TogglePause);
+                            }
+                            let _ = app.emit("native-tray-action", "play-pause");
+                        }
+                        "tray-next" => {
+                            let _ = app.emit("native-tray-action", "next");
+                        }
+                        "tray-prev" => {
+                            let _ = app.emit("native-tray-action", "prev");
+                        }
+                        "tray-show" => {
+                            show_and_focus_main_window(app);
+                        }
+                        "tray-quit" => {
+                            let _ = app.state::<NativeAudioPlayerState>().send_cmd(AudioCommand::Stop);
+                            app.exit(0);
+                        }
+                        _ => {}
+                    }
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_and_focus_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            let _tray = tray_builder.build(app)?;
+
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -1838,6 +2427,26 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         .on_window_event(move |window, event| {
             match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    let close_to_tray = window
+                        .state::<NativeAudioPlayerState>()
+                        .should_close_to_tray();
+                    if close_to_tray {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        prev_minimized.store(true, Ordering::Relaxed);
+                        prev_focused.store(false, Ordering::Relaxed);
+                        let _ = window.emit(
+                            "desktop-window-state",
+                            serde_json::json!({
+                                "isMinimized": true,
+                                "isFocused": false,
+                                "isHiddenToTray": true
+                            }),
+                        );
+                        trim_process_memory();
+                    }
+                }
                 tauri::WindowEvent::Focused(focused) => {
                     let is_min = window.is_minimized().unwrap_or(false);
                     let was_min = prev_minimized.swap(is_min, Ordering::Relaxed);
@@ -1845,18 +2454,12 @@ fn main() {
                     if was_min != is_min || was_foc != *focused {
                         let _ = window.emit("desktop-window-state", serde_json::json!({
                             "isMinimized": is_min,
-                            "isFocused": *focused
+                            "isFocused": *focused,
+                            "isHiddenToTray": false
                         }));
                     }
                     if !was_min && is_min {
-                        #[cfg(target_os = "windows")]
-                        unsafe {
-                            let _ = EmptyWorkingSet(GetCurrentProcess());
-                        }
-                        #[cfg(target_os = "linux")]
-                        unsafe {
-                            libc::malloc_trim(0);
-                        }
+                        trim_process_memory();
                     }
                 }
                 tauri::WindowEvent::Resized(_) => {
@@ -1866,17 +2469,11 @@ fn main() {
                         let is_foc = prev_focused.load(Ordering::Relaxed);
                         let _ = window.emit("desktop-window-state", serde_json::json!({
                             "isMinimized": is_min,
-                            "isFocused": is_foc
+                            "isFocused": is_foc,
+                            "isHiddenToTray": false
                         }));
                         if !was_min && is_min {
-                            #[cfg(target_os = "windows")]
-                            unsafe {
-                                let _ = EmptyWorkingSet(GetCurrentProcess());
-                            }
-                            #[cfg(target_os = "linux")]
-                            unsafe {
-                                libc::malloc_trim(0);
-                            }
+                            trim_process_memory();
                         }
                     }
                 }
@@ -1903,7 +2500,10 @@ fn main() {
             native_audio_seek,
             native_audio_set_volume,
             native_audio_stop,
-            native_audio_get_status
+            native_audio_get_status,
+            list_audio_output_devices,
+            set_audio_output_device,
+            set_playback_behavior_config
         ])
         .run(tauri::generate_context!())
         .expect("error while running Bajaate Raho desktop application");

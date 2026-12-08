@@ -34,14 +34,22 @@ const editableFields = [
 ] as const;
 
 /** Keep legacy IDs/references and unsaved user tags when refreshing disk metadata. */
-export function reconcileLocalTracks(existing: Track[], scanned: Track[], folderId: string): { tracks: Track[]; folderTracks: Track[]; addedCount: number } {
+export function reconcileLocalTracks(
+  existing: Track[],
+  scanned: Track[],
+  folderId: string
+): { tracks: Track[]; folderTracks: Track[]; addedCount: number; updatedCount: number; removedCount: number } {
   const byId = new Map(existing.map((track) => [track.id, track]));
   const byPath = new Map(existing.filter((track) => track.filePath && (
     /^(?:[a-z]:[\\/]|[\\/])/i.test(track.filePath) || track.localFolderId === folderId
   )).map((track) => [normalizeLocalPath(track.filePath!), track]));
   const merged = new Map(byId);
   const folderTracks: Track[] = [];
+  const seenFolderTrackIds = new Set<string>();
   let addedCount = 0;
+  let updatedCount = 0;
+  let removedCount = 0;
+
   for (const scannedTrack of scanned) {
     const path = scannedTrack.filePath ? normalizeLocalPath(scannedTrack.filePath) : undefined;
     const idMatch = byId.get(scannedTrack.id);
@@ -65,9 +73,33 @@ export function reconcileLocalTracks(existing: Track[], scanned: Track[], folder
         (next as unknown as Record<string, unknown>)[field] = previous[field];
       }
     }
-    if (!merged.has(next.id)) addedCount++;
+    if (!merged.has(next.id)) {
+      addedCount++;
+    } else if (
+      previous &&
+      (previous.title !== next.title ||
+        previous.artist !== next.artist ||
+        previous.album !== next.album ||
+        previous.duration !== next.duration ||
+        previous.format !== next.format ||
+        previous.fileSize !== next.fileSize ||
+        previous.lrcLyrics !== next.lrcLyrics ||
+        previous.coverArt !== next.coverArt ||
+        normalizeLocalPath(previous.filePath || '') !== normalizeLocalPath(next.filePath || ''))
+    ) {
+      updatedCount++;
+    }
     merged.set(next.id, next);
+    seenFolderTrackIds.add(next.id);
     folderTracks.push(next);
   }
-  return { tracks: Array.from(merged.values()), folderTracks, addedCount };
+
+  for (const [existingId, existingTrack] of Array.from(merged.entries())) {
+    if (existingTrack.localFolderId === folderId && !seenFolderTrackIds.has(existingId)) {
+      merged.delete(existingId);
+      removedCount++;
+    }
+  }
+
+  return { tracks: Array.from(merged.values()), folderTracks, addedCount, updatedCount, removedCount };
 }

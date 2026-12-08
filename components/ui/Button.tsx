@@ -6,14 +6,14 @@ import { cn } from '@/lib/utils';
 import { Spinner } from './Spinner';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 font-medium text-xs sm:text-sm transition-all select-none disabled:opacity-50 disabled:pointer-events-none hit-44 focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:scale-95 cursor-pointer whitespace-nowrap',
+  'inline-flex items-center justify-center gap-2 font-medium text-xs sm:text-sm transition-[background-color,border-color,color,transform,box-shadow,opacity] duration-150 select-none disabled:opacity-50 disabled:pointer-events-none hit-44 focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:scale-95 cursor-pointer whitespace-nowrap',
   {
     variants: {
       variant: {
         primary:
-          'bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold shadow-md shadow-orange-500/20 border border-orange-400/40',
+          'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] font-bold shadow-md border border-[var(--accent-border)]',
         soft:
-          'bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30 shadow-sm',
+          'bg-[var(--accent-surface)] hover:bg-[var(--accent)]/25 text-[var(--accent-strong)] border border-[var(--accent-border)] shadow-sm',
         secondary:
           'bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-slate-700/60 shadow-sm hover:text-white',
         outline:
@@ -21,17 +21,17 @@ export const buttonVariants = cva(
         ghost:
           'text-slate-400 hover:text-white hover:bg-slate-800/60 active:bg-slate-800/80',
         danger:
-          'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-sm hover:text-rose-200',
+          'bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/40 shadow-sm hover:text-rose-300',
         dangerSolid:
-          'bg-rose-600 hover:bg-rose-500 text-white font-bold shadow-md shadow-rose-600/20',
+          'bg-rose-600 hover:bg-rose-500 text-white keep-white-text font-bold shadow-md shadow-rose-600/20',
         success:
-          'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 shadow-sm hover:text-emerald-200',
+          'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/40 shadow-sm hover:text-emerald-300',
         solid:
-          'bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold shadow-md shadow-orange-500/20 border border-orange-400/40',
+          'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] font-bold shadow-md border border-[var(--accent-border)]',
         accent:
-          'bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-slate-950 font-extrabold shadow-lg shadow-orange-500/25',
+          'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-secondary)] hover:brightness-110 text-[var(--accent-contrast)] font-extrabold shadow-lg',
         purple:
-          'bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 shadow-sm hover:text-purple-200',
+          'bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 border border-purple-500/40 shadow-sm hover:text-purple-300',
         subtle:
           'bg-slate-800/50 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800',
       },

@@ -21,6 +21,11 @@ import { useBackgroundPowerOptimizer } from '@/lib/hooks/useBackgroundPowerOptim
 import { useBackgroundCoverMigration } from '@/lib/audio/covers';
 import { KEYBOARD_NAV_SHORTCUTS } from '@/lib/nav/tabs';
 import { VIEW_LOADERS, warmAllViews } from '@/lib/nav/viewLoaders';
+import {
+  getResolvedKeymap,
+  matchesShortcut,
+  KEYMAP_UPDATED_EVENT,
+} from '@/lib/shortcuts/keymap';
 
 import { SkeletonBlock, SongRowSkeleton } from '@/components/ui/GranularSkeleton';
 
@@ -105,6 +110,10 @@ const MediaHealthModal = dynamic(
   () => import('@/components/modals/MediaHealthModal').then((m) => m.MediaHealthModal),
   { ssr: false }
 );
+const AudioOutputModal = dynamic(
+  () => import('@/components/modals/AudioOutputModal').then((m) => m.AudioOutputModal),
+  { ssr: false }
+);
 
 function useWorkspaceInitialization(activeTab: string) {
   useEffect(() => {
@@ -126,6 +135,7 @@ export default function HomePage() {
       isAddToPlaylistModalOpen,
       isRemoveFromPlaylistsModalOpen,
       isMediaInspectorOpen,
+      isOutputDeviceModalOpen,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -137,6 +147,7 @@ export default function HomePage() {
     isAddToPlaylistModalOpen: s.isAddToPlaylistModalOpen,
     isRemoveFromPlaylistsModalOpen: s.isRemoveFromPlaylistsModalOpen,
     isMediaInspectorOpen: s.isMediaInspectorOpen,
+    isOutputDeviceModalOpen: s.isOutputDeviceModalOpen,
   }));
 
   const currentTrackRef = useRef(currentTrack);
@@ -167,6 +178,7 @@ export default function HomePage() {
   const [hasOpenedAddToPlaylist, setHasOpenedAddToPlaylist] = useState(false);
   const [hasOpenedRemoveFromPlaylists, setHasOpenedRemoveFromPlaylists] = useState(false);
   const [hasOpenedMediaHealth, setHasOpenedMediaHealth] = useState(false);
+  const [hasOpenedOutputModal, setHasOpenedOutputModal] = useState(false);
 
   useEffect(() => {
     if (isFullPlayerOpen) setHasOpenedFullPlayer(true);
@@ -196,6 +208,10 @@ export default function HomePage() {
     if (isMediaInspectorOpen) setHasOpenedMediaHealth(true);
   }, [isMediaInspectorOpen]);
 
+  useEffect(() => {
+    if (isOutputDeviceModalOpen) setHasOpenedOutputModal(true);
+  }, [isOutputDeviceModalOpen]);
+
   // Idle prefetching for modal chunks after initial paint
   useEffect(() => {
     const prefetchIdle = () => {
@@ -206,6 +222,7 @@ export default function HomePage() {
       import('@/components/modals/AddToPlaylistModal');
       import('@/components/modals/RemoveFromPlaylistsModal');
       import('@/components/modals/MediaHealthModal');
+      import('@/components/modals/AudioOutputModal');
     };
 
     if (typeof window !== 'undefined') {
@@ -228,12 +245,22 @@ export default function HomePage() {
       setIsCommandSearchOpen(true);
       setHasOpenedSearch(true);
     };
+    const handleOpenShortcutsEvent = () => {
+      setIsShortcutsOpen(true);
+      setHasOpenedShortcuts(true);
+    };
+
+    let resolvedMap = getResolvedKeymap();
+    const syncKeymap = () => {
+      resolvedMap = getResolvedKeymap();
+    };
+
     window.addEventListener('open-command-search', handleOpenSearchEvent);
+    window.addEventListener('open-keyboard-shortcuts', handleOpenShortcutsEvent);
+    window.addEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isMeta = e.metaKey || e.ctrlKey;
-
-      if ((e.key === 'k' || e.key === 'K') && isMeta) {
+      if (matchesShortcut(e, resolvedMap.command_search)) {
         e.preventDefault();
         setIsCommandSearchOpen((prev) => {
           if (!prev) setHasOpenedSearch(true);
@@ -257,69 +284,121 @@ export default function HomePage() {
         Boolean(document.querySelector('[aria-modal="true"], dialog[open], [data-modal-open="true"], [role="combobox"]'));
 
       if (isInputOrInteractive || hasActiveModal) {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !isShortcutsOpen && !isFullPlayerOpen) {
           targetEl?.blur();
-          setIsShortcutsOpen(false);
           setIsCommandSearchOpen(false);
         }
         return;
       }
 
-      if (e.code === 'Space') {
-        e.preventDefault();
-        actions.togglePlayPause();
-      } else if (e.code === 'ArrowRight' && isMeta) {
-        e.preventDefault();
-        actions.nextTrack();
-      } else if (e.code === 'ArrowLeft' && isMeta) {
-        e.preventDefault();
-        actions.prevTrack();
-      } else if (e.key === '?' && !isMeta) {
+      if (matchesShortcut(e, resolvedMap.open_shortcuts)) {
         e.preventDefault();
         setIsShortcutsOpen((prev) => {
           if (!prev) setHasOpenedShortcuts(true);
           return !prev;
         });
-      } else if (e.key === 'Escape') {
+        return;
+      }
+
+      if (e.key === 'Escape') {
         e.preventDefault();
         setIsShortcutsOpen(false);
         setIsCommandSearchOpen(false);
         actions.toggleFullPlayer(false);
         actions.toggleLyrics(false);
         actions.toggleBackgroundMode(false);
-      } else if ((e.key === 'z' || e.key === 'Z') && !isMeta && !e.altKey) {
+        return;
+      }
+
+      if (matchesShortcut(e, resolvedMap.play_pause)) {
         e.preventDefault();
-        actions.toggleBackgroundMode();
-      } else if ((e.key === 'p' || e.key === 'P') && !isMeta) {
+        actions.togglePlayPause();
+      } else if (matchesShortcut(e, resolvedMap.next_track)) {
         e.preventDefault();
-        actions.toggleCompactMode();
-      } else if ((e.key === 'm' || e.key === 'M') && !isMeta) {
+        actions.nextTrack();
+      } else if (matchesShortcut(e, resolvedMap.prev_track)) {
+        e.preventDefault();
+        actions.prevTrack();
+      } else if (matchesShortcut(e, resolvedMap.seek_forward)) {
+        e.preventDefault();
+        const state = usePlayerStore.getState();
+        actions.seekTo(Math.min(state.duration || 0, (state.currentTime || 0) + 5));
+      } else if (matchesShortcut(e, resolvedMap.seek_backward)) {
+        e.preventDefault();
+        const state = usePlayerStore.getState();
+        actions.seekTo(Math.max(0, (state.currentTime || 0) - 5));
+      } else if (matchesShortcut(e, resolvedMap.volume_up)) {
+        e.preventDefault();
+        const state = usePlayerStore.getState();
+        actions.setVolume(Math.min(1, (state.volume ?? 1) + 0.05));
+      } else if (matchesShortcut(e, resolvedMap.volume_down)) {
+        e.preventDefault();
+        const state = usePlayerStore.getState();
+        actions.setVolume(Math.max(0, (state.volume ?? 1) - 0.05));
+      } else if (matchesShortcut(e, resolvedMap.toggle_mute)) {
         e.preventDefault();
         actions.toggleMute();
-      } else if ((e.key === 'f' || e.key === 'F') && !isMeta) {
+      } else if (matchesShortcut(e, resolvedMap.toggle_fullscreen)) {
         e.preventDefault();
         actions.toggleFullPlayer(!isFullPlayerOpen);
-      } else if ((e.key === 'n' || e.key === 'N') && !isMeta) {
+      } else if (matchesShortcut(e, resolvedMap.minimize_player)) {
         e.preventDefault();
         actions.toggleFullPlayer(false);
-      } else if (e.key === '[' || ((e.key === 'b' || e.key === 'B') && isMeta)) {
+      } else if (matchesShortcut(e, resolvedMap.toggle_pip)) {
+        e.preventDefault();
+        actions.toggleCompactMode();
+      } else if (matchesShortcut(e, resolvedMap.toggle_lyrics)) {
+        e.preventDefault();
+        actions.toggleRightPanelTab('lyrics');
+      } else if (matchesShortcut(e, resolvedMap.toggle_queue)) {
+        e.preventDefault();
+        actions.toggleRightPanelTab('queue');
+      } else if (matchesShortcut(e, resolvedMap.toggle_track_info)) {
+        e.preventDefault();
+        actions.toggleRightPanelTab('now_playing');
+      } else if (matchesShortcut(e, resolvedMap.toggle_karaoke)) {
+        e.preventDefault();
+        const state = usePlayerStore.getState();
+        actions.toggleKaraoke(!state.audioSettings.karaokeVocalSuppressor);
+      } else if (matchesShortcut(e, resolvedMap.toggle_background)) {
+        e.preventDefault();
+        actions.toggleBackgroundMode();
+      } else if (
+        matchesShortcut(e, resolvedMap.toggle_left_sidebar) ||
+        ((e.key === 'b' || e.key === 'B') && (e.metaKey || e.ctrlKey))
+      ) {
         e.preventDefault();
         actions.toggleLeftSidebar();
-      } else if (e.key === ']' || ((e.key === 'r' || e.key === 'R') && isMeta && e.shiftKey)) {
+      } else if (
+        matchesShortcut(e, resolvedMap.toggle_right_panel) ||
+        ((e.key === 'r' || e.key === 'R') && (e.metaKey || e.ctrlKey) && e.shiftKey)
+      ) {
         e.preventDefault();
         actions.toggleRightPanel();
-      } else if ((e.key === 'l' || e.key === 'L') && !isMeta) {
-        e.preventDefault();
-        actions.toggleLyrics();
-      } else if ((e.key === 'i' || e.key === 'I') && isMeta) {
+      } else if (matchesShortcut(e, resolvedMap.ai_enrich)) {
         e.preventDefault();
         const cur = currentTrackRef.current;
         if (cur) actions.runAiFingerprint(cur);
-      } else if (!isMeta && !e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
-        const targetTab = KEYBOARD_NAV_SHORTCUTS[e.key];
-        if (targetTab) {
-          e.preventDefault();
-          actions.setActiveTab(targetTab);
+      } else if (matchesShortcut(e, resolvedMap.download_offline)) {
+        e.preventDefault();
+        const cur = currentTrackRef.current;
+        if (cur) {
+          import('@/lib/audio/tagParser')
+            .then(({ downloadTrackWithCoverArt }) => downloadTrackWithCoverArt(cur))
+            .catch(() => {});
+        }
+      } else {
+        const tabKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+        for (const numKey of tabKeys) {
+          const shortcutId = `tab_${numKey}` as const;
+          if (matchesShortcut(e, resolvedMap[shortcutId])) {
+            const targetTab = KEYBOARD_NAV_SHORTCUTS[numKey];
+            if (targetTab) {
+              e.preventDefault();
+              actions.setActiveTab(targetTab);
+            }
+            break;
+          }
         }
       }
     };
@@ -327,6 +406,8 @@ export default function HomePage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('open-command-search', handleOpenSearchEvent);
+      window.removeEventListener('open-keyboard-shortcuts', handleOpenShortcutsEvent);
+      window.removeEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [actions, isCommandSearchOpen, isShortcutsOpen, isFullPlayerOpen]);
@@ -398,7 +479,6 @@ export default function HomePage() {
 
       {/* Top App Header */}
       <Header />
-      <BackgroundFolderScanStatus />
 
       {/* Main Responsive 3-Pane Body */}
       <div
@@ -453,8 +533,11 @@ export default function HomePage() {
         <RightContextPanel />
       </div>
 
-      {/* Floating Bottom-Right Resume Left Off Banner */}
-      <ResumeLeftOffBanner />
+      {/* Shared Floating Bottom-Right Overlay Stack */}
+      <div className="fixed bottom-24 sm:bottom-22 right-3 sm:right-6 z-40 flex flex-col items-end gap-3 pointer-events-none w-[calc(100vw-1.5rem)] sm:w-auto max-w-md">
+        <BackgroundFolderScanStatus />
+        <ResumeLeftOffBanner />
+      </div>
 
       {/* Persistent Mini-Player */}
       <MiniPlayer />
@@ -484,6 +567,7 @@ export default function HomePage() {
       {hasOpenedAddToPlaylist && <AddToPlaylistModal />}
       {hasOpenedRemoveFromPlaylists && <RemoveFromPlaylistsModal />}
       {hasOpenedMediaHealth && <MediaHealthModal />}
+      {hasOpenedOutputModal && <AudioOutputModal />}
 
       {/* Desktop PiP Mini-Dock */}
       <CompactMiniDock />

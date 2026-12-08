@@ -4,9 +4,10 @@ import React, { useRef, useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { QueueList } from '@/components/queue';
-import { Button, IconButton, SegmentedControl } from '@/components/ui';
+import { Button, IconButton, SegmentedControl, ArtworkImage } from '@/components/ui';
 import { Sheet } from '@/components/ui/Sheet';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
 import { notify } from '@/lib/toast';
 import type { Track } from '@/types/audio';
 import {
@@ -64,7 +65,7 @@ export function RightContextPanel() {
     if (!track) {
       return (
         <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-surface)] border border-[var(--accent-border)] text-[var(--accent-strong)]">
             <Music2 className="h-6 w-6" />
           </div>
           <div>
@@ -85,19 +86,23 @@ export function RightContextPanel() {
       );
     }
 
+    const energyPercent = getTrackEnergyPercent(track);
+
     return (
       <div className="space-y-4">
         {/* Top Track Artwork & Meta */}
         <div className="relative group overflow-hidden rounded-2xl border border-slate-800/80 shadow-2xl bg-slate-900">
-          <img
-            src={track.coverArt}
-            alt={track.title}
-            width={320}
-            height={320}
-            loading="eager"
-            decoding="async"
-            className="w-full aspect-square object-cover transition-transform duration-500 group-hover:scale-105"
-          />
+          <div className="relative w-full aspect-square overflow-hidden">
+            <ArtworkImage
+              src={track.coverArt}
+              coverKey={track.coverKey}
+              alt={track.title}
+              fill
+              priority
+              sizes="360px"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          </div>
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/30 to-transparent pointer-events-none" />
 
           {/* Quick Overlay Action Badges */}
@@ -116,7 +121,7 @@ export function RightContextPanel() {
 
           <div className="absolute bottom-3 left-3 right-3 z-10">
             <div className="flex items-center gap-2 mb-1">
-              <span className="rounded bg-orange-500/20 border border-orange-500/30 px-1.5 py-0.5 text-2xs font-bold text-orange-400 uppercase">
+              <span className="rounded bg-[var(--accent-surface)] border border-[var(--accent-border)] px-1.5 py-0.5 text-2xs font-bold text-[var(--accent-strong)] uppercase">
                 {track.format} {track.bitrate ? `${track.bitrate}k` : 'Hi-Res'}
               </span>
               <span className="text-2xs text-slate-300 flex items-center gap-1">
@@ -133,10 +138,10 @@ export function RightContextPanel() {
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
             <div className="flex items-center justify-center gap-1 text-2xs font-semibold text-slate-400 mb-0.5">
-              <Zap className="h-3 w-3 text-orange-400" />
+              <Zap className="h-3 w-3 text-[var(--accent-strong)]" />
               Energy
             </div>
-            <p className="text-sm font-black text-white">{track.energy ? `${Math.round(track.energy * 100)}%` : '85%'}</p>
+            <p className="text-sm font-black text-white tabular-nums">{energyPercent !== null ? `${energyPercent}%` : '85%'}</p>
           </div>
 
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
@@ -144,7 +149,7 @@ export function RightContextPanel() {
               <Activity className="h-3 w-3 text-rose-400" />
               BPM
             </div>
-            <p className="text-sm font-black text-white">{track.bpm || 128}</p>
+            <p className="text-sm font-black text-white tabular-nums">{track.bpm || 128}</p>
           </div>
 
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-2">
@@ -219,7 +224,7 @@ export function RightContextPanel() {
       }}
       className={`flex-1 flex flex-col min-h-0 relative transition-colors ${
         isDragOverQueue
-          ? 'bg-orange-500/10 border-2 border-dashed border-orange-500/50 rounded-2xl p-1'
+          ? 'bg-[var(--accent-surface)] border-2 border-dashed border-[var(--accent)]/60 rounded-2xl p-1'
           : ''
       }`}
     >
@@ -239,10 +244,10 @@ export function RightContextPanel() {
       <aside
         id="right-context-panel"
         aria-label="Track Context, Queue & Lyrics"
-        className={`shrink-0 border-l hidden lg:flex flex-col transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] h-full overflow-hidden select-none z-20 ${
+        className={`shrink-0 border-l hidden lg:flex flex-col transition-[width,padding,background-color,border-color,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] h-full overflow-hidden select-none z-20 ${
           isOpen
-            ? 'w-80 xl:w-92 p-4 border-slate-800/80 bg-slate-950 opacity-100 brightness-100'
-            : 'group/rail w-10 hover:w-12 p-0 border-slate-800/80 bg-slate-950/85 hover:bg-slate-900/95 opacity-80 brightness-90 hover:opacity-100 hover:brightness-100 hover:border-orange-500/60 cursor-pointer shadow-lg hover:shadow-orange-500/10'
+            ? 'w-[352px] xl:w-[400px] p-4 border-slate-800/80 bg-slate-950 opacity-100 brightness-100'
+            : 'group/rail w-10 hover:w-12 p-0 border-slate-800/80 bg-slate-950/85 hover:bg-slate-900/95 opacity-80 brightness-90 hover:opacity-100 hover:brightness-100 hover:border-[var(--accent-border)] cursor-pointer shadow-lg'
         }`}
         onClick={!isOpen ? () => actions.toggleRightPanel(true) : undefined}
         title={!isOpen ? 'Expand Side Panel (Track Info, Queue & Lyrics)' : undefined}
@@ -253,22 +258,22 @@ export function RightContextPanel() {
             id="collapsed-right-panel-rail"
             className="flex flex-col items-center justify-between h-full py-6 w-full relative"
           >
-            <div className="w-0.5 h-12 rounded-full bg-slate-700/60 group-hover/rail:bg-orange-500/70 transition-colors" />
+            <div className="w-0.5 h-12 rounded-full bg-slate-700/60 group-hover/rail:bg-[var(--accent)] transition-colors" />
 
             {/* Outward-pointing expansion arrow with smooth transition */}
             <div className="flex flex-col items-center gap-2.5">
               <div
                 id="btn-expand-right-rail-trigger"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-800/90 group-hover/rail:bg-orange-500 group-hover/rail:text-slate-950 text-slate-300 shadow-md transition-all duration-300 group-hover/rail:scale-110"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-800/90 group-hover/rail:bg-[var(--accent)] group-hover/rail:text-[var(--accent-contrast)] text-slate-300 shadow-md transition-[transform,background-color,color] duration-300 group-hover/rail:scale-110"
               >
                 <ChevronLeft className="h-4 w-4 transition-transform duration-300 group-hover/rail:-translate-x-0.5" />
               </div>
-              <span className="[writing-mode:vertical-rl] rotate-180 text-2xs font-bold uppercase tracking-widest text-slate-400 group-hover/rail:text-orange-400 opacity-70 group-hover/rail:opacity-100 transition-all duration-300 select-none">
+              <span className="[writing-mode:vertical-rl] rotate-180 text-2xs font-bold uppercase tracking-widest text-slate-400 group-hover/rail:text-[var(--accent-strong)] opacity-70 group-hover/rail:opacity-100 transition-[opacity,color] duration-300 select-none">
                 Panel
               </span>
             </div>
 
-            <div className="w-0.5 h-12 rounded-full bg-slate-700/60 group-hover/rail:bg-orange-500/70 transition-colors" />
+            <div className="w-0.5 h-12 rounded-full bg-slate-700/60 group-hover/rail:bg-[var(--accent)] transition-colors" />
           </div>
         ) : (
           <div className="flex flex-col h-full overflow-hidden space-y-3">
@@ -297,8 +302,14 @@ export function RightContextPanel() {
               />
             </div>
 
-            {/* Scrollable Viewport Content */}
-            <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-spotify pr-0.5">
+            {/* Single Scroll Viewport Content */}
+            <div
+              className={
+                currentTab === 'now_playing'
+                  ? 'flex-1 overflow-y-auto overflow-x-hidden scrollbar-spotify pr-0.5'
+                  : 'flex-1 min-h-0 flex flex-col overflow-hidden'
+              }
+            >
               {currentTab === 'now_playing' && renderNowPlayingView()}
               {currentTab === 'queue' && renderQueueView()}
               {currentTab === 'lyrics' && renderLyricsView()}
@@ -317,9 +328,9 @@ export function RightContextPanel() {
         showHandle={false}
         overlayClassName="lg:hidden"
       >
-        <div className="flex flex-col h-full justify-between">
+        <div className="flex flex-col h-full min-h-0">
           {/* Mobile Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
             <SegmentedControl
               size="sm"
               aria-label="Mobile Context Panel View"
@@ -340,8 +351,14 @@ export function RightContextPanel() {
             />
           </div>
 
-          {/* Mobile Body Content */}
-          <div className="flex-1 overflow-y-auto scrollbar-spotify pt-3">
+          {/* Mobile Body Content (Single Scroll Container) */}
+          <div
+            className={
+              currentTab === 'now_playing'
+                ? 'flex-1 overflow-y-auto scrollbar-spotify pt-3'
+                : 'flex-1 min-h-0 flex flex-col overflow-hidden pt-3'
+            }
+          >
             {currentTab === 'now_playing' && renderNowPlayingView()}
             {currentTab === 'queue' && renderQueueView()}
             {currentTab === 'lyrics' && renderLyricsView()}

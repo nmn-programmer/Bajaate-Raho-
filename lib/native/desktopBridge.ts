@@ -496,9 +496,13 @@ export const desktopBridge = {
         let folderPath = selected;
         let folderName = folderPath.split(/[/\\]/).filter(Boolean).pop() || 'Music Library';
 
-        // Call Tauri backend to scan directory
-        const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
-        const result: any = await invoke('scan_local_folder', { folderPath });
+        // Call Tauri backend to scan directory with live channel progress
+        const { invoke, convertFileSrc, Channel } = await import('@tauri-apps/api/core');
+        const progress = new Channel<{ count: number; name: string }>();
+        progress.onmessage = (event) => onProgress?.(event.count, event.name);
+        const result: any = onProgress
+          ? await invoke('scan_local_folder_progress', { folderPath, onProgress: progress })
+          : await invoke('scan_local_folder', { folderPath });
         assertNativeScanResult(result);
         folderPath = result.folderPath || folderPath;
         folderName = folderPath.split(/[/\\]/).filter(Boolean).pop() || folderName;

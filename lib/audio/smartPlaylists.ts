@@ -1,4 +1,5 @@
 import { Playlist, Track } from '@/types/audio';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
 
 /**
  * Deterministically evaluates dynamic smart playlist rules against all library tracks.
@@ -20,7 +21,7 @@ export function evaluatePlaylistRules(playlist: Playlist, allTracks: Track[]): s
       else if (rule.field === 'title') val = t.title || '';
       else if (rule.field === 'year') val = t.year || 0;
       else if (rule.field === 'bpm') val = t.bpm || 0;
-      else if (rule.field === 'energy') val = t.energy !== undefined ? Math.round(t.energy <= 1 ? t.energy * 100 : t.energy) : 0;
+      else if (rule.field === 'energy') val = getTrackEnergyPercent(t) ?? 0;
       else if (rule.field === 'isFavorite') val = Boolean(t.isFavorite);
       else if (rule.field === 'hasLyrics') val = Boolean((t.lrcLyrics && t.lrcLyrics.length > 20) || (t.parsedLyrics && t.parsedLyrics.length > 0));
       else if (rule.field === 'format') val = (t.format || '').toLowerCase();

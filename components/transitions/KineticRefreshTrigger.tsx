@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
 import { usePlayerStore } from '@/lib/store/playerStore';
@@ -11,10 +11,15 @@ import { toast } from 'sonner';
 export function KineticRefreshTrigger() {
   const physics = useMotionPhysics();
   const [, actions] = usePlayerStore((s) => s.activeTab);
+  const [hasMounted, setHasMounted] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [justRefreshed, setJustRefreshed] = useState(false);
 
-  if (!physics.enablePullToRefresh || physics.isReducedMotion) {
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  if (!hasMounted || !physics.enablePullToRefresh || physics.isReducedMotion) {
     return null;
   }
 

@@ -13,6 +13,7 @@ import {
   Clock,
   Sparkles,
   Waves,
+  Smartphone,
 } from 'lucide-react';
 
 interface PlaybackTabProps {
@@ -41,13 +42,15 @@ export function PlaybackTab({ remainingSleepSeconds }: PlaybackTabProps) {
   const isEndless = isEndlessRadioEnabled ?? true;
   const scrubberStyle = customization.scrubberStyle ?? 'waveform';
   const restoreOnLaunch = customization.restoreTabScroll ?? true;
+  const keepScreenAwake = customization.keepScreenAwake ?? false;
+  const hapticFeedback = customization.hapticFeedback ?? true;
 
   return (
     <div className="space-y-5">
       {/* 1. Crossfade & Gapless Transition Card */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/15 text-orange-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-surface)] text-[var(--accent-strong)]">
             <Sliders className="h-4.5 w-4.5" />
           </div>
           <div>
@@ -60,7 +63,7 @@ export function PlaybackTab({ remainingSleepSeconds }: PlaybackTabProps) {
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-200">Crossfade Duration</span>
-              <span className="text-xs font-mono font-bold text-orange-400">
+              <span className="text-xs font-mono font-bold text-[var(--accent-strong)]">
                 {crossfadeVal === 0 ? 'Off (0s)' : `${crossfadeVal} seconds`}
               </span>
             </div>
@@ -221,6 +224,45 @@ export function PlaybackTab({ remainingSleepSeconds }: PlaybackTabProps) {
               { value: 'waveform', label: 'Audio Waveform', icon: <Waves className="h-3.5 w-3.5" /> },
               { value: 'linear', label: 'Classic Progress Line', icon: <PlayCircle className="h-3.5 w-3.5" /> },
             ]}
+          />
+        </div>
+      </div>
+
+      {/* 5. Device & Ergonomics */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+            <Smartphone className="h-4.5 w-4.5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">Device & Ergonomics</h3>
+            <p className="text-xs text-slate-400">Manage screen wake lock during playback and tactile control feedback</p>
+          </div>
+        </div>
+
+        <div className="space-y-1 divide-y divide-slate-800/60 pt-1">
+          <SettingRow
+            label="Keep Screen Awake"
+            description="Acquires Screen Wake Lock while actively playing music so lyrics and artwork stay visible"
+            control={
+              <Switch
+                checked={keepScreenAwake}
+                onCheckedChange={(checked) => actions.setCustomization({ keepScreenAwake: checked })}
+                aria-label="Keep Screen Awake"
+              />
+            }
+          />
+
+          <SettingRow
+            label="Tactile Haptic Vibrations"
+            description="Subtle vibration feedback on supported devices when switching tracks or toggling controls"
+            control={
+              <Switch
+                checked={hapticFeedback}
+                onCheckedChange={(checked) => actions.setCustomization({ hapticFeedback: checked })}
+                aria-label="Tactile Haptic Vibrations"
+              />
+            }
           />
         </div>
       </div>

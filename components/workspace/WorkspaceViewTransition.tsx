@@ -8,6 +8,11 @@ import { TabId, useNavDirection } from '@/lib/nav/tabs';
 import { resolveScene, SceneCtx, MotionPrefs, Scene } from '@/lib/motion/scenes';
 import { WorkspaceErrorBoundary } from '@/components/ui/WorkspaceErrorBoundary';
 import { playerStoreActions } from '@/lib/store/playerStore';
+import { setVisibleInterval } from '@/lib/utils/visibleInterval';
+
+const STANDARD_IDLE_TTL_MS = 4 * 60 * 1000; // 4 minutes
+const LOW_RESOURCE_IDLE_TTL_MS = 60 * 1000; // 60 seconds
+const MAX_DORMANT_TABS = 2; // active + up to 2 most recent tabs
 
 interface StageContextValue {
   beginChoreography: () => void;
@@ -93,12 +98,19 @@ export function useStageScroll() {
  */
 export function WorkspaceViewTransition({ viewKey, renderView, children }: WorkspaceViewTransitionProps) {
   const [
-    { customization, selectedArtistName, selectedPlaylistId },
+    { customization, selectedArtistName, selectedPlaylistId, isBackgroundMode },
   ] = usePlayerStore((s) => ({
     customization: s.customization,
     selectedArtistName: s.selectedArtistName,
     selectedPlaylistId: s.selectedPlaylistId,
+    isBackgroundMode: s.isBackgroundMode,
   }));
+
+  const isLowResource = Boolean(
+    customization?.lowPowerMode ||
+      customization?.powerSaverMode ||
+      customization?.batterySaverPreset
+  );
 
   const isReducedMotion = useReducedMotion();
   const { resetScroll } = useStageScroll();
@@ -107,19 +119,11 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
   const dir = useNavDirection(tabId);
   const speed = Math.max(0.25, Math.min(3.0, customization?.animationSpeed ?? 1.0));
 
-  // Persistent pre-mounted view set: Pre-mount core workspace views on boot
-  const [mountedKeys, setMountedKeys] = useState<Set<string>>(
-    () => new Set(['home', 'library', 'artists', 'playlists'])
-  );
+  // Track last visit timestamps per view key for LRU + Idle-TTL eviction
+  const lastVisitedAtRef = useRef<Map<string, number>>(new Map());
 
-  useEffect(() => {
-    setMountedKeys((prev) => {
-      if (prev.has(viewKey)) return prev;
-      const next = new Set(prev);
-      next.add(viewKey);
-      return next;
-    });
-  }, [viewKey]);
+  // Mount active view immediately; avoid mounting extra heavy dormant trees at boot in Low Resource Mode
+  const [mountedKeys, setMountedKeys] = useState<Set<string>>(() => new Set([viewKey]));
 
   const [isDocumentHidden, setIsDocumentHidden] = useState(false);
   useEffect(() => {
@@ -173,10 +177,59 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
   const [exitingKey, setExitingKey] = useState<string | null>(null);
   const lastFiredKeyRef = useRef<string | null>(null);
 
+  const pruneDormantViews = useCallback(
+    (currentActive: string, currentExiting: string | null) => {
+      const now = Date.now();
+      const ttlMs = isLowResource ? LOW_RESOURCE_IDLE_TTL_MS : STANDARD_IDLE_TTL_MS;
+      const maxDormant = isBackgroundMode ? 0 : isLowResource ? 1 : MAX_DORMANT_TABS;
+
+      setMountedKeys((prev) => {
+        const dormantEntries: Array<{ key: string; ts: number }> = [];
+        const keep = new Set<string>();
+
+        for (const k of prev) {
+          if (k === currentActive || k === currentExiting) {
+            keep.add(k);
+          } else {
+            const ts = lastVisitedAtRef.current.get(k) ?? 0;
+            if (!isBackgroundMode && now - ts <= ttlMs) {
+              dormantEntries.push({ key: k, ts });
+            }
+          }
+        }
+
+        // Keep at most maxDormant most recently visited dormant tabs
+        dormantEntries.sort((a, b) => b.ts - a.ts);
+        for (let i = 0; i < Math.min(maxDormant, dormantEntries.length); i++) {
+          keep.add(dormantEntries[i].key);
+        }
+
+        if (keep.size === prev.size && Array.from(keep).every((k) => prev.has(k))) {
+          return prev;
+        }
+        return keep;
+      });
+    },
+    [isBackgroundMode, isLowResource]
+  );
+
+  // Mount entering view, stamp lastVisitedAt, and enforce LRU cap
+  useEffect(() => {
+    lastVisitedAtRef.current.set(viewKey, Date.now());
+    setMountedKeys((prev) => {
+      if (prev.has(viewKey)) return prev;
+      const next = new Set(prev);
+      next.add(viewKey);
+      return next;
+    });
+  }, [viewKey]);
+
   // Smooth concurrent tab transition management with exit duration scaling
   useEffect(() => {
     if (viewKey !== prevViewKey) {
       const oldKey = prevViewKey;
+      lastVisitedAtRef.current.set(oldKey, Date.now());
+      lastVisitedAtRef.current.set(viewKey, Date.now());
       setPrevViewKey(viewKey);
       setExitingKey(oldKey);
       setIsEntering(true);
@@ -184,11 +237,21 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
       const exitMs = isCrossfade ? Math.round(120 / speed) : Math.round(200 / speed);
       const timer = setTimeout(() => {
         setExitingKey(null);
+        pruneDormantViews(viewKey, null);
       }, exitMs);
 
       return () => clearTimeout(timer);
     }
-  }, [viewKey, prevViewKey, isCrossfade, speed]);
+  }, [viewKey, prevViewKey, isCrossfade, speed, pruneDormantViews]);
+
+  // Immediately evict dormant tabs in Background Mode ('Z') and periodically enforce idle TTL
+  useEffect(() => {
+    pruneDormantViews(viewKey, exitingKey);
+    const dispose = setVisibleInterval(() => {
+      pruneDormantViews(viewKey, exitingKey);
+    }, 15000);
+    return dispose;
+  }, [viewKey, exitingKey, pruneDormantViews]);
 
   // Remember scroll offset of outgoing tab when navigating
   useEffect(() => {

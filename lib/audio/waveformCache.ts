@@ -1,4 +1,5 @@
 import { Track } from '@/types/audio';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
 
 const MAX_MEMORY_CACHE = 150;
 const memoryWaveformCache = new Map<string, number[]>();
@@ -35,7 +36,8 @@ function synthesizeRealisticWaveform(track: Track, count = 64): number[] {
   const seed = `${track.id || ''}:${track.title || ''}:${track.artist || ''}:${track.duration || 180}`;
   const rng = createDeterministicRng(seed);
 
-  const energy = track.energy !== undefined ? track.energy / 100 : 0.65;
+  const normalizedEnergy = getTrackEnergyPercent(track);
+  const energy = normalizedEnergy !== null ? normalizedEnergy / 100 : 0.65;
   const bpm = track.bpm || 118;
   const tempoMod = Math.max(0.7, Math.min(1.4, bpm / 120));
 

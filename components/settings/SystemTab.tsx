@@ -98,14 +98,20 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
 
   const shortcuts = [
     { keys: ['Space'], action: 'Play / Pause active track' },
-    { keys: ['←', '→'], action: 'Seek backward / forward 5s' },
-    { keys: ['↑', '↓'], action: 'Increase / decrease volume' },
+    { keys: ['⌘ / Ctrl', '→'], action: 'Next track' },
+    { keys: ['⌘ / Ctrl', '←'], action: 'Previous track' },
     { keys: ['M'], action: 'Mute / unmute audio' },
-    { keys: ['F'], action: 'Toggle favorite for current track' },
-    { keys: ['S'], action: 'Toggle shuffle mode' },
-    { keys: ['R'], action: 'Cycle repeat (Off / All / One)' },
+    { keys: ['F'], action: 'Toggle full-screen player' },
+    { keys: ['N'], action: 'Minimize full-screen player' },
+    { keys: ['P'], action: 'Toggle compact mini-dock / PiP mode' },
+    { keys: ['L'], action: 'Toggle synchronized lyrics panel' },
+    { keys: ['K'], action: 'Switch Art & Karaoke in full-screen player' },
     { keys: ['Z'], action: 'Toggle Background Saver Mode' },
-    { keys: ['⌘ / Ctrl', 'K'], action: 'Open universal command search' },
+    { keys: ['['], action: 'Collapse / expand left sidebar' },
+    { keys: [']'], action: 'Collapse / expand right panel' },
+    { keys: ['⌘ / Ctrl', 'K'], action: 'Open universal command & settings search' },
+    { keys: ['1 – 9'], action: 'Switch workspace tabs' },
+    { keys: ['?'], action: 'Open keyboard shortcuts cheat-sheet' },
   ];
 
   return (

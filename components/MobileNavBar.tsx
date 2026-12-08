@@ -26,10 +26,10 @@ export function MobileNavBar() {
     <>
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/98 px-2 pt-1.5 justify-around items-center"
+        className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/98 px-2 pt-1 justify-around items-center"
         style={{
           contain: 'layout paint',
-          paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))',
+          paddingBottom: 'calc(0.25rem + env(safe-area-inset-bottom, 0px))',
         }}
       >
         {primaryTabs.map((tab) => {
@@ -46,13 +46,13 @@ export function MobileNavBar() {
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
               className={`focus-ring hit-44 relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation cursor-pointer ${
-                isActive ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-slate-200'
+                isActive ? 'text-[var(--accent-strong)] font-bold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               {isActive && (
                 <motion.div
                   layoutId="active-mobile-nav-pill"
-                  className="absolute inset-0 rounded-xl bg-orange-500/15 border border-orange-500/30 pointer-events-none z-0"
+                  className="absolute inset-0 rounded-xl bg-[var(--accent-surface)] border border-[var(--accent-border)] pointer-events-none z-0"
                   transition={
                     reduceMotion
                       ? { duration: 0 }
@@ -69,7 +69,7 @@ export function MobileNavBar() {
                 <AnimatedNavIcon
                   tabId={tab.id}
                   isActive={isActive}
-                  className={`h-5 w-5 transition-transform duration-150 ${isActive ? 'scale-110 text-orange-400' : ''}`}
+                  className={`h-5 w-5 transition-transform duration-150 ${isActive ? 'scale-110 text-[var(--accent-strong)]' : ''}`}
                   reduceMotion={reduceMotion}
                 />
                 <span className="text-2xs mt-0.5 tracking-tight">{tab.label}</span>
@@ -86,13 +86,13 @@ export function MobileNavBar() {
           aria-label="More navigation destinations"
           aria-expanded={isMoreOpen}
           className={`focus-ring hit-44 relative flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-colors duration-150 select-none min-h-[44px] min-w-[48px] touch-manipulation cursor-pointer ${
-            isMoreActive ? 'text-orange-400 font-bold' : 'text-slate-400 hover:text-slate-200'
+            isMoreActive ? 'text-[var(--accent-strong)] font-bold' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           {isMoreActive && (
             <motion.div
               layoutId="active-mobile-nav-pill"
-              className="absolute inset-0 rounded-xl bg-orange-500/15 border border-orange-500/30 pointer-events-none z-0"
+              className="absolute inset-0 rounded-xl bg-[var(--accent-surface)] border border-[var(--accent-border)] pointer-events-none z-0"
               transition={
                 reduceMotion
                   ? { duration: 0 }
@@ -107,7 +107,7 @@ export function MobileNavBar() {
           )}
           <div className="relative z-10 flex flex-col items-center">
             <MoreHorizontal
-              className={`h-5 w-5 transition-transform duration-150 ${isMoreActive ? 'scale-110 text-orange-400' : ''}`}
+              className={`h-5 w-5 transition-transform duration-150 ${isMoreActive ? 'scale-110 text-[var(--accent-strong)]' : ''}`}
               aria-hidden="true"
             />
             <span className="text-2xs mt-0.5 tracking-tight">More</span>

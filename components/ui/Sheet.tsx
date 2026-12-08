@@ -61,13 +61,23 @@ export function Sheet({
   const reduceMotion = useReducedMotion();
 
   // Drag-to-dismiss states for bottom sheets
-  const dragStartRef = useRef<{ y: number; time: number } | null>(null);
+  const dragStartRef = useRef<{ y: number; time: number; pointerId: number } | null>(null);
+  const pointerCapturedRef = useRef(false);
   const [dragY, setDragY] = useState(0);
   const [isDraggingHandle, setIsDraggingHandle] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      dragStartRef.current = null;
+      pointerCapturedRef.current = false;
+      setIsDraggingHandle(false);
+      setDragY(0);
+    }
+  }, [isOpen]);
 
   const { handleKeyDown } = useFocusTrap({
     isOpen,
@@ -79,15 +89,27 @@ export function Sheet({
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (side !== 'bottom') return;
-    dragStartRef.current = { y: e.clientY, time: Date.now() };
-    setIsDraggingHandle(true);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, [role="button"], [data-no-sheet-drag]')) {
+      return;
+    }
+    dragStartRef.current = { y: e.clientY, time: Date.now(), pointerId: e.pointerId };
+    pointerCapturedRef.current = false;
   }, [side]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (side !== 'bottom' || !dragStartRef.current) return;
     const dy = Math.max(0, e.clientY - dragStartRef.current.y);
-    setDragY(dy);
+    if (dy > 6) {
+      if (!pointerCapturedRef.current) {
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(dragStartRef.current.pointerId);
+        } catch {}
+        pointerCapturedRef.current = true;
+        setIsDraggingHandle(true);
+      }
+      setDragY(dy);
+    }
   }, [side]);
 
   const handlePointerUp = useCallback(
@@ -97,7 +119,13 @@ export function Sheet({
       const dt = Math.max(1, Date.now() - dragStartRef.current.time);
       const velocity = dy / dt;
 
+      if (pointerCapturedRef.current) {
+        try {
+          (e.currentTarget as HTMLElement).releasePointerCapture(dragStartRef.current.pointerId);
+        } catch {}
+      }
       dragStartRef.current = null;
+      pointerCapturedRef.current = false;
       setIsDraggingHandle(false);
 
       if (dy > 120 || velocity > 0.6) {
@@ -225,6 +253,8 @@ export function Sheet({
                 {showCloseButton && (
                   <button
                     type="button"
+                    data-no-sheet-drag="true"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={onClose}
                     aria-label="Close sheet"
                     className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 focus-ring hit-44 transition-colors cursor-pointer shrink-0"

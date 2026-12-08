@@ -11,7 +11,6 @@ import {
   Sliders,
   Volume2,
   MicOff,
-  Activity,
   RotateCcw,
   Sparkles,
   Save,
@@ -20,7 +19,6 @@ import {
   Minus,
   Check,
   Zap,
-  Info,
   Disc3,
   Dices,
 } from 'lucide-react';
@@ -77,9 +75,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
     onReset(idx);
   };
 
-  // Normalized 0 to 1 for visual position
-  // 0dB is at 50%
-  const zeroPercent = 50;
+  // Normalized 0 to 1 for visual position (0dB is at 50%)
   const isPositive = gain > 0;
   const isNegative = gain < 0;
   const absRatio = Math.abs(gain) / 12; // 0 to 1
@@ -99,9 +95,9 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         onDoubleClick={handleDoubleClick}
         onClick={() => {}}
         title="Double-click to reset band to 0dB"
-        className={`focus-ring hit-44 px-1.5 py-0.5 rounded-lg text-2xs sm:text-[11px] font-mono font-bold transition-all ${
+        className={`focus-ring hit-44 px-1.5 py-0.5 rounded-lg text-2xs sm:text-[11px] font-mono font-bold transition-colors ${
           isPositive
-            ? 'text-orange-400 bg-orange-500/10 border border-orange-500/20'
+            ? 'text-[var(--accent-strong)] bg-[var(--accent-surface)] border border-[var(--accent-border)]'
             : isNegative
             ? 'text-pink-400 bg-pink-500/10 border border-pink-500/20'
             : 'text-slate-400 bg-slate-900 border border-slate-800'
@@ -119,7 +115,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         tooltip={`Increase ${freqLabel}Hz by 1dB`}
         onClick={() => onChange(idx, Math.min(12, gain + 1))}
         disabled={gain >= 12}
-        className="text-slate-400 hover:text-orange-400 disabled:opacity-20"
+        className="text-slate-400 hover:text-[var(--accent-strong)] disabled:opacity-20"
         icon={<Plus className="h-3 w-3" />}
       />
 
@@ -132,7 +128,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
         className={`relative w-4 sm:w-5 h-36 sm:h-44 rounded-full bg-slate-950/90 border cursor-ns-resize touch-none flex items-center justify-center transition-colors ${
-          isDragging ? 'border-orange-500 ring-2 ring-orange-500/30' : 'border-slate-800 hover:border-slate-700'
+          isDragging ? 'border-[var(--accent)] ring-2 ring-[var(--accent-border)]' : 'border-slate-800 hover:border-slate-700'
         }`}
       >
         {/* Subtle grid ticks at +12, +6, 0, -6, -12 */}
@@ -151,14 +147,14 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         {isPositive && (
           <div
             data-anim="band-fill"
-            className="absolute bottom-1/2 left-0.5 right-0.5 rounded-t-full bg-gradient-to-t from-orange-500/40 to-orange-500 transition-all pointer-events-none"
+            className="absolute bottom-1/2 left-0.5 right-0.5 rounded-t-full bg-gradient-to-t from-[var(--accent-surface)] to-[var(--accent)] transition-[height] pointer-events-none"
             style={{ height: `${fillHeightPercent}%`, ...animIndex(idx) }}
           />
         )}
         {isNegative && (
           <div
             data-anim="band-fill"
-            className="absolute top-1/2 left-0.5 right-0.5 rounded-b-full bg-gradient-to-b from-pink-500/40 to-pink-500 transition-all pointer-events-none"
+            className="absolute top-1/2 left-0.5 right-0.5 rounded-b-full bg-gradient-to-b from-pink-500/40 to-pink-500 transition-[height] pointer-events-none"
             style={{ height: `${fillHeightPercent}%`, ...animIndex(idx) }}
           />
         )}
@@ -167,11 +163,11 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
         <div
           className={`absolute left-1/2 -translate-x-1/2 w-4 sm:w-5 h-4 sm:h-5 rounded-full border-2 transition-transform pointer-events-none shadow-md ${
             isDragging
-              ? 'scale-125 bg-orange-400 border-white shadow-orange-500/50'
+              ? 'scale-125 bg-[var(--accent-strong)] border-white'
               : isPositive
-              ? 'bg-orange-500 border-slate-900'
+              ? 'bg-[var(--accent)] border-[var(--accent-contrast)]'
               : isNegative
-              ? 'bg-pink-500 border-slate-900'
+              ? 'bg-pink-500 border-[var(--accent-contrast)]'
               : 'bg-slate-300 border-slate-950'
           }`}
           style={{
@@ -313,7 +309,7 @@ export function EqualizerView() {
               variant="secondary"
               onClick={handleResetFlat}
               title="Reset all bands to 0 dB"
-              leftIcon={<RotateCcw className="h-3.5 w-3.5 text-orange-400" />}
+              leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
             >
               <span>Reset Flat</span>
             </Button>
@@ -356,7 +352,7 @@ export function EqualizerView() {
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Disc3 className="h-3.5 w-3.5 text-orange-400" />
+            <Disc3 className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
             EQ Presets
           </p>
 
@@ -404,7 +400,7 @@ export function EqualizerView() {
               </div>
             )}
             <span className="text-[11px] text-slate-400 font-mono">
-              Selected: <strong className="text-orange-400 uppercase">{settings.equalizerPreset}</strong>
+              Selected: <strong className="text-[var(--accent-strong)] uppercase">{settings.equalizerPreset}</strong>
             </span>
           </div>
         </div>
@@ -416,7 +412,7 @@ export function EqualizerView() {
             return (
               <div
                 key={custom.id}
-                className={`group flex items-center gap-1 whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold border transition-all ${
+                className={`group flex items-center gap-1 whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold border transition-colors ${
                   isActive
                     ? 'bg-purple-600 text-white font-bold border-purple-500 shadow-md shadow-purple-500/20'
                     : 'bg-slate-950/80 border-purple-900/40 text-purple-300 hover:bg-purple-950/40'
@@ -469,10 +465,10 @@ export function EqualizerView() {
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-wider">
           <span className="flex items-center gap-1.5 text-slate-200">
-            <Sparkles className="h-4 w-4 text-orange-400" />
+            <Sparkles className="h-4 w-4 text-[var(--accent-strong)]" />
             Frequency Response Curve
           </span>
-          <span className="text-orange-400 font-mono text-[11px]">+12 dB / -12 dB Range</span>
+          <span className="text-[var(--accent-strong)] font-mono text-[11px]">+12 dB / -12 dB Range</span>
         </div>
 
         {/* Real-time Visual Curve SVG with Bézier Spline */}
@@ -521,7 +517,7 @@ export function EqualizerView() {
                 fill="#0f172a"
                 stroke="var(--accent, #f97316)"
                 strokeWidth="2.5"
-                className="transition-all hover:scale-150"
+                className="transition-transform hover:scale-150"
               />
             ))}
           </svg>
@@ -553,10 +549,10 @@ export function EqualizerView() {
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Zap className="h-5 w-5 text-orange-400" />
+              <Zap className="h-5 w-5 text-[var(--accent-strong)]" />
               <h3 className="text-sm font-bold text-white">Sub-Bass Punch</h3>
             </div>
-            <span className="font-mono text-xs font-bold text-orange-400">
+            <span className="font-mono text-xs font-bold text-[var(--accent-strong)]">
               +{bassBoostVal} dB
             </span>
           </div>

@@ -19,9 +19,10 @@ import { isUiSuspended, setBackgroundGovernorFlags } from '@/lib/power/backgroun
  * 4. Disposes all native & DOM listeners deterministically without handle leaks.
  */
 export function useBackgroundPowerOptimizer() {
-  const [{ isBackgroundMode: isExplicitBackgroundMode, customization }] = usePlayerStore((s) => ({
+  const [{ isBackgroundMode: isExplicitBackgroundMode, customization, isPlaying }] = usePlayerStore((s) => ({
     isBackgroundMode: s.isBackgroundMode,
     customization: s.customization,
+    isPlaying: s.isPlaying,
   }));
 
   const lowPowerMode = Boolean(
@@ -30,7 +31,73 @@ export function useBackgroundPowerOptimizer() {
       customization?.batterySaverPreset
   );
 
+  const keepScreenAwake = Boolean(customization?.keepScreenAwake);
   const wasSavingPowerRef = useRef(false);
+
+  // Screen Wake Lock management while Keep Screen Awake + active playback + visible document
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || typeof navigator === 'undefined') return;
+    const wakeLockApi = (navigator as any).wakeLock;
+    if (!wakeLockApi || typeof wakeLockApi.request !== 'function') return;
+
+    let disposed = false;
+    let sentinel: any = null;
+
+    const releaseWakeLock = async () => {
+      if (sentinel) {
+        const current = sentinel;
+        sentinel = null;
+        try {
+          await current.release();
+        } catch {}
+      }
+    };
+
+    const syncWakeLock = async () => {
+      const shouldLock =
+        !disposed &&
+        keepScreenAwake &&
+        isPlaying &&
+        !isExplicitBackgroundMode &&
+        document.visibilityState === 'visible';
+
+      if (!shouldLock) {
+        await releaseWakeLock();
+        return;
+      }
+
+      if (sentinel && !sentinel.released) return;
+
+      try {
+        const lock = await wakeLockApi.request('screen');
+        if (disposed) {
+          await lock.release().catch(() => {});
+          return;
+        }
+        sentinel = lock;
+        lock.addEventListener?.('release', () => {
+          if (sentinel === lock) {
+            sentinel = null;
+          }
+        });
+      } catch {
+        // Wake lock can fail on battery-critical or unsupported platforms silently
+      }
+    };
+
+    syncWakeLock();
+
+    const onVisibility = () => {
+      syncWakeLock();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      releaseWakeLock();
+    };
+  }, [keepScreenAwake, isPlaying, isExplicitBackgroundMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;

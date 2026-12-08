@@ -4,27 +4,18 @@ import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Kbd } from '@/components/ui';
 import {
-  Sparkles,
   Search,
   Wifi,
   WifiOff,
-  Sliders,
-  Sun,
-  Moon,
-  ListMusic,
 } from 'lucide-react';
 
 export function Header() {
   const [
-    { isPlaying, searchQuery, customization, isOnline, isAiProcessing, aiStatusMessage },
+    { isPlaying, isOnline },
     actions,
   ] = usePlayerStore((s) => ({
     isPlaying: s.isPlaying,
-    searchQuery: s.searchQuery,
-    customization: s.customization,
     isOnline: s.isOnline,
-    isAiProcessing: s.isAiProcessing,
-    aiStatusMessage: s.aiStatusMessage,
   }));
 
   return (
@@ -51,7 +42,7 @@ export function Header() {
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-white">
-                  Bajaate <span style={{ color: '#ffffff' }}>Raho!</span>
+                  Bajaate <span>Raho!</span>
                 </h1>
               </div>
             </div>
@@ -74,10 +65,10 @@ export function Header() {
               }
             }}
             aria-label="Open spotlight search and command palette"
-            className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-900/90 border border-slate-800/80 py-2 pl-3.5 pr-2.5 text-xs text-slate-400 hover:border-orange-500/60 hover:text-slate-200 transition-all text-left shadow-sm group cursor-pointer"
+            className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-900/90 border border-slate-800/80 py-2 pl-3.5 pr-2.5 text-xs text-slate-400 hover:border-[var(--accent-border)] hover:text-slate-200 transition-colors text-left shadow-sm group cursor-pointer"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <Search className="h-4 w-4 text-orange-400 shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
+              <Search className="h-4 w-4 text-[var(--accent-strong)] shrink-0 group-hover:scale-110 transition-transform" aria-hidden="true" />
               <span className="truncate">Search songs, playlists, DSP & AI tools...</span>
             </div>
             <Kbd className="hidden md:inline-flex" aria-label="Command K">

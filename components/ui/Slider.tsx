@@ -13,6 +13,7 @@ export interface SliderProps {
   disabled?: boolean;
   tone?: 'accent' | 'emerald' | 'amber' | 'pink';
   size?: 'sm' | 'md';
+  orientation?: 'horizontal' | 'vertical';
   id?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
@@ -24,14 +25,21 @@ export interface SliderProps {
 }
 
 const rangeToneClasses: Record<NonNullable<SliderProps['tone']>, string> = {
-  accent: 'bg-gradient-to-r from-orange-500 to-rose-500',
+  accent: 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-secondary)]',
   emerald: 'bg-gradient-to-r from-emerald-500 to-teal-400',
-  amber: 'bg-gradient-to-r from-amber-500 to-orange-400',
+  amber: 'bg-gradient-to-r from-amber-500 to-[var(--accent)]',
   pink: 'bg-gradient-to-r from-pink-500 to-rose-400',
 };
 
+const verticalRangeToneClasses: Record<NonNullable<SliderProps['tone']>, string> = {
+  accent: 'bg-gradient-to-t from-[var(--accent)] to-[var(--accent-secondary)]',
+  emerald: 'bg-gradient-to-t from-emerald-500 to-teal-400',
+  amber: 'bg-gradient-to-t from-amber-500 to-[var(--accent)]',
+  pink: 'bg-gradient-to-t from-pink-500 to-rose-400',
+};
+
 const thumbToneClasses: Record<NonNullable<SliderProps['tone']>, string> = {
-  accent: 'border-orange-500',
+  accent: 'border-[var(--accent)]',
   emerald: 'border-emerald-500',
   amber: 'border-amber-500',
   pink: 'border-pink-500',
@@ -47,6 +55,7 @@ export function Slider({
   disabled = false,
   tone = 'accent',
   size = 'md',
+  orientation = 'horizontal',
   id,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
@@ -59,6 +68,7 @@ export function Slider({
   const containerRef = useRef<HTMLDivElement>(null);
   const clampedValue = Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
   const percentage = max > min ? ((clampedValue - min) / (max - min)) * 100 : 0;
+  const isVertical = orientation === 'vertical';
 
   const snapToStep = useCallback(
     (rawVal: number) => {
@@ -71,18 +81,24 @@ export function Slider({
   );
 
   const updateFromPosition = useCallback(
-    (clientX: number): number | null => {
+    (clientX: number, clientY: number): number | null => {
       if (disabled || !containerRef.current) return null;
       const rect = containerRef.current.getBoundingClientRect();
-      if (rect.width <= 0) return null;
-      const rawPct = (clientX - rect.left) / rect.width;
+      let rawPct = 0;
+      if (isVertical) {
+        if (rect.height <= 0) return null;
+        rawPct = (rect.bottom - clientY) / rect.height;
+      } else {
+        if (rect.width <= 0) return null;
+        rawPct = (clientX - rect.left) / rect.width;
+      }
       const clampedPct = Math.max(0, Math.min(1, rawPct));
       const rawValue = min + clampedPct * (max - min);
       const nextVal = snapToStep(rawValue);
       onChange(nextVal);
       return nextVal;
     },
-    [disabled, min, max, snapToStep, onChange]
+    [disabled, isVertical, min, max, snapToStep, onChange]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -90,10 +106,10 @@ export function Slider({
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {}
-    let lastVal = updateFromPosition(e.clientX);
+    let lastVal = updateFromPosition(e.clientX, e.clientY);
 
     const onPointerMove = (moveEvent: PointerEvent) => {
-      const v = updateFromPosition(moveEvent.clientX);
+      const v = updateFromPosition(moveEvent.clientX, moveEvent.clientY);
       if (v !== null) lastVal = v;
     };
 
@@ -137,11 +153,68 @@ export function Slider({
     if (onValueCommit) onValueCommit(nextValue);
   };
 
+  if (isVertical) {
+    return (
+      <div
+        id={id}
+        ref={containerRef}
+        role="slider"
+        aria-orientation="vertical"
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={clampedValue}
+        aria-valuetext={ariaValueText}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledby}
+        aria-disabled={disabled}
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={handleKeyDown}
+        onPointerDown={handlePointerDown}
+        className={cn(
+          'relative flex justify-center select-none touch-none cursor-pointer group h-full w-6 hit-44 focus-ring rounded-lg',
+          disabled && 'opacity-40 cursor-not-allowed',
+          'focus-visible:outline-none',
+          className
+        )}
+      >
+        <div
+          className={cn(
+            'relative h-full rounded-full bg-slate-800 overflow-hidden transition-[width,background-color]',
+            size === 'sm' ? 'w-1.5 group-hover:w-2' : 'w-2 group-hover:w-2.5',
+            trackClassName
+          )}
+        >
+          <div
+            className={cn(
+              'absolute bottom-0 left-0 w-full rounded-full transition-colors',
+              verticalRangeToneClasses[tone],
+              rangeClassName
+            )}
+            style={{ height: `${percentage}%` }}
+          />
+        </div>
+
+        <div
+          className={cn(
+            'absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full bg-white shadow-md border-2',
+            size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5',
+            thumbToneClasses[tone],
+            'group-hover:scale-125 group-focus-visible:scale-125 transition-transform duration-100 ease-out',
+            'group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent)] group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-slate-950',
+            thumbClassName
+          )}
+          style={{ bottom: `${percentage}%` }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       id={id}
       ref={containerRef}
       role="slider"
+      aria-orientation="horizontal"
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={clampedValue}
@@ -163,7 +236,7 @@ export function Slider({
       {/* Background Track */}
       <div
         className={cn(
-          'relative w-full rounded-full bg-slate-800 overflow-hidden transition-all',
+          'relative w-full rounded-full bg-slate-800 overflow-hidden transition-[height,background-color]',
           size === 'sm' ? 'h-1 group-hover:h-1.5' : 'h-1.5 group-hover:h-2',
           trackClassName
         )}
@@ -171,7 +244,7 @@ export function Slider({
         {/* Active Range */}
         <div
           className={cn(
-            'absolute top-0 left-0 h-full rounded-full transition-all',
+            'absolute top-0 left-0 h-full rounded-full transition-colors',
             rangeToneClasses[tone],
             rangeClassName
           )}
@@ -186,7 +259,7 @@ export function Slider({
           size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5',
           thumbToneClasses[tone],
           'group-hover:scale-125 group-focus-visible:scale-125 transition-transform duration-100 ease-out',
-          'group-focus-visible:ring-2 group-focus-visible:ring-orange-400 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-slate-950',
+          'group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent)] group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-slate-950',
           thumbClassName
         )}
         style={{ left: `${percentage}%` }}

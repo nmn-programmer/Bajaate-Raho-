@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { notify } from '@/lib/toast';
-import { Sheet, Button, Input, SearchInput } from '@/components/ui';
+import { Sheet, Button, Input, SearchInput, ArtworkImage } from '@/components/ui';
 
 export function AddToPlaylistModal() {
   const [isOpen, actions] = usePlayerStore((s) => s.isAddToPlaylistModalOpen);
@@ -121,14 +121,17 @@ export function AddToPlaylistModal() {
         {/* QUICK TARGET TRACK PREVIEW (Single Track) */}
         {targetTrack && !isMultiple && (
           <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-950/40 border border-slate-800/60 shrink-0">
-            <img
-              src={targetTrack.coverArt || 'https://picsum.photos/seed/music/100/100'}
+            <ArtworkImage
+              src={targetTrack.coverArt}
+              coverKey={targetTrack.coverKey}
               alt={targetTrack.title}
+              width={40}
+              height={40}
               className="h-10 w-10 rounded-xl object-cover border border-slate-800 shrink-0 shadow-sm"
             />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-white truncate">{targetTrack.title}</p>
-              <p className="text-[11px] text-slate-400 truncate">{targetTrack.artist}</p>
+              <p className="text-xs text-slate-400 truncate">{targetTrack.artist}</p>
             </div>
             {quickPlaylist && (
               <Button
@@ -202,7 +205,7 @@ export function AddToPlaylistModal() {
                 <div
                   key={pl.id}
                   onClick={() => handleTogglePlaylist(pl.id)}
-                  className={`group cursor-pointer flex items-center justify-between p-2.5 rounded-2xl border transition-all ${
+                  className={`group cursor-pointer flex items-center justify-between p-2.5 rounded-2xl border transition-colors ${
                     hasAllTracks
                       ? 'border-emerald-500/40 bg-emerald-500/10'
                       : 'border-slate-800/80 bg-slate-950/40 hover:border-slate-700 hover:bg-slate-900/60'
@@ -210,7 +213,7 @@ export function AddToPlaylistModal() {
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1 pr-3">
                     <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${
                         isFavorite
                           ? 'border-rose-500/40 bg-rose-500/20 text-rose-400'
                           : 'border-slate-800 bg-slate-900 text-slate-300'
@@ -219,9 +222,11 @@ export function AddToPlaylistModal() {
                       {isFavorite ? (
                         <Heart className="h-4 w-4 fill-rose-500 text-rose-500" />
                       ) : pl.coverArt ? (
-                        <img
+                        <ArtworkImage
                           src={pl.coverArt}
                           alt={pl.name}
+                          width={36}
+                          height={36}
                           className="h-full w-full object-cover rounded-xl"
                         />
                       ) : (

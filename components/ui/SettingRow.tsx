@@ -4,6 +4,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 
 export interface SettingRowProps {
+  id?: string;
   icon?: React.ReactNode;
   title?: React.ReactNode;
   label?: React.ReactNode;
@@ -20,6 +21,7 @@ export interface SettingRowProps {
  * Standardized row/card layout for boolean and continuous settings across Settings sections.
  */
 export function SettingRow({
+  id,
   icon,
   title,
   label,
@@ -39,7 +41,7 @@ export function SettingRow({
 
   if (variant === 'compact' || variant === 'teal') {
     return (
-      <div className={cn(variantClasses[variant], 'flex items-center justify-between gap-3', className)}>
+      <div id={id} className={cn(variantClasses[variant], 'flex items-center justify-between gap-3', className)}>
         <div className="pr-2 min-w-0">
           <div className="flex items-center gap-1.5">
             {icon && <span className="shrink-0 text-orange-400" aria-hidden="true">{icon}</span>}
@@ -56,7 +58,7 @@ export function SettingRow({
   }
 
   return (
-    <div className={cn(variantClasses.card, className)}>
+    <div id={id} className={cn(variantClasses.card, className)}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           {icon && <span className="shrink-0" aria-hidden="true">{icon}</span>}

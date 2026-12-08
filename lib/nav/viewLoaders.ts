@@ -48,23 +48,31 @@ export const prefetchViewChunk = warmView;
 export function warmAllViews(): void {
   if (typeof window === 'undefined') return;
 
-  // Check Save-Data client hint or battery-saver active class
+  // Check Save-Data client hint or battery-saver / low-resource mode
   const isSaveData = (navigator as any)?.connection?.saveData === true;
-  const isBatterySaver = document.documentElement.classList.contains('battery-saver-active');
-  if (isSaveData || isBatterySaver) return;
+  if (isSaveData) return;
 
-  const tabsToWarm: ViewLoaderKey[] = [
+  const isLowResource = document.documentElement.classList.contains('battery-saver-active');
+
+  const coreTabsToWarm: ViewLoaderKey[] = [
     'library',
     'artists',
     'playlists',
+    'equalizer',
+    'settings',
+  ];
+
+  const heavyOptionalTabs: ViewLoaderKey[] = [
     'ai_magic',
     'tagging',
     'drives',
     'offline',
-    'equalizer',
-    'settings',
     'keys',
   ];
+
+  const tabsToWarm: ViewLoaderKey[] = isLowResource
+    ? coreTabsToWarm
+    : [...coreTabsToWarm.slice(0, 3), ...heavyOptionalTabs, 'equalizer', 'settings'];
 
   let currentIndex = 0;
 
@@ -80,13 +88,13 @@ export function warmAllViews(): void {
     };
 
     if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(warmTask, { timeout: 500 });
+      (window as any).requestIdleCallback(warmTask, { timeout: isLowResource ? 1200 : 500 });
     } else {
-      setTimeout(warmTask, 80);
+      setTimeout(warmTask, isLowResource ? 180 : 80);
     }
   };
 
-  // Immediately warm top 3 most frequented tabs
+  // Immediately warm top 3 most frequented tabs so dormant re-mounts stay instantaneous
   warmView('library');
   warmView('artists');
   warmView('playlists');

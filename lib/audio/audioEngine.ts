@@ -51,14 +51,14 @@ export class WebAudioEngine {
   private normalizerGainNode: GainNode | null = null;
   private analyserNode: AnalyserNode | null = null;
   private isKaraokeEnabled: boolean = false;
-  private isNormalized: boolean = true;
-  private isEqEnabled: boolean = true;
+  private isNormalized: boolean = false;
+  private isEqEnabled: boolean = false;
   private currentEqGains: number[] = new Array(EQ_FREQUENCIES.length).fill(0);
   private isFilterChainConnected: boolean = false;
   private isBackgroundMode: boolean = false;
   private visualizerConsumerCount: number = 0;
   private idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
-  private currentMasterVolume: number = 0.85;
+  private currentMasterVolume: number = 1.0;
   private allowSyntheticDemo: boolean = false;
 
   // Real LUFS Loudness Tracking
@@ -72,6 +72,7 @@ export class WebAudioEngine {
 
   private static mediaSourceMap = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
   private deviceChangeListenerAttached = false;
+  private currentSinkId: string = 'system-default';
 
   constructor() {
     // Lazy initialize on user gesture
@@ -231,6 +232,58 @@ export class WebAudioEngine {
     return this.activeChannel === 'primary' ? this.secondaryAudioElement : this.primaryAudioElement;
   }
 
+  public getCurrentSinkId(): string {
+    return this.currentSinkId;
+  }
+
+  public async enumerateOutputDevices(): Promise<Array<{ id: string; name: string; isDefault: boolean; isActive: boolean }>> {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+      return [];
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const outputs = devices.filter((d) => d.kind === 'audiooutput');
+      return outputs.map((dev, index) => {
+        const id = dev.deviceId || `output-${index}`;
+        const isDefault = id === 'default' || index === 0;
+        const label = dev.label?.trim() || (isDefault ? 'System Default Audio Output' : `Audio Output ${index + 1}`);
+        const isActive =
+          this.currentSinkId === 'system-default'
+            ? isDefault
+            : this.currentSinkId === id;
+        return { id, name: label, isDefault, isActive };
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  public async setOutputDevice(deviceId: string): Promise<boolean> {
+    const normalized = !deviceId || deviceId === 'system-default' ? 'system-default' : deviceId;
+    this.currentSinkId = normalized;
+    const sinkTarget = normalized === 'system-default' ? '' : normalized;
+    let applied = false;
+
+    const tryApplySink = async (target: any) => {
+      if (target && typeof target.setSinkId === 'function') {
+        try {
+          await target.setSinkId(sinkTarget);
+          applied = true;
+        } catch {
+          // Browser may disallow switching to unavailable sink
+        }
+      }
+    };
+
+    await Promise.all([
+      tryApplySink(this.primaryAudioElement),
+      tryApplySink(this.secondaryAudioElement),
+      tryApplySink(this.ctx),
+    ]);
+
+    return applied || normalized === 'system-default';
+  }
+
   public cancelIdleSuspend() {
     if (this.idleSuspendTimer) {
       clearTimeout(this.idleSuspendTimer);
@@ -265,6 +318,9 @@ export class WebAudioEngine {
 
   public reset() {
     this.clearPreBuffer();
+    this.currentMasterVolume = 1.0;
+    this.isEqEnabled = false;
+    this.isNormalized = false;
     if (this.gainNode && this.ctx) {
       this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
       this.gainNode.gain.setValueAtTime(this.currentMasterVolume, this.ctx.currentTime);

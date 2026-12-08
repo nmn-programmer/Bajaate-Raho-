@@ -919,9 +919,9 @@ export function SmartIdentificationView() {
                             <div
                               key={`cand-${cand.sourceProvider}-${cand.ytmVideoId || cand.spotifyId || cand.title}-${idx}`}
                               onClick={() => !isSelected && handleSelectCandidate(cand)}
-                              className={`flex flex-col justify-between w-64 shrink-0 p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                              className={`flex flex-col justify-between w-64 shrink-0 p-3 rounded-xl border transition-[background-color,border-color,box-shadow] cursor-pointer select-none ${
                                 isSelected
-                                  ? 'border-orange-500 bg-orange-950/20 shadow-lg ring-1 ring-orange-500/50'
+                                  ? 'border-[var(--accent)] bg-[var(--accent-surface)] shadow-lg ring-1 ring-[var(--accent-border)]'
                                   : 'border-slate-800 bg-slate-900/60 hover:bg-slate-800/80 hover:border-slate-700'
                               }`}
                             >
@@ -930,6 +930,8 @@ export function SmartIdentificationView() {
                                   <img
                                     src={cand.artwork.url}
                                     alt={cand.title}
+                                    loading="lazy"
+                                    decoding="async"
                                     className="h-12 w-12 rounded-lg object-cover border border-slate-700/60 shrink-0"
                                   />
                                 ) : (
@@ -939,11 +941,11 @@ export function SmartIdentificationView() {
                                 )}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5 mb-1">
-                                    <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${providerBadge.bg}`}>
+                                    <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded border ${providerBadge.bg}`}>
                                       {providerBadge.label}
                                     </span>
                                     {isSelected && (
-                                      <span className="text-[10px] font-bold text-orange-400 bg-orange-500/20 px-1 rounded">
+                                      <span className="text-[11px] font-bold text-[var(--accent-strong)] bg-[var(--accent-surface)] px-1 rounded">
                                         ACTIVE
                                       </span>
                                     )}
@@ -1237,7 +1239,7 @@ export function SmartIdentificationView() {
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
-                                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border inline-block mb-1 ${providerBadge.bg}`}>
+                                <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded border inline-block mb-1 ${providerBadge.bg}`}>
                                   {providerBadge.label}
                                 </span>
                                 <p className="text-xs font-bold text-white truncate group-hover:text-orange-300 transition-colors">

@@ -15,6 +15,10 @@ import {
 import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 import { motion, AnimatePresence } from 'motion/react';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
+import { ArtworkImage } from '@/components/ui/ArtworkImage';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
+import { evaluatePlaylistRules } from '@/lib/audio/smartPlaylists';
+import { sortTracks } from '@/lib/library/trackSort';
 import {
   PageShell,
   PageHeader,
@@ -62,6 +66,7 @@ export function HomeView() {
       playEvents,
       cachedOfflineTrackIds,
       customization,
+      playlistViewSorts,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -73,6 +78,7 @@ export function HomeView() {
     playEvents: s.playEvents,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
     customization: s.customization,
+    playlistViewSorts: s.playlistViewSorts,
   }));
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -88,6 +94,7 @@ export function HomeView() {
 
   const [statsWindow, setStatsWindow] = useState<'recent' | 'all'>('recent');
   const [pinMenuPlaylistId, setPinMenuPlaylistId] = useState<string | null>(null);
+  const [referenceTime] = useState(() => Date.now());
 
   // 1. Calculate time-of-day greeting dynamically (aligned to minute boundary, visibility aware)
   useEffect(() => {
@@ -180,7 +187,7 @@ export function HomeView() {
 
   // 5. Recent (30d) & All-Time Play Stats
   const recentStats = useMemo(() => {
-    const cutoff = Date.now() - RECENT_WINDOW_MS;
+    const cutoff = referenceTime - RECENT_WINDOW_MS;
     const trackCounts = new Map<string, { count: number; lastPlayedAt: number }>();
     const artistCounts = new Map<string, { count: number; lastPlayedAt: number }>();
 
@@ -211,7 +218,7 @@ export function HomeView() {
     }
 
     return { trackCounts, artistCounts };
-  }, [playEvents, trackMap]);
+  }, [playEvents, trackMap, referenceTime]);
 
   const topPlayedItems = useMemo(() => {
     if (statsWindow === 'recent') {
@@ -329,7 +336,18 @@ export function HomeView() {
   };
 
   const handlePlayPlaylist = (pl: Playlist, shuffle = false) => {
-    const plTracks = tracks.filter((t) => pl.trackIds.includes(t.id));
+    const rawIds =
+      pl.isSmart && pl.smartRules && pl.smartRules.length > 0
+        ? evaluatePlaylistRules(pl, tracks)
+        : pl.trackIds;
+    const ordered = rawIds
+      .map((id) => trackMap.get(id))
+      .filter((t): t is Track => Boolean(t));
+    const savedSort = playlistViewSorts?.[pl.id];
+    const plTracks = savedSort
+      ? sortTracks(ordered, savedSort.sortBy, savedSort.sortDirection)
+      : ordered;
+
     if (plTracks.length === 0) {
       notify.warning('Empty Playlist', 'Add some songs to this playlist first.');
       return;
@@ -423,7 +441,7 @@ export function HomeView() {
               variant="secondary"
               size="md"
               onClick={() => fileInputRef.current?.click()}
-              leftIcon={<FolderPlus className="h-4 w-4 text-orange-400" />}
+              leftIcon={<FolderPlus className="h-4 w-4 text-[var(--accent-strong)]" />}
               className="hidden md:inline-flex"
             >
               <span>Add Audio Files</span>
@@ -567,13 +585,13 @@ export function HomeView() {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400">
+            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--accent-surface)] text-[var(--accent-strong)]">
               <Pin className="h-3.5 w-3.5 fill-current" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight flex items-center gap-2">
                 Pinned Playlists
-                <span className="rounded-full bg-orange-500/15 border border-orange-500/30 px-2 py-0.2 text-2xs font-mono font-bold text-orange-400">
+                <span className="rounded-full bg-[var(--accent-surface)] border border-[var(--accent-border)] px-2 py-0.2 text-2xs font-mono font-bold text-[var(--accent-strong)] tabular-nums">
                   {pinnedPlaylists.length} Pinned
                 </span>
               </h2>
@@ -585,10 +603,11 @@ export function HomeView() {
             {unpinnedPlaylists.length > 0 && (
               <div className="relative">
                 <button
+                  type="button"
                   onClick={() => setPinMenuPlaylistId(pinMenuPlaylistId ? null : 'toggle')}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-all"
+                  className="focus-ring hit-44 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
                 >
-                  <Plus className="h-3.5 w-3.5 text-orange-400" />
+                  <Plus className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
                   <span>Pin Another</span>
                 </button>
 
@@ -607,12 +626,13 @@ export function HomeView() {
                       <div className="max-h-48 overflow-y-auto space-y-1 scrollbar-spotify">
                         {unpinnedPlaylists.map((pl) => (
                           <button
+                            type="button"
                             key={pl.id}
                             onClick={() => {
                               actions.togglePinPlaylist(pl.id);
                               setPinMenuPlaylistId(null);
                             }}
-                            className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-orange-300 transition-colors text-left"
+                            className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-[var(--accent-strong)] transition-colors text-left"
                           >
                             <span className="truncate">{pl.name}</span>
                             <Pin className="h-3 w-3 text-slate-400 shrink-0" />
@@ -626,8 +646,9 @@ export function HomeView() {
             )}
 
             <button
+              type="button"
               onClick={() => actions.setActiveTab('playlists')}
-              className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
+              className="text-xs font-bold text-slate-400 hover:text-[var(--accent-strong)] flex items-center gap-1 transition-colors"
             >
               <span>All Playlists</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -661,13 +682,15 @@ export function HomeView() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
             {pinnedPlaylists.map((pl) => {
-              const plTracks = tracks.filter((t) => pl.trackIds.includes(t.id));
+              const plTracks = pl.trackIds
+                .map((id) => trackMap.get(id))
+                .filter((t): t is Track => Boolean(t));
               const isCurrentlyPlaying = plTracks.some((t) => t.id === currentTrack?.id) && isPlaying;
 
               return (
                 <div
                   key={pl.id}
-                  className="group relative overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/80 hover:bg-slate-900/95 p-3.5 transition-all duration-300 hover:border-orange-500/50 hover:shadow-xl hover:shadow-orange-500/10"
+                  className="group relative overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/80 hover:bg-slate-900/95 p-3.5 transition-[background-color,border-color,box-shadow] duration-300 hover:border-[var(--accent-border)] hover:shadow-xl"
                 >
                   <div className="flex items-center gap-3.5">
                     {/* Cover Art with Play Overlay */}
@@ -679,11 +702,12 @@ export function HomeView() {
                       />
                       {/* 1-Tap Play Button Overlay */}
                       <button
+                        type="button"
                         onClick={() => handlePlayPlaylist(pl)}
                         className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
                         title="Play Playlist"
                       >
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-md">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-md">
                           {isCurrentlyPlaying ? (
                             <Pause className="h-4 w-4 fill-current" />
                           ) : (
@@ -696,28 +720,30 @@ export function HomeView() {
                     {/* Playlist Info */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-orange-400">
+                        <span className="text-[var(--accent-strong)]">
                           <Pin className="h-3 w-3 fill-current" />
                         </span>
-                        <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                        <h3 className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-[var(--accent-strong)] transition-colors">
                           {pl.name}
                         </h3>
                       </div>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      <p className="text-[11px] text-slate-400 truncate mt-0.5 tabular-nums">
                         {plTracks.length} tracks • {pl.isFavorites ? 'Liked collection' : pl.description || 'Custom playlist'}
                       </p>
 
                       {/* Quick Actions Row */}
                       <div className="flex items-center gap-2 mt-2">
                         <button
+                          type="button"
                           onClick={() => handlePlayPlaylist(pl)}
-                          className="flex items-center gap-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 px-2 py-0.5 text-2xs font-bold text-orange-300 transition-colors"
+                          className="flex items-center gap-1 rounded-lg bg-[var(--accent-surface)] hover:bg-[var(--accent-surface)] px-2 py-0.5 text-2xs font-bold text-[var(--accent-strong)] transition-colors"
                         >
                           <Play className="h-2.5 w-2.5 fill-current" />
                           <span>Play</span>
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => handlePlayPlaylist(pl, true)}
                           className="flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-2xs font-semibold text-slate-300 transition-colors"
                           title="Shuffle Playlist"
@@ -727,6 +753,7 @@ export function HomeView() {
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => actions.togglePinPlaylist(pl.id)}
                           className="ml-auto text-slate-500 hover:text-slate-300 p-1 rounded-lg transition-colors"
                           title="Unpin from Home"
@@ -758,12 +785,12 @@ export function HomeView() {
             {/* Cheap CSS radial glow instead of heavyweight GPU blur */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(249,115,22,0.18),transparent_65%)] opacity-80 transition-opacity duration-500 group-hover:opacity-100"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,var(--accent-surface),transparent_65%)] opacity-80 transition-opacity duration-500 group-hover:opacity-100"
             />
 
             <div className="relative z-10 space-y-4">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500/20 to-rose-500/20 border border-orange-500/30 px-3 py-1 text-[11px] font-bold text-orange-400">
+                <span className="flex items-center gap-1.5 rounded-full bg-[var(--accent-surface)] border border-[var(--accent-border)] px-3 py-1 text-[11px] font-bold text-[var(--accent-strong)]">
                   <Sparkles className="h-3 w-3" />
                   <span>Spotlight For You</span>
                 </span>
@@ -779,25 +806,29 @@ export function HomeView() {
               {/* Cover Artwork & Specs */}
               <div className="flex items-center gap-4">
                 <div className="relative h-24 w-24 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-2xl border border-white/10 shadow-xl bg-slate-950">
-                  <img
+                  <ArtworkImage
                     src={spotlightTrack.coverArt}
+                    coverKey={spotlightTrack.coverKey}
                     alt={spotlightTrack.title}
+                    fill
+                    priority
+                    sizes="112px"
                     className="h-full w-full object-cover"
                   />
                   {isPlaying && currentTrack?.id === spotlightTrack.id && (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/50">
                       <div className="flex items-end gap-1 h-6">
-                        <span className="w-1 bg-orange-400 rounded-full animate-wave-1" />
-                        <span className="w-1 bg-orange-400 rounded-full animate-wave-2" />
-                        <span className="w-1 bg-orange-400 rounded-full animate-wave-3" />
-                        <span className="w-1 bg-orange-400 rounded-full animate-wave-4" />
+                        <span className="w-1 bg-[var(--accent)] rounded-full animate-wave-1" />
+                        <span className="w-1 bg-[var(--accent)] rounded-full animate-wave-2" />
+                        <span className="w-1 bg-[var(--accent)] rounded-full animate-wave-3" />
+                        <span className="w-1 bg-[var(--accent)] rounded-full animate-wave-4" />
                       </div>
                     </div>
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="text-base sm:text-lg font-black text-white truncate group-hover:text-orange-400 transition-colors">
+                  <h3 className="text-base sm:text-lg font-black text-white truncate group-hover:text-[var(--accent-strong)] transition-colors">
                     {spotlightTrack.title}
                   </h3>
                   <p className="text-xs sm:text-sm font-semibold text-slate-300 truncate">
@@ -808,13 +839,13 @@ export function HomeView() {
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     {spotlightTrack.bpm && (
-                      <span className="rounded-lg bg-slate-800 px-2 py-0.5 text-2xs font-mono text-slate-300">
+                      <span className="rounded-lg bg-slate-800 px-2 py-0.5 text-2xs font-mono text-slate-300 tabular-nums">
                         {spotlightTrack.bpm} BPM
                       </span>
                     )}
-                    {spotlightTrack.energy !== undefined && (
-                      <span className="rounded-lg bg-orange-500/10 text-orange-300 px-2 py-0.5 text-2xs font-bold">
-                        {spotlightTrack.energy}% Energy
+                    {getTrackEnergyPercent(spotlightTrack) !== null && (
+                      <span className="rounded-lg bg-[var(--accent-surface)] text-[var(--accent-strong)] px-2 py-0.5 text-2xs font-bold tabular-nums">
+                        {getTrackEnergyPercent(spotlightTrack)}% Energy
                       </span>
                     )}
                   </div>
@@ -847,7 +878,7 @@ export function HomeView() {
                     actions.addToQueue(spotlightTrack);
                     notify.success('Added to Queue', spotlightTrack.title);
                   }}
-                  leftIcon={<ListMusic className="h-3.5 w-3.5 text-orange-400" />}
+                  leftIcon={<ListMusic className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
                 >
                   <span>Queue Next</span>
                 </Button>
@@ -902,8 +933,9 @@ export function HomeView() {
             title="Jump Back In (History & Recents)"
             action={
               <button
+                type="button"
                 onClick={() => actions.setActiveTab('library')}
-                className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
+                className="text-xs font-bold text-slate-400 hover:text-[var(--accent-strong)] flex items-center gap-1 transition-colors"
               >
                 <span>View Library</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -945,25 +977,32 @@ export function HomeView() {
                       e.dataTransfer.effectAllowed = 'copy';
                     }}
                     onClick={() => handlePlayTrack(track, recentlyPlayedTracks)}
-                    className={`group relative flex items-center gap-3 rounded-2xl border p-2.5 transition-all duration-200 cursor-pointer overflow-hidden ${
+                    className={`group relative flex items-center gap-3 rounded-2xl border p-2.5 transition-[background-color,border-color,box-shadow] duration-200 cursor-pointer overflow-hidden ${
                       isCurrent
-                        ? 'border-orange-500/60 bg-gradient-to-r from-orange-500/15 via-slate-900 to-slate-900 shadow-md'
+                        ? 'border-[var(--accent-border)] bg-gradient-to-r from-[var(--accent-surface)] via-slate-900 to-slate-900 shadow-md'
                         : 'border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 hover:border-slate-700'
                     }`}
                   >
                     {/* Square Cover Art */}
                     <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm">
-                      <img src={track.coverArt} alt={track.title} className="h-full w-full object-cover" />
+                      <ArtworkImage
+                        src={track.coverArt}
+                        coverKey={track.coverKey}
+                        alt={track.title}
+                        fill
+                        sizes="48px"
+                        className="h-full w-full object-cover"
+                      />
                       {isItemPlaying && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                          <span className="h-2.5 w-2.5 rounded-full bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.8)]" />
+                          <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
                         </div>
                       )}
                     </div>
 
                     {/* Title & Artist */}
                     <div className="min-w-0 flex-1">
-                      <p className={`text-xs font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-slate-200 group-hover:text-white'}`}>
+                      <p className={`text-xs font-bold truncate ${isCurrent ? 'text-[var(--accent-strong)]' : 'text-slate-200 group-hover:text-white'}`}>
                         {track.title}
                       </p>
                       <p className="text-[11px] text-slate-400 truncate">
@@ -973,7 +1012,7 @@ export function HomeView() {
 
                     {/* Floating Hover Play Button */}
                     <div className="pr-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-md">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-md">
                         {isItemPlaying ? (
                           <Pause className="h-3.5 w-3.5 fill-current" />
                         ) : (
@@ -1029,7 +1068,7 @@ export function HomeView() {
                         statsWindow === 'recent' ? 'Top Tracks (30d)' : 'Top Tracks (All-Time)'
                       )
                     }
-                    className="flex items-center gap-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 px-3 py-1.5 text-xs font-bold text-orange-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-xl bg-[var(--accent-surface)] hover:bg-[var(--accent-surface)] px-3 py-1.5 text-xs font-bold text-[var(--accent-strong)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Play className="h-3 w-3 fill-current" />
                     <span>Play All</span>
@@ -1091,9 +1130,9 @@ export function HomeView() {
                     data-context-type="track"
                     data-track-id={track.id}
                     onClick={() => handlePlayTrack(track, topPlayedQueue)}
-                    className={`group flex items-center justify-between gap-3 rounded-2xl p-2.5 sm:px-3.5 transition-all cursor-pointer ${
+                    className={`group flex items-center justify-between gap-3 rounded-2xl p-2.5 sm:px-3.5 transition-[background-color,border-color] cursor-pointer ${
                       isCurrent
-                        ? 'bg-orange-500/15 border border-orange-500/40'
+                        ? 'bg-[var(--accent-surface)] border border-[var(--accent-border)]'
                         : 'hover:bg-slate-800/70 border border-transparent'
                     }`}
                   >
@@ -1105,17 +1144,24 @@ export function HomeView() {
 
                       {/* Small Cover */}
                       <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10">
-                        <img src={track.coverArt} alt={track.title} className="h-full w-full object-cover" />
+                        <ArtworkImage
+                          src={track.coverArt}
+                          coverKey={track.coverKey}
+                          alt={track.title}
+                          fill
+                          sizes="40px"
+                          className="h-full w-full object-cover"
+                        />
                         {isItemPlaying && (
                           <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                            <span className="h-2.5 w-2.5 rounded-full bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.8)]" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
                           </div>
                         )}
                       </div>
 
                       {/* Info */}
                       <div className="min-w-0">
-                        <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-slate-200 group-hover:text-white'}`}>
+                        <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-[var(--accent-strong)]' : 'text-slate-200 group-hover:text-white'}`}>
                           {track.title}
                         </p>
                         <p className="text-[11px] text-slate-400 truncate">
@@ -1152,7 +1198,7 @@ export function HomeView() {
                           e.stopPropagation();
                           actions.openAddToPlaylistModal(track);
                         }}
-                        className="hover:text-orange-400"
+                        className="hover:text-[var(--accent-strong)]"
                       >
                         <FolderPlus className="h-3.5 w-3.5" />
                       </IconButton>
@@ -1205,7 +1251,14 @@ export function HomeView() {
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-slate-950 border border-white/10">
-                        <img src={track.coverArt} alt={track.title} className="h-full w-full object-cover" />
+                        <ArtworkImage
+                          src={track.coverArt}
+                          coverKey={track.coverKey}
+                          alt={track.title}
+                          fill
+                          sizes="36px"
+                          className="h-full w-full object-cover"
+                        />
                       </div>
                       <div className="min-w-0">
                         <p className={`text-xs font-bold truncate ${isCurrent ? 'text-rose-400' : 'text-slate-200 group-hover:text-white'}`}>
@@ -1229,8 +1282,12 @@ export function HomeView() {
           </div>
 
           <button
-            onClick={() => actions.setActiveTab('playlists')}
-            className="w-full text-center text-xs font-bold text-slate-400 hover:text-white py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800 transition-colors"
+            type="button"
+            onClick={() => {
+              const favPl = playlists.find((p) => p.isFavorites || p.isSystem || p.id === 'pl-favorites');
+              actions.openPlaylist(favPl?.id || 'pl-favorites');
+            }}
+            className="focus-ring w-full text-center text-xs font-bold text-slate-400 hover:text-white py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800 transition-colors cursor-pointer"
           >
             View Full Favorites Playlist ›
           </button>
@@ -1251,8 +1308,9 @@ export function HomeView() {
           title="Recently Added Songs"
           action={
             <button
+              type="button"
               onClick={() => actions.setActiveTab('library')}
-              className="text-xs font-bold text-slate-400 hover:text-orange-400 flex items-center gap-1 transition-colors"
+              className="text-xs font-bold text-slate-400 hover:text-[var(--accent-strong)] flex items-center gap-1 transition-colors"
             >
               <span>See All</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -1270,18 +1328,21 @@ export function HomeView() {
               <div
                 key={track.id}
                 onClick={() => handlePlayTrack(track, recentlyAddedTracks)}
-                className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-2.5 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
+                className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-2.5 transition-[background-color,border-color,box-shadow] cursor-pointer hover:border-[var(--accent-border)] hover:shadow-lg"
               >
                 {/* Square Artwork */}
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm mb-2.5">
-                  <img
+                  <ArtworkImage
                     src={track.coverArt}
+                    coverKey={track.coverKey}
                     alt={track.title}
+                    fill
+                    sizes="180px"
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   {/* Play Button Overlay */}
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-md">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-md">
                       {isItemPlaying ? (
                         <Pause className="h-4 w-4 fill-current" />
                       ) : (
@@ -1292,7 +1353,7 @@ export function HomeView() {
                 </div>
 
                 {/* Track Details */}
-                <p className={`text-xs font-bold truncate ${isCurrent ? 'text-orange-400' : 'text-slate-200 group-hover:text-white'}`}>
+                <p className={`text-xs font-bold truncate ${isCurrent ? 'text-[var(--accent-strong)]' : 'text-slate-200 group-hover:text-white'}`}>
                   {track.title}
                 </p>
                 <p className="text-[11px] text-slate-400 truncate">
@@ -1323,7 +1384,7 @@ export function HomeView() {
           {albumsList.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-400">
               <p>No albums in your library yet.</p>
-              <button onClick={() => actions.setActiveTab('library')} className="mt-3 font-bold text-orange-400 hover:text-orange-300">Add music to your library →</button>
+              <button type="button" onClick={() => actions.setActiveTab('library')} className="mt-3 font-bold text-[var(--accent-strong)] hover:underline">Add music to your library →</button>
             </div>
           ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1331,21 +1392,24 @@ export function HomeView() {
               <div
                 key={`${album.artist}-${album.album}`}
                 onClick={() => handlePlayCollection(album.tracks, album.album)}
-                className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg"
+                className="group relative flex flex-col rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-[background-color,border-color,box-shadow] cursor-pointer hover:border-[var(--accent-border)] hover:shadow-lg"
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-950 border border-white/10 shadow-sm mb-2">
-                  <img
+                  <ArtworkImage
                     src={album.coverArt}
+                    coverKey={album.tracks[0]?.coverKey}
                     alt={album.album}
+                    fill
+                    sizes="180px"
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-md">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-md">
                       <Play className="h-4 w-4 fill-current ml-0.5" />
                     </div>
                   </div>
                 </div>
-                <p className="text-xs font-bold text-white truncate group-hover:text-orange-400 transition-colors">
+                <p className="text-xs font-bold text-white truncate group-hover:text-[var(--accent-strong)] transition-colors">
                   {album.album}
                 </p>
                 <p className="text-2xs text-slate-400 truncate tabular-nums">
@@ -1387,7 +1451,7 @@ export function HomeView() {
                 <button
                   type="button"
                   onClick={() => actions.openArtist()}
-                  className="text-xs font-bold text-orange-400 hover:text-orange-300 flex items-center gap-1 transition-colors group cursor-pointer whitespace-nowrap shrink-0"
+                  className="text-xs font-bold text-[var(--accent-strong)] hover:underline flex items-center gap-1 transition-colors group cursor-pointer whitespace-nowrap shrink-0"
                   title="View all artists and discographies"
                 >
                   <span>All</span>
@@ -1441,12 +1505,15 @@ export function HomeView() {
                 <div
                   key={artist.artist}
                   onClick={() => actions.openArtist(artist.artist)}
-                  className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-all cursor-pointer hover:border-orange-500/40 hover:shadow-lg relative"
+                  className="group flex flex-col items-center text-center rounded-2xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3 transition-[background-color,border-color,box-shadow] cursor-pointer hover:border-[var(--accent-border)] hover:shadow-lg relative"
                 >
                   <div className="relative h-16 w-16 overflow-hidden rounded-full bg-slate-950 border border-white/10 shadow-md mb-2">
-                    <img
+                    <ArtworkImage
                       src={artist.coverArt}
+                      coverKey={artist.topTrack?.coverKey ?? artist.tracks[0]?.coverKey}
                       alt={artist.artist}
+                      fill
+                      sizes="64px"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
                     />
                     <button
@@ -1458,10 +1525,10 @@ export function HomeView() {
                       className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"
                       title={`Play ${artist.artist}`}
                     >
-                      <Play className="h-4 w-4 fill-orange-400 text-orange-400 ml-0.5" />
+                      <Play className="h-4 w-4 fill-[var(--accent)] text-[var(--accent)] ml-0.5" />
                     </button>
                   </div>
-                  <p className="text-xs font-bold text-white truncate max-w-full group-hover:text-orange-400 transition-colors">
+                  <p className="text-xs font-bold text-white truncate max-w-full group-hover:text-[var(--accent-strong)] transition-colors">
                     {artist.artist}
                   </p>
                   <p className="text-2xs text-slate-400 tabular-nums mt-0.5">
@@ -1485,7 +1552,7 @@ export function HomeView() {
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800/80">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-surface)] text-[var(--accent-strong)]">
               <BarChart3 className="h-4 w-4" />
             </div>
             <div>
@@ -1518,7 +1585,7 @@ export function HomeView() {
 
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
             <p className="text-[11px] font-semibold text-slate-400">Total Tracks</p>
-            <p className="text-lg sm:text-xl font-black text-orange-400 mt-1 tabular-nums">{tracks.length}</p>
+            <p className="text-lg sm:text-xl font-black text-[var(--accent-strong)] mt-1 tabular-nums">{tracks.length}</p>
             <p className="text-2xs text-slate-500 mt-0.5 tabular-nums">{albumsList.length} unique albums</p>
           </div>
 

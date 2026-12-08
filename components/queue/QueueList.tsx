@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Track } from '@/types/audio';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SortableList } from '@/components/ui/sortable/SortableList';
@@ -13,7 +13,9 @@ import {
   FolderPlus,
   Radio,
   ChevronDown,
-  Music2,
+  MoreHorizontal,
+  GripVertical,
+  Check,
 } from 'lucide-react';
 
 export interface QueueListProps {
@@ -44,6 +46,7 @@ export function QueueList({
       currentTrack,
       isPlaying,
       isEndlessRadioEnabled,
+      compactDensity,
     },
     actions,
   ] = usePlayerStore((s) => ({
@@ -51,9 +54,33 @@ export function QueueList({
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
     isEndlessRadioEnabled: s.isEndlessRadioEnabled,
+    compactDensity: Boolean(s.customization?.compactDensity),
   }));
 
+  const isCompact = compact || compactDensity;
+
   const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
+  const [isReorderMode, setIsReorderMode] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowMoreMenu(false);
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMoreMenu]);
 
   // Divide queue into Now Playing, Upcoming (Next Up), and History
   const { currentIndex, nowPlayingTrack, upcomingTracks, historyTracks } = useMemo(() => {
@@ -133,10 +160,10 @@ export function QueueList({
       <div className="shrink-0 space-y-2.5 pb-3 border-b border-slate-800/80">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ListMusic className="h-4 w-4 text-orange-400 shrink-0" aria-hidden="true" />
+            <ListMusic className="h-4 w-4 text-[var(--accent-strong)] shrink-0" aria-hidden="true" />
             <h2 className="text-xs font-bold text-white tracking-wide">
               Playback Queue
-              <span className="ml-1.5 font-mono text-2xs text-orange-400 font-semibold">
+              <span className="ml-1.5 font-mono text-2xs text-[var(--accent-strong)] font-semibold">
                 ({queue.length})
               </span>
             </h2>
@@ -149,8 +176,8 @@ export function QueueList({
           )}
         </div>
 
-        {/* Action Toolbar */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Action Toolbar: Shuffle, Radio & ··· More */}
+        <div className="flex items-center gap-1.5 relative">
           <Button
             type="button"
             size="xs"
@@ -159,35 +186,9 @@ export function QueueList({
             disabled={upcomingTracks.length <= 1}
             aria-label="Shuffle upcoming tracks"
             title="Shuffle upcoming tracks (Fisher-Yates)"
-            leftIcon={<Shuffle className="h-3 w-3 text-orange-400 shrink-0" aria-hidden="true" />}
+            leftIcon={<Shuffle className="h-3 w-3 text-[var(--accent-strong)] shrink-0" aria-hidden="true" />}
           >
             Shuffle
-          </Button>
-
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            onClick={() => actions.clearUpcoming()}
-            disabled={upcomingTracks.length === 0}
-            aria-label="Clear upcoming tracks"
-            title="Clear upcoming queue"
-            leftIcon={<Trash2 className="h-3 w-3 text-rose-400 shrink-0" aria-hidden="true" />}
-          >
-            Clear
-          </Button>
-
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            onClick={handleSaveQueueAsPlaylist}
-            disabled={queue.length === 0}
-            aria-label="Save queue as playlist"
-            title="Save queue as a new playlist"
-            leftIcon={<FolderPlus className="h-3 w-3 text-amber-400 shrink-0" aria-hidden="true" />}
-          >
-            Save
           </Button>
 
           <Button
@@ -198,11 +199,90 @@ export function QueueList({
             aria-label={`Toggle Endless Radio, currently ${isEndlessRadioEnabled ? 'enabled' : 'disabled'}`}
             aria-pressed={isEndlessRadioEnabled}
             title="Endless Radio automatically recommends similar songs when queue ends"
-            leftIcon={<Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-amber-400' : ''}`} aria-hidden="true" />}
-            className="ml-auto"
+            leftIcon={<Radio className={`h-3 w-3 ${isEndlessRadioEnabled ? 'animate-pulse text-[var(--accent-strong)]' : ''}`} aria-hidden="true" />}
           >
             Radio
           </Button>
+
+          {isReorderMode && (
+            <Button
+              type="button"
+              size="xs"
+              variant="soft"
+              onClick={() => setIsReorderMode(false)}
+              leftIcon={<Check className="h-3 w-3" aria-hidden="true" />}
+            >
+              Done
+            </Button>
+          )}
+
+          <div ref={moreMenuRef} className="relative ml-auto">
+            <Button
+              type="button"
+              size="xs"
+              variant={showMoreMenu ? 'soft' : 'secondary'}
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              aria-label="More queue options"
+              aria-expanded={showMoreMenu}
+              aria-haspopup="menu"
+              title="More queue options"
+              leftIcon={<MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
+            >
+              More
+            </Button>
+
+            {showMoreMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-8 z-40 w-48 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl space-y-0.5"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsReorderMode((prev) => !prev);
+                    setShowMoreMenu(false);
+                  }}
+                  disabled={upcomingTracks.length <= 1}
+                  className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-800 disabled:opacity-40 transition-colors text-left cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <GripVertical className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                    <span>Reorder Tracks</span>
+                  </span>
+                  {isReorderMode && <Check className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    handleSaveQueueAsPlaylist();
+                    setShowMoreMenu(false);
+                  }}
+                  disabled={queue.length === 0}
+                  className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-slate-800 disabled:opacity-40 transition-colors text-left font-medium cursor-pointer"
+                >
+                  <FolderPlus className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Save as Playlist</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    actions.clearUpcoming();
+                    setShowMoreMenu(false);
+                  }}
+                  disabled={upcomingTracks.length === 0}
+                  className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-rose-500/15 text-rose-400 disabled:opacity-40 transition-colors text-left font-medium cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Clear Upcoming</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -222,7 +302,7 @@ export function QueueList({
               isCurrent={true}
               isPlaying={isPlaying}
               isSortable={false}
-              compact={compact}
+              compact={isCompact}
               onPlay={actions.playTrack}
             />
           </div>
@@ -250,10 +330,10 @@ export function QueueList({
                   index={ctx.index}
                   isCurrent={false}
                   isPlaying={false}
-                  isSortable={true}
+                  isSortable={isReorderMode}
                   isOverlay={ctx.isOverlay}
                   isDragging={ctx.isDragging}
-                  compact={compact}
+                  compact={isCompact}
                   handleProps={ctx.handleProps}
                   onPlay={actions.playTrack}
                   onRemove={actions.removeFromQueue}
@@ -290,7 +370,7 @@ export function QueueList({
               </span>
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                  isHistoryExpanded ? 'rotate-180 text-orange-400' : ''
+                  isHistoryExpanded ? 'rotate-180 text-[var(--accent-strong)]' : ''
                 }`}
                 aria-hidden="true"
               />
@@ -306,7 +386,7 @@ export function QueueList({
                     isCurrent={false}
                     isPlaying={false}
                     isSortable={false}
-                    compact={compact}
+                    compact={isCompact}
                     onPlay={actions.playTrack}
                     onPlayNext={actions.playNext}
                   />

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useDeferredValue, useRef } from 'react';
+import React, { useState, useMemo, useDeferredValue, useRef, useEffect } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Playlist, Track, SmartPlaylistRule } from '@/types/audio';
 import { notify } from '@/lib/toast';
@@ -17,19 +18,14 @@ import {
   ArrowUp,
   ArrowDown,
   X,
-  Search,
   Copy,
   Edit3,
   HardDrive,
   CheckCircle,
   Filter,
-  Check,
   Grid2X2,
   Image as ImageIcon,
-  Flame,
   Radio,
-  Sliders,
-  Share2,
   Heart,
   Lock,
   Pin,
@@ -37,7 +33,9 @@ import {
   GripVertical,
   FolderOpen,
   RefreshCw,
-  FolderCheck,
+  Save,
+  ArrowUpDown,
+  MoreHorizontal,
 } from 'lucide-react';
 import { motion, Reorder } from 'motion/react';
 
@@ -59,10 +57,20 @@ import {
   PageHeader,
   Checkbox,
 } from '@/components/ui';
+import { ArtworkImage } from '@/components/ui/ArtworkImage';
 import { PlaylistCover } from '@/components/ui/PlaylistCover';
 import { getTrackMap } from '@/lib/store/libraryIndex';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { evaluatePlaylistRules, SMART_PLAYLIST_PRESETS } from '@/lib/audio/smartPlaylists';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
+import {
+  PlaylistSortField,
+  SortDirection,
+  PLAYLIST_SORT_OPTIONS,
+  getDefaultSortDirection,
+  getSortOptionMeta,
+  sortTracks,
+} from '@/lib/library/trackSort';
 import { usePressToSelect } from '@/lib/hooks/usePressToSelect';
 import { playerStoreActions } from '@/lib/store/playerStore';
 
@@ -70,6 +78,8 @@ interface PlaylistTrackRowItemProps {
   tr: Track;
   idx: number;
   isPlayingThis: boolean;
+  compactDensity: boolean;
+  hapticFeedback: boolean;
   selectedTrackIds: string[];
   selectedPlaylistTracks: Track[];
   selectedPlaylistTrackIds: string[];
@@ -83,6 +93,8 @@ function PlaylistTrackRowItem({
   tr,
   idx,
   isPlayingThis,
+  compactDensity,
+  hapticFeedback,
   selectedTrackIds,
   selectedPlaylistTracks,
   selectedPlaylistTrackIds,
@@ -104,6 +116,8 @@ function PlaylistTrackRowItem({
     onClickDefault: () => actions.playTrack(tr, selectedPlaylistTracks),
   });
 
+  const artSize = compactDensity ? 36 : 40;
+
   return (
     <Reorder.Item
       key={tr.id}
@@ -121,11 +135,13 @@ function PlaylistTrackRowItem({
           selectedTracks: batch,
         });
       }}
-      className={`group flex items-center justify-between p-3 rounded-2xl border transition-all select-none content-visibility-auto ${
+      className={`group flex items-center justify-between rounded-2xl border transition-[background-color,border-color,box-shadow] select-none content-visibility-auto ${
+        compactDensity ? 'px-3 py-1.5 min-h-[44px]' : 'px-3 py-2.5 min-h-[56px]'
+      } ${
         isPlayingThis
-          ? 'bg-orange-500/15 border-orange-500/40'
+          ? 'bg-[var(--accent-surface)] border-[var(--accent-border)]'
           : isSelected
-          ? 'bg-orange-500/20 border-orange-500/40 shadow-sm'
+          ? 'bg-[var(--accent-surface)] border-[var(--accent-border)] shadow-sm'
           : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
       }`}
     >
@@ -139,11 +155,11 @@ function PlaylistTrackRowItem({
         <div
           onPointerDown={(e) => {
             e.stopPropagation();
-            if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            if (hapticFeedback && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
               navigator.vibrate(15);
             }
           }}
-          className="cursor-grab active:cursor-grabbing flex items-center justify-center min-w-[44px] min-h-[44px] -ml-2 text-slate-500 hover:text-orange-400 touch-none shrink-0 transition-colors"
+          className="cursor-grab active:cursor-grabbing flex items-center justify-center min-w-[44px] min-h-[44px] -ml-2 text-slate-500 hover:text-[var(--accent-strong)] touch-none shrink-0 transition-colors"
           title="Hold and drag to reorder"
         >
           <GripVertical className="h-4 w-4 pointer-events-none" />
@@ -157,22 +173,22 @@ function PlaylistTrackRowItem({
           />
         )}
 
-        <span className="text-xs font-mono font-bold text-slate-500 w-5 text-center shrink-0">
+        <span className="text-xs font-mono font-bold text-slate-500 w-5 text-center shrink-0 tabular-nums">
           {idx + 1}
         </span>
 
-        <img
+        <ArtworkImage
           src={tr.coverArt}
+          coverKey={tr.coverKey}
           alt={tr.title}
-          width={40}
-          height={40}
-          loading="lazy"
-          decoding="async"
-          className="h-10 w-10 rounded-xl object-cover shrink-0 border border-slate-800"
+          width={artSize}
+          height={artSize}
+          containerClassName={`${compactDensity ? 'h-9 w-9' : 'h-10 w-10'} rounded-xl shrink-0 border border-slate-800`}
+          className="rounded-xl"
         />
 
         <div className="min-w-0">
-          <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-orange-400' : 'text-white'}`}>
+          <p className={`text-xs font-bold truncate ${isPlayingThis ? 'text-[var(--accent-strong)]' : 'text-white'}`}>
             {tr.title}
           </p>
           <p className="text-[11px] text-slate-400 truncate">
@@ -182,18 +198,7 @@ function PlaylistTrackRowItem({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
-        <Button
-          variant="secondary"
-          size="xs"
-          onClick={() => actions.generateSimilarVibePlaylist(tr)}
-          className="hidden sm:inline-flex text-amber-400"
-          leftIcon={<Radio className="h-3 w-3" />}
-          title="Auto-generate AI playlist of similar vibe from this song"
-        >
-          Vibe Radio
-        </Button>
-
-        <span className="text-xs font-mono text-slate-500 mr-1">
+        <span className="text-xs font-mono text-slate-500 mr-1 tabular-nums">
           {formatDuration(tr.duration)}
         </span>
 
@@ -237,18 +242,32 @@ function PlaylistTrackRowItem({
 }
 
 export function PlaylistsView() {
-  const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives, cachedOfflineTrackIds, selection, selectedPlaylistId }, actions] =
-    usePlayerStore((s) => ({
-      playlists: s.playlists,
-      tracks: s.tracks,
-      currentTrack: s.currentTrack,
-      isAiProcessing: s.isAiProcessing,
-      aiStatusMessage: s.aiStatusMessage,
-      remoteDrives: s.remoteDrives,
-      cachedOfflineTrackIds: s.cachedOfflineTrackIds,
-      selection: s.selection,
-      selectedPlaylistId: s.selectedPlaylistId,
-    }));
+  const [
+    {
+      playlists,
+      tracks,
+      currentTrack,
+      remoteDrives,
+      cachedOfflineTrackIds,
+      selection,
+      selectedPlaylistId,
+      playlistViewSorts,
+      compactDensity,
+      hapticFeedback,
+    },
+    actions,
+  ] = usePlayerStore((s) => ({
+    playlists: s.playlists,
+    tracks: s.tracks,
+    currentTrack: s.currentTrack,
+    remoteDrives: s.remoteDrives,
+    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
+    selection: s.selection,
+    selectedPlaylistId: s.selectedPlaylistId,
+    playlistViewSorts: s.playlistViewSorts,
+    compactDensity: Boolean(s.customization?.compactDensity),
+    hapticFeedback: s.customization?.hapticFeedback !== false,
+  }));
 
   const setSelectedPlaylistId = (id: string | null) => {
     actions.setSelectedPlaylistId(id);
@@ -261,6 +280,30 @@ export function PlaylistsView() {
   const [showAddTrackModal, setShowAddTrackModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
+  const [showHeaderMoreMenu, setShowHeaderMoreMenu] = useState(false);
+  const [cardMoreMenuId, setCardMoreMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showHeaderMoreMenu && !cardMoreMenuId) return;
+    const closeMenus = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-playlist-more-menu="true"]')) return;
+      setShowHeaderMoreMenu(false);
+      setCardMoreMenuId(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowHeaderMoreMenu(false);
+        setCardMoreMenuId(null);
+      }
+    };
+    window.addEventListener('pointerdown', closeMenus);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('pointerdown', closeMenus);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [showHeaderMoreMenu, cardMoreMenuId]);
 
   // Form states
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -268,17 +311,17 @@ export function PlaylistsView() {
   const [editCoverUrl, setEditCoverUrl] = useState('');
   const [editCoverMode, setEditCoverMode] = useState<'custom' | 'collated'>('custom');
 
-  // Track search & multi-select
+  // Track search (Add picker + inline playlist filter) & multi-select
   const [trackSearchQuery, setTrackSearchQuery] = useState('');
   const deferredTrackSearch = useDeferredValue(trackSearchQuery);
+  const [playlistTrackFilter, setPlaylistTrackFilter] = useState('');
+  const deferredPlaylistFilter = useDeferredValue(playlistTrackFilter);
+  const [isReorderMode, setIsReorderMode] = useState(false);
+
   const selectedTrackIds = useMemo(
     () => (selection.scope === 'playlist' ? selection.ids : []),
     [selection]
   );
-
-  // AI Prompt Natural Language Creator State
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [selectedSourcePlaylistIds, setSelectedSourcePlaylistIds] = useState<string[]>([]);
 
   // Dynamic Rule Builder State
   const [ruleMatchMode, setRuleMatchMode] = useState<'all' | 'any'>('all');
@@ -298,26 +341,79 @@ export function PlaylistsView() {
 
   const selectedPlaylistTracks = useMemo(() => {
     if (!selectedPlaylist) return [];
-    const trackIds = selectedPlaylist.isSmart && selectedPlaylist.smartRules && selectedPlaylist.smartRules.length > 0
-      ? evaluatePlaylistRules(selectedPlaylist, tracks)
-      : selectedPlaylist.trackIds;
+    const trackIds =
+      selectedPlaylist.isSmart && selectedPlaylist.smartRules && selectedPlaylist.smartRules.length > 0
+        ? evaluatePlaylistRules(selectedPlaylist, tracks)
+        : selectedPlaylist.trackIds;
     return trackIds
       .map((id) => trackMap.get(id))
       .filter((t): t is Track => Boolean(t));
   }, [selectedPlaylist, trackMap, tracks]);
 
-  // Collated 4-quadrant album art helper with O(1) lookups and zero allocation overhead
-  const getCollatedCoverArt = (trackIds: string[]) => {
-    const covers: string[] = [];
-    for (let i = 0; i < trackIds.length; i++) {
-      const tr = trackMap.get(trackIds[i]);
-      if (tr && tr.coverArt && !covers.includes(tr.coverArt)) {
-        covers.push(tr.coverArt);
-        if (covers.length >= 4) break;
-      }
+  const activePlaylistSort = useMemo(() => {
+    if (!selectedPlaylist) {
+      return { sortBy: 'custom' as PlaylistSortField, sortDirection: 'asc' as SortDirection };
     }
-    return covers;
-  };
+    const saved = playlistViewSorts?.[selectedPlaylist.id];
+    return saved ?? { sortBy: 'custom' as PlaylistSortField, sortDirection: 'asc' as SortDirection };
+  }, [selectedPlaylist, playlistViewSorts]);
+
+  const playlistSortMeta = useMemo(
+    () => getSortOptionMeta(activePlaylistSort.sortBy, true),
+    [activePlaylistSort.sortBy]
+  );
+
+  const selectedPlaylistSortedTracks = useMemo(
+    () => sortTracks(selectedPlaylistTracks, activePlaylistSort.sortBy, activePlaylistSort.sortDirection),
+    [selectedPlaylistTracks, activePlaylistSort.sortBy, activePlaylistSort.sortDirection]
+  );
+
+  const selectedPlaylistDisplayTracks = useMemo(() => {
+    const q = deferredPlaylistFilter.trim().toLowerCase();
+    if (!q) return selectedPlaylistSortedTracks;
+    return selectedPlaylistSortedTracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q) ||
+        (t.genre && t.genre.toLowerCase().includes(q))
+    );
+  }, [selectedPlaylistSortedTracks, deferredPlaylistFilter]);
+
+  const hasUnsavedSortOrder = Boolean(
+    selectedPlaylist &&
+      !selectedPlaylist.isSmart &&
+      (activePlaylistSort.sortBy !== 'custom' || activePlaylistSort.sortDirection !== 'asc')
+  );
+
+  useEffect(() => {
+    setIsReorderMode(false);
+    setPlaylistTrackFilter('');
+  }, [selectedPlaylistId]);
+
+  useEffect(() => {
+    if (
+      isReorderMode &&
+      (activePlaylistSort.sortBy !== 'custom' ||
+        activePlaylistSort.sortDirection !== 'asc' ||
+        deferredPlaylistFilter.trim().length > 0)
+    ) {
+      setIsReorderMode(false);
+    }
+  }, [isReorderMode, activePlaylistSort.sortBy, activePlaylistSort.sortDirection, deferredPlaylistFilter]);
+
+  // Virtualizer for default playlist track view (high-FPS, zero <Reorder.Group> overhead unless explicitly reordering)
+  const playlistListParentRef = useRef<HTMLDivElement>(null);
+  const playlistRowVirtualizer = useVirtualizer({
+    count: selectedPlaylistDisplayTracks.length,
+    getScrollElement: () => playlistListParentRef.current,
+    estimateSize: () => (compactDensity ? 44 : 56),
+    overscan: 10,
+  });
+
+  useEffect(() => {
+    playlistRowVirtualizer.measure();
+  }, [compactDensity, playlistRowVirtualizer]);
 
   const handleCreate = async () => {
     if (!newPlaylistName.trim()) return;
@@ -355,7 +451,23 @@ export function PlaylistsView() {
   };
 
   const handlePlayPlaylist = (playlist: Playlist, shuffle = false) => {
-    const tracksToPlay = tracks.filter((t) => playlist.trackIds.includes(t.id));
+    let tracksToPlay: Track[];
+    if (selectedPlaylist && playlist.id === selectedPlaylist.id) {
+      tracksToPlay = selectedPlaylistDisplayTracks;
+    } else {
+      const rawIds =
+        playlist.isSmart && playlist.smartRules && playlist.smartRules.length > 0
+          ? evaluatePlaylistRules(playlist, tracks)
+          : playlist.trackIds;
+      const ordered = rawIds
+        .map((id) => trackMap.get(id))
+        .filter((t): t is Track => Boolean(t));
+      const savedSort = playlistViewSorts?.[playlist.id];
+      tracksToPlay = savedSort
+        ? sortTracks(ordered, savedSort.sortBy, savedSort.sortDirection)
+        : ordered;
+    }
+
     if (tracksToPlay.length > 0) {
       if (shuffle) {
         const shuffled = [...tracksToPlay].sort(() => Math.random() - 0.5);
@@ -367,6 +479,42 @@ export function PlaylistsView() {
       }
     } else {
       notify.info('Playlist Empty', 'Add songs to start listening');
+    }
+  };
+
+  const handleChangePlaylistSort = (field: PlaylistSortField) => {
+    if (!selectedPlaylist) return;
+    actions.setPlaylistViewSort(selectedPlaylist.id, field, getDefaultSortDirection(field));
+    if (field !== 'custom') {
+      setIsReorderMode(false);
+    }
+  };
+
+  const handleFlipPlaylistSortDirection = () => {
+    if (!selectedPlaylist) return;
+    const nextDir: SortDirection = activePlaylistSort.sortDirection === 'asc' ? 'desc' : 'asc';
+    actions.setPlaylistViewSort(selectedPlaylist.id, activePlaylistSort.sortBy, nextDir);
+    if (activePlaylistSort.sortBy !== 'custom' || nextDir !== 'asc') {
+      setIsReorderMode(false);
+    }
+  };
+
+  const handleSavePlaylistSortOrder = async () => {
+    if (!selectedPlaylist || selectedPlaylist.isSmart) return;
+    await actions.commitPlaylistSortOrder(
+      selectedPlaylist.id,
+      selectedPlaylistSortedTracks.map((t) => t.id)
+    );
+  };
+
+  const handleToggleReorderMode = () => {
+    if (!selectedPlaylist || selectedPlaylist.isSmart) return;
+    if (!isReorderMode) {
+      actions.setPlaylistViewSort(selectedPlaylist.id, 'custom', 'asc');
+      setPlaylistTrackFilter('');
+      setIsReorderMode(true);
+    } else {
+      setIsReorderMode(false);
     }
   };
 
@@ -404,16 +552,17 @@ export function PlaylistsView() {
 
   const selectAllTracks = () => {
     if (!selectedPlaylist) return;
-    if (selectedTrackIds.length === selectedPlaylist.trackIds.length) {
+    const visibleIds = selectedPlaylistDisplayTracks.map((t) => t.id);
+    if (visibleIds.length > 0 && selectedTrackIds.length === visibleIds.length) {
       actions.selectionClear();
     } else {
-      actions.selectionSelectAll('playlist', selectedPlaylist.trackIds);
+      actions.selectionSelectAll('playlist', visibleIds);
     }
   };
 
   const selectedTracksList = useMemo(
-    () => selectedPlaylistTracks.filter((t) => selectedTrackIds.includes(t.id)),
-    [selectedPlaylistTracks, selectedTrackIds]
+    () => selectedPlaylistDisplayTracks.filter((t) => selectedTrackIds.includes(t.id)),
+    [selectedPlaylistDisplayTracks, selectedTrackIds]
   );
 
   const isAllSelectedFavorites = useMemo(
@@ -498,19 +647,6 @@ export function PlaylistsView() {
     actions.selectionClear();
   };
 
-  // AI Prompt Generation
-  const handleGenerateAiPromptPlaylist = async () => {
-    if (!aiPrompt.trim()) return;
-    try {
-      const newPl = await actions.generateAiSmartPlaylist(aiPrompt, selectedSourcePlaylistIds);
-      setSelectedPlaylistId(newPl.id);
-      setActiveTab('all');
-      setAiPrompt('');
-    } catch {
-      // handled by store toast
-    }
-  };
-
   // Rule Builder Helpers
   const addRule = () => {
     const newId = `rule-${Date.now()}`;
@@ -536,7 +672,7 @@ export function PlaylistsView() {
         else if (rule.field === 'title') val = t.title || '';
         else if (rule.field === 'year') val = t.year || 0;
         else if (rule.field === 'bpm') val = t.bpm || 0;
-        else if (rule.field === 'energy') val = t.energy ? Math.round(t.energy * 100) : 0;
+        else if (rule.field === 'energy') val = getTrackEnergyPercent(t) ?? 0;
         else if (rule.field === 'isFavorite') val = Boolean(t.isFavorite);
         else if (rule.field === 'hasLyrics') val = Boolean(t.lrcLyrics && t.lrcLyrics.length > 20);
         else if (rule.field === 'format') val = (t.format || '').toLowerCase();
@@ -649,7 +785,7 @@ export function PlaylistsView() {
                 variant="secondary"
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
-                leftIcon={<Upload className="h-4 w-4 text-orange-400" />}
+                leftIcon={<Upload className="h-4 w-4 text-[var(--accent-strong)]" />}
                 title="Import .M3U, .PLS, or .JSON playlist"
               >
                 <span>Import File</span>
@@ -683,9 +819,9 @@ export function PlaylistsView() {
               setActiveTab('all');
               setSelectedPlaylistId(null);
             }}
-            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,border-color,color] whitespace-nowrap ${
               activeTab === 'all' && !selectedPlaylistId
-                ? 'bg-orange-500 text-slate-950 shadow-md shadow-orange-500/20'
+                ? 'bg-[var(--accent)] text-[var(--accent-contrast)] shadow-md'
                 : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
@@ -699,13 +835,13 @@ export function PlaylistsView() {
               setActiveTab('ai_prompt');
               setSelectedPlaylistId(null);
             }}
-            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,border-color,color] whitespace-nowrap ${
               activeTab === 'ai_prompt'
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 keep-white-text shadow-md shadow-emerald-500/20'
                 : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
-            <Sparkles className="h-4 w-4 text-emerald-400" />
+            <Sparkles className={`h-4 w-4 ${activeTab === 'ai_prompt' ? 'text-current' : 'text-emerald-400'}`} />
             <span>AI Sharded Auto-Playlist</span>
           </button>
 
@@ -715,13 +851,13 @@ export function PlaylistsView() {
               setActiveTab('rules');
               setSelectedPlaylistId(null);
             }}
-            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`focus-ring hit-44 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,border-color,color] whitespace-nowrap ${
               activeTab === 'rules'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
+                ? 'bg-purple-600 text-white keep-white-text shadow-md shadow-purple-600/20'
                 : 'bg-slate-900/60 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
-            <Filter className="h-4 w-4 text-purple-400" />
+            <Filter className={`h-4 w-4 ${activeTab === 'rules' ? 'text-white' : 'text-purple-400'}`} />
             <span>Dynamic Rule Engine</span>
           </button>
         </div>
@@ -781,7 +917,7 @@ export function PlaylistsView() {
                     setSmartRules(preset.rules ? [...preset.rules] : []);
                     notify.success(`Loaded Preset: ${preset.name}`);
                   }}
-                  className="focus-ring hit-44 rounded-2xl border border-purple-500/20 bg-slate-900/60 hover:bg-purple-900/20 hover:border-purple-500/50 p-3 text-left transition-all group cursor-pointer"
+                  className="focus-ring hit-44 rounded-2xl border border-purple-500/20 bg-slate-900/60 hover:bg-purple-900/20 hover:border-purple-500/50 p-3 text-left transition-colors group cursor-pointer"
                 >
                   <p className="text-xs font-bold text-white group-hover:text-purple-300 transition-colors">
                     {preset.name}
@@ -889,9 +1025,9 @@ export function PlaylistsView() {
       {/* TAB 0 / MAIN: Selected Playlist View OR Playlist Grid */}
       {selectedPlaylist ? (
         <motion.div
-          initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
           className="space-y-4"
         >
@@ -917,14 +1053,14 @@ export function PlaylistsView() {
                   type="button"
                   onClick={handleOpenEditModal}
                   aria-label="Edit playlist name, description, and cover art"
-                  className="focus-ring absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity"
+                  className="focus-ring absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white keep-white-text text-xs font-bold transition-opacity"
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
               </div>
 
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-lg sm:text-2xl font-black text-white">{selectedPlaylist.name}</h2>
                   {(selectedPlaylist.isSystem || selectedPlaylist.isFavorites || selectedPlaylist.id === 'pl-favorites') && (
                     <span className="rounded-full bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-2xs font-extrabold text-rose-400 uppercase tracking-wider flex items-center gap-1">
@@ -939,32 +1075,16 @@ export function PlaylistsView() {
                     </span>
                   )}
                   {selectedPlaylist.sourceFolderId && (
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="rounded-full bg-sky-500/20 border border-sky-500/40 px-2 py-0.5 text-2xs font-extrabold text-sky-400 uppercase tracking-wider flex items-center gap-1">
-                        <FolderOpen className="h-3 w-3" />
-                        Folder Synced
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => actions.syncFolderPlaylistNow(selectedPlaylist.id)}
-                        className="text-2xs font-bold text-sky-300 hover:text-white bg-sky-950/40 border border-sky-500/30 px-2.5 py-0.5 rounded-full flex items-center gap-1 transition-colors cursor-pointer"
-                        title="Sync now with folder on disk"
-                      >
-                        <RefreshCw className="h-2.5 w-2.5 text-sky-400" />
-                        <span>Sync Now</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => actions.toggleFolderPlaylistSync(selectedPlaylist.id)}
-                        className="text-2xs font-bold text-slate-400 hover:text-slate-200 bg-slate-900 border border-slate-700 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
-                      >
-                        {selectedPlaylist.sourceFolderSync !== false ? 'Pause Auto-Sync' : 'Resume Auto-Sync'}
-                      </button>
-                    </div>
+                    <span className="rounded-full bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-2xs font-extrabold text-sky-400 uppercase tracking-wider flex items-center gap-1">
+                      <FolderOpen className="h-3 w-3" />
+                      {selectedPlaylist.sourceFolderSync !== false ? 'Folder Synced' : 'Folder Paused'}
+                    </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 mt-1 max-w-xl">{selectedPlaylist.description}</p>
-                <div className="flex items-center gap-3 text-xs text-slate-500 font-mono mt-2">
+                {selectedPlaylist.description && (
+                  <p className="text-xs text-slate-400 mt-1 max-w-xl">{selectedPlaylist.description}</p>
+                )}
+                <div className="flex items-center gap-3 text-xs text-slate-500 font-mono mt-2 tabular-nums">
                   <span>{selectedPlaylistTracks.length} Tracks</span>
                   <span>•</span>
                   <span>~{totalPlaylistMins} Mins</span>
@@ -972,13 +1092,13 @@ export function PlaylistsView() {
               </div>
             </div>
 
-            {/* Actions Bar */}
+            {/* Streamlined Actions Bar */}
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => handlePlayPlaylist(selectedPlaylist, false)}
-                disabled={selectedPlaylistTracks.length === 0}
+                disabled={selectedPlaylistDisplayTracks.length === 0}
                 leftIcon={<Play className="h-4 w-4 fill-current" />}
               >
                 <span>Play All</span>
@@ -988,76 +1108,262 @@ export function PlaylistsView() {
                 variant="secondary"
                 size="sm"
                 onClick={() => handlePlayPlaylist(selectedPlaylist, true)}
-                disabled={selectedPlaylistTracks.length === 0}
-                leftIcon={<Shuffle className="h-4 w-4 text-orange-400" />}
+                disabled={selectedPlaylistDisplayTracks.length === 0}
+                leftIcon={<Shuffle className="h-4 w-4 text-[var(--accent-strong)]" />}
               >
                 <span>Shuffle</span>
               </Button>
 
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowAddTrackModal(true)}
-                leftIcon={<Plus className="h-4 w-4 text-emerald-400" />}
-              >
-                <span>Add Songs</span>
-              </Button>
-
-              <Button
-                variant={selectedTrackIds.length > 0 ? 'soft' : 'secondary'}
-                size="sm"
-                onClick={() => {
-                  if (selectedTrackIds.length === selectedPlaylistTracks.length) {
-                    actions.selectionClear();
-                  } else {
-                    actions.selectionSelectAll('playlist', selectedPlaylistTracks.map((t) => t.id));
-                  }
-                }}
-                leftIcon={<CheckCircle className="h-4 w-4 text-orange-400" />}
-              >
-                <span>{selectedTrackIds.length > 0 ? `${selectedTrackIds.length} Selected` : 'Select'}</span>
-              </Button>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowExportModal(true)}
-                leftIcon={<Download className="h-4 w-4 text-orange-400" />}
-              >
-                <span>Export</span>
-              </Button>
-
-              {remoteDrives.length > 0 && (
+              <div className="relative" data-playlist-more-menu="true">
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => actions.syncPlaylistToRemote(selectedPlaylist.id)}
-                  title="Sync playlist JSON definition to remote storage"
-                  leftIcon={<HardDrive className="h-4 w-4 text-cyan-400" />}
+                  onClick={() => setShowHeaderMoreMenu((prev) => !prev)}
+                  aria-label="More playlist actions"
+                  aria-expanded={showHeaderMoreMenu}
+                  leftIcon={<MoreHorizontal className="h-4 w-4" />}
                 >
-                  <span className="hidden sm:inline">Remote Sync</span>
+                  <span>More</span>
                 </Button>
-              )}
 
-              {!(selectedPlaylist.isSystem || selectedPlaylist.isFavorites || selectedPlaylist.id === 'pl-favorites') && (
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setPlaylistToDelete(selectedPlaylist)}
-                  title="Delete playlist"
-                  leftIcon={<Trash2 className="h-4 w-4" />}
-                >
-                  <span>Delete</span>
-                </Button>
-              )}
+                {showHeaderMoreMenu && (
+                  <div
+                    role="menu"
+                    aria-label="Playlist actions"
+                    className="absolute right-0 top-full mt-2 w-60 rounded-2xl border border-slate-800 bg-slate-950/98 p-1.5 shadow-2xl z-40"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        setShowAddTrackModal(true);
+                      }}
+                      className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-4 w-4 text-emerald-400 shrink-0" />
+                      <span>Add Songs</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        selectAllTracks();
+                      }}
+                      className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <CheckCircle className="h-4 w-4 text-[var(--accent-strong)] shrink-0" />
+                      <span>{selectedTrackIds.length > 0 ? `Selection (${selectedTrackIds.length})` : 'Select Tracks'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        handleOpenEditModal();
+                      }}
+                      className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Edit3 className="h-4 w-4 text-slate-400 shrink-0" />
+                      <span>Edit Details</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        setShowExportModal(true);
+                      }}
+                      className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Download className="h-4 w-4 text-[var(--accent-strong)] shrink-0" />
+                      <span>Export Playlist...</span>
+                    </button>
+
+                    {selectedPlaylist.sourceFolderId && (
+                      <>
+                        <div className="my-1 border-t border-slate-800/80" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowHeaderMoreMenu(false);
+                            actions.syncFolderPlaylistNow(selectedPlaylist.id);
+                          }}
+                          className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="h-4 w-4 shrink-0" />
+                          <span>Sync Folder Now</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowHeaderMoreMenu(false);
+                            actions.toggleFolderPlaylistSync(selectedPlaylist.id);
+                          }}
+                          className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        >
+                          <FolderOpen className="h-4 w-4 text-slate-400 shrink-0" />
+                          <span>{selectedPlaylist.sourceFolderSync !== false ? 'Pause Auto-Sync' : 'Resume Auto-Sync'}</span>
+                        </button>
+                      </>
+                    )}
+
+                    {remoteDrives.length > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowHeaderMoreMenu(false);
+                          actions.syncPlaylistToRemote(selectedPlaylist.id);
+                        }}
+                        className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                      >
+                        <HardDrive className="h-4 w-4 shrink-0" />
+                        <span>Remote Sync</span>
+                      </button>
+                    )}
+
+                    {!(selectedPlaylist.isSystem || selectedPlaylist.isFavorites || selectedPlaylist.id === 'pl-favorites') && (
+                      <>
+                        <div className="my-1 border-t border-slate-800/80" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowHeaderMoreMenu(false);
+                            setPlaylistToDelete(selectedPlaylist);
+                          }}
+                          className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4 shrink-0" />
+                          <span>Delete Playlist</span>
+                        </button>
+                      </>
+                    )}
+
+                    {selectedPlaylist.importSourceLabel && (
+                      <div className="mt-1 border-t border-slate-800/80 px-3 pt-2 pb-1 text-2xs text-slate-500 leading-relaxed">
+                        {selectedPlaylist.importSourceLabel}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
+
+          {/* Playlist Toolbar: Inline Search Filter + 16-Criteria Non-Destructive Sort + Save Order + Explicit Reorder Mode */}
+          {selectedPlaylistTracks.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-2.5 sm:px-3.5 shadow-sm">
+              <div className="flex-1 min-w-[180px] max-w-sm">
+                <SearchInput
+                  size="sm"
+                  placeholder="Filter tracks in playlist..."
+                  value={playlistTrackFilter}
+                  onChange={(valOrEvent) =>
+                    setPlaylistTrackFilter(
+                      typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value
+                    )
+                  }
+                  onClear={() => setPlaylistTrackFilter('')}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <div className="w-44">
+                    <Select
+                      size="sm"
+                      aria-label="Sort playlist tracks by"
+                      value={activePlaylistSort.sortBy}
+                      onChange={(e) => handleChangePlaylistSort(e.target.value as PlaylistSortField)}
+                    >
+                      {PLAYLIST_SORT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleFlipPlaylistSortDirection}
+                    aria-label={`Playlist sort direction: ${
+                      activePlaylistSort.sortDirection === 'asc'
+                        ? playlistSortMeta.ascLabel
+                        : playlistSortMeta.descLabel
+                    }. Click to toggle.`}
+                    title={`Direction: ${
+                      activePlaylistSort.sortDirection === 'asc'
+                        ? playlistSortMeta.ascLabel
+                        : playlistSortMeta.descLabel
+                    } (click to flip)`}
+                    leftIcon={
+                      activePlaylistSort.sortDirection === 'asc' ? (
+                        <ArrowUp className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                      ) : (
+                        <ArrowDown className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                      )
+                    }
+                  >
+                    <span className="hidden lg:inline">
+                      {activePlaylistSort.sortDirection === 'asc'
+                        ? playlistSortMeta.ascLabel
+                        : playlistSortMeta.descLabel}
+                    </span>
+                    <span className="lg:hidden">
+                      {activePlaylistSort.sortDirection === 'asc' ? 'Asc' : 'Desc'}
+                    </span>
+                  </Button>
+                </div>
+
+                {hasUnsavedSortOrder && (
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    onClick={handleSavePlaylistSortOrder}
+                    leftIcon={<Save className="h-3.5 w-3.5" />}
+                    title="Commit this sorted order permanently to the playlist"
+                  >
+                    <span>Save Order</span>
+                  </Button>
+                )}
+
+                {!selectedPlaylist.isSmart && (
+                  <Button
+                    variant={isReorderMode ? 'primary' : 'secondary'}
+                    size="sm"
+                    onClick={handleToggleReorderMode}
+                    leftIcon={<ArrowUpDown className="h-3.5 w-3.5" />}
+                    title={
+                      isReorderMode
+                        ? 'Exit drag reorder mode and return to fast virtualized list'
+                        : 'Enable drag-and-drop & up/down reordering'
+                    }
+                  >
+                    <span>{isReorderMode ? 'Done Reordering' : 'Reorder'}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Universal Floating Batch Action Dock */}
           <BatchSelectionDock
             selectedCount={selectedTrackIds.length}
-            totalCount={selectedPlaylistTracks.length}
-            isAllSelected={selectedTrackIds.length === selectedPlaylistTracks.length && selectedPlaylistTracks.length > 0}
+            totalCount={selectedPlaylistDisplayTracks.length}
+            isAllSelected={
+              selectedTrackIds.length === selectedPlaylistDisplayTracks.length &&
+              selectedPlaylistDisplayTracks.length > 0
+            }
             onToggleSelectAll={selectAllTracks}
             onPlay={handlePlaySelected}
             onPlayNext={handlePlayNextSelected}
@@ -1075,21 +1381,32 @@ export function PlaylistsView() {
           />
 
           {/* Playlist Track Table Header with Select All */}
-          {selectedPlaylistTracks.length > 0 && (
+          {selectedPlaylistDisplayTracks.length > 0 && (
             <div className="flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               <div className="flex items-center gap-3">
                 <Checkbox
-                  checked={selectedTrackIds.length === selectedPlaylistTracks.length && selectedPlaylistTracks.length > 0}
+                  checked={
+                    selectedTrackIds.length === selectedPlaylistDisplayTracks.length &&
+                    selectedPlaylistDisplayTracks.length > 0
+                  }
                   onCheckedChange={() => selectAllTracks()}
                   aria-label="Select all tracks"
                 />
-                <span>Select All ({selectedPlaylistTracks.length})</span>
+                <span className="tabular-nums">
+                  {deferredPlaylistFilter.trim()
+                    ? `Showing ${selectedPlaylistDisplayTracks.length} of ${selectedPlaylistTracks.length}`
+                    : `Select All (${selectedPlaylistDisplayTracks.length})`}
+                </span>
               </div>
-              <span className="hidden sm:inline">Shift + Click for Range Selection</span>
+              <span className="hidden sm:inline">
+                {isReorderMode
+                  ? 'Drag handle or arrows to reorder custom playlist order'
+                  : 'Shift + Click for Range Selection'}
+              </span>
             </div>
           )}
 
-          {/* Playlist Track Table */}
+          {/* Playlist Track Table (Virtualized by default; Reorder.Group only in explicit Reorder mode) */}
           {selectedPlaylistTracks.length === 0 ? (
             <EmptyState
               compact
@@ -1097,22 +1414,36 @@ export function PlaylistsView() {
               title="Playlist is empty"
               description='Tap "Add Songs" to pick tracks from your library.'
             />
-          ) : (
+          ) : selectedPlaylistDisplayTracks.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Music className="h-6 w-6" />}
+              title="No matching tracks in playlist"
+              description={`No songs matched "${playlistTrackFilter}".`}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => setPlaylistTrackFilter('')}>
+                  Clear Filter
+                </Button>
+              }
+            />
+          ) : isReorderMode && !selectedPlaylist.isSmart ? (
             <Reorder.Group
               axis="y"
-              values={selectedPlaylistTracks}
+              values={selectedPlaylistSortedTracks}
               onReorder={handleReorderPlaylistTracks}
               className="space-y-1.5"
             >
-              {selectedPlaylistTracks.map((tr, idx) => (
+              {selectedPlaylistSortedTracks.map((tr, idx) => (
                 <PlaylistTrackRowItem
                   key={tr.id}
                   tr={tr}
                   idx={idx}
                   isPlayingThis={currentTrack?.id === tr.id}
+                  compactDensity={compactDensity}
+                  hapticFeedback={hapticFeedback}
                   selectedTrackIds={selectedTrackIds}
-                  selectedPlaylistTracks={selectedPlaylistTracks}
-                  selectedPlaylistTrackIds={selectedPlaylist.trackIds}
+                  selectedPlaylistTracks={selectedPlaylistSortedTracks}
+                  selectedPlaylistTrackIds={selectedPlaylistSortedTracks.map((t) => t.id)}
                   actions={actions}
                   formatDuration={formatDuration}
                   handleMoveTrackOrder={handleMoveTrackOrder}
@@ -1120,55 +1451,169 @@ export function PlaylistsView() {
                 />
               ))}
             </Reorder.Group>
+          ) : (
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 overflow-hidden">
+              <div
+                ref={playlistListParentRef}
+                className="max-h-[calc(100vh-340px)] min-h-[240px] overflow-y-auto divide-y divide-slate-800/40 relative overscroll-contain pb-20 sm:pb-12"
+              >
+                <div
+                  style={{
+                    height: `${playlistRowVirtualizer.getTotalSize()}px`,
+                    width: '100%',
+                    position: 'relative',
+                  }}
+                >
+                  {playlistRowVirtualizer.getVirtualItems().map((virtualRow) => {
+                    const tr = selectedPlaylistDisplayTracks[virtualRow.index];
+                    if (!tr) return null;
+                    const idx = virtualRow.index;
+                    const isPlayingThis = currentTrack?.id === tr.id;
+                    const isSelected = selectedTrackIds.includes(tr.id);
+                    const artSize = compactDensity ? 36 : 40;
+
+                    return (
+                      <div
+                        key={tr.id}
+                        data-index={virtualRow.index}
+                        ref={playlistRowVirtualizer.measureElement}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${virtualRow.start}px)`,
+                        }}
+                        data-context-type="track"
+                        data-track-id={tr.id}
+                        onContextMenu={(e) => {
+                          let batch: Track[] | undefined = undefined;
+                          if (selectedTrackIds.includes(tr.id) && selectedTrackIds.length > 1) {
+                            batch = selectedPlaylistDisplayTracks.filter((t) =>
+                              selectedTrackIds.includes(t.id)
+                            );
+                          }
+                          openContextMenuGlobal(e, {
+                            type: 'track',
+                            track: tr,
+                            selectedTracks: batch,
+                          });
+                        }}
+                        onClick={(e) => {
+                          const isRange = e.shiftKey;
+                          const isToggle = e.ctrlKey || e.metaKey;
+                          if (isRange) {
+                            e.preventDefault();
+                            actions.selectionRangeTo(
+                              'playlist',
+                              idx,
+                              selectedPlaylistDisplayTracks.map((t) => t.id)
+                            );
+                          } else if (isToggle || selectedTrackIds.length > 0) {
+                            e.preventDefault();
+                            actions.selectionToggle('playlist', tr.id, idx);
+                          } else {
+                            actions.playTrack(tr, selectedPlaylistDisplayTracks);
+                          }
+                        }}
+                        className={`group flex items-center justify-between gap-2 px-3 cursor-pointer transition-colors select-none content-visibility-auto ${
+                          compactDensity ? 'py-1.5 min-h-[44px]' : 'py-2.5 min-h-[56px]'
+                        } ${
+                          isSelected
+                            ? 'bg-[var(--accent-surface)] text-white'
+                            : isPlayingThis
+                            ? 'bg-[var(--accent-surface)] text-white'
+                            : 'hover:bg-slate-900/60 text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {selectedTrackIds.length > 0 && (
+                            <div
+                              className="shrink-0 flex items-center justify-center"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                actions.selectionToggle('playlist', tr.id, idx);
+                              }}
+                            >
+                              <Checkbox
+                                checked={isSelected}
+                                aria-label={`Select ${tr.title}`}
+                                onCheckedChange={() => {}}
+                              />
+                            </div>
+                          )}
+
+                          <span className="text-xs font-mono font-bold text-slate-500 w-6 text-center shrink-0 tabular-nums">
+                            {idx + 1}
+                          </span>
+
+                          <ArtworkImage
+                            src={tr.coverArt}
+                            coverKey={tr.coverKey}
+                            alt={tr.title}
+                            width={artSize}
+                            height={artSize}
+                            containerClassName={`${
+                              compactDensity ? 'h-9 w-9' : 'h-10 w-10'
+                            } rounded-xl shrink-0 border border-slate-800`}
+                            className="rounded-xl"
+                          />
+
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`text-xs font-bold truncate ${
+                                isPlayingThis ? 'text-[var(--accent-strong)]' : 'text-white'
+                              }`}
+                            >
+                              {tr.title}
+                            </p>
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {tr.artist} • {tr.album}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex items-center gap-1.5 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => actions.generateSimilarVibePlaylist(tr)}
+                            className="hidden sm:inline-flex text-amber-400"
+                            leftIcon={<Radio className="h-3 w-3" />}
+                            title="Auto-generate AI playlist of similar vibe from this song"
+                          >
+                            Vibe Radio
+                          </Button>
+
+                          <span className="text-xs font-mono text-slate-500 mr-1 tabular-nums">
+                            {formatDuration(tr.duration)}
+                          </span>
+
+                          <IconButton
+                            size="xs"
+                            variant="ghost"
+                            aria-label="Remove from playlist"
+                            title="Remove from playlist"
+                            onClick={() => handleRemoveTrackFromPlaylist(tr.id)}
+                            className="hover:text-rose-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </IconButton>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           )}
         </motion.div>
       ) : (
         /* Playlist Grid Overview */
         <div className="space-y-4">
-          {playlists.length <= 1 && playlists.every((p) => p.trackIds.length === 0) && (
-            <EmptyState
-              icon={<ListMusic className="h-6 w-6" />}
-              title="No playlists created yet"
-              description="Craft your custom track collections, build dynamic BPM rule mixes, or generate instant vibe playlists with AI."
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    leftIcon={<Plus className="h-4 w-4" />}
-                    onClick={() => setShowCreateModal(true)}
-                  >
-                    Create Playlist
-                  </Button>
-                  <Button
-                    variant="success"
-                    size="md"
-                    leftIcon={<Sparkles className="h-4 w-4" />}
-                    onClick={() => setActiveTab('ai_prompt')}
-                  >
-                    AI Smart Playlist
-                  </Button>
-                  <Button
-                    variant="purple"
-                    size="md"
-                    leftIcon={<Filter className="h-4 w-4" />}
-                    onClick={() => setActiveTab('rules')}
-                  >
-                    Dynamic Rule Mix
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    leftIcon={<Upload className="h-4 w-4 text-slate-400" />}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    Import .M3U
-                  </Button>
-                </div>
-              }
-            />
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {playlists.map((pl) => {
             const count = pl.trackIds.length;
@@ -1200,7 +1645,7 @@ export function PlaylistsView() {
                   }
                 }}
                 onClick={() => setSelectedPlaylistId(pl.id)}
-                className="group cursor-pointer rounded-3xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3 hover:border-orange-500/40 hover:bg-slate-900/80 transition-all shadow-lg"
+                className="group cursor-pointer rounded-3xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3 hover:border-[var(--accent-border)] hover:bg-slate-900/80 transition-[background-color,border-color,box-shadow] shadow-lg"
               >
                 {/* Playlist Art Preview */}
                 <div className="relative aspect-video overflow-hidden rounded-2xl border border-slate-800">
@@ -1213,98 +1658,140 @@ export function PlaylistsView() {
                   <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors" />
 
                   {(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-rose-600/95 px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-rose-600/95 px-2.5 py-1 text-2xs font-extrabold text-white keep-white-text flex items-center gap-1 shadow-md">
                       <Heart className="h-3 w-3 fill-current" />
                       Favorites
                     </div>
                   )}
 
                   {pl.isSmart && !(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-purple-600/95 px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-purple-600/95 px-2.5 py-1 text-2xs font-extrabold text-white keep-white-text flex items-center gap-1 shadow-md">
                       <Sparkles className="h-3 w-3" />
                       AI Smart
                     </div>
                   )}
 
                   {pl.sourceFolderId && !(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites' || pl.isSmart) && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-sky-600/95 px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-sky-600/95 px-2.5 py-1 text-2xs font-extrabold text-white keep-white-text flex items-center gap-1 shadow-md">
                       <FolderOpen className="h-3 w-3" />
                       Folder
                     </div>
                   )}
 
                   {pl.isPinned && (
-                    <div className="absolute top-2.5 right-2.5 rounded-full bg-orange-500/95 px-2 py-0.5 text-2xs font-extrabold text-slate-950 flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 right-2.5 rounded-full bg-[var(--accent)] px-2 py-0.5 text-2xs font-extrabold text-[var(--accent-contrast)] flex items-center gap-1 shadow-md">
                       <Pin className="h-3 w-3 fill-current" />
                       Pinned
                     </div>
                   )}
 
-                  <div className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-orange-500 text-slate-950 shadow-xl shadow-orange-500/40 opacity-0 group-hover:opacity-100 transition-opacity transform group-hover:scale-105">
+                  <div className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-xl opacity-0 group-hover:opacity-100 transition-[opacity,transform] transform group-hover:scale-105">
                     <Play className="h-5 w-5 fill-current ml-0.5" />
                   </div>
                 </div>
 
                 <div>
-                  <h3 className="text-base font-extrabold text-white group-hover:text-orange-400 transition-colors">
+                  <h3 className="text-base font-extrabold text-white group-hover:text-[var(--accent-strong)] transition-colors truncate">
                     {pl.name}
                   </h3>
-                  <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">{pl.description}</p>
+                  {pl.description && (
+                    <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">{pl.description}</p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-500">
-                  <span className="font-mono">{count} Tracks</span>
+                  <span className="font-mono tabular-nums">{count} Tracks</span>
 
-                  <div className="flex items-center gap-1" role="group" aria-label="Playlist quick actions" onClick={(e) => e.stopPropagation()}>
-                    <IconButton
-                      size="xs"
-                      variant={pl.isPinned ? 'soft' : 'ghost'}
-                      onClick={() => actions.togglePinPlaylist(pl.id)}
-                      aria-label={pl.isPinned ? `Unpin ${pl.name} from Home` : `Pin ${pl.name} to Home`}
-                      title={pl.isPinned ? 'Unpin from Home' : 'Pin to Home'}
-                    >
-                      {pl.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                    </IconButton>
-
+                  <div
+                    className="relative"
+                    data-playlist-more-menu="true"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <IconButton
                       size="xs"
                       variant="ghost"
-                      onClick={() => actions.duplicatePlaylist(pl.id)}
-                      aria-label={`Duplicate ${pl.name}`}
-                      title="Duplicate playlist"
+                      onClick={() => setCardMoreMenuId((prev) => (prev === pl.id ? null : pl.id))}
+                      aria-label={`More actions for ${pl.name}`}
+                      aria-expanded={cardMoreMenuId === pl.id}
+                      title="Playlist options"
                     >
-                      <Copy className="h-4 w-4" />
+                      <MoreHorizontal className="h-4 w-4" />
                     </IconButton>
 
-                    <IconButton
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => actions.exportPlaylistFile(pl.id, 'm3u')}
-                      aria-label={`Export ${pl.name} as .M3U`}
-                      title="Export .M3U"
-                      className="hover:text-orange-400"
-                    >
-                      <Download className="h-4 w-4" />
-                    </IconButton>
+                    {cardMoreMenuId === pl.id && (
+                      <div
+                        role="menu"
+                        aria-label={`${pl.name} actions`}
+                        className="absolute right-0 bottom-full mb-1.5 w-48 rounded-2xl border border-slate-800 bg-slate-950/98 p-1.5 shadow-2xl z-30"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCardMoreMenuId(null);
+                            actions.togglePinPlaylist(pl.id);
+                          }}
+                          className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        >
+                          {pl.isPinned ? (
+                            <>
+                              <PinOff className="h-3.5 w-3.5 text-[var(--accent-strong)] shrink-0" />
+                              <span>Unpin from Home</span>
+                            </>
+                          ) : (
+                            <>
+                              <Pin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                              <span>Pin to Home</span>
+                            </>
+                          )}
+                        </button>
 
-                    {!(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') ? (
-                      <IconButton
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => setPlaylistToDelete(pl)}
-                        aria-label={`Delete ${pl.name}`}
-                        title="Delete playlist"
-                        className="hover:text-rose-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </IconButton>
-                    ) : (
-                      <span
-                        className="p-1.5 text-slate-600 rounded-lg cursor-not-allowed opacity-60"
-                        title="Protected System Playlist"
-                      >
-                        <Lock className="h-4 w-4" />
-                      </span>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCardMoreMenuId(null);
+                            actions.duplicatePlaylist(pl.id);
+                          }}
+                          className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span>Duplicate</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCardMoreMenuId(null);
+                            actions.exportPlaylistFile(pl.id, 'm3u');
+                          }}
+                          className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5 text-[var(--accent-strong)] shrink-0" />
+                          <span>Export .M3U</span>
+                        </button>
+
+                        {!(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setCardMoreMenuId(null);
+                              setPlaylistToDelete(pl);
+                            }}
+                            className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>Delete</span>
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-slate-500 opacity-75">
+                            <Lock className="h-3.5 w-3.5 shrink-0" />
+                            <span>Protected Playlist</span>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1338,12 +1825,12 @@ export function PlaylistsView() {
               placeholder="What vibe is this collection for?"
               value={newPlaylistDesc}
               onChange={(e) => setNewPlaylistDesc(e.target.value)}
-              className="focus-ring w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 outline-none resize-none"
+              className="focus-ring w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-[var(--accent)] outline-none resize-none"
             />
           </Field>
 
           <div className="space-y-2">
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
               Cover Art Style
             </label>
             <SegmentedControl
@@ -1409,12 +1896,12 @@ export function PlaylistsView() {
               rows={2}
               value={newPlaylistDesc}
               onChange={(e) => setNewPlaylistDesc(e.target.value)}
-              className="focus-ring w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs text-white outline-none resize-none focus:border-orange-500"
+              className="focus-ring w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs text-white outline-none resize-none focus:border-[var(--accent)]"
             />
           </Field>
 
           <div className="space-y-2">
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
               Cover Art Mode
             </label>
             <SegmentedControl
@@ -1438,6 +1925,12 @@ export function PlaylistsView() {
               />
             )}
           </div>
+
+          {selectedPlaylist?.importSourceLabel && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
+              {selectedPlaylist.importSourceLabel}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
             <Button
@@ -1474,9 +1967,9 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'm3u');
               setShowExportModal(false);
             }}
-            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-[var(--accent-border)] p-3 text-center space-y-1 transition-colors group cursor-pointer"
           >
-            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U Standard</p>
+            <p className="text-xs font-extrabold text-white group-hover:text-[var(--accent-strong)]">.M3U Standard</p>
             <p className="text-2xs text-slate-500">Universal audio playlist</p>
           </button>
 
@@ -1486,9 +1979,9 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'm3u8');
               setShowExportModal(false);
             }}
-            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-[var(--accent-border)] p-3 text-center space-y-1 transition-colors group cursor-pointer"
           >
-            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.M3U8 UTF-8</p>
+            <p className="text-xs font-extrabold text-white group-hover:text-[var(--accent-strong)]">.M3U8 UTF-8</p>
             <p className="text-2xs text-slate-500">Unicode metadata support</p>
           </button>
 
@@ -1498,9 +1991,9 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'pls');
               setShowExportModal(false);
             }}
-            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-[var(--accent-border)] p-3 text-center space-y-1 transition-colors group cursor-pointer"
           >
-            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.PLS Shoutcast</p>
+            <p className="text-xs font-extrabold text-white group-hover:text-[var(--accent-strong)]">.PLS Shoutcast</p>
             <p className="text-2xs text-slate-500">PLS format specification</p>
           </button>
 
@@ -1510,9 +2003,9 @@ export function PlaylistsView() {
               if (selectedPlaylist) actions.exportPlaylistFile(selectedPlaylist.id, 'json');
               setShowExportModal(false);
             }}
-            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-orange-500/40 p-3 text-center space-y-1 transition-all group cursor-pointer"
+            className="focus-ring hit-44 rounded-2xl border border-slate-800 bg-slate-950 hover:border-[var(--accent-border)] p-3 text-center space-y-1 transition-colors group cursor-pointer"
           >
-            <p className="text-xs font-extrabold text-white group-hover:text-orange-400">.JSON Crate</p>
+            <p className="text-xs font-extrabold text-white group-hover:text-[var(--accent-strong)]">.JSON Crate</p>
             <p className="text-2xs text-slate-500">Structured AI rules</p>
           </button>
         </div>
@@ -1577,7 +2070,7 @@ export function PlaylistsView() {
                 type="button"
                 key={pl.id}
                 onClick={() => handleBatchAddToTargetPlaylist(pl.id)}
-                className="focus-ring hit-44 w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-all text-left group cursor-pointer"
+                className="focus-ring hit-44 w-full flex items-center justify-between p-3 rounded-2xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 transition-colors text-left group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">

@@ -4,10 +4,10 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
 import { getArtistsAggregate, ArtistAggregate } from '@/lib/store/libraryIndex';
-import { Dialog, IconButton, Button, Kbd, Input } from '@/components/ui';
-import { buildSearchIndex, searchTracks, highlightMatches, HighlightSegment } from '@/lib/search/index';
+import { Dialog, IconButton, Button, Kbd, Input, Switch, ArtworkImage } from '@/components/ui';
+import { buildSearchIndex, searchTracks, highlightMatches } from '@/lib/search/index';
 import { audioStorage } from '@/lib/storage/indexedDb';
-import { getGlobalAudioElement } from '@/lib/store/core';
+import { TRACK_SORT_OPTIONS, LibrarySortField, SortDirection } from '@/lib/library/trackSort';
 import { notify } from '@/lib/toast';
 import {
   Search,
@@ -16,19 +16,22 @@ import {
   Sparkles,
   Tag,
   HardDrive,
-  Download,
   Settings,
   Sliders,
   Play,
-  Plus,
   Moon,
   Zap,
   ArrowRight,
   X,
   Clock,
   User,
-  ListPlus,
   CornerDownLeft,
+  ArrowUpDown,
+  BatteryCharging,
+  Smartphone,
+  LayoutGrid,
+  Eye,
+  Volume2,
 } from 'lucide-react';
 
 interface CommandSearchModalProps {
@@ -63,6 +66,27 @@ type AiItem = {
   description: string;
 };
 
+type SettingItem = {
+  type: 'setting';
+  id: string;
+  label: string;
+  description: string;
+  icon: React.ElementType;
+  keywords?: string;
+  checked?: boolean;
+  onToggle: () => void;
+};
+
+type SortItem = {
+  type: 'sort';
+  id: string;
+  label: string;
+  description: string;
+  field?: LibrarySortField;
+  direction?: SortDirection;
+  action: () => void;
+};
+
 type ArtistItem = {
   type: 'artist';
   id: string;
@@ -90,6 +114,8 @@ type ResultItem =
   | PlaylistItem
   | ArtistItem
   | NavItem
+  | SettingItem
+  | SortItem
   | DspItem
   | AiItem;
 
@@ -107,7 +133,7 @@ function HighlightedText({ text, query, className = '' }: { text: string; query:
         seg.isMatch ? (
           <mark
             key={`match-${i}-${seg.text}`}
-            className="bg-orange-500/30 text-orange-300 font-semibold px-0.5 rounded-sm mx-0.5 not-italic"
+            className="bg-[var(--accent-surface)] text-[var(--accent-strong)] font-semibold px-0.5 rounded-sm mx-0.5 not-italic"
           >
             {seg.text}
           </mark>
@@ -121,13 +147,16 @@ function HighlightedText({ text, query, className = '' }: { text: string; query:
 
 export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps) {
   const [
-    { tracks, playlists, currentTrack, isPlaying },
+    { tracks, playlists, currentTrack, isPlaying, customization, isBackgroundMode, libraryViewState },
     actions,
   ] = usePlayerStore((s) => ({
     tracks: s.tracks,
     playlists: s.playlists,
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
+    customization: s.customization,
+    isBackgroundMode: s.isBackgroundMode,
+    libraryViewState: s.libraryViewState,
   }));
 
   // REGRESSION NOTE (PB-03): Opening or closing spotlight search must NEVER pause or alter active audio playback.
@@ -148,7 +177,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
 
   // Load recent searches from IndexedDB on open & preserve active playback
   useEffect(() => {
@@ -295,6 +324,18 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       icon: Zap,
       description: 'Speed up current audio playback to 1.25x tempo',
     },
+    {
+      type: 'dsp',
+      id: 'cmd-keyboard-shortcuts',
+      label: 'Preferences: Keyboard Shortcuts & Keybinds (?)',
+      action: () => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('open-keyboard-shortcuts'));
+        }
+      },
+      icon: Sliders,
+      description: 'Search, inspect, and customize all desktop keyboard shortcuts',
+    },
   ], [actions]);
 
   // Static AI Quick Actions
@@ -331,6 +372,122 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
     },
   ], [actions, currentTrack]);
 
+  const lowPowerEnabled = Boolean(
+    customization?.lowPowerMode ||
+      customization?.powerSaverMode ||
+      customization?.batterySaverPreset
+  );
+
+  const settingItems = useMemo<SettingItem[]>(() => [
+    {
+      type: 'setting',
+      id: 'set-low-resource',
+      label: 'Setting: Low Resource Mode',
+      description: 'Throttle visualizers, ambient glow, parallax, and dormant views to save battery & RAM',
+      keywords: 'low power battery saver performance mode cpu ram',
+      icon: BatteryCharging,
+      checked: lowPowerEnabled,
+      onToggle: () => {
+        const next = !lowPowerEnabled;
+        actions.setCustomization({ lowPowerMode: next });
+        notify.info(next ? 'Low Resource Mode Enabled' : 'Low Resource Mode Disabled');
+      },
+    },
+    {
+      type: 'setting',
+      id: 'set-reduce-motion',
+      label: 'Setting: Reduce Motion',
+      description: 'Disable animated page transitions, spinning artwork, and pulse loops',
+      keywords: 'animations accessibility motion speed',
+      icon: Eye,
+      checked: Boolean(customization?.reduceMotion),
+      onToggle: () => {
+        const next = !customization?.reduceMotion;
+        actions.setCustomization({ reduceMotion: next });
+      },
+    },
+    {
+      type: 'setting',
+      id: 'set-compact-density',
+      label: 'Setting: Compact Layout Density',
+      description: 'Tighten track list rows to fit 30% more music on screen',
+      keywords: 'rows height dense comfortable spacing list',
+      icon: LayoutGrid,
+      checked: Boolean(customization?.compactDensity),
+      onToggle: () => {
+        actions.setCustomization({ compactDensity: !customization?.compactDensity });
+      },
+    },
+    {
+      type: 'setting',
+      id: 'set-keep-awake',
+      label: 'Setting: Keep Screen Awake',
+      description: 'Prevent display sleep via Wake Lock while audio is playing',
+      keywords: 'wake lock screen sleep display timeout',
+      icon: Smartphone,
+      checked: Boolean(customization?.keepScreenAwake),
+      onToggle: () => {
+        actions.setCustomization({ keepScreenAwake: !customization?.keepScreenAwake });
+      },
+    },
+    {
+      type: 'setting',
+      id: 'set-ambient-glow',
+      label: 'Setting: Dynamic Ambient Glow',
+      description: 'Toggle adaptive artwork aura glow across player surfaces',
+      keywords: 'theme color glow aura atmosphere',
+      icon: Sparkles,
+      checked: customization?.enableAmbientGlow !== false,
+      onToggle: () => {
+        actions.setCustomization({ enableAmbientGlow: customization?.enableAmbientGlow === false });
+      },
+    },
+    {
+      type: 'setting',
+      id: 'set-background-mode',
+      label: 'Setting: Background Saver Mode (Z)',
+      description: 'Suspend all visual UI loops & dormant views while audio keeps playing',
+      keywords: 'tray suspend background saver z',
+      icon: Volume2,
+      checked: isBackgroundMode,
+      onToggle: () => {
+        actions.toggleBackgroundMode();
+      },
+    },
+  ], [actions, customization, lowPowerEnabled, isBackgroundMode]);
+
+  const sortItems = useMemo<SortItem[]>(() => {
+    const items: SortItem[] = [
+      {
+        type: 'sort',
+        id: 'sort-flip-direction',
+        label: `Sort: Reverse Library Direction (${libraryViewState.sortDirection === 'asc' ? 'Asc → Desc' : 'Desc → Asc'})`,
+        description: 'Flip ascending/descending ordering on Audio Library',
+        action: () => {
+          const nextDir: SortDirection = libraryViewState.sortDirection === 'asc' ? 'desc' : 'asc';
+          actions.setLibraryViewState({ sortDirection: nextDir });
+          actions.setActiveTab('library');
+        },
+      },
+      ...TRACK_SORT_OPTIONS.map((opt) => ({
+        type: 'sort' as const,
+        id: `sort-lib-${opt.value}`,
+        label: `Sort Library by ${opt.label}`,
+        description: `Order Audio Library by ${opt.shortLabel} (${opt.descLabel} / ${opt.ascLabel})`,
+        field: opt.value,
+        direction: opt.defaultDirection,
+        action: () => {
+          actions.setLibraryViewState({
+            sortBy: opt.value,
+            sortDirection: opt.defaultDirection,
+          });
+          actions.setActiveTab('library');
+        },
+      })),
+    ];
+    return items;
+  }, [actions, libraryViewState.sortDirection]);
+
   // Build Results Structure with Groups and Caps
   const { results, groups, songsGroupTracks } = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
@@ -338,6 +495,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
     if (!q) {
       const defaultSpotlight: ResultItem[] = [
         ...navItems.slice(0, 4),
+        ...settingItems.slice(0, 3),
         ...dspItems.slice(0, 2),
         ...aiItems.slice(0, 2),
       ];
@@ -407,7 +565,30 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       flatResults.push(...matchedPlaylists);
     }
 
-    // 4. Matched Navigation Pages (cap 4)
+    // 4. Matched Settings Toggles (cap 5)
+    const matchedSettings = settingItems.filter(
+      (s) =>
+        s.label.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q) ||
+        (s.keywords && s.keywords.toLowerCase().includes(q))
+    ).slice(0, 5);
+
+    if (matchedSettings.length > 0) {
+      groupsList.push({ title: 'Settings & Toggles', items: matchedSettings });
+      flatResults.push(...matchedSettings);
+    }
+
+    // 5. Matched Sort Commands (cap 5)
+    const matchedSorts = sortItems.filter(
+      (s) => s.label.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)
+    ).slice(0, 5);
+
+    if (matchedSorts.length > 0) {
+      groupsList.push({ title: 'Quick Library Sort', items: matchedSorts });
+      flatResults.push(...matchedSorts);
+    }
+
+    // 6. Matched Navigation Pages (cap 4)
     const filteredNav = navItems.filter(
       (n) => n.label.toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
     ).slice(0, 4);
@@ -417,7 +598,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       flatResults.push(...filteredNav);
     }
 
-    // 5. Matched Commands (DSP & AI) (cap 4)
+    // 7. Matched Commands (DSP & AI) (cap 4)
     const filteredCommands = [
       ...dspItems.filter((d) => d.label.toLowerCase().includes(q) || d.description.toLowerCase().includes(q)),
       ...aiItems.filter((a) => a.label.toLowerCase().includes(q) || a.description.toLowerCase().includes(q)),
@@ -433,7 +614,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       groups: groupsList,
       songsGroupTracks: songTracks,
     };
-  }, [debouncedQuery, searchIndex, artistAggregates, playlists, navItems, dspItems, aiItems]);
+  }, [debouncedQuery, searchIndex, artistAggregates, playlists, navItems, settingItems, sortItems, dspItems, aiItems]);
 
   // Persist query to recent searches
   const recordRecentSearch = useCallback((queryToSave: string) => {
@@ -513,7 +694,9 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       });
     } else if (item.type === 'navigation') {
       runNavigationAfterClose(() => actions.setActiveTab(item.tab as any));
-    } else if (item.type === 'dsp' || item.type === 'ai') {
+    } else if (item.type === 'setting') {
+      item.onToggle();
+    } else if (item.type === 'sort' || item.type === 'dsp' || item.type === 'ai') {
       runNavigationAfterClose(() => item.action());
     }
   };
@@ -582,7 +765,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
               placeholder="Search songs, artists, playlists, or commands (Ctrl+K)..."
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
-              leftAddon={<Search className="h-5 w-5 text-orange-400" aria-hidden="true" />}
+              leftAddon={<Search className="h-5 w-5 text-[var(--accent-strong)]" aria-hidden="true" />}
               className="border-transparent bg-transparent text-sm sm:text-base"
             />
           </div>
@@ -613,7 +796,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
         {!debouncedQuery.trim() && recentSearches.length > 0 && (
           <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800/40 bg-slate-950/40 text-xs text-slate-400">
             <div className="flex items-center gap-1.5 font-medium">
-              <Clock className="w-3.5 h-3.5 text-orange-400" />
+              <Clock className="w-3.5 h-3.5 text-[var(--accent-strong)]" />
               <span>Recent Searches</span>
             </div>
             <Button
@@ -679,7 +862,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                     const isSelected = selectedIndex === globalIdx;
 
                     return (
-                      <button
+                      <div
                         key={item.id}
                         ref={(node) => {
                           if (node) itemRefs.current.set(globalIdx, node);
@@ -688,7 +871,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         id={`search-option-${globalIdx}`}
                         role="option"
                         aria-selected={isSelected}
-                        type="button"
+                        tabIndex={-1}
                         onClick={(e) => {
                           handleSelect(item, {
                             altKey: e.altKey,
@@ -700,7 +883,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
                         className={`focus-ring hit-44 w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-colors cursor-pointer min-h-[48px] ${
                           isSelected
-                            ? 'bg-orange-500/15 border border-orange-500/40 text-white shadow-sm'
+                            ? 'bg-[var(--accent-surface)] border border-[var(--accent-border)] text-white shadow-sm'
                             : 'hover:bg-slate-800/60 border border-transparent text-slate-200'
                         }`}
                       >
@@ -708,19 +891,17 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         {item.type === 'track' && (
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <div className="relative h-10 w-10 rounded-lg overflow-hidden bg-slate-800 shrink-0 border border-slate-700/60 flex items-center justify-center">
-                              {item.track.coverArt ? (
-                                <img
-                                  src={item.track.coverArt}
-                                  alt={item.track.title}
-                                  className="h-full w-full object-cover"
-                                  loading="lazy"
-                                />
-                              ) : (
-                                <Music className="h-5 w-5 text-slate-500" />
-                              )}
+                              <ArtworkImage
+                                src={item.track.coverArt}
+                                coverKey={item.track.coverKey}
+                                alt={item.track.title}
+                                width={40}
+                                height={40}
+                                className="h-full w-full object-cover"
+                              />
                               {isSelected && (
-                                <div className="absolute inset-0 bg-orange-600/40 flex items-center justify-center">
-                                  <Play className="h-4 w-4 text-white fill-white" />
+                                <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                                  <Play className="h-4 w-4 text-white fill-white keep-white-text" />
                                 </div>
                               )}
                             </div>
@@ -740,17 +921,15 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         {/* Artist Result Item */}
                         {item.type === 'artist' && (
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-800 shrink-0 border border-orange-500/30 flex items-center justify-center">
-                              {item.coverArt ? (
-                                <img
-                                  src={item.coverArt}
-                                  alt={item.artist}
-                                  className="h-full w-full object-cover"
-                                  loading="lazy"
-                                />
-                              ) : (
-                                <User className="h-5 w-5 text-orange-400" />
-                              )}
+                            <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-800 shrink-0 border border-[var(--accent-border)] flex items-center justify-center">
+                              <ArtworkImage
+                                src={item.coverArt}
+                                alt={item.artist}
+                                width={40}
+                                height={40}
+                                className="h-full w-full object-cover"
+                                fallbackIcon={<User className="h-5 w-5 text-[var(--accent-strong)]" />}
+                              />
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold truncate text-slate-100">
@@ -766,7 +945,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         {/* Playlist Result Item */}
                         {item.type === 'playlist' && (
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="h-10 w-10 rounded-xl overflow-hidden bg-orange-500/10 shrink-0 border border-orange-500/30 flex items-center justify-center text-orange-400">
+                            <div className="h-10 w-10 rounded-xl overflow-hidden bg-[var(--accent-surface)] shrink-0 border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-strong)]">
                               <ListMusic className="h-5 w-5" />
                             </div>
                             <div className="min-w-0 flex-1">
@@ -784,8 +963,42 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         {/* Navigation / Page Item */}
                         {item.type === 'navigation' && (
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="h-9 w-9 rounded-xl bg-slate-800 shrink-0 border border-slate-700/60 flex items-center justify-center text-slate-400 group-hover:text-white">
+                            <div className="h-9 w-9 rounded-xl bg-slate-800 shrink-0 border border-slate-700/60 flex items-center justify-center text-slate-400">
                               <item.icon className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold truncate text-slate-100">
+                                <HighlightedText text={item.label} query={debouncedQuery} />
+                              </p>
+                              <p className="text-xs text-slate-400 truncate mt-0.5">
+                                {item.description}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Setting Quick Toggle Item */}
+                        {item.type === 'setting' && (
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="h-9 w-9 rounded-xl bg-[var(--accent-surface)] shrink-0 border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-strong)]">
+                              <item.icon className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold truncate text-slate-100">
+                                <HighlightedText text={item.label} query={debouncedQuery} />
+                              </p>
+                              <p className="text-xs text-slate-400 truncate mt-0.5">
+                                {item.description}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Quick Sort Command Item */}
+                        {item.type === 'sort' && (
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="h-9 w-9 rounded-xl bg-[var(--accent-surface)] shrink-0 border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-strong)]">
+                              <ArrowUpDown className="h-4 w-4" />
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold truncate text-slate-100">
@@ -801,7 +1014,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                         {/* DSP / AI Action Item */}
                         {(item.type === 'dsp' || item.type === 'ai') && (
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <div className="h-9 w-9 rounded-xl bg-orange-500/15 shrink-0 border border-orange-500/30 flex items-center justify-center text-orange-400">
+                            <div className="h-9 w-9 rounded-xl bg-[var(--accent-surface)] shrink-0 border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-strong)]">
                               <item.icon className="h-4 w-4" />
                             </div>
                             <div className="min-w-0 flex-1">
@@ -815,16 +1028,30 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                           </div>
                         )}
 
-                        {/* Right Badge / Action Key Cue */}
-                        <div className="shrink-0 flex items-center gap-1.5 text-slate-400">
-                          {isSelected && (
-                            <span className="hidden sm:inline-flex items-center gap-1 text-2xs font-mono bg-orange-500/20 text-orange-300 border border-orange-500/30 px-2 py-0.5 rounded-lg">
-                              <CornerDownLeft className="h-3 w-3" /> Select
-                            </span>
+                        {/* Right Badge / Inline Switch / Action Key Cue */}
+                        <div
+                          className="shrink-0 flex items-center gap-2 text-slate-400"
+                          onClick={item.type === 'setting' ? (e) => e.stopPropagation() : undefined}
+                        >
+                          {item.type === 'setting' && typeof item.checked === 'boolean' ? (
+                            <Switch
+                              size="sm"
+                              checked={item.checked}
+                              onCheckedChange={() => item.onToggle()}
+                              aria-label={item.label}
+                            />
+                          ) : (
+                            <>
+                              {isSelected && (
+                                <span className="hidden sm:inline-flex items-center gap-1 text-2xs font-mono bg-[var(--accent-surface)] text-[var(--accent-strong)] border border-[var(--accent-border)] px-2 py-0.5 rounded-lg">
+                                  <CornerDownLeft className="h-3 w-3" /> Select
+                                </span>
+                              )}
+                              <ArrowRight className={`h-4 w-4 ${isSelected ? 'text-[var(--accent-strong)]' : 'text-slate-600'}`} />
+                            </>
                           )}
-                          <ArrowRight className={`h-4 w-4 ${isSelected ? 'text-orange-400' : 'text-slate-600'}`} />
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

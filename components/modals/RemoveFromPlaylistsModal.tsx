@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { FolderMinus, Heart, Music, Trash2 } from 'lucide-react';
 import { notify } from '@/lib/toast';
-import { Sheet, Button, Checkbox, SearchInput } from '@/components/ui';
+import { Sheet, Button, Checkbox, SearchInput, ArtworkImage } from '@/components/ui';
 
 export function RemoveFromPlaylistsModal() {
   const [isOpen, actions] = usePlayerStore((s) => s.isRemoveFromPlaylistsModalOpen);
@@ -171,9 +171,11 @@ export function RemoveFromPlaylistsModal() {
                       {isFavorite ? (
                         <Heart className="h-4 w-4 fill-rose-500 text-rose-500" />
                       ) : pl.coverArt ? (
-                        <img
+                        <ArtworkImage
                           src={pl.coverArt}
                           alt={pl.name}
+                          width={36}
+                          height={36}
                           className="h-full w-full object-cover rounded-xl"
                         />
                       ) : (

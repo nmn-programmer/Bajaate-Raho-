@@ -20,6 +20,7 @@ import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio
 import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
 import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist, computeActiveLyricIndex, subscribe } from '../core';
 import { playbackActions } from './playbackSlice';
+import { importProgress } from '@/lib/library/importProgress';
 
 function restoreScannedHandleAliases(tracks: Track[]) {
   for (const track of tracks) {
@@ -30,6 +31,13 @@ function restoreScannedHandleAliases(tracks: Track[]) {
 }
 
 type FolderScanStatus = 'synced' | 'disconnected' | 'busy';
+export interface FolderScanDelta {
+  addedCount: number;
+  updatedCount: number;
+  removedCount: number;
+  playlistUpdated: boolean;
+}
+let lastFolderScanDelta: FolderScanDelta = { addedCount: 0, updatedCount: 0, removedCount: 0, playlistUpdated: false };
 let activeFolderScan: { folderId: string; cancel: AbortController } | null = null;
 
 async function runFolderRescan(folderId: string, background: boolean, onProgress?: (count: number, name: string) => void): Promise<FolderScanStatus> {
@@ -52,7 +60,7 @@ async function runFolderRescan(folderId: string, background: boolean, onProgress
       return 'disconnected';
     }
     if (!isCurrent()) return cancel.signal.aborted || !globalState.localFolders.some((entry) => entry.id === folderId) ? 'disconnected' : 'busy';
-    const { tracks: updatedTracks, folderTracks: scannedFolderTracks } = reconcileLocalTracks(initialTracks, scanned.tracks, folderId);
+    const { tracks: updatedTracks, folderTracks: scannedFolderTracks, addedCount, updatedCount, removedCount } = reconcileLocalTracks(initialTracks, scanned.tracks, folderId);
     restoreScannedHandleAliases(scannedFolderTracks);
     const updatedFolders = initialFolders.map((entry) => entry.id === folderId
       ? { ...entry, trackCount: scanned.tracks.length, lastScannedAt: new Date().toISOString() } : entry);
@@ -72,9 +80,25 @@ async function runFolderRescan(folderId: string, background: boolean, onProgress
     };
     // Only the scanned folder and the playlists it actually changed need writes.
     const changedPlaylists = mergedPlaylists.filter((playlist) => !initialPlaylists.includes(playlist));
+    if (!background) {
+      importProgress.update({
+        phase: 'saving',
+        folderName: folder.name,
+        fileName: 'Saving library & playlist changes...',
+        addedCount,
+        updatedCount,
+        removedCount,
+      });
+    }
     try { await audioStorage.saveLocalFolderImport(scannedFolderTracks, updatedFolders, changedPlaylists, guard); }
     catch (error) { if (!isCurrent()) return cancel.signal.aborted ? 'disconnected' : 'busy'; throw error; }
     if (!isCurrent()) return cancel.signal.aborted ? 'disconnected' : 'busy';
+    lastFolderScanDelta = {
+      addedCount,
+      updatedCount,
+      removedCount,
+      playlistUpdated: changedPlaylists.length > 0,
+    };
     updateState({ tracks: updatedTracks, localFolders: updatedFolders, playlists: mergedPlaylists });
     if (!background) notify.success('Folder Rescanned', `Synchronized ${scanned.tracks.length} tracks and imported ${imported.length} playlists from "${folder.name}"`);
     return 'synced';
@@ -260,6 +284,12 @@ export const libraryActions = {
 
     if (validFiles.length === 0) return;
 
+    importProgress.start({
+      source: 'manual-files',
+      folderName: 'Local Audio Files',
+      total: validFiles.length,
+    });
+
     updateState({
       isAiProcessing: true,
       aiStatusMessage: `Scanning folder... Found ${validFiles.length} audio tracks. Importing...`,
@@ -384,6 +414,11 @@ export const libraryActions = {
             console.warn('Error processing file:', file.name, err);
           } finally {
             processedCount++;
+            importProgress.update({
+              processed: processedCount,
+              fileName: file.name,
+              addedCount: newTracks.length,
+            });
             updateState({
               aiStatusMessage: `Imported ${processedCount} of ${validFiles.length} songs from folder...`,
             });
@@ -396,6 +431,11 @@ export const libraryActions = {
     }
 
     if (newTracks.length > 0) {
+      importProgress.update({
+        phase: 'saving',
+        fileName: 'Saving imported songs to local vault...',
+        addedCount: newTracks.length,
+      });
       await audioStorage.saveTracks(newTracks);
       const cachedIds = await audioStorage.getCachedTrackIds();
       updateState((prev) => ({
@@ -405,7 +445,15 @@ export const libraryActions = {
         isAiProcessing: false,
         aiStatusMessage: '',
       }));
+      void importProgress.finishAndReload({
+        isManual: true,
+        hasChanges: true,
+        summary: {
+          addedCount: newTracks.length,
+        },
+      });
     } else {
+      importProgress.dismiss();
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
     }
   },
@@ -1017,15 +1065,30 @@ export const libraryActions = {
     });
   },
 
+  consumeLastFolderScanDelta(): FolderScanDelta {
+    const snapshot = { ...lastFolderScanDelta };
+    lastFolderScanDelta = { addedCount: 0, updatedCount: 0, removedCount: 0, playlistUpdated: false };
+    return snapshot;
+  },
+
   // --- Device & Native Local Music Folders (Zero-Browser-Storage) ---
   async importDeviceMusicFolder() {
+    importProgress.start({
+      source: 'manual-folder',
+      folderName: 'Selecting music folder...',
+    });
     updateState({ isAiProcessing: true, aiStatusMessage: 'Selecting music folder on device...' });
     try {
       const result = await desktopBridge.pickAndScanMusicFolder((count, currentName) => {
+        importProgress.update({
+          processed: count,
+          fileName: currentName,
+        });
         updateState({ aiStatusMessage: `Scanning device folder (${count} tracks found): ${currentName}` });
       });
 
       if (!result || (result.tracks.length === 0 && result.playlists.length === 0)) {
+        importProgress.dismiss();
         updateState({ isAiProcessing: false, aiStatusMessage: '' });
         if (result && result.tracks.length === 0) {
           notify.info('No Audio Files', 'No supported audio files (.mp3, .flac, .wav, .m4a, .ogg) found in this folder.');
@@ -1039,12 +1102,21 @@ export const libraryActions = {
         desktopBridge.isTauri() && normalizeLocalPath(folder.path) === normalizeLocalPath(scannedFolder.path)
       ));
       const newFolder = { ...previousFolder, ...scannedFolder, id: previousFolder?.id || scannedFolder.id };
-      const { tracks: combinedTracks, folderTracks, addedCount } = reconcileLocalTracks(globalState.tracks, newTracks, newFolder.id);
+      const { tracks: combinedTracks, folderTracks, addedCount, updatedCount, removedCount } = reconcileLocalTracks(globalState.tracks, newTracks, newFolder.id);
       restoreScannedHandleAliases(folderTracks);
       const nextFolders = [...(globalState.localFolders || []).filter((f) => f.id !== newFolder.id), newFolder];
       const importedPlaylists = importFolderPlaylists(newPlaylists, folderTracks, globalState.playlists, newFolder.path, newFolder.id);
       const importedIds = new Set(importedPlaylists.map((playlist) => playlist.id));
       const combinedPlaylists = [...globalState.playlists.filter((playlist) => !importedIds.has(playlist.id)), ...importedPlaylists];
+
+      importProgress.update({
+        phase: 'saving',
+        folderName: newFolder.name,
+        fileName: 'Saving tracks & playlists to local database...',
+        addedCount,
+        updatedCount,
+        removedCount,
+      });
 
       // Save metadata to IndexedDB (Audio files are streamed directly from disk, NOT duplicated in DB!)
       await audioStorage.saveLocalFolderImport(combinedTracks, nextFolders, combinedPlaylists);
@@ -1064,9 +1136,22 @@ export const libraryActions = {
         `Imported ${addedCount} tracks and ${importedPlaylists.length} playlists from "${newFolder.name}"`
       );
 
+      void importProgress.finishAndReload({
+        isManual: true,
+        hasChanges: addedCount > 0 || updatedCount > 0 || removedCount > 0 || importedPlaylists.length > 0,
+        summary: {
+          folderName: newFolder.name,
+          addedCount,
+          updatedCount,
+          removedCount,
+          synced: [newFolder.name],
+        },
+      });
+
       return newFolder;
     } catch (err: any) {
       console.error('Import device folder error:', err);
+      importProgress.dismiss();
       updateState({ isAiProcessing: false, aiStatusMessage: '' });
       notify.error('Folder Import Failed', err?.message || 'Could not import local folder');
       return null;
@@ -1084,12 +1169,38 @@ export const libraryActions = {
   async rescanDeviceMusicFolder(folderId: string) {
     const folder = globalState.localFolders.find((entry) => entry.id === folderId);
     if (!folder) return;
+    importProgress.start({
+      source: 'rescan',
+      folderName: folder.name,
+      totalSteps: 1,
+    });
     updateState({ isAiProcessing: true, aiStatusMessage: `Rescanning "${folder.name}"...` });
     try {
-      const status = await runFolderRescan(folderId, false);
-      if (status === 'busy') notify.info('Rescan deferred', 'The library changed or another folder scan is running. Try again.');
-      if (status === 'disconnected') notify.info('Folder disconnected', 'Reconnect the folder to scan it.');
+      const status = await runFolderRescan(folderId, false, (count, name) => {
+        importProgress.update({ processed: count, fileName: name });
+      });
+      if (status === 'busy') {
+        importProgress.dismiss();
+        notify.info('Rescan deferred', 'The library changed or another folder scan is running. Try again.');
+      } else if (status === 'disconnected') {
+        importProgress.dismiss();
+        notify.info('Folder disconnected', 'Reconnect the folder to scan it.');
+      } else {
+        const delta = libraryActions.consumeLastFolderScanDelta();
+        void importProgress.finishAndReload({
+          isManual: true,
+          hasChanges: delta.addedCount > 0 || delta.updatedCount > 0 || delta.removedCount > 0 || delta.playlistUpdated,
+          summary: {
+            folderName: folder.name,
+            addedCount: delta.addedCount,
+            updatedCount: delta.updatedCount,
+            removedCount: delta.removedCount,
+            synced: [folder.name],
+          },
+        });
+      }
     } catch (error: any) {
+      importProgress.dismiss();
       notify.error('Rescan Failed', error?.message || 'Folder rescan failed');
     } finally { updateState({ isAiProcessing: false, aiStatusMessage: '' }); }
   },

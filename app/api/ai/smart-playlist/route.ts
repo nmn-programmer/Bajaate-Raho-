@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { executeWithFailover, parseJsonFromAiResponse } from '@/lib/ai/geminiFailover';
 import { ApiKeyConfig } from '@/types/audio';
 import { Type } from '@google/genai';
+import { normalizeEnergyPercent } from '@/lib/audio/energy';
 
 function generateLocalSmartPlaylist(prompt: string, catalog: any[]) {
   const queryLower = prompt.toLowerCase();
@@ -10,6 +11,7 @@ function generateLocalSmartPlaylist(prompt: string, catalog: any[]) {
   const scored = catalog.map((track) => {
     let score = 0;
     const text = `${track.title} ${track.artist} ${track.album || ''} ${track.genre || ''} ${(track.mood || []).join(' ')}`.toLowerCase();
+    const energyPct = normalizeEnergyPercent(track.energy);
 
     for (const kw of keywords) {
       if (text.includes(kw)) score += 15;
@@ -17,12 +19,12 @@ function generateLocalSmartPlaylist(prompt: string, catalog: any[]) {
 
     if (
       queryLower.includes('chill') &&
-      (text.includes('chill') || text.includes('acoustic') || text.includes('ambient') || (track.energy && track.energy < 0.5))
+      (text.includes('chill') || text.includes('acoustic') || text.includes('ambient') || (energyPct !== null && energyPct < 50))
     )
       score += 25;
     if (
       queryLower.includes('upbeat') &&
-      (text.includes('upbeat') || text.includes('dance') || text.includes('electronic') || (track.energy && track.energy > 0.6))
+      (text.includes('upbeat') || text.includes('dance') || text.includes('electronic') || (energyPct !== null && energyPct > 60))
     )
       score += 25;
     if (
@@ -141,7 +143,7 @@ export async function POST(req: NextRequest) {
       genre: t.genre || 'Unknown',
       year: t.year || null,
       bpm: t.bpm || null,
-      energy: t.energy ? Math.round(t.energy * 100) : null,
+      energy: normalizeEnergyPercent(t.energy),
       durationSecs: t.duration || 180,
       mood: t.mood || [],
       hasLyrics: Boolean(t.lrcLyrics && t.lrcLyrics.length > 20),

@@ -24,6 +24,7 @@ import {
   FileText,
   Save,
   X,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface SyncedLyricsPanelProps {
@@ -42,6 +43,9 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [showSyncControls, setShowSyncControls] = useState<boolean>(false);
+  const [isLineSyncMode, setIsLineSyncMode] = useState<boolean>(false);
+  const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
   const [focusVocalMode, setFocusVocalMode] = useState<boolean>(false);
   const [fontSize, setFontSize] = useState<LyricFontSize>('standard');
   const [isAutoScrollPaused, setIsAutoScrollPaused] = useState<boolean>(false);
@@ -53,6 +57,24 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
   const autoResumeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const programmaticScrollUntilRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowMoreMenu(false);
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMoreMenu]);
 
   useEffect(() => {
     try {
@@ -363,84 +385,176 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     },
   }[fontSize];
 
+  const handleCopyAllLyrics = async () => {
+    if (lyrics.length === 0) return;
+    const text = lyrics.map((l) => l.text).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      notify.success('Copied Full Lyrics', `${lyrics.length} lines copied to clipboard`);
+    } catch {
+      notify.info('Lyrics ready', 'Could not access clipboard');
+    }
+    setShowMoreMenu(false);
+  };
+
   return (
     <div className="flex flex-col h-full overflow-hidden relative">
-      {/* Panel Header */}
-      <div className="flex flex-wrap items-center justify-between border-b border-slate-800/80 px-3 sm:px-4 py-2.5 bg-slate-950/96 gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <Mic2 className="h-4 w-4 text-orange-400" />
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
+      {/* Compact Single-Row Panel Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-3 sm:px-4 py-2.5 bg-slate-950/96 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Mic2 className="h-4 w-4 text-[var(--accent-strong)] shrink-0" />
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-200 truncate">
             Synced Lyrics
           </h3>
           {currentOffsetMs !== 0 && (
-            <span className="rounded-lg border border-orange-500/40 bg-orange-500/10 px-1.5 py-0.5 text-2xs font-mono font-bold text-orange-400">
+            <span className="shrink-0 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-surface)] px-1.5 py-0.5 text-2xs font-mono font-bold text-[var(--accent-strong)] tabular-nums">
               {formattedOffsetSign}{currentOffsetSec}s
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5">
-          {/* Typography Size Toggle */}
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            onClick={handleFontSizeCycle}
-            title={`Font size: ${fontSize.toUpperCase()} (Click to toggle)`}
-            leftIcon={<Type className="h-3 w-3 text-orange-400" />}
-          >
-            <span className="hidden sm:inline capitalize">{fontSize}</span>
-          </Button>
-
-          {/* Focus Vocal Toggle */}
-          <Button
-            type="button"
-            size="xs"
-            variant={focusVocalMode ? 'purple' : 'secondary'}
-            onClick={toggleFocusVocalMode}
-            title={focusVocalMode ? 'Disable Focus Vocal mode' : 'Enable Apple Music style Focus Vocal typography'}
-            leftIcon={<Eye className="h-3 w-3" />}
-          >
-            <span className="hidden sm:inline">Focus</span>
-          </Button>
-
-          {lyrics.length > 0 && (
-            <Button
-              type="button"
-              size="xs"
-              variant={showSyncControls ? 'soft' : 'secondary'}
-              onClick={() => setShowSyncControls((prev) => !prev)}
-              title="Toggle Karaoke Sync Nudge Calibration"
-              leftIcon={<SlidersHorizontal className="h-3 w-3" />}
-              rightIcon={showSyncControls ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-            >
-              <span>Nudge</span>
-            </Button>
-          )}
-
+        <div className="flex items-center gap-1.5 shrink-0">
           <Button
             type="button"
             size="xs"
             variant="soft"
             onClick={handleFetchLyrics}
             title="Open Smart Song Assistant (LRCLIB & AI Synced Karaoke)"
-            leftIcon={<Sparkles className="h-3 w-3" />}
+            leftIcon={<Sparkles className="h-3 w-3 shrink-0" />}
+            className="whitespace-nowrap"
           >
-            <span className="hidden sm:inline">Smart Assistant</span>
+            <span>Smart Assistant</span>
           </Button>
+
+          <div ref={moreMenuRef} className="relative">
+            <IconButton
+              type="button"
+              size="xs"
+              variant={showMoreMenu ? 'soft' : 'secondary'}
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              aria-label="Lyrics display and calibration options"
+              aria-expanded={showMoreMenu}
+              aria-haspopup="menu"
+              tooltip="Lyrics Options"
+              icon={<MoreHorizontal className="h-3.5 w-3.5" />}
+            />
+
+            {showMoreMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-9 z-40 w-52 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl space-y-0.5"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    handleFontSizeCycle();
+                  }}
+                  className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <Type className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                    <span>Text Size</span>
+                  </span>
+                  <span className="text-2xs font-mono uppercase text-[var(--accent-strong)] font-bold">
+                    {fontSize}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    toggleFocusVocalMode();
+                    setShowMoreMenu(false);
+                  }}
+                  className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <Eye className="h-3.5 w-3.5 text-purple-400" />
+                    <span>Focus Vocal</span>
+                  </span>
+                  {focusVocalMode && <Check className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
+                </button>
+
+                {lyrics.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowSyncControls((prev) => !prev);
+                        setShowMoreMenu(false);
+                      }}
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-medium">
+                        <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                        <span>Sync Nudge</span>
+                      </span>
+                      {showSyncControls && <Check className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsLineSyncMode((prev) => !prev);
+                        setShowMoreMenu(false);
+                      }}
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-medium">
+                        <Target className="h-3.5 w-3.5 text-rose-400" />
+                        <span>Line Sync Mode</span>
+                      </span>
+                      {isLineSyncMode && <Check className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
+                    </button>
+                  </>
+                )}
+
+                <div className="my-1 border-t border-slate-800/80" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowManualLrcInput((prev) => !prev);
+                    setShowMoreMenu(false);
+                  }}
+                  className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-slate-800 transition-colors text-left font-medium cursor-pointer"
+                >
+                  <FileText className="h-3.5 w-3.5 text-slate-400" />
+                  <span>Paste LRC Text</span>
+                </button>
+
+                {lyrics.length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleCopyAllLyrics}
+                    className="focus-ring flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-slate-800 transition-colors text-left font-medium cursor-pointer"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-slate-400" />
+                    <span>Copy All Lyrics</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* KARAOKE LYRICS SYNC NUDGE TOOLBAR */}
       {showSyncControls && lyrics.length > 0 && (
         <div className="border-b border-slate-800/80 bg-slate-950/90 p-3 space-y-2 shrink-0 animate-in slide-in-from-top-2 duration-150">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-300 flex items-center gap-1.5">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-orange-400" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
               <span>Real-Time Sync Nudge:</span>
             </span>
-            <span className="font-mono text-2xs text-slate-400">
-              Shift: <strong className="text-orange-400 font-bold">{formattedOffsetSign}{currentOffsetSec}s</strong>
+            <span className="font-mono text-2xs text-slate-400 tabular-nums">
+              Shift: <strong className="text-[var(--accent-strong)] font-bold">{formattedOffsetSign}{currentOffsetSec}s</strong>
             </span>
           </div>
 
@@ -485,7 +599,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
               onClick={handleResetNudge}
               disabled={currentOffsetMs === 0}
               title="Reset offset back to 0.0s"
-              leftIcon={<RotateCcw className="h-3 w-3 text-orange-400" />}
+              leftIcon={<RotateCcw className="h-3 w-3 text-[var(--accent-strong)]" />}
             >
               <span>Reset</span>
             </Button>
@@ -531,7 +645,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
         <div className="border-b border-slate-800 bg-slate-950 p-3 space-y-2.5 shrink-0 animate-in slide-in-from-top-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300">
             <span className="flex items-center gap-1.5">
-              <FileText className="h-4 w-4 text-orange-400" />
+              <FileText className="h-4 w-4 text-[var(--accent-strong)]" />
               <span>Paste LRC Timed Lyrics</span>
             </span>
             <IconButton
@@ -548,7 +662,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
             value={pastedLrcText}
             onChange={(e) => setPastedLrcText(e.target.value)}
             placeholder="[00:12.50] First synchronized lyric line&#10;[00:16.80] Second synchronized line..."
-            className="focus-ring w-full h-24 rounded-xl border border-slate-800 bg-slate-900/80 p-2 text-xs font-mono text-slate-200 placeholder-slate-600 outline-none focus:border-orange-500/70"
+            className="focus-ring w-full h-24 rounded-xl border border-slate-800 bg-slate-900/80 p-2 text-xs font-mono text-slate-200 placeholder-slate-600 outline-none focus:border-[var(--accent-border)]"
           />
           <div className="flex justify-end gap-2">
             <Button
@@ -575,7 +689,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
       {/* Lyrics Scrollable Area */}
       <div
         ref={containerRef}
-        className="flex-1 overflow-y-auto px-3 sm:px-5 py-6 space-y-3.5 scrollbar-spotify relative select-text"
+        className="flex-1 overflow-y-auto px-3 sm:px-4 py-5 space-y-2.5 scrollbar-spotify relative select-text"
       >
         {/* Intro Instrumental Interlude check before line 0 */}
         {lyrics.length > 0 && lyrics[0].timeMs >= 2500 && (
@@ -586,13 +700,13 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
             if (!introBreakActive) return null;
 
             return (
-              <div className="flex items-center justify-center py-2 px-4 my-2 rounded-2xl border border-orange-500/30 bg-gradient-to-r from-orange-500/10 via-slate-900/90 to-rose-500/10 shadow-lg mx-auto w-fit animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-center py-2 px-4 my-2 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-surface)] shadow-lg mx-auto w-fit animate-in fade-in zoom-in-95 duration-200">
                 <div className="flex items-center gap-1.5 mr-3">
-                  <span className="h-2 w-2 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.3s]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--accent-strong)] animate-bounce [animation-delay:-0.3s]" />
                   <span className="h-2 w-2 rounded-full bg-rose-400 animate-bounce [animation-delay:-0.15s]" />
                   <span className="h-2 w-2 rounded-full bg-pink-400 animate-bounce" />
                 </div>
-                <span className="font-mono text-xs font-bold text-orange-300">
+                <span className="font-mono text-xs font-bold text-[var(--accent-strong)] tabular-nums">
                   Intro Instrumental • {remainingIntroSec}s
                 </span>
               </div>
@@ -605,7 +719,6 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
             const isActive = idx === effectiveActiveLyricIndex;
             const isPast = idx < effectiveActiveLyricIndex;
 
-            // Interlude check
             const nextLine = lyrics[idx + 1];
             const gapToNext = nextLine ? (nextLine.timeMs - line.timeMs) : 0;
             const hasInterludeBreak = gapToNext >= 7000;
@@ -626,8 +739,8 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
                   className={`group relative cursor-pointer transition-[opacity,transform,background-color,border-color] duration-200 rounded-2xl px-3 sm:px-4 py-2.5 text-left select-none border ${
                     isActive
                       ? focusVocalMode
-                        ? 'bg-gradient-to-r from-orange-500/20 via-rose-500/15 to-amber-500/10 border-orange-400/40 ring-1 ring-orange-400/20 scale-[1.015] shadow-lg shadow-orange-500/15 my-2'
-                        : 'bg-gradient-to-r from-orange-500/15 via-rose-500/10 to-amber-500/5 border-orange-400/35 scale-[1.01] shadow-md shadow-orange-500/10'
+                        ? 'bg-[var(--accent-surface)] border-[var(--accent-border)] ring-1 ring-[var(--accent-border)] scale-[1.015] shadow-lg my-2'
+                        : 'bg-[var(--accent-surface)] border-[var(--accent-border)] scale-[1.01] shadow-md'
                       : isPast
                       ? focusVocalMode
                         ? 'border-transparent opacity-30 hover:opacity-80'
@@ -637,49 +750,50 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
                       : 'border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className={isLineSyncMode ? 'flex items-center justify-between gap-2' : 'w-full'}>
                     <p
-                      className={`tracking-wide transition-colors duration-200 ${
+                      className={`tracking-wide transition-colors duration-200 leading-relaxed ${
                         isActive
-                          ? `${fontSizeClasses.active} text-orange-100 drop-shadow-[0_0_14px_rgba(249,115,22,0.35)]`
+                          ? `${fontSizeClasses.active} text-white`
                           : `${fontSizeClasses.inactive} text-slate-300`
                       }`}
                     >
                       {line.text}
                     </p>
 
-                    <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {/* Copy Line Action */}
-                      <IconButton
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        aria-label="Copy this lyric line"
-                        onClick={(e) => handleCopyLine(e, line.text, idx)}
-                        title="Copy this lyric line"
-                      >
-                        {isCopied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                      </IconButton>
-
-                      {/* Snap/Align Line */}
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="danger"
-                        onClick={(e) => handleAlignLine(e, idx)}
-                        title="Snap & Align this line to current audio position"
-                        leftIcon={<Target className="h-3 w-3 text-rose-400" />}
-                      >
-                        <span className="hidden sm:inline">Sync</span>
-                      </Button>
-
-                      <span className="text-2xs font-mono text-slate-500 hidden sm:inline">
-                        {Math.floor(line.timeMs / 60000)}:
-                        {Math.floor((line.timeMs % 60000) / 1000)
-                          .toString()
-                          .padStart(2, '0')}
-                      </span>
-                    </div>
+                    {isLineSyncMode ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="danger"
+                          onClick={(e) => handleAlignLine(e, idx)}
+                          title="Snap & Align this line to current audio position"
+                          leftIcon={<Target className="h-3 w-3 text-rose-400" />}
+                        >
+                          <span>Sync</span>
+                        </Button>
+                        <span className="text-2xs font-mono text-slate-400 tabular-nums">
+                          {Math.floor(line.timeMs / 60000)}:
+                          {Math.floor((line.timeMs % 60000) / 1000)
+                            .toString()
+                            .padStart(2, '0')}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity">
+                        <IconButton
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label="Copy this lyric line"
+                          onClick={(e) => handleCopyLine(e, line.text, idx)}
+                          title="Copy this lyric line"
+                        >
+                          {isCopied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        </IconButton>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -687,11 +801,11 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
                 {isInterludeBreakActive && (
                   <div className="flex items-center justify-center py-2 px-4 my-2 rounded-2xl border border-rose-500/30 bg-gradient-to-r from-purple-500/15 via-slate-900/90 to-rose-500/15 shadow-xl mx-auto w-fit animate-in fade-in zoom-in-95 duration-200">
                     <div className="flex items-center gap-1.5 mr-3">
-                      <span className="h-2 w-2 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.3s]" />
+                      <span className="h-2 w-2 rounded-full bg-[var(--accent-strong)] animate-bounce [animation-delay:-0.3s]" />
                       <span className="h-2 w-2 rounded-full bg-rose-400 animate-bounce [animation-delay:-0.15s]" />
                       <span className="h-2 w-2 rounded-full bg-pink-400 animate-bounce" />
                     </div>
-                    <span className="font-mono text-xs font-bold text-rose-300">
+                    <span className="font-mono text-xs font-bold text-rose-300 tabular-nums">
                       Instrumental Break • {remainingInterludeSec}s
                     </span>
                   </div>
@@ -711,14 +825,14 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
                 aria-label="Use Smart Assistant to generate synchronized lyrics"
                 leftIcon={<Sparkles className="h-3.5 w-3.5" />}
               >
-                <span>✨ Smart Assistant (Sync Lyrics)</span>
+                <span>Smart Assistant (Sync Lyrics)</span>
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
                 onClick={() => setShowManualLrcInput((prev) => !prev)}
-                leftIcon={<FileText className="h-3.5 w-3.5 text-orange-400" />}
+                leftIcon={<FileText className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
               >
                 <span>Paste LRC</span>
               </Button>

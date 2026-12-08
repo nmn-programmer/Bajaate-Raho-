@@ -1,6 +1,7 @@
 import { AudioEngineSettings, CustomizationSettings } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
+import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
@@ -164,6 +165,26 @@ export const settingsActions = {
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
   },
 
+  async setAudioOutputDevice(deviceId: string) {
+    const normalized = !deviceId || deviceId === 'system-default' ? 'system-default' : deviceId;
+    const [webApplied, nativeApplied] = await Promise.all([
+      audioEngine.setOutputDevice(normalized),
+      nativeAudioBridge.setOutputDevice(normalized),
+    ]);
+    const nextSettings: AudioEngineSettings = {
+      ...globalState.audioSettings,
+      audioOutputDeviceId: normalized,
+    };
+    updateState({ audioSettings: nextSettings });
+    audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncPlaybackBehaviorConfig({
+      closeToTray: nextSettings.closeToTray,
+      pauseOnOutputDisconnect: nextSettings.pauseOnOutputDisconnect,
+      audioOutputDeviceId: normalized,
+    }).catch(() => {});
+    return webApplied || nativeApplied || normalized === 'system-default';
+  },
+
   setVisualizerMode(mode: 'bars' | 'wave' | 'circle' | 'spectrum') {
     const nextSettings: AudioEngineSettings = {
       ...globalState.audioSettings,
@@ -188,9 +209,18 @@ export const settingsActions = {
   },
 
   setCustomization(partial: Partial<CustomizationSettings>) {
+    const syncedPatch: Partial<CustomizationSettings> = { ...partial };
+    if (typeof partial.lowPowerMode === 'boolean') {
+      syncedPatch.powerSaverMode = partial.lowPowerMode;
+      syncedPatch.batterySaverPreset = partial.lowPowerMode;
+    } else if (typeof partial.powerSaverMode === 'boolean') {
+      syncedPatch.lowPowerMode = partial.powerSaverMode;
+      syncedPatch.batterySaverPreset = partial.powerSaverMode;
+    }
+
     const nextCustomization: CustomizationSettings = {
       ...globalState.customization,
-      ...partial,
+      ...syncedPatch,
     };
     updateState({ customization: nextCustomization });
     audioStorage.saveCustomizationSettings(nextCustomization).catch(silentCatch);
@@ -310,7 +340,7 @@ export const settingsActions = {
         isBuffering: false,
         currentTime: 0,
         duration: 0,
-        volume: 0.85,
+        volume: 1.0,
         isMuted: false,
         shuffle: false,
         repeatMode: 'all',
@@ -349,10 +379,12 @@ export const settingsActions = {
         selectedTaggingTrackIds: [],
         libraryViewState: {
           viewMode: 'list',
-          sortBy: 'title',
+          sortBy: 'default',
+          sortDirection: 'asc',
           activeShelf: 'all',
           scrollOffset: 0,
         },
+        playlistViewSorts: {},
         aiMagicViewState: {
           magicMode: 'sharded_playlist',
           vibeQuery: '',

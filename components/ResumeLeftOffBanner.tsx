@@ -115,7 +115,7 @@ export function ResumeLeftOffBanner() {
         transition={{ type: 'spring', stiffness: 400, damping: 30 }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className="fixed bottom-24 sm:bottom-22 right-3 sm:right-6 z-40 max-w-sm sm:max-w-md w-[calc(100vw-1.5rem)] sm:w-auto overflow-hidden rounded-2xl border border-orange-500/40 bg-slate-900/98 p-4 shadow-2xl ring-1 ring-white/10"
+        className="pointer-events-auto relative max-w-sm sm:max-w-md w-full sm:w-96 overflow-hidden rounded-2xl border border-orange-500/40 bg-slate-900 p-4 shadow-2xl"
         aria-live="polite"
         role="status"
         aria-label="Resume Left Off Session"

@@ -19,6 +19,7 @@ import { libraryActions } from './librarySlice';
 import { generatePlaylist } from '@/lib/ai/playlist/engine';
 import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 import { parsePlaylistImport } from '@/lib/playlists/importResolver';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
 
 export const playlistsActions = {
   // Playlist navigation & selection
@@ -38,7 +39,8 @@ export const playlistsActions = {
     const newPl: Playlist = {
       id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: name.trim() || 'New Playlist',
-      description: description || 'Custom Playlist',
+      description: description ?? '',
+      importSourceLabel: options?.importSourceLabel,
       coverArt: options?.coverArt,
       coverArtMode: options?.coverArtMode || (options?.coverArt ? 'custom' : 'collated'),
       trackIds,
@@ -203,6 +205,23 @@ export const playlistsActions = {
     return this.updatePlaylistTracks(playlistId, newTrackIds);
   },
 
+  async commitPlaylistSortOrder(playlistId: string, orderedTrackIds: string[]) {
+    const pl = globalState.playlists.find((p) => p.id === playlistId);
+    if (!pl || pl.isSmart) return;
+    await this.updatePlaylistTracks(playlistId, orderedTrackIds);
+    const nextSorts = {
+      ...globalState.playlistViewSorts,
+      [playlistId]: { sortBy: 'custom' as const, sortDirection: 'asc' as const },
+    };
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('bajaate_playlist_view_sorts_v1', JSON.stringify(nextSorts));
+      } catch {}
+    }
+    updateState({ playlistViewSorts: nextSorts });
+    notify.success('Playlist Order Saved', `Saved custom track order for "${pl.name}".`);
+  },
+
   async removeTrackFromPlaylist(playlistId: string, trackId: string | string[]) {
     const pl = globalState.playlists.find((p) => p.id === playlistId);
     if (!pl) return;
@@ -316,7 +335,8 @@ export const playlistsActions = {
     const newPl: Playlist = {
       id: `pl-folder-${folder.id}-${Date.now()}`,
       name: uniqueName,
-      description: `Synced with local device folder "${folder.name}"`,
+      description: '',
+      importSourceLabel: `Synced with local device folder "${folder.name}"`,
       trackIds: sortedTracks.map((t) => t.id),
       sourceFolderId: folder.id,
       sourceFolderSync: keepInSync,
@@ -486,7 +506,8 @@ export const playlistsActions = {
         if (t.genre) genres.add(t.genre.toLowerCase());
         if (t.mood) t.mood.forEach((m) => moods.add(m.toLowerCase()));
         if (t.bpm) { avgBpm += t.bpm; bpmCount++; }
-        if (t.energy !== undefined) { avgEnergy += t.energy; energyCount++; }
+        const normalizedEnergy = getTrackEnergyPercent(t);
+        if (normalizedEnergy !== null) { avgEnergy += normalizedEnergy; energyCount++; }
       }
       if (bpmCount > 0) avgBpm /= bpmCount;
       if (energyCount > 0) avgEnergy /= energyCount;
@@ -502,10 +523,11 @@ export const playlistsActions = {
             if (diff <= 15) score += 20;
             else if (diff <= 30) score += 10;
           }
-          if (avgEnergy > 0 && t.energy !== undefined) {
-            const diff = Math.abs(t.energy - avgEnergy);
-            if (diff <= 0.2) score += 15;
-            else if (diff <= 0.35) score += 8;
+          const candEnergy = getTrackEnergyPercent(t);
+          if (avgEnergy > 0 && candEnergy !== null) {
+            const diff = Math.abs(candEnergy - avgEnergy);
+            if (diff <= 20) score += 15;
+            else if (diff <= 35) score += 8;
           }
           return { track: t, score };
         })
@@ -660,9 +682,14 @@ export const playlistsActions = {
     }
     const newPl = await playlistsActions.createPlaylist(
       imported.name,
-      imported.description || `Imported from ${fileName} (${matchedTrackIds.length} matched tracks)`,
+      imported.description || '',
       matchedTrackIds,
-      { isSmart: imported.isSmart, smartPrompt: imported.smartPrompt, smartRules: imported.smartRules as Playlist['smartRules'] }
+      {
+        isSmart: imported.isSmart,
+        smartPrompt: imported.smartPrompt,
+        smartRules: imported.smartRules as Playlist['smartRules'],
+        importSourceLabel: `Imported from ${fileName} (${matchedTrackIds.length} matched tracks)`,
+      }
     );
     if (!matchedTrackIds.length) {
       notify.info('Playlist Imported', `${newPl.name}: no library tracks matched the file references.`);

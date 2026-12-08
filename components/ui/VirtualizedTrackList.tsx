@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Track } from '@/types/audio';
 import { TrackRow } from '@/components/ui/track/TrackRow';
+import { usePlayerStore } from '@/lib/store/playerStore';
 import { Music } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -33,19 +34,27 @@ export function VirtualizedTrackList({
   showCheckbox = false,
   showCoverArt = true,
   maxHeight = '500px',
-  itemHeight = 52,
+  itemHeight = 56,
   emptyMessage = 'No tracks found',
   rightAction,
   className,
 }: VirtualizedTrackListProps) {
+  const [{ compactDensity }] = usePlayerStore((s) => ({
+    compactDensity: Boolean(s.customization?.compactDensity),
+  }));
   const parentRef = useRef<HTMLDivElement>(null);
+  const resolvedHeight = compactDensity ? Math.min(itemHeight, 44) : itemHeight;
 
   const virtualizer = useVirtualizer({
     count: tracks.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => itemHeight,
+    estimateSize: () => resolvedHeight,
     overscan: 10,
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [resolvedHeight, virtualizer]);
 
   if (tracks.length === 0) {
     return (

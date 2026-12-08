@@ -11,11 +11,12 @@ import { SeekBar } from './SeekBar';
 import { VolumeSlider } from './VolumeSlider';
 import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { notify } from '@/lib/toast';
-import { Dialog, Spinner, Button, IconButton, SegmentedControl } from '@/components/ui';
+import { Dialog, Spinner, Button, IconButton, SegmentedControl, ArtworkImage } from '@/components/ui';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
 import { EqualizerView } from '@/components/workspace/EqualizerView';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
 import { QueueList } from '@/components/queue';
+import { getResolvedKeymap, matchesShortcut, KEYMAP_UPDATED_EVENT } from '@/lib/shortcuts/keymap';
 import {
   ChevronDown,
   Play,
@@ -62,6 +63,7 @@ import {
   Flame,
   AudioWaveform,
   Menu,
+  Headphones,
 } from 'lucide-react';
 
 export function FullScreenPlayer() {
@@ -128,35 +130,15 @@ function FullScreenPlayerModal() {
   const showQueueDrawer = isQueueDrawerOpen;
   const setShowQueueDrawer = (open: boolean) => actions.toggleQueueDrawer(open);
   const [showEqModal, setShowEqModal] = useState(false);
-  const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [showSpecModal, setShowSpecModal] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
 
-  // Download & Playlist state
+  // Download state
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
-  const [newPlaylistName, setNewPlaylistName] = useState('');
-  const [playlistSearchQuery, setPlaylistSearchQuery] = useState('');
 
   // Gesture Double-Tap Detection
   const lastTapRef = useRef<number>(0);
-
-  // Recent Playlist Helper
-  const [recentPlaylist, setRecentPlaylist] = useState<{ id: string; name: string } | null>(null);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('bajaate_recent_playlist');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (new Date().getTime() - parsed.timestamp < 5 * 60 * 1000) {
-          setRecentPlaylist({ id: parsed.id, name: parsed.name });
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   // Lock Body Scroll when full-screen modal is open
   useEffect(() => {
@@ -167,10 +149,15 @@ function FullScreenPlayerModal() {
     };
   }, []);
 
-  // Keyboard Navigation Shortcuts for Stage
+  // Keyboard Navigation Shortcuts for Stage (yields cleanly to higher-layer modals)
   useEffect(() => {
+    let resolvedMap = getResolvedKeymap();
+    const syncKeymap = () => {
+      resolvedMap = getResolvedKeymap();
+    };
+    window.addEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore only when typing inside text fields, selects, contenteditable, or sub-modal dialogs (NOT ordinary buttons)
       const target = e.target as HTMLElement | null;
       const isTextInput =
         Boolean(target) &&
@@ -178,17 +165,21 @@ function FullScreenPlayerModal() {
           target!.isContentEditable ||
           Boolean(target!.closest?.('[contenteditable="true"], input, textarea, select')));
 
+      const hasExternalDialog = Boolean(
+        document.querySelector(
+          '[role="dialog"]:not([data-fullscreen-player="true"]), [aria-modal="true"]:not([data-fullscreen-player="true"]), dialog[open]'
+        )
+      );
+
+      if (hasExternalDialog) {
+        return;
+      }
+
       const hasSubModal =
         showEqModal ||
-        showPlaylistModal ||
         showUtilityDropdown ||
         showSpecModal ||
-        showMobileMenu ||
-        Boolean(
-          target?.closest?.(
-            '[role="dialog"]:not([data-fullscreen-player="true"]), [aria-modal="true"]:not([data-fullscreen-player="true"]), dialog'
-          )
-        );
+        showMobileMenu;
 
       if (isTextInput) {
         if (e.key === 'Escape') {
@@ -203,7 +194,6 @@ function FullScreenPlayerModal() {
         if (showMobileMenu) setShowMobileMenu(false);
         else if (showQueueDrawer) actions.toggleQueueDrawer(false);
         else if (showEqModal) setShowEqModal(false);
-        else if (showPlaylistModal) setShowPlaylistModal(false);
         else if (showUtilityDropdown) setShowUtilityDropdown(false);
         else if (showSpecModal) setShowSpecModal(false);
         else if (isBackgroundMode) actions.toggleBackgroundMode(false);
@@ -211,48 +201,76 @@ function FullScreenPlayerModal() {
         return;
       }
 
-      if (hasSubModal || e.metaKey || e.ctrlKey || e.altKey) {
+      if (hasSubModal) {
         return;
       }
 
-      if (e.key === 'z' || e.key === 'Z') {
+      if (matchesShortcut(e, resolvedMap.toggle_background)) {
         e.preventDefault();
         e.stopPropagation();
         actions.toggleBackgroundMode();
         return;
       }
 
-      if (e.key === 'f' || e.key === 'F' || e.key === 'n' || e.key === 'N') {
+      if (matchesShortcut(e, resolvedMap.toggle_fullscreen) || matchesShortcut(e, resolvedMap.minimize_player)) {
         e.preventDefault();
         actions.toggleFullPlayer(false);
-      } else if (e.key === '[') {
+      } else if (matchesShortcut(e, resolvedMap.toggle_left_sidebar)) {
         e.preventDefault();
         actions.toggleLeftSidebar();
-      } else if (e.key === ']') {
+      } else if (matchesShortcut(e, resolvedMap.toggle_right_panel)) {
         e.preventDefault();
         actions.toggleRightPanel();
-      } else if (e.key === ' ' || e.code === 'Space') {
+      } else if (matchesShortcut(e, resolvedMap.play_pause)) {
         e.preventDefault();
         e.stopPropagation();
         actions.togglePlayPause();
-      } else if (e.key === 'ArrowRight') {
+      } else if (matchesShortcut(e, resolvedMap.next_track)) {
         e.preventDefault();
         actions.nextTrack();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (matchesShortcut(e, resolvedMap.prev_track)) {
         e.preventDefault();
         actions.prevTrack();
-      } else if (e.key === 'k' || e.key === 'K' || e.key === 'l' || e.key === 'L') {
+      } else if (matchesShortcut(e, resolvedMap.seek_forward)) {
+        e.preventDefault();
+        const st = usePlayerStore.getState();
+        actions.seekTo(Math.min(st.duration || 0, (st.currentTime || 0) + 5));
+      } else if (matchesShortcut(e, resolvedMap.seek_backward)) {
+        e.preventDefault();
+        const st = usePlayerStore.getState();
+        actions.seekTo(Math.max(0, (st.currentTime || 0) - 5));
+      } else if (matchesShortcut(e, resolvedMap.volume_up)) {
+        e.preventDefault();
+        const st = usePlayerStore.getState();
+        actions.setVolume(Math.min(1, (st.volume ?? 1) + 0.05));
+      } else if (matchesShortcut(e, resolvedMap.volume_down)) {
+        e.preventDefault();
+        const st = usePlayerStore.getState();
+        actions.setVolume(Math.max(0, (st.volume ?? 1) - 0.05));
+      } else if (matchesShortcut(e, resolvedMap.toggle_mute)) {
+        e.preventDefault();
+        actions.toggleMute();
+      } else if (matchesShortcut(e, resolvedMap.toggle_karaoke) || matchesShortcut(e, resolvedMap.toggle_lyrics)) {
         e.preventDefault();
         e.stopPropagation();
         setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
-      } else if (e.key === 'q' || e.key === 'Q') {
+      } else if (matchesShortcut(e, resolvedMap.toggle_queue)) {
         e.preventDefault();
         actions.toggleQueueDrawer(!showQueueDrawer);
+      } else if (matchesShortcut(e, resolvedMap.ai_enrich) && track) {
+        e.preventDefault();
+        actions.openSongAssistant(track);
+      } else if (matchesShortcut(e, resolvedMap.download_offline) && track) {
+        e.preventDefault();
+        downloadTrackWithCoverArt(track).catch(() => {});
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [showQueueDrawer, showEqModal, showPlaylistModal, showUtilityDropdown, showSpecModal, showMobileMenu, isBackgroundMode, actions]);
+    return () => {
+      window.removeEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [showQueueDrawer, showEqModal, showUtilityDropdown, showSpecModal, showMobileMenu, isBackgroundMode, actions, track]);
 
   // Audio Format & Quality Calculation
   const audioFormatInfo = useMemo(() => {
@@ -281,43 +299,6 @@ function FullScreenPlayerModal() {
       setIsDownloading(false);
     }
   };
-
-  // Playlist Add Handler
-  const handleAddToPlaylist = useCallback((playlistId: string) => {
-    if (!track) return;
-    actions.addTrackToPlaylist(playlistId, track.id);
-    const pl = playlists.find((p) => p.id === playlistId);
-    if (pl) {
-      try {
-        localStorage.setItem(
-          'bajaate_recent_playlist',
-          JSON.stringify({ id: pl.id, name: pl.name, timestamp: Date.now() })
-        );
-        setRecentPlaylist({ id: pl.id, name: pl.name });
-      } catch (e) {
-        // ignore
-      }
-    }
-  }, [track, actions, playlists]);
-
-  const handleCreateAndAddPlaylist = useCallback(() => {
-    if (!newPlaylistName.trim() || !track) return;
-    const newId = `pl_${Date.now()}`;
-    actions.createPlaylist(newPlaylistName.trim(), `Created from stage • ${track.title}`);
-    setTimeout(() => {
-      actions.addTrackToPlaylist(newId, track.id);
-      try {
-        localStorage.setItem(
-          'bajaate_recent_playlist',
-          JSON.stringify({ id: newId, name: newPlaylistName.trim(), timestamp: Date.now() })
-        );
-        setRecentPlaylist({ id: newId, name: newPlaylistName.trim() });
-      } catch (e) {
-        // ignore
-      }
-      setNewPlaylistName('');
-    }, 100);
-  }, [newPlaylistName, track, actions]);
 
   // Double-tap Gesture on Artwork to toggle lyrics/art
   const handleArtworkTap = () => {
@@ -484,6 +465,15 @@ function FullScreenPlayerModal() {
               type="button"
               size="xs"
               variant="ghost"
+              onClick={() => actions.openOutputDeviceModal()}
+              leftIcon={<Headphones className="h-3.5 w-3.5" />}
+            >
+              <span>Output</span>
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
               onClick={() => actions.toggleMute()}
               leftIcon={isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             >
@@ -586,7 +576,7 @@ function FullScreenPlayerModal() {
         </div>
 
         {/* Desktop Utility Header Controls (Hidden on Mobile) */}
-        <div className="hidden md:flex relative items-center gap-2">
+        <div className="hidden md:flex relative items-center gap-1.5 lg:gap-2">
           {/* Run in Background (OLED Minimal & Extreme Battery Saver) */}
           <Button
             type="button"
@@ -597,7 +587,7 @@ function FullScreenPlayerModal() {
             title="Run in Background (OLED Minimal & Extreme Battery Saver)"
             leftIcon={<Moon className="h-3.5 w-3.5" />}
           >
-            <span>Background</span>
+            <span className="hidden lg:inline">Background</span>
           </Button>
 
           {/* Smart Song Assistant */}
@@ -610,7 +600,7 @@ function FullScreenPlayerModal() {
             title="Open Smart Song Assistant (Diff & Karaoke Preview)"
             leftIcon={<Sparkles className="h-3.5 w-3.5" />}
           >
-            <span>Smart Assistant</span>
+            <span className="hidden lg:inline">Smart Assistant</span>
           </Button>
 
           {/* Queue Drawer Button */}
@@ -623,8 +613,8 @@ function FullScreenPlayerModal() {
             title="Toggle Queue Drawer (Q)"
             leftIcon={<ListMusic className="h-4 w-4" />}
           >
-            <span>Queue</span>
-            <span className="rounded-full bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-orange-400">
+            <span className="hidden xl:inline">Queue</span>
+            <span className="rounded-full bg-slate-800 px-1.5 py-0.2 text-2xs font-mono text-[var(--accent-strong)]">
               {queue.length}
             </span>
           </Button>
@@ -668,57 +658,21 @@ function FullScreenPlayerModal() {
                     </IconButton>
                   </div>
 
-                  {/* Audio Spec Inspector */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowSpecModal(true);
-                      setShowUtilityDropdown(false);
-                    }}
-                    className={`focus-ring hit-44 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold transition-all ${audioFormatInfo.color} hover:opacity-90`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Info className="h-3.5 w-3.5" />
-                      <span>Audio Specs ({audioFormatInfo.label})</span>
-                    </div>
-                    <span className="text-2xs font-mono">Inspect</span>
-                  </button>
-
-                  {/* Run in Background Action */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      actions.toggleBackgroundMode(true);
-                      setShowUtilityDropdown(false);
-                    }}
-                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-emerald-300 hover:bg-emerald-500/20 transition-all font-semibold"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Moon className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>Run in Background</span>
-                    </div>
-                    <span className="text-2xs uppercase font-mono text-emerald-400 font-bold">
-                      OLED Saver
-                    </span>
-                  </button>
-
                   {/* Sleep Timer Options */}
                   <div className="space-y-1">
                     <span className="text-2xs font-semibold text-slate-400 flex items-center gap-1">
-                      <Clock className="h-3 w-3 text-orange-400" /> Sleep Timer
+                      <Clock className="h-3 w-3 text-[var(--accent-strong)]" /> Sleep Timer
                     </span>
                     <SegmentedControl
                       size="xs"
                       fullWidth
                       aria-label="Sleep Timer"
-                      value={String(audioSettings.sleepTimerDuration ?? 'off')}
-                      onChange={(val) => {
-                        const mins = val === 'off' ? null : Number(val);
-                        actions.setAudioSettings({
-                          sleepTimerDuration: mins,
-                          sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
-                        });
-                      }}
+                      value={
+                        audioSettings.sleepTimerDuration && audioSettings.sleepTimerDuration > 0
+                          ? String(Math.round(audioSettings.sleepTimerDuration / 60))
+                          : 'off'
+                      }
+                      onChange={(val) => actions.setSleepTimer(val === 'off' ? null : Number(val) * 60)}
                       options={[
                         { value: 'off', label: 'Off' },
                         { value: '15', label: '15m' },
@@ -753,13 +707,13 @@ function FullScreenPlayerModal() {
                       actions.openSongAssistant(track);
                       setShowUtilityDropdown(false);
                     }}
-                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-orange-500/10 border border-orange-500/30 px-3 py-2 text-orange-300 hover:bg-orange-500/20 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-[var(--accent-surface)] border border-[var(--accent-border)] px-3 py-2 text-[var(--accent-strong)] transition-colors font-semibold cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <Sparkles className="h-3.5 w-3.5 text-orange-400" />
+                      <Sparkles className="h-3.5 w-3.5" />
                       <span>Smart Identifier...</span>
                     </div>
-                    <span className="text-2xs uppercase font-mono text-orange-400 font-bold">
+                    <span className="text-2xs uppercase font-mono font-bold">
                       Diff & Preview
                     </span>
                   </button>
@@ -771,10 +725,10 @@ function FullScreenPlayerModal() {
                       actions.openAddToPlaylistModal(track);
                       setShowUtilityDropdown(false);
                     }}
-                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-colors font-semibold cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <FolderPlus className="h-3.5 w-3.5 text-orange-400" />
+                      <FolderPlus className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
                       <span>Add to Playlist...</span>
                     </div>
                     <span className="text-2xs uppercase font-mono text-slate-400">
@@ -789,13 +743,13 @@ function FullScreenPlayerModal() {
                       setShowEqModal(true);
                       setShowUtilityDropdown(false);
                     }}
-                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-colors font-semibold cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <Sliders className="h-3.5 w-3.5 text-orange-400" />
+                      <Sliders className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
                       <span>10-Band Equalizer</span>
                     </div>
-                    <span className="text-2xs uppercase font-mono text-orange-400 font-bold">
+                    <span className="text-2xs uppercase font-mono text-[var(--accent-strong)] font-bold">
                       {audioSettings.equalizerPreset}
                     </span>
                   </button>
@@ -808,14 +762,14 @@ function FullScreenPlayerModal() {
                       setShowUtilityDropdown(false);
                     }}
                     disabled={isDownloading}
-                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-colors font-semibold cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <Download className="h-3.5 w-3.5 text-cyan-400" />
+                      <Download className="h-3.5 w-3.5 text-emerald-400" />
                       <span>Export ID3 Tagged Audio</span>
                     </div>
                     {isDownloading ? (
-                      <Spinner size="xs" className="text-cyan-400" />
+                      <Spinner size="xs" className="text-emerald-400" />
                     ) : (
                       <span className="text-2xs uppercase font-mono text-slate-400">MP3</span>
                     )}
@@ -828,7 +782,7 @@ function FullScreenPlayerModal() {
                       setShowSpecModal(true);
                       setShowUtilityDropdown(false);
                     }}
-                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-all font-semibold"
+                    className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-colors font-semibold cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
                       <Info className="h-3.5 w-3.5 text-emerald-400" />
@@ -951,14 +905,12 @@ function FullScreenPlayerModal() {
                 size="sm"
                 fullWidth
                 aria-label="Sleep Timer"
-                value={String(audioSettings.sleepTimerDuration ?? 'off')}
-                onChange={(val) => {
-                  const mins = val === 'off' ? null : Number(val);
-                  actions.setAudioSettings({
-                    sleepTimerDuration: mins,
-                    sleepTimerEndAt: mins ? Date.now() + mins * 60 * 1000 : null,
-                  });
-                }}
+                value={
+                  audioSettings.sleepTimerDuration && audioSettings.sleepTimerDuration > 0
+                    ? String(Math.round(audioSettings.sleepTimerDuration / 60))
+                    : 'off'
+                }
+                onChange={(val) => actions.setSleepTimer(val === 'off' ? null : Number(val) * 60)}
                 options={[
                   { value: 'off', label: 'Off' },
                   { value: '15', label: '15m' },
@@ -1070,10 +1022,14 @@ function FullScreenPlayerModal() {
                 />
 
                 {/* Album Cover Art */}
-                {track.coverArt ? (
-                  <img
+                {track.coverArt || track.coverKey ? (
+                  <ArtworkImage
                     src={track.coverArt}
+                    coverKey={track.coverKey}
                     alt={track.title}
+                    fill
+                    sizes="(max-width: 768px) 288px, 320px"
+                    priority
                     className={`relative z-10 w-full h-full object-cover shadow-lg ${
                       physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
                     }`}
@@ -1082,7 +1038,7 @@ function FullScreenPlayerModal() {
                   <div className={`relative z-10 flex flex-col items-center justify-center w-full h-full bg-slate-900 text-slate-500 ${
                     physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
                   }`}>
-                    <Music2 className="h-20 w-20 text-orange-400/60 mb-2 animate-pulse" />
+                    <Music2 className="h-20 w-20 text-[var(--accent-strong)]/60 mb-2 animate-pulse" />
                     <span className="text-xs font-bold uppercase tracking-wider">No Cover Art</span>
                   </div>
                 )}
@@ -1333,7 +1289,7 @@ function FullScreenPlayerModal() {
 
         {/* Tactile Master Deck Playback Controls */}
         <div className="flex items-center justify-between w-full max-w-4xl mx-auto pt-1">
-          {/* Left Actions: Volume Toggle */}
+          {/* Left Actions: Volume Toggle & Output Routing */}
           <div className="flex items-center gap-2 relative">
             <IconButton
               type="button"
@@ -1349,6 +1305,18 @@ function FullScreenPlayerModal() {
               ) : (
                 <Volume2 className="h-4 w-4 text-orange-400" />
               )}
+            </IconButton>
+
+            <IconButton
+              type="button"
+              size="md"
+              variant="secondary"
+              aria-label="Audio Output Device"
+              onClick={() => actions.openOutputDeviceModal()}
+              className="rounded-full"
+              title="Audio Output & Bluetooth Devices"
+            >
+              <Headphones className="h-4 w-4 text-slate-300" />
             </IconButton>
 
             {/* Popout Volume Slider */}

@@ -17,6 +17,7 @@ export interface CoverMosaicProps {
 interface MosaicItem {
   key: string;
   coverArt: string;
+  coverKey?: string;
   alt: string;
 }
 
@@ -47,13 +48,14 @@ export function CoverMosaic({
 
     for (let i = 0; i < trackIdsLen; i++) {
       const tr = trackMap.get(trackIds[i]);
-      if (tr && tr.coverArt) {
+      if (tr && (tr.coverArt || tr.coverKey)) {
         const entityKey = `${(tr.album || '').trim().toLowerCase()}::${(tr.artist || '').trim().toLowerCase()}`;
         if (!seenEntities.has(entityKey)) {
           seenEntities.add(entityKey);
           items.push({
             key: `${tr.id}-${i}`,
             coverArt: tr.coverArt,
+            coverKey: tr.coverKey,
             alt: `${tr.title} - ${tr.artist}`,
           });
           if (items.length >= 4) break;
@@ -72,7 +74,8 @@ export function CoverMosaic({
           src={playlist.coverArt}
           alt={playlist.name}
           fill
-          fallbackIcon={fallbackIcon || <ListMusic className="h-6 w-6 text-orange-400" />}
+          sizes="160px"
+          fallbackIcon={fallbackIcon || <ListMusic className="h-6 w-6 text-[var(--accent-strong)]" />}
           containerClassName="h-full w-full"
         />
       </div>
@@ -87,8 +90,10 @@ export function CoverMosaic({
       <div className={cn('relative aspect-square w-full overflow-hidden select-none', className)}>
         <ArtworkImage
           src={mosaicCovers[0].coverArt}
+          coverKey={mosaicCovers[0].coverKey}
           alt={mosaicCovers[0].alt}
           fill
+          sizes="160px"
           containerClassName="h-full w-full"
         />
       </div>
@@ -100,10 +105,10 @@ export function CoverMosaic({
     return (
       <div className={cn('relative aspect-square w-full overflow-hidden select-none grid grid-cols-2 gap-0', className)}>
         <div className="relative min-h-0 min-w-0 h-full w-full overflow-hidden">
-          <ArtworkImage src={mosaicCovers[0].coverArt} alt={mosaicCovers[0].alt} fill />
+          <ArtworkImage src={mosaicCovers[0].coverArt} coverKey={mosaicCovers[0].coverKey} alt={mosaicCovers[0].alt} fill sizes="120px" />
         </div>
         <div className="relative min-h-0 min-w-0 h-full w-full overflow-hidden border-l border-slate-950/40">
-          <ArtworkImage src={mosaicCovers[1].coverArt} alt={mosaicCovers[1].alt} fill />
+          <ArtworkImage src={mosaicCovers[1].coverArt} coverKey={mosaicCovers[1].coverKey} alt={mosaicCovers[1].alt} fill sizes="120px" />
         </div>
       </div>
     );
@@ -114,14 +119,14 @@ export function CoverMosaic({
     return (
       <div className={cn('relative aspect-square w-full overflow-hidden select-none grid grid-cols-2 gap-0', className)}>
         <div className="relative min-h-0 min-w-0 h-full w-full overflow-hidden">
-          <ArtworkImage src={mosaicCovers[0].coverArt} alt={mosaicCovers[0].alt} fill />
+          <ArtworkImage src={mosaicCovers[0].coverArt} coverKey={mosaicCovers[0].coverKey} alt={mosaicCovers[0].alt} fill sizes="120px" />
         </div>
         <div className="grid grid-rows-2 h-full w-full overflow-hidden border-l border-slate-950/40">
           <div className="relative min-h-0 min-w-0 h-full w-full overflow-hidden">
-            <ArtworkImage src={mosaicCovers[1].coverArt} alt={mosaicCovers[1].alt} fill />
+            <ArtworkImage src={mosaicCovers[1].coverArt} coverKey={mosaicCovers[1].coverKey} alt={mosaicCovers[1].alt} fill sizes="80px" />
           </div>
           <div className="relative min-h-0 min-w-0 h-full w-full overflow-hidden border-t border-slate-950/40">
-            <ArtworkImage src={mosaicCovers[2].coverArt} alt={mosaicCovers[2].alt} fill />
+            <ArtworkImage src={mosaicCovers[2].coverArt} coverKey={mosaicCovers[2].coverKey} alt={mosaicCovers[2].alt} fill sizes="80px" />
           </div>
         </div>
       </div>
@@ -142,7 +147,7 @@ export function CoverMosaic({
               idx === 3 ? 'border-l border-t border-slate-950/40' : ''
             )}
           >
-            <ArtworkImage src={item.coverArt} alt={item.alt} fill />
+            <ArtworkImage src={item.coverArt} coverKey={item.coverKey} alt={item.alt} fill sizes="80px" />
           </div>
         ))}
       </div>
@@ -156,7 +161,7 @@ export function CoverMosaic({
         src={null}
         alt={playlist.name}
         fill
-        fallbackIcon={fallbackIcon || <ListMusic className="h-6 w-6 text-orange-400/90" />}
+        fallbackIcon={fallbackIcon || <ListMusic className="h-6 w-6 text-[var(--accent-strong)]" />}
       />
     </div>
   );

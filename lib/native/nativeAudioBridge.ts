@@ -1,9 +1,9 @@
 /**
  * Decoupled Native Rust Audio Core Bridge
- * 
+ *
  * Communicates with the native Rust Rodio / Symphonia / WASAPI audio engine
  * in the Tauri desktop app, delivering native Windows Media Player resource efficiency
- * (~1.2% RAM, <0.1% CPU).
+ * (~1.2% RAM, <0.1% CPU) plus OS audio device routing and tray lifecycle config.
  */
 
 import { isTauri } from '@/lib/native/desktopBridge';
@@ -13,23 +13,45 @@ export interface NativeAudioStatus {
   isPlaying: boolean;
   isPaused: boolean;
   positionSecs: number;
-  durationSecs?: number;
+  durationSecs?: number | null;
   isEnded?: boolean;
   currentFile: string | null;
   volume: number;
+  decodeStalledPrematurely?: boolean;
+  lastDecodeError?: string | null;
+  activeDeviceName?: string | null;
+  sampleRate?: number | null;
+}
+
+export interface AudioOutputDeviceInfo {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+  sampleRate?: number | null;
+}
+
+export interface NativeAudioEndedPayload {
+  filePath?: string | null;
+  positionSecs: number;
+  durationSecs?: number | null;
+  decodeStalledPrematurely: boolean;
+  lastDecodeError?: string | null;
+  wasPremature: boolean;
+}
+
+export interface NativeDeviceChangedPayload {
+  deviceId: string;
+  deviceName?: string | null;
+  sampleRate?: number | null;
+  reconnected?: boolean;
 }
 
 export const nativeAudioBridge = {
-  /**
-   * Check if native Rust audio playback is supported in the current environment
-   */
   isAvailable(): boolean {
     return isTauri();
   },
 
-  /**
-   * Play an audio file natively via Rust and OS WASAPI
-   */
   async play(filePath: string, startSecs: number = 0, volume: number = 1.0): Promise<boolean> {
     if (!isTauri()) return false;
     try {
@@ -52,9 +74,6 @@ export const nativeAudioBridge = {
     }
   },
 
-  /**
-   * Pause native playback
-   */
   async pause(): Promise<boolean> {
     if (!isTauri()) return false;
     try {
@@ -67,9 +86,6 @@ export const nativeAudioBridge = {
     }
   },
 
-  /**
-   * Resume native playback
-   */
   async resume(): Promise<boolean> {
     if (!isTauri()) return false;
     try {
@@ -82,9 +98,6 @@ export const nativeAudioBridge = {
     }
   },
 
-  /**
-   * Seek native playback position in seconds
-   */
   async seek(positionSecs: number): Promise<boolean> {
     if (!isTauri()) return false;
     try {
@@ -97,9 +110,6 @@ export const nativeAudioBridge = {
     }
   },
 
-  /**
-   * Set native output volume (0.0 to 1.0)
-   */
   async setVolume(volume: number): Promise<boolean> {
     if (!isTauri()) return false;
     try {
@@ -112,9 +122,6 @@ export const nativeAudioBridge = {
     }
   },
 
-  /**
-   * Stop native playback and release output sink
-   */
   async stop(): Promise<boolean> {
     if (!isTauri()) return false;
     try {
@@ -127,36 +134,65 @@ export const nativeAudioBridge = {
     }
   },
 
-  /**
-   * Query real-time status from the Rust audio thread
-   */
   async getStatus(): Promise<NativeAudioStatus | null> {
     if (!isTauri()) return null;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const status: any = await invoke('native_audio_get_status');
-      return status as NativeAudioStatus;
-    } catch (err) {
+      const status = await invoke<NativeAudioStatus>('native_audio_get_status');
+      return status;
+    } catch {
       return null;
     }
   },
 
-  /**
-   * Instruct Windows to immediately trim unreferenced working set RAM
-   */
+  async listOutputDevices(): Promise<AudioOutputDeviceInfo[]> {
+    if (!isTauri()) return [];
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const devices = await invoke<AudioOutputDeviceInfo[]>('list_audio_output_devices');
+      return Array.isArray(devices) ? devices : [];
+    } catch (err) {
+      console.warn('[NativeAudio] listOutputDevices error:', err);
+      return [];
+    }
+  },
+
+  async setOutputDevice(deviceId: string): Promise<boolean> {
+    if (!isTauri()) return false;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('set_audio_output_device', { deviceId: deviceId || 'system-default' });
+      return true;
+    } catch (err) {
+      console.warn('[NativeAudio] setOutputDevice error:', err);
+      return false;
+    }
+  },
+
+  async syncPlaybackBehaviorConfig(config: {
+    closeToTray?: boolean;
+    pauseOnOutputDisconnect?: boolean;
+    audioOutputDeviceId?: string;
+  }): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('set_playback_behavior_config', { config });
+    } catch (err) {
+      console.warn('[NativeAudio] syncPlaybackBehaviorConfig error:', err);
+    }
+  },
+
   async trimMemory(): Promise<void> {
     if (!isTauri()) return;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('trim_memory');
     } catch {
-      // Non-fatal Windows API call
+      // Non-fatal working set trim
     }
   },
 
-  /**
-   * Resolve potentially cross-platform paths (e.g. Windows drive letters on dual-boot Linux)
-   */
   async resolveAudioPath(filePath: string): Promise<string> {
     if (!isTauri()) return filePath;
     try {

@@ -38,6 +38,7 @@ export function importFolderPlaylists(files: ScannedPlaylist[], tracks: Track[],
     }
     const now = new Date().toISOString();
     const name = file.relativePath.split(/[\\/]/).pop()?.replace(/\.[^/.]+$/, '') || 'Imported Playlist';
+    const provenanceLabel = `Imported from ${file.relativePath} (${trackIds.length} tracks matched)`;
     if (previous) {
       const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
       // Old clients did not store a baseline. Adopt one only when membership
@@ -46,9 +47,27 @@ export function importFolderPlaylists(files: ScannedPlaylist[], tracks: Track[],
       if (baseline && !same(previous.trackIds, baseline)) continue;
       if (!baseline && previous.trackIds.length && !same(previous.trackIds, trackIds)) continue;
       if (baseline && same(previous.trackIds, trackIds) && previous.importFolderId === folderId) continue;
-      result.push({ ...previous, trackIds, importFolderId: folderId, lastImportedTrackIds: [...trackIds], updatedAt: now });
+      result.push({
+        ...previous,
+        trackIds,
+        importFolderId: folderId,
+        importSourceLabel: provenanceLabel,
+        lastImportedTrackIds: [...trackIds],
+        updatedAt: now,
+      });
     } else {
-      result.push({ id: `imported-${crypto.randomUUID()}`, name, description: `Imported from ${file.relativePath} (${trackIds.length} tracks matched)`, trackIds, lastImportedTrackIds: [...trackIds], importFolderId: folderId, importSourcePath: source, createdAt: now, updatedAt: now });
+      result.push({
+        id: `imported-${crypto.randomUUID()}`,
+        name,
+        description: '',
+        importSourceLabel: provenanceLabel,
+        trackIds,
+        lastImportedTrackIds: [...trackIds],
+        importFolderId: folderId,
+        importSourcePath: source,
+        createdAt: now,
+        updatedAt: now,
+      });
     }
   }
   return result;

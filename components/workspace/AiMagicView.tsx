@@ -3,31 +3,30 @@
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { PageShell, PageHeader, Button, IconButton, SegmentedControl, Select, Input, Dialog } from '@/components/ui';
+import { ArtworkImage } from '@/components/ui/ArtworkImage';
 import { notify } from '@/lib/toast';
 import { ParallelShardedPlaylistGenerator } from '@/components/ai/ParallelShardedPlaylistGenerator';
 import { AiTaskSidebarWidget } from '@/components/ai/AiTaskSidebarWidget';
 import { SmartPlaylistRule } from '@/types/audio';
 import { runSemanticSearchTask } from '@/lib/ai/tasks/semanticSearch';
+import { getTrackEnergyPercent } from '@/lib/audio/energy';
 import {
   Sparkles,
   Search,
   ListPlus,
   BookmarkPlus,
   Plus,
-  CheckCircle2,
   X,
   Music2,
   Zap,
   Layers,
   Filter,
-  Activity,
 } from 'lucide-react';
 
 export function AiMagicView() {
-  const [{ tracks, playlists, apiKeyConfig, aiMagicViewState }, actions] = usePlayerStore((s) => ({
+  const [{ tracks, playlists, aiMagicViewState }, actions] = usePlayerStore((s) => ({
     tracks: s.tracks,
     playlists: s.playlists,
-    apiKeyConfig: s.apiKeyConfig,
     aiMagicViewState: s.aiMagicViewState,
   }));
 
@@ -91,7 +90,7 @@ export function AiMagicView() {
         else if (rule.field === 'album') val = t.album || '';
         else if (rule.field === 'year') val = t.year || 0;
         else if (rule.field === 'bpm') val = t.bpm || 0;
-        else if (rule.field === 'energy') val = t.energy ? Math.round(t.energy * 100) : 0;
+        else if (rule.field === 'energy') val = getTrackEnergyPercent(t) ?? 0;
         else if (rule.field === 'isFavorite') val = Boolean(t.isFavorite);
         else if (rule.field === 'hasLyrics') val = Boolean(t.lrcLyrics && t.lrcLyrics.length > 20);
 
@@ -210,7 +209,7 @@ export function AiMagicView() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <PageHeader
           className="lg:col-span-2 flex flex-col justify-between"
-          icon={<Sparkles className="h-5 w-5 text-orange-400" />}
+          icon={<Sparkles className="h-5 w-5 text-[var(--accent-strong)]" />}
           title="Acoustic Intelligence & AI Magic"
           subtitle="Parallel AI playlist generation, acoustic feature extraction, dynamic rules & vibe discovery."
           tabs={
@@ -219,9 +218,9 @@ export function AiMagicView() {
               value={magicMode}
               onChange={(val) => setMagicMode(val)}
               options={[
-                { value: 'sharded_playlist', label: 'Parallel Auto-Playlist', icon: <Layers className="w-3.5 h-3.5 text-orange-400" /> },
-                { value: 'dynamic_rules', label: 'Dynamic Smart Rules', icon: <Filter className="w-3.5 h-3.5 text-orange-400" /> },
-                { value: 'vibe_search', label: 'Semantic Vibe Search', icon: <Search className="w-3.5 h-3.5 text-orange-400" /> },
+                { value: 'sharded_playlist', label: 'Parallel Auto-Playlist', icon: <Layers className="w-3.5 h-3.5 text-[var(--accent-strong)]" /> },
+                { value: 'dynamic_rules', label: 'Dynamic Smart Rules', icon: <Filter className="w-3.5 h-3.5 text-[var(--accent-strong)]" /> },
+                { value: 'vibe_search', label: 'Semantic Vibe Search', icon: <Search className="w-3.5 h-3.5 text-[var(--accent-strong)]" /> },
               ]}
             />
           }
@@ -235,7 +234,7 @@ export function AiMagicView() {
 
       {magicMode === 'sharded_playlist' && (
         <ParallelShardedPlaylistGenerator
-          onPlaylistCreated={(playlistId) => {
+          onPlaylistCreated={() => {
             actions.setActiveTab('playlists');
           }}
         />
@@ -245,7 +244,7 @@ export function AiMagicView() {
         <div className="rounded-3xl border border-slate-800/80 bg-slate-900/50 p-5 space-y-5 shadow-xl animate-fadeIn">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
+              <div className="flex items-center gap-2 text-[var(--accent-strong)] font-bold text-sm">
                 <Filter className="h-5 w-5" />
                 <span>Dynamic Rule-Based Smart Playlist Engine</span>
               </div>
@@ -332,7 +331,7 @@ export function AiMagicView() {
                 variant="secondary"
                 size="sm"
                 onClick={addRule}
-                leftIcon={<Plus className="h-4 w-4 text-orange-400" />}
+                leftIcon={<Plus className="h-4 w-4 text-[var(--accent-strong)]" />}
               >
                 <span>Add Rule Condition</span>
               </Button>
@@ -354,7 +353,7 @@ export function AiMagicView() {
         /* Semantic Vibe Search Section */
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
           <div className="flex items-center gap-2">
-            <Search className="h-5 w-5 text-orange-400" />
+            <Search className="h-5 w-5 text-[var(--accent-strong)]" />
             <h3 className="text-base font-bold text-white">Semantic Vibe & Mood Search</h3>
           </div>
 
@@ -397,7 +396,7 @@ export function AiMagicView() {
                   setVibeQuery(p.prompt);
                   handleSemanticVibeSearch(p.prompt);
                 }}
-                className="focus-ring hit-44 rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-[11px] text-slate-300 hover:border-orange-500/40 hover:text-white transition-colors cursor-pointer"
+                className="focus-ring hit-44 rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-[11px] text-slate-300 hover:border-[var(--accent-border)] hover:text-white transition-colors cursor-pointer"
               >
                 {p.label}
               </button>
@@ -422,7 +421,7 @@ export function AiMagicView() {
                     size="sm"
                     variant="secondary"
                     onClick={handleQueueAllVibes}
-                    leftIcon={<ListPlus className="h-3.5 w-3.5 text-orange-400" />}
+                    leftIcon={<ListPlus className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
                   >
                     <span>Queue All</span>
                   </Button>
@@ -430,7 +429,7 @@ export function AiMagicView() {
                     size="sm"
                     variant="soft"
                     onClick={() => setIsPlaylistModalOpen(true)}
-                    leftIcon={<BookmarkPlus className="h-3.5 w-3.5 text-orange-400" />}
+                    leftIcon={<BookmarkPlus className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
                   >
                     <span>Save to Playlist</span>
                   </Button>
@@ -446,28 +445,30 @@ export function AiMagicView() {
                     <div
                       key={res.trackId}
                       onClick={() => actions.playTrack(track)}
-                      className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-orange-500/40 hover:bg-slate-900 transition-all group"
+                      className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-[var(--accent-border)] hover:bg-slate-900 transition-[background-color,border-color] group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <img
+                        <ArtworkImage
                           src={track.coverArt}
+                          coverKey={track.coverKey}
                           alt={track.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                          width={40}
+                          height={40}
+                          containerClassName="h-10 w-10 shrink-0 rounded-lg"
+                          className="rounded-lg"
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-white group-hover:text-orange-400">
+                          <p className="truncate text-xs font-bold text-white group-hover:text-[var(--accent-strong)]">
                             {track.title}
                           </p>
                           <p className="truncate text-[11px] text-slate-400">{track.artist}</p>
-                          <p className="text-2xs text-orange-300/80 italic line-clamp-1 mt-0.5">
+                          <p className="text-2xs text-[var(--accent-strong)]/80 italic line-clamp-1 mt-0.5">
                             {res.matchReason || res.reason || 'Vibe match'}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <span className="rounded-full bg-orange-500/20 px-2 py-0.5 text-2xs font-bold text-orange-400">
+                        <span className="rounded-full bg-[var(--accent-surface)] px-2 py-0.5 text-2xs font-bold text-[var(--accent-strong)] tabular-nums">
                           {Math.round(typeof res.score === 'number' ? res.score : (res.similarityScore || 0.9) * 100)}%
                         </span>
                         <IconButton
@@ -479,7 +480,7 @@ export function AiMagicView() {
                             e.stopPropagation();
                             actions.openAddToPlaylistModal(track);
                           }}
-                          className="text-slate-400 hover:text-orange-400"
+                          className="text-slate-400 hover:text-[var(--accent-strong)]"
                           icon={<ListPlus className="h-4 w-4" />}
                         />
                       </div>
@@ -538,8 +539,8 @@ export function AiMagicView() {
           )}
 
           {/* Create New Playlist Section */}
-          <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-3.5 space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-orange-300">
+          <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-surface)] p-3.5 space-y-2">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-strong)]">
               Create New Playlist
             </label>
             <div className="flex gap-2">
@@ -575,22 +576,22 @@ export function AiMagicView() {
                 <div
                   key={pl.id}
                   onClick={() => handleSaveToExistingPlaylist(pl.id)}
-                  className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-orange-500/40 hover:bg-slate-800/80 transition-all group"
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 hover:border-[var(--accent-border)] hover:bg-slate-800/80 transition-[background-color,border-color] group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-orange-400 group-hover:bg-orange-500 group-hover:text-slate-950 transition-colors">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-[var(--accent-strong)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-contrast)] transition-colors">
                       <Music2 className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-white group-hover:text-orange-400">
+                      <p className="truncate text-xs font-bold text-white group-hover:text-[var(--accent-strong)]">
                         {pl.name}
                       </p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-400 tabular-nums">
                         {pl.trackIds?.length || 0} tracks
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="text-xs font-semibold text-[var(--accent-strong)] opacity-0 group-hover:opacity-100 transition-opacity">
                     Add Tracks →
                   </span>
                 </div>

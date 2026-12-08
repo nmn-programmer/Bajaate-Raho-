@@ -14,7 +14,7 @@ import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 import { PlaylistEngineError, mapToPlaylistError } from '@/lib/ai/playlist/errors';
 import { AiKeyRequiredCard } from '@/components/ai/AiKeyRequiredCard';
 import { ModelPickerModal } from '@/components/ai/model-picker';
-import { Checkbox, Button, IconButton, Input, Select, Field } from '@/components/ui';
+import { Checkbox, Button, IconButton, Input, Select, Field, ArtworkImage } from '@/components/ui';
 import {
   DndContext,
   closestCenter,
@@ -115,11 +115,11 @@ function SortableTrackRow({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl border transition-all duration-200 ${
+      className={`group relative flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl border transition-[background-color,border-color,opacity] duration-200 ${
         isSelected
           ? 'bg-slate-900/80 border-slate-800 shadow-md shadow-black/20 hover:border-slate-700'
           : 'bg-slate-950/40 border-transparent opacity-60 hover:opacity-85'
-      } ${isPinned ? 'ring-1 ring-orange-500/40 border-orange-500/30 bg-orange-500/5' : ''}`}
+      } ${isPinned ? 'ring-1 ring-[var(--accent-border)] border-[var(--accent-border)] bg-[var(--accent-surface)]' : ''}`}
     >
       {/* Drag handle */}
       <button
@@ -145,15 +145,16 @@ function SortableTrackRow({
         onClick={() => onPlaySingle(track)}
         className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden bg-muted flex-shrink-0 cursor-pointer shadow-md shadow-black/30 group/art ring-1 ring-white/10"
       >
-        {track.coverArt ? (
-          <img src={track.coverArt} alt="" className="w-full h-full object-cover group-hover/art:scale-105 transition-transform duration-300" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-900/60 via-purple-900/40 to-slate-950 text-muted-foreground">
-            <Music2 className="w-5 h-5 text-indigo-300/80" />
-          </div>
-        )}
+        <ArtworkImage
+          src={track.coverArt}
+          coverKey={track.coverKey}
+          alt={track.title}
+          width={48}
+          height={48}
+          className="w-full h-full object-cover group-hover/art:scale-105 transition-transform duration-300"
+        />
         <div className="absolute inset-0 bg-black/55 opacity-0 group-hover/art:opacity-100 flex items-center justify-center transition-opacity duration-200">
-          <Play className="w-4 h-4 text-white fill-white drop-shadow" />
+          <Play className="w-4 h-4 text-white keep-white-text fill-white drop-shadow" />
         </div>
       </div>
 

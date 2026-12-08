@@ -108,7 +108,7 @@ export function NavigationSidebar() {
             : 'justify-between px-3 py-2.5'
         } ${
           isActive
-            ? 'text-orange-400 font-bold'
+            ? 'text-[var(--accent-strong)] font-bold'
             : 'text-slate-400 hover:text-slate-100'
         }`}
       >
@@ -116,7 +116,7 @@ export function NavigationSidebar() {
         {isActive && (
           <motion.div
             layoutId="active-sidebar-nav-pill"
-            className="absolute inset-0 rounded-xl bg-gradient-to-r from-orange-500/20 via-rose-500/15 to-transparent border border-orange-500/35 shadow-sm shadow-orange-500/10 pointer-events-none z-0"
+            className="absolute inset-0 rounded-xl bg-gradient-to-r from-[var(--accent-surface)] to-transparent border border-[var(--accent-border)] shadow-sm pointer-events-none z-0"
             transition={
               reduceMotion
                 ? { duration: 0 }
@@ -141,7 +141,7 @@ export function NavigationSidebar() {
             isActive={isActive}
             isHovered={isHovered}
             className={`h-4 w-4 shrink-0 transition-colors ${
-              isActive ? 'text-orange-400' : 'text-slate-400 group-hover:text-slate-200'
+              isActive ? 'text-[var(--accent-strong)]' : 'text-slate-400 group-hover:text-slate-200'
             }`}
             reduceMotion={reduceMotion}
           />
@@ -154,7 +154,7 @@ export function NavigationSidebar() {
               <span
                 className={`rounded-full px-2 py-0.5 text-2xs font-mono tabular-nums font-bold transition-colors ${
                   isActive
-                    ? 'bg-orange-500 text-slate-950 shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-contrast)] shadow-sm'
                     : 'bg-slate-800/90 text-slate-400 group-hover:bg-slate-700 group-hover:text-slate-200'
                 }`}
               >
@@ -202,7 +202,7 @@ export function NavigationSidebar() {
               className={isCollapsed ? 'h-10 w-10 mx-auto flex items-center justify-center rounded-xl hover:bg-slate-900/80' : ''}
               icon={
                 isCollapsed ? (
-                  <PanelLeftOpen className="h-4 w-4 text-orange-400" aria-hidden="true" />
+                  <PanelLeftOpen className="h-4 w-4 text-[var(--accent-strong)]" aria-hidden="true" />
                 ) : (
                   <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
                 )

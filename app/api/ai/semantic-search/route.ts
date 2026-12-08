@@ -8,6 +8,7 @@ import {
   computeDedupKey,
   scoreTrackQuality,
 } from '@/lib/audio/dedup';
+import { normalizeEnergyPercent } from '@/lib/audio/energy';
 
 const MIN_SEMANTIC_RELEVANCE_SCORE = 55;
 
@@ -19,6 +20,7 @@ function generateLocalSemanticSearch(query: string, catalog: any[], isDedupe: bo
     .map((track) => {
       let score = 0;
       const text = `${track.title || ''} ${track.artist || ''} ${track.album || ''} ${track.genre || ''} ${(track.mood || []).join(' ')}`.toLowerCase();
+      const energyPct = normalizeEnergyPercent(track.energy);
 
       for (const kw of keywords) {
         if (text.includes(kw)) score += 25;
@@ -37,7 +39,7 @@ function generateLocalSemanticSearch(query: string, catalog: any[], isDedupe: bo
           text.includes('acoustic') ||
           text.includes('ambient') ||
           text.includes('lofi') ||
-          (track.energy && track.energy < 0.5)
+          (energyPct !== null && energyPct < 50)
         ) {
           score += 25;
         }
@@ -57,7 +59,7 @@ function generateLocalSemanticSearch(query: string, catalog: any[], isDedupe: bo
           text.includes('edm') ||
           text.includes('electronic') ||
           (track.bpm && track.bpm > 120) ||
-          (track.energy && track.energy > 0.6)
+          (energyPct !== null && energyPct > 60)
         ) {
           score += 25;
         }

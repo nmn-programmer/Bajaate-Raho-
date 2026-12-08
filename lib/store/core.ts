@@ -19,6 +19,41 @@ import { getSavedThemeColors } from '@/lib/audio/themeStorage';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { initMediaTrace, attachAudioElementTracer } from '@/lib/debug/mediaTrace';
 import { PlayerState } from './types';
+import type { LibrarySortField, PlaylistSortField, SortDirection } from '@/lib/library/trackSort';
+
+const LIBRARY_SORT_STORAGE_KEY = 'bajaate_library_sort_v1';
+const PLAYLIST_SORTS_STORAGE_KEY = 'bajaate_playlist_view_sorts_v1';
+
+function loadSavedLibrarySort(): { sortBy: LibrarySortField; sortDirection: SortDirection } {
+  if (typeof window === 'undefined') {
+    return { sortBy: 'default', sortDirection: 'asc' };
+  }
+  try {
+    const raw = localStorage.getItem(LIBRARY_SORT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.sortBy === 'string') {
+        const dir: SortDirection = parsed.sortDirection === 'desc' ? 'desc' : 'asc';
+        return { sortBy: parsed.sortBy as LibrarySortField, sortDirection: dir };
+      }
+    }
+  } catch {}
+  return { sortBy: 'default', sortDirection: 'asc' };
+}
+
+function loadSavedPlaylistSorts(): Record<string, { sortBy: PlaylistSortField; sortDirection: SortDirection }> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(PLAYLIST_SORTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return parsed;
+      }
+    }
+  } catch {}
+  return {};
+}
 
 export let sleepTimerTimeoutId: ReturnType<typeof setTimeout> | null = null;
 export function setSleepTimerTimeoutId(id: ReturnType<typeof setTimeout> | null) {
@@ -340,10 +375,12 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   hapticFeedback: true,
   keepScreenAwake: false,
   autoFetchLyrics: true,
-  crossfadeDuration: 1.5,
+  crossfadeDuration: 0,
   visualizerBars: 64,
   visualizerFps: 30,
   reduceMotion: false,
+  lowPowerMode: false,
+  powerSaverMode: false,
   disableBlur: false,
   disableAmbientGlow: false,
   disableParallax: false,
@@ -370,15 +407,15 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
-  volumeNormalization: true,
+  volumeNormalization: false,
   targetLUFS: -14,
   gaplessPlayback: true,
   preBufferSeconds: 5,
   karaokeVocalSuppressor: false,
-  equalizerEnabled: true,
-  equalizerPreset: 'electronic',
-  equalizerGains: [5, 4, 2, 0, -1, 2, 3, 4, 5, 4],
-  crossfadeDuration: 1.5,
+  equalizerEnabled: false,
+  equalizerPreset: 'flat',
+  equalizerGains: new Array(10).fill(0),
+  crossfadeDuration: 0,
   visualizerMode: 'bars',
   playbackSpeed: 1.0,
   sleepTimerDuration: null,
@@ -417,7 +454,7 @@ export let globalState: PlayerState = {
   isBuffering: false,
   currentTime: 0,
   duration: 0,
-  volume: 0.85,
+  volume: 1.0,
   isMuted: false,
   queue: [],
   history: [],
@@ -440,6 +477,8 @@ export let globalState: PlayerState = {
   isLyricsOpen: false,
   isEqualizerModalOpen: false,
   isMediaInspectorOpen: false,
+  isOutputDeviceModalOpen: false,
+  settingsNavigationTarget: null,
   isYouTubeImportModalOpen: false,
   isAddToPlaylistModalOpen: false,
   addToPlaylistTarget: null,
@@ -466,10 +505,11 @@ export let globalState: PlayerState = {
   selectedTaggingTrackIds: [],
   libraryViewState: {
     viewMode: 'list',
-    sortBy: 'title',
+    ...loadSavedLibrarySort(),
     activeShelf: 'all',
     scrollOffset: 0,
   },
+  playlistViewSorts: loadSavedPlaylistSorts(),
   aiMagicViewState: {
     magicMode: 'sharded_playlist',
     vibeQuery: '',

@@ -24,11 +24,36 @@ import {
 type SettingsTab = 'playback' | 'audio_engine' | 'appearance' | 'local_data' | 'system';
 
 export function SettingsView() {
-  const [{ audioSettings }] = usePlayerStore((s) => ({
+  const [{ audioSettings, settingsNavigationTarget }, actions] = usePlayerStore((s) => ({
     audioSettings: s.audioSettings,
+    settingsNavigationTarget: s.settingsNavigationTarget,
   }));
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('playback');
+
+  useEffect(() => {
+    if (!settingsNavigationTarget) return;
+    setActiveTab(settingsNavigationTarget.tab);
+    const targetId = settingsNavigationTarget.settingId;
+    if (!targetId) {
+      actions.clearSettingsNavigationTarget();
+      return;
+    }
+
+    const scrollTimer = setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-orange-500', 'transition-shadow');
+        setTimeout(() => {
+          el.classList.remove('ring-2', 'ring-orange-500');
+        }, 2000);
+      }
+      actions.clearSettingsNavigationTarget();
+    }, 80);
+
+    return () => clearTimeout(scrollTimer);
+  }, [settingsNavigationTarget, actions]);
 
   // Storage and Audio Diagnostics
   const [storageEstimate, setStorageEstimate] = useState<{ usageMB: number; quotaMB: number } | null>(null);

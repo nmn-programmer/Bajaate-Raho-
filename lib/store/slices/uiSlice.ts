@@ -5,6 +5,10 @@ import { audioEngine } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { PlayerState } from '../types';
 import { globalState, updateState, silentCatch } from '../core';
+import { PlaylistSortField, SortDirection, getDefaultSortDirection } from '@/lib/library/trackSort';
+
+const LIBRARY_SORT_STORAGE_KEY = 'bajaate_library_sort_v1';
+const PLAYLIST_SORTS_STORAGE_KEY = 'bajaate_playlist_view_sorts_v1';
 
 export const uiActions = {
   setActiveTab(tab: PlayerState['activeTab']) {
@@ -92,10 +96,21 @@ export const uiActions = {
   toggleLyrics(open?: boolean) {
     updateState((prev) => {
       const nextOpen = open !== undefined ? open : !prev.isLyricsOpen;
+      const shouldCollapseLeft =
+        nextOpen && typeof window !== 'undefined' && window.innerWidth < 1280;
       if (nextOpen) {
-        return { isLyricsOpen: true, isRightPanelOpen: true, rightPanelTab: 'lyrics' };
+        return {
+          isLyricsOpen: true,
+          isRightPanelOpen: true,
+          rightPanelTab: 'lyrics',
+          isQueueDrawerOpen: false,
+          isLeftSidebarCollapsed: shouldCollapseLeft ? true : prev.isLeftSidebarCollapsed,
+        };
       }
-      return { isLyricsOpen: false };
+      return {
+        isLyricsOpen: false,
+        isRightPanelOpen: prev.rightPanelTab === 'lyrics' ? false : prev.isRightPanelOpen,
+      };
     });
   },
 
@@ -106,16 +121,48 @@ export const uiActions = {
   },
 
   toggleRightPanel(open?: boolean) {
-    updateState((prev) => ({
-      isRightPanelOpen: open !== undefined ? open : !prev.isRightPanelOpen,
-    }));
+    updateState((prev) => {
+      const nextOpen = open !== undefined ? open : !prev.isRightPanelOpen;
+      const shouldCollapseLeft =
+        nextOpen && typeof window !== 'undefined' && window.innerWidth < 1280;
+      return {
+        isRightPanelOpen: nextOpen,
+        isQueueDrawerOpen: nextOpen ? false : prev.isQueueDrawerOpen,
+        isLyricsOpen: nextOpen ? prev.rightPanelTab === 'lyrics' : false,
+        isLeftSidebarCollapsed: shouldCollapseLeft ? true : prev.isLeftSidebarCollapsed,
+      };
+    });
   },
 
   setRightPanelTab(tab: 'now_playing' | 'queue' | 'lyrics') {
-    updateState({
-      rightPanelTab: tab,
-      isRightPanelOpen: true,
-      isLyricsOpen: tab === 'lyrics',
+    updateState((prev) => {
+      const shouldCollapseLeft = typeof window !== 'undefined' && window.innerWidth < 1280;
+      return {
+        rightPanelTab: tab,
+        isRightPanelOpen: true,
+        isLyricsOpen: tab === 'lyrics',
+        isQueueDrawerOpen: false,
+        isLeftSidebarCollapsed: shouldCollapseLeft ? true : prev.isLeftSidebarCollapsed,
+      };
+    });
+  },
+
+  toggleRightPanelTab(tab: 'now_playing' | 'queue' | 'lyrics') {
+    updateState((prev) => {
+      if (prev.isRightPanelOpen && prev.rightPanelTab === tab) {
+        return {
+          isRightPanelOpen: false,
+          isLyricsOpen: false,
+        };
+      }
+      const shouldCollapseLeft = typeof window !== 'undefined' && window.innerWidth < 1280;
+      return {
+        rightPanelTab: tab,
+        isRightPanelOpen: true,
+        isLyricsOpen: tab === 'lyrics',
+        isQueueDrawerOpen: false,
+        isLeftSidebarCollapsed: shouldCollapseLeft ? true : prev.isLeftSidebarCollapsed,
+      };
     });
   },
 
@@ -280,9 +327,37 @@ export const uiActions = {
   },
 
   setLibraryViewState(partial: Partial<PlayerState['libraryViewState']>) {
-    updateState((prev) => ({
-      libraryViewState: { ...prev.libraryViewState, ...partial },
-    }));
+    updateState((prev) => {
+      const nextState = { ...prev.libraryViewState, ...partial };
+      if ((partial.sortBy !== undefined || partial.sortDirection !== undefined) && typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(
+            LIBRARY_SORT_STORAGE_KEY,
+            JSON.stringify({
+              sortBy: nextState.sortBy,
+              sortDirection: nextState.sortDirection,
+            })
+          );
+        } catch {}
+      }
+      return { libraryViewState: nextState };
+    });
+  },
+
+  setPlaylistViewSort(playlistId: string, sortBy: PlaylistSortField, sortDirection?: SortDirection) {
+    const resolvedDir = sortDirection ?? getDefaultSortDirection(sortBy);
+    updateState((prev) => {
+      const nextMap = {
+        ...prev.playlistViewSorts,
+        [playlistId]: { sortBy, sortDirection: resolvedDir },
+      };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(PLAYLIST_SORTS_STORAGE_KEY, JSON.stringify(nextMap));
+        } catch {}
+      }
+      return { playlistViewSorts: nextMap };
+    });
   },
 
   setAiMagicViewState(partial: Partial<PlayerState['aiMagicViewState']>) {
@@ -326,6 +401,28 @@ export const uiActions = {
 
   closeMediaInspector() {
     updateState({ isMediaInspectorOpen: false });
+  },
+
+  openOutputDeviceModal() {
+    updateState({ isOutputDeviceModalOpen: true });
+  },
+
+  closeOutputDeviceModal() {
+    updateState({ isOutputDeviceModalOpen: false });
+  },
+
+  navigateToSetting(
+    tab: 'playback' | 'audio_engine' | 'appearance' | 'local_data' | 'system',
+    settingId?: string
+  ) {
+    updateState({
+      activeTab: 'settings',
+      settingsNavigationTarget: { tab, settingId },
+    });
+  },
+
+  clearSettingsNavigationTarget() {
+    updateState({ settingsNavigationTarget: null });
   },
 
   updateState(partial: Partial<PlayerState> | ((prev: PlayerState) => Partial<PlayerState>)) {

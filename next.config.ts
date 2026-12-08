@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
     '*.asia-east1.run.app',
     '*.asia-southeast1.run.app',
   ],
-  ...(isTauriExport ? { output: 'export' } : {}),
+  ...(isTauriExport ? { output: 'export' } : { output: 'standalone' }),
   experimental: {
     ...(!isTauriExport
       ? {

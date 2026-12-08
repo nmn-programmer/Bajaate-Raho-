@@ -10,7 +10,7 @@ export const badgeVariants = cva(
     variants: {
       variant: {
         default: 'bg-slate-800/80 text-slate-300 border border-slate-700/70',
-        accent: 'bg-orange-500/15 text-orange-400 border border-orange-500/30',
+        accent: 'bg-[var(--accent-surface)] text-[var(--accent-strong)] border border-[var(--accent-border)]',
         success: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
         warning: 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
         danger: 'bg-rose-500/15 text-rose-400 border border-rose-500/30',
@@ -38,7 +38,7 @@ export interface BadgeProps
 
 const dotColorMap: Record<NonNullable<BadgeProps['variant']>, string> = {
   default: 'bg-slate-400',
-  accent: 'bg-orange-400',
+  accent: 'bg-[var(--accent)]',
   success: 'bg-emerald-400',
   warning: 'bg-amber-400',
   danger: 'bg-rose-400',

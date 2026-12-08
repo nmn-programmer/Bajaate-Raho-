@@ -2,17 +2,15 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { Switch, SettingRow, SegmentedControl } from '@/components/ui';
+import { Switch, SettingRow, SegmentedControl, Badge } from '@/components/ui';
 import {
   Sun,
   Moon,
   Sparkles,
   Palette,
-  Eye,
-  Sliders,
   Check,
   LayoutGrid,
-  FileText,
+  BatteryCharging,
 } from 'lucide-react';
 
 export function AppearanceTab() {
@@ -29,6 +27,13 @@ export function AppearanceTab() {
   const visualizerBars = customization.visualizerBars || 64;
   const visualizerFps = customization.visualizerFps ?? 30;
   const autoLyrics = customization.autoFetchLyrics !== false;
+  const lowPowerMode = Boolean(
+    customization.lowPowerMode ||
+      customization.powerSaverMode ||
+      customization.batterySaverPreset
+  );
+  const reduceMotion = customization.reduceMotion ?? false;
+  const ambientPace = customization.ambientTransitionSpeed || 'gentle';
 
   const themes = [
     {
@@ -100,7 +105,7 @@ export function AppearanceTab() {
       {/* 2. Color Accent Palette */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/15 text-orange-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-surface)] text-[var(--accent-strong)]">
             <Palette className="h-4.5 w-4.5" />
           </div>
           <div>
@@ -117,9 +122,9 @@ export function AppearanceTab() {
                 key={th.id}
                 type="button"
                 onClick={() => actions.setCustomization({ theme: th.id as any })}
-                className={`focus-ring hit-44 flex items-center gap-3.5 rounded-xl p-3 border transition-all text-left cursor-pointer ${
+                className={`focus-ring hit-44 flex items-center gap-3.5 rounded-xl p-3 border transition-colors text-left cursor-pointer ${
                   isSelected
-                    ? 'border-orange-500/80 bg-orange-500/10 shadow-sm ring-1 ring-orange-500/40'
+                    ? 'border-[var(--accent)] bg-[var(--accent-surface)] shadow-sm ring-1 ring-[var(--accent)]/40'
                     : 'border-slate-800 bg-slate-950/70 hover:border-slate-700 hover:bg-slate-900'
                 }`}
               >
@@ -127,7 +132,7 @@ export function AppearanceTab() {
                   className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center shadow-inner"
                   style={{ background: th.color }}
                 >
-                  {isSelected && <Check className="w-4 h-4 text-white stroke-[3] drop-shadow-md" />}
+                  {isSelected && <Check className="w-4 h-4 text-white keep-white-text stroke-[3] drop-shadow-md" />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-white truncate">{th.name}</div>
@@ -139,7 +144,71 @@ export function AppearanceTab() {
         </div>
       </div>
 
-      {/* 3. Interface Density & Ambient Effects */}
+      {/* 3. Performance & Low Resource Preset */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <BatteryCharging className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white">Performance & Low Resource Mode</h3>
+              <p className="text-xs text-slate-400">Throttle visualizers, ambient glows, parallax, and dormant tabs to save battery & RAM</p>
+            </div>
+          </div>
+          {lowPowerMode && (
+            <Badge variant="success" dot size="sm">
+              Active Override
+            </Badge>
+          )}
+        </div>
+
+        <div className="space-y-4 pt-1 divide-y divide-slate-800/60">
+          <SettingRow
+            label="Low Resource Mode"
+            description="Master runtime override: disables canvas visualizers, ambient glows, parallax, scene animations, and heavy chunk pre-warming without overwriting your preferences"
+            control={
+              <Switch
+                checked={lowPowerMode}
+                onCheckedChange={(checked) => actions.setCustomization({ lowPowerMode: checked })}
+                aria-label="Low Resource Mode"
+              />
+            }
+          />
+
+          <SettingRow
+            label="Reduce Motion"
+            description="Disables sliding page transitions, spinning artwork, and pulsing waveforms"
+            control={
+              <Switch
+                checked={reduceMotion}
+                onCheckedChange={(checked) => actions.setCustomization({ reduceMotion: checked })}
+                aria-label="Reduce Motion"
+              />
+            }
+          />
+
+          <SettingRow
+            label="Ambient Transition Pace"
+            description="Controls how smoothly dynamic album colors fade across interface surfaces"
+            control={
+              <SegmentedControl
+                size="xs"
+                value={ambientPace}
+                onChange={(val) => actions.setCustomization({ ambientTransitionSpeed: val as any })}
+                options={[
+                  { value: 'instant', label: 'Instant' },
+                  { value: 'fast', label: 'Fast' },
+                  { value: 'gentle', label: 'Gentle' },
+                  { value: 'slow', label: 'Slow' },
+                ]}
+              />
+            }
+          />
+        </div>
+      </div>
+
+      {/* 4. Interface Density & Ambient Effects */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
