@@ -1,6 +1,6 @@
 'use client';
 
-export type ShortcutCategory = 'Playback' | 'Navigation' | 'AI & Organization';
+export type ShortcutCategory = 'Playback' | 'Navigation' | 'Editing' | 'AI & Organization';
 
 export type ShortcutId =
   | 'play_pause'
@@ -22,6 +22,8 @@ export type ShortcutId =
   | 'toggle_left_sidebar'
   | 'toggle_right_panel'
   | 'command_search'
+  | 'open_equalizer'
+  | 'save_metadata'
   | 'ai_enrich'
   | 'download_offline'
   | 'edit_metadata'
@@ -42,6 +44,7 @@ export interface ShortcutDefinition {
   category: ShortcutCategory;
   defaultCombo: string;
   allowCustom?: boolean;
+  tauriOnly?: boolean;
 }
 
 export const KEYBIND_STORAGE_KEY = 'bajaate_custom_keybinds_v1';
@@ -67,6 +70,8 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'toggle_left_sidebar', description: 'Collapse / expand left navigation sidebar', category: 'Navigation', defaultCombo: '[', allowCustom: true },
   { id: 'toggle_right_panel', description: 'Collapse / expand right side panel', category: 'Navigation', defaultCombo: ']', allowCustom: true },
   { id: 'command_search', description: 'Open Spotlight Search & Command Palette', category: 'Navigation', defaultCombo: 'Mod+K', allowCustom: true },
+  { id: 'open_equalizer', description: 'Open 10-Band Equalizer', category: 'Navigation', defaultCombo: 'G', allowCustom: true },
+  { id: 'save_metadata', description: 'Save metadata changes in the editor', category: 'Editing', defaultCombo: 'Alt+S', allowCustom: true, tauriOnly: true },
   { id: 'open_shortcuts', description: 'Open Keyboard Shortcuts & Keybind Studio', category: 'Navigation', defaultCombo: '?', allowCustom: false },
   { id: 'tab_1', description: 'Navigate to Home & For You', category: 'Navigation', defaultCombo: '1', allowCustom: true },
   { id: 'tab_2', description: 'Navigate to Audio Library', category: 'Navigation', defaultCombo: '2', allowCustom: true },
@@ -146,11 +151,13 @@ export function resetAllKeybinds() {
 
 export function findKeybindConflict(
   targetId: ShortcutId,
-  combo: string
+  combo: string,
+  availableIds?: ReadonlySet<ShortcutId>
 ): ShortcutDefinition | null {
   const resolved = getResolvedKeymap();
   const normalizedTarget = combo.toLowerCase();
   for (const def of SHORTCUT_DEFINITIONS) {
+    if (availableIds && !availableIds.has(def.id)) continue;
     if (def.id === targetId) continue;
     if ((resolved[def.id] || def.defaultCombo).toLowerCase() === normalizedTarget) {
       return def;

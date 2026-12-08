@@ -75,6 +75,10 @@ pub struct TauriHttpRequestPayload {
     pub body: Option<String>,
     #[serde(rename = "timeoutMs")]
     pub timeout_ms: Option<u64>,
+    #[serde(rename = "responseType")]
+    pub response_type: Option<String>,
+    #[serde(rename = "maxResponseBytes")]
+    pub max_response_bytes: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -82,6 +86,8 @@ pub struct TauriHttpResponse {
     pub status: u16,
     pub ok: bool,
     pub body: String,
+    #[serde(rename = "bodyBase64", skip_serializing_if = "Option::is_none")]
+    pub body_base64: Option<String>,
     pub headers: HashMap<String, String>,
 }
 
@@ -1065,11 +1071,30 @@ pub async fn tauri_http_request(
                 resp_headers.insert(k.as_str().to_ascii_lowercase(), vs.to_string());
             }
         }
-        let body = resp.text().unwrap_or_default();
+        let (body, body_base64) = if payload.response_type.as_deref() == Some("base64") {
+            let limit = payload
+                .max_response_bytes
+                .unwrap_or(64 * 1024 * 1024)
+                .clamp(1, 128 * 1024 * 1024);
+            if resp.content_length().is_some_and(|size| size > limit as u64) {
+                return Err(format!("HTTP response exceeds the {limit}-byte download limit"));
+            }
+            let bytes = resp.bytes().map_err(|e| format!("HTTP response read failed: {e}"))?;
+            if bytes.len() > limit {
+                return Err(format!("HTTP response exceeds the {limit}-byte download limit"));
+            }
+            (
+                String::new(),
+                Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
+            )
+        } else {
+            (resp.text().unwrap_or_default(), None)
+        };
         Ok(TauriHttpResponse {
             status,
             ok,
             body,
+            body_base64,
             headers: resp_headers,
         })
     })

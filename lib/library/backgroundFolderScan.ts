@@ -1,4 +1,6 @@
 import type { LocalFolderConfig } from '@/types/audio';
+import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+import { listeners } from '@/lib/store/core';
 
 type FolderResult = 'synced' | 'disconnected' | 'busy';
 export interface BackgroundFolderScanStatus {
@@ -14,6 +16,84 @@ export interface BackgroundFolderScanStatus {
   failed: string[];
 }
 const idle: BackgroundFolderScanStatus = { phase: 'idle', folderName: '', fileName: '', discovered: 0, completed: 0, total: 0, synced: [], disconnected: [], skipped: [], failed: [] };
+
+let nativeFolderWatchStarted = false;
+let nativeFolderWatchListenerAttached = false;
+let nativeFolderWatchSignature = '';
+const pendingNativeFolderScans = new Set<string>();
+let isDrainingNativeFolderScans = false;
+
+function startNativeFolderWatch(
+  getFolders: () => LocalFolderConfig[],
+  scan: (id: string, onProgress: (count: number, name: string) => void) => Promise<FolderResult>,
+  waitIfSuspended?: () => Promise<void> | void
+) {
+  if (!isTauri() || nativeFolderWatchStarted) return;
+  nativeFolderWatchStarted = true;
+
+  const syncFolders = () => {
+    const activeFolders = getFolders()
+      .filter((folder) => folder.autoRescan !== false && folder.id && folder.path?.trim())
+      .map(({ id, path }) => ({ id, path }));
+    const signature = activeFolders.map(({ id, path }) => `${id}\0${path}`).sort().join('\n');
+    if (signature === nativeFolderWatchSignature) return;
+    nativeFolderWatchSignature = signature;
+    void desktopBridge.watchLocalFolders(activeFolders);
+  };
+
+  // Keep the native watcher aligned with folders added, removed, or re-pointed
+  // after the initial library snapshot has loaded.
+  listeners.add(syncFolders);
+
+  const drainPendingScans = () => {
+    if (isDrainingNativeFolderScans) return;
+    isDrainingNativeFolderScans = true;
+    void (async () => {
+      try {
+        while (pendingNativeFolderScans.size > 0) {
+          const [folderId] = pendingNativeFolderScans;
+          pendingNativeFolderScans.delete(folderId);
+          if (!getFolders().some((folder) => folder.id === folderId && folder.autoRescan !== false)) continue;
+          if (waitIfSuspended) await waitIfSuspended();
+          const result = await scan(folderId, () => {});
+          if (result === 'busy') {
+            setTimeout(() => {
+              pendingNativeFolderScans.add(folderId);
+              drainPendingScans();
+            }, 750);
+          }
+        }
+      } catch {
+        // A failed auto-rescan must not stop future filesystem notifications.
+      } finally {
+        isDrainingNativeFolderScans = false;
+        if (pendingNativeFolderScans.size > 0) drainPendingScans();
+      }
+    })();
+  };
+
+  if (nativeFolderWatchListenerAttached) return;
+  void import('@tauri-apps/api/event')
+    .then(async ({ listen }) => {
+      await listen<{ folderIds?: string[] }>('local-folders-changed', (event) => {
+        const activeIds = new Set(
+          getFolders().filter((folder) => folder.autoRescan !== false).map((folder) => folder.id)
+        );
+        const changedIds = Array.isArray(event.payload?.folderIds)
+          ? event.payload.folderIds
+          : [...activeIds];
+        for (const folderId of changedIds) {
+          if (activeIds.has(folderId)) pendingNativeFolderScans.add(folderId);
+        }
+        drainPendingScans();
+      });
+      nativeFolderWatchListenerAttached = true;
+      syncFolders();
+    })
+    .catch(() => {
+      nativeFolderWatchListenerAttached = false;
+    });
+}
 
 export interface BackgroundScanHooks {
   onStart?: (totalFolders: number, initial: BackgroundFolderScanStatus) => void;
@@ -51,6 +131,7 @@ export function createBackgroundFolderScanner(options: {
       started = true;
       activeHooks = hooks;
       const checkPause = waitIfSuspended || options.waitIfSuspended;
+      startNativeFolderWatch(getFolders, scan, checkPause);
       (options.schedule || setTimeout)(() => {
         void (async () => {
           const folders = [...getFolders()];

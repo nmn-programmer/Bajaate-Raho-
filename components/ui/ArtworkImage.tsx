@@ -7,6 +7,7 @@ import { Music } from 'lucide-react';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { useCoverUrl } from '@/lib/audio/covers';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+import { fetchImageAsDataUrlClient } from '@/lib/remote/youtubeClient';
 
 export interface ArtworkImageProps {
   src?: string | null;
@@ -85,12 +86,37 @@ export function ArtworkImage({
   const activeSrc = rawActive && typeof rawActive === 'string' && rawActive.trim() !== '' && rawActive !== 'null' && rawActive !== 'undefined'
     ? rawActive.trim()
     : null;
+  const isTauriDesktop = isTauri();
+  const isDirectImg = Boolean(activeSrc && (
+    activeSrc.startsWith('data:') ||
+    activeSrc.startsWith('blob:') ||
+    activeSrc.startsWith('asset:') ||
+    activeSrc.startsWith('file:') ||
+    activeSrc.includes('asset.localhost') ||
+    activeSrc.startsWith('/') ||
+    activeSrc.includes(':\\')
+  ));
+  const [nativeProxySrc, setNativeProxySrc] = useState<string | null>(null);
 
   // Automatically reset error states whenever the image source changes
   useEffect(() => {
     setHasError(false);
     setUseProxyFallback(false);
+    setNativeProxySrc(null);
   }, [activeSrc]);
+
+  useEffect(() => {
+    if (!isTauriDesktop || !useProxyFallback || isDirectImg || !activeSrc?.startsWith('http')) return;
+    let isCurrent = true;
+    void fetchImageAsDataUrlClient(activeSrc).then((dataUrl) => {
+      if (!isCurrent) return;
+      if (dataUrl) setNativeProxySrc(dataUrl);
+      else setHasError(true);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeSrc, isDirectImg, isTauriDesktop, useProxyFallback]);
 
   const pastel = useMemo(() => getDeterministicPastelColors(alt || 'Music'), [alt]);
 
@@ -138,24 +164,17 @@ export function ArtworkImage({
     );
   }
 
-  // Handle data URLs, blob URLs, SVG data URLs, Tauri asset protocol, or direct local file URLs
-  const isDirectImg =
-    activeSrc.startsWith('data:') ||
-    activeSrc.startsWith('blob:') ||
-    activeSrc.startsWith('asset:') ||
-    activeSrc.startsWith('file:') ||
-    activeSrc.includes('asset.localhost') ||
-    activeSrc.startsWith('/') ||
-    activeSrc.includes(':\\');
-
   const effectiveSrc = useProxyFallback && !isDirectImg
-    ? `/api/remote/image-proxy?url=${safeEncodeURIComponent(activeSrc)}`
+    ? isTauriDesktop
+      ? nativeProxySrc || activeSrc
+      : `/api/remote/image-proxy?url=${safeEncodeURIComponent(activeSrc)}`
     : activeSrc;
 
   const handleImageError = () => {
-    // Only attempt server proxy on web if not in Tauri/desktop and not already direct img
-    if (!useProxyFallback && !isDirectImg && activeSrc.startsWith('http') && !isTauri()) {
+    if (!useProxyFallback && !isDirectImg && activeSrc.startsWith('http')) {
       setUseProxyFallback(true);
+    } else if (isTauriDesktop && useProxyFallback && !nativeProxySrc) {
+      // Wait for the native image proxy result before showing the fallback card.
     } else {
       setHasError(true);
     }

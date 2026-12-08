@@ -20,6 +20,7 @@ import { generatePlaylist } from '@/lib/ai/playlist/engine';
 import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
 import { parsePlaylistImport } from '@/lib/playlists/importResolver';
 import { getTrackEnergyPercent } from '@/lib/audio/energy';
+import { remoteDriveSyncClient } from '@/lib/remote/remoteDriveClient';
 
 export const playlistsActions = {
   // Playlist navigation & selection
@@ -625,30 +626,24 @@ export const playlistsActions = {
 
     try {
       const plTracks = globalState.tracks.filter((t) => pl.trackIds.includes(t.id));
-      const res = await fetch('/api/remote/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'write_back_tags',
-          driveConfig: drive || globalState.remoteDrives[0],
-          metadata: {
-            type: 'playlist_definition',
-            playlist: {
-              ...pl,
-              tracks: plTracks.map((t) => ({
-                id: t.id,
-                title: t.title,
-                artist: t.artist,
-                album: t.album,
-                remotePath: t.remotePath,
-                duration: t.duration,
-              })),
-            },
+      const json = await remoteDriveSyncClient({
+        action: 'write_back_tags',
+        driveConfig: drive || globalState.remoteDrives[0],
+        metadata: {
+          type: 'playlist_definition',
+          playlist: {
+            ...pl,
+            tracks: plTracks.map((t) => ({
+              id: t.id,
+              title: t.title,
+              artist: t.artist,
+              album: t.album,
+              remotePath: t.remotePath,
+              duration: t.duration,
+            })),
           },
-        }),
+        },
       });
-
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Remote sync failed');
 
       updateState({ isAiProcessing: false, aiStatusMessage: '' });

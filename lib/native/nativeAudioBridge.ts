@@ -8,6 +8,7 @@
  */
 
 import { isTauri } from '@/lib/native/desktopBridge';
+import type { AudioEngineSettings } from '@/types/audio';
 
 export interface NativeAudioStatus {
   isActive: boolean;
@@ -80,6 +81,8 @@ export interface VisualizerFrame {
   waveData: number[];
 }
 
+let nativeVisualizerConsumerCount = 0;
+
 export interface NativePlayOptions {
   crossfadeSecs?: number;
   measuredLufs?: number;
@@ -142,6 +145,18 @@ export const nativeAudioBridge = {
     }
   },
 
+  async syncDspConfigFromSettings(settings: AudioEngineSettings): Promise<void> {
+    await this.updateDspConfig({
+      equalizerEnabled: settings.equalizerEnabled,
+      equalizerGains: [...settings.equalizerGains],
+      bassBoostDb: settings.bassBoostDb || 0,
+      volumeNormalization: settings.volumeNormalization,
+      targetLUFS: settings.targetLUFS,
+      karaokeVocalSuppressor: settings.karaokeVocalSuppressor,
+      playbackSpeed: settings.playbackSpeed,
+    });
+  },
+
   async analyzeLufs(filePath: string): Promise<number | null> {
     if (!isTauri() || !filePath) return null;
     try {
@@ -162,6 +177,23 @@ export const nativeAudioBridge = {
     } catch {
       // Non-fatal
     }
+  },
+
+  registerVisualizerConsumer(): () => void {
+    nativeVisualizerConsumerCount += 1;
+    if (nativeVisualizerConsumerCount === 1) {
+      void this.setVisualizerActive(true);
+    }
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      nativeVisualizerConsumerCount = Math.max(0, nativeVisualizerConsumerCount - 1);
+      if (nativeVisualizerConsumerCount === 0) {
+        void this.setVisualizerActive(false);
+      }
+    };
   },
 
   async getVisualizerFrame(): Promise<VisualizerFrame | null> {

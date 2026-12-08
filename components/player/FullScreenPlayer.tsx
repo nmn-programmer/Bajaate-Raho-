@@ -12,7 +12,6 @@ import { DynamicAmbientGlow } from '@/components/ui/DynamicAmbientGlow';
 import { notify } from '@/lib/toast';
 import { Dialog, Spinner, Button, IconButton, SegmentedControl, ArtworkImage } from '@/components/ui';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';
-import { EqualizerView } from '@/components/workspace/EqualizerView';
 import { downloadTrackWithCoverArt } from '@/lib/audio/tagParser';
 import { QueueList } from '@/components/queue';
 import { getResolvedKeymap, matchesShortcut, KEYMAP_UPDATED_EVENT } from '@/lib/shortcuts/keymap';
@@ -128,7 +127,6 @@ function FullScreenPlayerModal() {
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const showQueueDrawer = isQueueDrawerOpen;
   const setShowQueueDrawer = (open: boolean) => actions.toggleQueueDrawer(open);
-  const [showEqModal, setShowEqModal] = useState(false);
   const [showSpecModal, setShowSpecModal] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
 
@@ -187,7 +185,6 @@ function FullScreenPlayerModal() {
       }
 
       const hasSubModal =
-        showEqModal ||
         showUtilityDropdown ||
         showSpecModal ||
         showMobileMenu;
@@ -208,7 +205,6 @@ function FullScreenPlayerModal() {
         e.stopPropagation();
         if (showMobileMenu) setShowMobileMenu(false);
         else if (showQueueDrawer) actions.toggleQueueDrawer(false);
-        else if (showEqModal) setShowEqModal(false);
         else if (showUtilityDropdown) setShowUtilityDropdown(false);
         else if (showSpecModal) setShowSpecModal(false);
         else if (isBackgroundMode) actions.toggleBackgroundMode(false);
@@ -306,7 +302,7 @@ function FullScreenPlayerModal() {
       window.removeEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [showQueueDrawer, showEqModal, showUtilityDropdown, showSpecModal, showMobileMenu, isBackgroundMode, actions, track]);
+  }, [showQueueDrawer, showUtilityDropdown, showSpecModal, showMobileMenu, isBackgroundMode, actions, track]);
 
   // Audio Format & Quality Calculation
   const audioFormatInfo = useMemo(() => {
@@ -389,8 +385,8 @@ function FullScreenPlayerModal() {
         {/* Desktop View Mode Selector Tabs with Physics Sliding Indicator */}
         <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-sm relative">
           {[
-            { id: 'art' as const, label: 'Art & Specs', icon: Disc, shortcut: 'K' },
-            { id: 'lyrics' as const, label: 'Karaoke', icon: Mic2, shortcut: 'K' },
+            { id: 'art' as const, label: 'Art & Specs', icon: Disc },
+            { id: 'lyrics' as const, label: 'Karaoke', icon: Mic2 },
           ].map((mode) => {
             const Icon = mode.icon;
             const isActive = stageMode === mode.id;
@@ -414,13 +410,6 @@ function FullScreenPlayerModal() {
                 <span className="relative z-10 flex items-center gap-1.5">
                   <Icon className="h-3.5 w-3.5" />
                   <span>{mode.label}</span>
-                  {mode.id === 'lyrics' && (
-                    <kbd className={`ml-0.5 rounded px-1 py-0.5 text-2xs font-mono font-bold ${
-                      isActive ? 'bg-black/20 text-white' : 'bg-slate-800 text-slate-400'
-                    }`}>
-                      {mode.shortcut}
-                    </kbd>
-                  )}
                 </span>
               </button>
             );
@@ -625,7 +614,7 @@ function FullScreenPlayerModal() {
                   <button
                     type="button"
                     onClick={() => {
-                      setShowEqModal(true);
+                      actions.toggleEqualizerModal(true);
                       setShowUtilityDropdown(false);
                     }}
                     className="focus-ring hit-44 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-700 transition-colors font-semibold cursor-pointer"
@@ -744,7 +733,7 @@ function FullScreenPlayerModal() {
 
               <button
                 type="button"
-                onClick={() => { setShowEqModal(true); setShowMobileMenu(false); }}
+                onClick={() => { actions.toggleEqualizerModal(true); setShowMobileMenu(false); }}
                 className="focus-ring hit-44 flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2.5 text-xs font-bold text-slate-200"
               >
                 <Sliders className="h-4 w-4 text-purple-400" /> 10-Band EQ
@@ -1378,17 +1367,6 @@ function FullScreenPlayerModal() {
           </div>
         )}
       </AnimatePresence>
-
-      {/* 6. EQUALIZER MODAL SHEET */}
-      <Dialog
-        isOpen={showEqModal}
-        onClose={() => setShowEqModal(false)}
-        title="Studio 10-Band Equalizer"
-        ariaLabel="Studio 10-Band Equalizer"
-        className="w-full max-w-2xl rounded-3xl border border-slate-700/80 bg-slate-900/98 p-6 shadow-2xl space-y-4"
-      >
-        <EqualizerView />
-      </Dialog>
 
       {/* 8. AUDIO SPEC INSPECTOR MODAL */}
       <Dialog

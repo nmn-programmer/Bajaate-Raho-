@@ -4,6 +4,8 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 import { assertMp3Audio } from '@/lib/audio/browserFileSafety';
+import { fetchBinaryThroughTauri, fetchImageAsDataUrlClient, resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
+import { isTauri } from '@/lib/native/desktopBridge';
 
 export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
   if (!lrcText) return [];
@@ -1237,11 +1239,17 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
   // 2. Otherwise fetch audio stream buffer
   if (!audioArrayBuffer) {
     try {
-      const res = await fetch(streamUrl);
-      if (res.ok) {
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength > 50000) {
-          audioArrayBuffer = buf;
+      const resolvedStreamUrl = isTauri() && isYoutube
+        ? await resolveYouTubeAudioStreamUrl(ytVideoId)
+        : streamUrl;
+      if (isTauri()) {
+        const blob = await fetchBinaryThroughTauri(resolvedStreamUrl, { timeoutMs: 60_000 });
+        if (blob && blob.size > 50000) audioArrayBuffer = await blob.arrayBuffer();
+      } else {
+        const res = await fetch(resolvedStreamUrl);
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength > 50000) audioArrayBuffer = buf;
         }
       }
     } catch {
@@ -1295,25 +1303,27 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
           imageBytes[i] = binaryStr.charCodeAt(i);
         }
       } else {
-        // Fetch via server image proxy to bypass CORS
+        // Use the shared image client so desktop static exports use native HTTP.
         try {
-          const proxyRes = await fetch(`/api/remote/image-proxy?url=${safeEncodeURIComponent(coverArtUrl)}`);
-          if (proxyRes.ok) {
-            const imgBlob = await proxyRes.blob();
+          const imageDataUrl = await fetchImageAsDataUrlClient(coverArtUrl);
+          if (imageDataUrl) {
+            const imageRes = await fetch(imageDataUrl);
+            if (!imageRes.ok) throw new Error('Image proxy returned an unreadable data URL.');
+            const imgBlob = await imageRes.blob();
             imageMime = imgBlob.type || 'image/jpeg';
             const buf = await imgBlob.arrayBuffer();
             imageBytes = new Uint8Array(buf);
-          } else {
-            throw new Error('Proxy status ' + proxyRes.status);
-          }
+          } else throw new Error('Image fetch failed.');
         } catch {
-          // Fallback to direct fetch
-          const imgRes = await fetch(coverArtUrl);
-          if (imgRes.ok) {
-            const imgBlob = await imgRes.blob();
-            imageMime = imgBlob.type || 'image/jpeg';
-            const buf = await imgBlob.arrayBuffer();
-            imageBytes = new Uint8Array(buf);
+          // Keep direct web fallbacks out of static Tauri builds.
+          if (!isTauri()) {
+            const imgRes = await fetch(coverArtUrl);
+            if (imgRes.ok) {
+              const imgBlob = await imgRes.blob();
+              imageMime = imgBlob.type || 'image/jpeg';
+              const buf = await imgBlob.arrayBuffer();
+              imageBytes = new Uint8Array(buf);
+            }
           }
         }
       }

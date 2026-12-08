@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Command, Search, RotateCcw, AlertTriangle, X } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
+import { isTauri } from '@/lib/native/desktopBridge';
 import {
   SHORTCUT_DEFINITIONS,
   ShortcutCategory,
@@ -29,10 +30,21 @@ const CATEGORIES: Array<'All' | ShortcutCategory> = [
   'All',
   'Playback',
   'Navigation',
+  'Editing',
   'AI & Organization',
 ];
 
 export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsModalProps) {
+  const isTauriApp = isTauri();
+  const visibleCategories = isTauriApp ? CATEGORIES : CATEGORIES.filter((cat) => cat !== 'Editing');
+  const availableShortcutIds = useMemo(
+    () => new Set(
+      SHORTCUT_DEFINITIONS
+        .filter((def) => !def.tauriOnly || isTauriApp)
+        .map((def) => def.id)
+    ),
+    [isTauriApp]
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<'All' | ShortcutCategory>('All');
   const [keymap, setKeymap] = useState<Record<ShortcutId, string>>(() => getResolvedKeymap());
@@ -80,7 +92,7 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
       const combo = eventToCombo(e);
       if (!combo) return;
 
-      const conflict = findKeybindConflict(recordingId, combo);
+      const conflict = findKeybindConflict(recordingId, combo, availableShortcutIds);
       if (conflict) {
         setPendingConflict({ targetId: recordingId, combo, conflictDef: conflict });
         setRecordingId(null);
@@ -97,13 +109,14 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
     return () => {
       window.removeEventListener('keydown', handleCapture, true);
     };
-  }, [isOpen, recordingId]);
+  }, [isOpen, recordingId, availableShortcutIds]);
 
   const customCount = Object.keys(customOverrides).length;
 
   const filteredShortcuts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return SHORTCUT_DEFINITIONS.filter((def) => {
+      if (def.tauriOnly && !isTauriApp) return false;
       if (activeCategory !== 'All' && def.category !== activeCategory) return false;
       if (!q) return true;
       const combo = keymap[def.id] || def.defaultCombo;
@@ -115,10 +128,10 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
         displayTokens.includes(q)
       );
     });
-  }, [searchQuery, activeCategory, keymap]);
+  }, [searchQuery, activeCategory, keymap, isTauriApp]);
 
   const groupedCategories = useMemo(() => {
-    const order: ShortcutCategory[] = ['Playback', 'Navigation', 'AI & Organization'];
+    const order: ShortcutCategory[] = ['Playback', 'Navigation', 'Editing', 'AI & Organization'];
     return order
       .map((cat) => ({
         category: cat,
@@ -201,7 +214,7 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {CATEGORIES.map((cat) => {
+          {visibleCategories.map((cat) => {
             const active = activeCategory === cat;
             return (
               <button

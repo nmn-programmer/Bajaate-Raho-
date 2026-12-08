@@ -121,6 +121,10 @@ export async function shouldPrecache(track: Track, signal?: AbortSignal): Promis
   if (isTauri() && isYoutube) {
     return false;
   }
+  // Relative Next routes are unavailable in the static desktop export. Let
+  // playback resolve supported remote streams directly instead of probing a
+  // nonexistent local API route.
+  if (isTauri() && track.url.startsWith('/')) return false;
 
   // 7. Network Conditions Guard (Save-Data, 2G/3G, Cellular/Metered)
   const nav = navigator as any;

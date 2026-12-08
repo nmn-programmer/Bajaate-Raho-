@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useDeferredValue, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useDeferredValue, useRef, useEffect, useLayoutEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Playlist, Track, SmartPlaylistRule } from '@/types/audio';
@@ -410,6 +410,19 @@ export function PlaylistsView() {
     estimateSize: () => (compactDensity ? 44 : 56),
     overscan: 10,
   });
+
+  useLayoutEffect(() => {
+    if (!selectedPlaylistId) return;
+
+    const workspaceScroll = document.getElementById('center-workspace-scroll');
+    if (workspaceScroll) workspaceScroll.scrollTop = 0;
+
+    const playlistScroll = playlistListParentRef.current;
+    if (playlistScroll) {
+      playlistScroll.scrollTop = 0;
+      playlistRowVirtualizer.scrollToOffset(0, { align: 'start' });
+    }
+  }, [selectedPlaylistId, playlistRowVirtualizer]);
 
   useEffect(() => {
     playlistRowVirtualizer.measure();

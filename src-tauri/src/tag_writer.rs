@@ -78,13 +78,14 @@ pub struct RewriteResult {
 
 pub fn is_lofty_supported_ext(ext: &str) -> bool {
     matches!(
-        ext,
+        ext.to_ascii_lowercase().as_str(),
         "m4a" | "mp4" | "m4b" | "alac" | "ogg" | "oga" | "opus" | "wav" | "aiff" | "aif"
     )
 }
 
 pub fn is_writable_container_ext(ext: &str) -> bool {
-    ext == "mp3" || ext == "flac" || is_lofty_supported_ext(ext)
+    matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac")
+        || is_lofty_supported_ext(ext)
 }
 
 pub fn backup_existing(path: &Path) -> Result<(), String> {
@@ -381,17 +382,7 @@ fn write_lofty_tags(
             .as_deref()
             .unwrap_or("image/jpeg")
             .to_ascii_lowercase();
-        let mime = if mime_lower.contains("png") {
-            MimeType::Png
-        } else if mime_lower.contains("webp") {
-            MimeType::Webp
-        } else if mime_lower.contains("gif") {
-            MimeType::Gif
-        } else if mime_lower.contains("bmp") {
-            MimeType::Bmp
-        } else {
-            MimeType::Jpeg
-        };
+        let mime = MimeType::from_str(&mime_lower);
         tag.remove_picture_type(LoftyPictureType::CoverFront);
         tag.push_picture(Picture::new_unchecked(
             LoftyPictureType::CoverFront,
@@ -529,7 +520,7 @@ pub fn write_audio_tags_impl(
             tag.set_text("TKEY", key);
         }
         if let Some(ref c) = metadata.comment {
-            tag.remove_all_comments();
+            tag.remove_comment(None, None);
             tag.add_frame(id3::frame::Comment {
                 lang: "eng".to_string(),
                 description: "".to_string(),
@@ -992,5 +983,14 @@ mod tests {
         payload.title = Some("Test".into());
         let err = write_audio_tags(path.to_string_lossy().into_owned(), payload, Some(false)).unwrap_err();
         assert!(err.starts_with("UNSUPPORTED_CONTAINER:"));
+    }
+
+    #[test]
+    fn writable_container_check_handles_case_and_rejects_unsupported_formats() {
+        assert!(is_writable_container_ext("MP3"));
+        assert!(is_writable_container_ext("FlAc"));
+        assert!(is_writable_container_ext("M4A"));
+        assert!(!is_writable_container_ext("wma"));
+        assert!(!is_writable_container_ext("txt"));
     }
 }

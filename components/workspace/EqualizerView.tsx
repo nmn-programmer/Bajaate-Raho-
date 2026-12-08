@@ -201,7 +201,7 @@ function VerticalEqSlider({ freq, idx, gain, onChange, onReset }: VerticalSlider
   );
 }
 
-export function EqualizerView() {
+export function EqualizerView({ compact = false }: { compact?: boolean }) {
   const [settings, actions] = usePlayerStore((s) => s.audioSettings);
 
   const [customPresetName, setCustomPresetName] = useState('');
@@ -289,64 +289,80 @@ export function EqualizerView() {
   const isDspActive = settings.equalizerEnabled && !isFlat;
   const bassBoostVal = settings.bassBoostDb || 0;
 
+  const eqActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        onClick={handleResetFlat}
+        title="Reset all bands to 0 dB"
+        leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
+      >
+        <span>Reset Flat</span>
+      </Button>
+
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        onClick={handleInvertCurve}
+        title="Invert EQ curve"
+        leftIcon={<Zap className="h-3.5 w-3.5 text-pink-400" />}
+      >
+        <span className="hidden sm:inline">Invert</span>
+      </Button>
+
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        onClick={handleRandomizeCurve}
+        title="Randomize EQ curve"
+        leftIcon={<Dices className="h-3.5 w-3.5 text-purple-400" />}
+      >
+        <span className="hidden sm:inline">Random</span>
+      </Button>
+
+      <Button
+        type="button"
+        size="sm"
+        variant={settings.equalizerEnabled ? 'accent' : 'secondary'}
+        onClick={() => actions.toggleEqualizer(!settings.equalizerEnabled)}
+      >
+        {settings.equalizerEnabled ? 'EQ ENABLED' : 'EQ BYPASS'}
+      </Button>
+    </div>
+  );
+
   return (
-    <PageShell className="space-y-5 max-w-full overflow-hidden">
-      {/* Header Banner */}
-      <PageHeader
-        icon={<Sliders className="h-5 w-5" />}
-        title="Studio 10-Band Graphic Equalizer"
-        badge={
-          <Badge variant={isDspActive ? 'accent' : 'success'} dot>
-            {isDspActive ? '10-Band DSP Active' : '0 IIR Operations (Hardware Direct)'}
-          </Badge>
-        }
-        subtitle="Biquad IIR filter bank with dynamic zero-DSP hardware bypass when flat."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={handleResetFlat}
-              title="Reset all bands to 0 dB"
-              leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
-            >
-              <span>Reset Flat</span>
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={handleInvertCurve}
-              title="Invert EQ curve"
-              leftIcon={<Zap className="h-3.5 w-3.5 text-pink-400" />}
-            >
-              <span className="hidden sm:inline">Invert</span>
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={handleRandomizeCurve}
-              title="Randomize EQ curve"
-              leftIcon={<Dices className="h-3.5 w-3.5 text-purple-400" />}
-            >
-              <span className="hidden sm:inline">Random</span>
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant={settings.equalizerEnabled ? 'accent' : 'secondary'}
-              onClick={() => actions.toggleEqualizer(!settings.equalizerEnabled)}
-            >
-              {settings.equalizerEnabled ? 'EQ ENABLED' : 'EQ BYPASS'}
-            </Button>
+    <PageShell bottomClearance={!compact} className="space-y-5 max-w-full min-w-0 overflow-hidden">
+      {compact ? (
+        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-3 sm:p-4 space-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-surface)] border border-[var(--accent-border)] text-[var(--accent-strong)]">
+              <Sliders className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <Badge variant={isDspActive ? 'accent' : 'success'} dot>
+              {isDspActive ? '10-Band DSP Active' : 'Hardware Bypass'}
+            </Badge>
+            <span className="text-xs text-slate-400">Flat EQ skips filter processing to save CPU.</span>
           </div>
-        }
-      />
+          {eqActions}
+        </section>
+      ) : (
+        <PageHeader
+          icon={<Sliders className="h-5 w-5" />}
+          title="Studio 10-Band Graphic Equalizer"
+          badge={
+            <Badge variant={isDspActive ? 'accent' : 'success'} dot>
+              {isDspActive ? '10-Band DSP Active' : '0 IIR Operations (Hardware Direct)'}
+            </Badge>
+          }
+          subtitle="Biquad IIR filter bank with dynamic zero-DSP hardware bypass when flat."
+          actions={eqActions}
+        />
+      )}
 
       {/* Preset Selector Chips - Horizontal Scrolling Row */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
@@ -356,7 +372,7 @@ export function EqualizerView() {
             EQ Presets
           </p>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
             {!showSavePresetInput ? (
               <Button
                 type="button"
@@ -399,7 +415,7 @@ export function EqualizerView() {
                 />
               </div>
             )}
-            <span className="text-[11px] text-slate-400 font-mono">
+            <span className="min-w-0 max-w-[55vw] truncate text-[11px] text-slate-400 font-mono sm:max-w-none">
               Selected: <strong className="text-[var(--accent-strong)] uppercase">{settings.equalizerPreset}</strong>
             </span>
           </div>
@@ -544,7 +560,7 @@ export function EqualizerView() {
       </div>
 
       {/* Audio Engine Processing Modules (Bass Boost, LUFS Normalization, Vocal Suppressor) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Analog-modeled Sub-Bass Boost */}
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-4 space-y-3">
           <div className="flex items-center justify-between">

@@ -16,6 +16,7 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { Dialog, Button, Input, ArtworkImage } from '@/components/ui';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { isTauri } from '@/lib/native/desktopBridge';
+import { getResolvedKeymap, KEYMAP_UPDATED_EVENT, matchesShortcut } from '@/lib/shortcuts/keymap';
 import { notify } from '@/lib/toast';
 import { TrackMetadata } from '@/types/audio';
 
@@ -74,6 +75,7 @@ export function ManualMetadataModal() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (!isOpen || !track) return;
@@ -90,6 +92,28 @@ export function ManualMetadataModal() {
     setCoverArt(track.coverArt || '');
     setLrcLyrics(track.lrcLyrics || track.lyrics || '');
   }, [isOpen, track]);
+
+  useEffect(() => {
+    if (!isOpen || !track || !isTauri()) return;
+
+    let resolvedMap = getResolvedKeymap();
+    const syncKeymap = () => {
+      resolvedMap = getResolvedKeymap();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || !matchesShortcut(e, resolvedMap.save_metadata)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isSaving) formRef.current?.requestSubmit();
+    };
+
+    window.addEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [isOpen, track, isSaving]);
 
   const parsedLines = useMemo(() => parseLrcLyrics(lrcLyrics), [lrcLyrics]);
 
@@ -204,6 +228,7 @@ export function ManualMetadataModal() {
               variant="primary"
               size="sm"
               isLoading={isSaving}
+              title={isTauri() ? 'Save metadata changes (Alt+S)' : undefined}
               leftIcon={<Save className="h-3.5 w-3.5" />}
             >
               {isLocalBacked ? 'Save to File' : 'Save Metadata'}
@@ -212,7 +237,7 @@ export function ManualMetadataModal() {
         </div>
       }
     >
-      <form id="manual-metadata-editor-form" onSubmit={handleSave} className="space-y-5 pr-0.5">
+      <form ref={formRef} id="manual-metadata-editor-form" onSubmit={handleSave} className="space-y-5 pr-0.5">
         {/* Top Artwork + Core Identity Row */}
         <div className="flex flex-col sm:flex-row gap-4 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-3.5">
           <div className="flex flex-col items-center gap-2 shrink-0">

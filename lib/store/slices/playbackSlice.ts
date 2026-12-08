@@ -16,6 +16,7 @@ import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
 import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
+import { resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
 import {
   globalState,
   updateState,
@@ -856,6 +857,7 @@ export const playbackActions = {
       );
       audioEngine.setBassBoost(globalState.audioSettings.bassBoostDb || 0);
       audioEngine.setKaraokeEnabled(Boolean(globalState.audioSettings.karaokeVocalSuppressor));
+      nativeAudioBridge.syncDspConfigFromSettings(globalState.audioSettings);
 
       if (globalState.isMuted) {
         youtubePlayer.mute();
@@ -985,6 +987,18 @@ export const playbackActions = {
       }
     }
     if (playSessionId !== currentPlaySessionId) return;
+
+    // YouTube tracks normally carry a relative Next API URL. Static Tauri
+    // exports do not ship that route, so resolve an external stream first.
+    if (
+      isTauri() &&
+      !isOfflineCached &&
+      (track.source === 'youtube' || track.youtubeId || track.id.startsWith('yt_'))
+    ) {
+      const videoId = track.youtubeId || track.id.replace(/^yt_/, '');
+      playUrl = await resolveYouTubeAudioStreamUrl(videoId);
+      if (playSessionId !== currentPlaySessionId) return;
+    }
 
     // Safety guard against expired ephemeral blob URLs, missing local cache, or unplayable paths
     if (

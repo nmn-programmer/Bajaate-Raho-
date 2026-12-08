@@ -1,4 +1,6 @@
 import { ApiKeyConfig, Track } from '@/types/audio';
+import { isTauri } from '@/lib/native/desktopBridge';
+import { tauriHttpRequest } from '@/lib/remote/youtubeClient';
 
 export interface ShardSongMetadata {
   id: string;
@@ -55,6 +57,123 @@ interface WorkerKeyCandidate {
   id: string;
   label: string;
   key: string;
+}
+
+async function requestShardAnalysis(payload: {
+  prompt: string;
+  tracks: ShardSongMetadata[];
+  apiKey?: string;
+  keyLabel: string;
+  workerIndex: number;
+  totalShards: number;
+}): Promise<{ status: number; json: any }> {
+  if (!isTauri()) {
+    const response = await fetch('/api/ai/playlist/generate-shard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return { status: response.status, json: await response.json() };
+  }
+
+  if (!payload.apiKey) {
+    return {
+      status: 401,
+      json: {
+        success: false,
+        error: 'NO_API_KEY',
+        isRetryable: false,
+        message: 'Add a Gemini API key in Settings → API Keys.',
+      },
+    };
+  }
+
+  const catalog = payload.tracks.map((track) => ({
+    id: track.id,
+    title: track.title,
+    artist: track.artist,
+    genre: track.genre || 'Unknown',
+    year: track.year ?? null,
+    bpm: track.bpm ?? null,
+    energy: track.energy ?? null,
+    key: track.musicalKey || null,
+    mood: track.mood?.slice(0, 3) || null,
+    lyricHook: track.lyricHook?.slice(0, 100) || null,
+  }));
+  const systemInstruction = `You are a highly analytical Music Curator and Playlist Architect.
+Analyze each song against the user's aesthetic, mood, or activity request. Return only a JSON object with matchedTrackIds, where each item has trackId and a short reasonForMatch. Be selective and only include songs that genuinely fit.`;
+  const userPrompt = `Target Audio Shard (${catalog.length} songs):
+${JSON.stringify(catalog)}
+
+User Request / Aesthetic Goal: "${payload.prompt.trim()}"
+Analyze every song in this shard and select those that match.`;
+
+  const response = await tauriHttpRequest({
+    url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(payload.apiKey)}`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            matchedTrackIds: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  trackId: { type: 'STRING' },
+                  reasonForMatch: { type: 'STRING' },
+                },
+                required: ['trackId', 'reasonForMatch'],
+              },
+            },
+          },
+          required: ['matchedTrackIds'],
+        },
+      },
+    }),
+    timeoutMs: 60_000,
+  });
+
+  let body: any;
+  try {
+    body = JSON.parse(response.body);
+  } catch {
+    body = {};
+  }
+  if (!response.ok) {
+    const status = response.status;
+    const message = body?.error?.message || `Gemini request failed with status ${status}`;
+    return {
+      status,
+      json: {
+        success: false,
+        error: status === 429 ? 'RATE_LIMIT' : status === 401 || status === 403 ? 'INVALID_KEY' : 'API_ERROR',
+        isRetryable: status === 429 || status === 401 || status === 403,
+        message,
+      },
+    };
+  }
+
+  const text = body?.candidates?.[0]?.content?.parts?.find((part: any) => typeof part?.text === 'string')?.text;
+  let parsed: any;
+  try {
+    parsed = JSON.parse(text || '');
+  } catch {
+    return {
+      status: 502,
+      json: { success: false, isRetryable: false, message: 'Gemini returned an invalid playlist response.' },
+    };
+  }
+  const validIds = new Set(payload.tracks.map((track) => track.id));
+  const matchedTrackIds = Array.isArray(parsed?.matchedTrackIds)
+    ? parsed.matchedTrackIds.filter((match: any) => validIds.has(match?.trackId))
+    : [];
+  return { status: 200, json: { success: true, data: { matchedTrackIds } } };
 }
 
 /**
@@ -303,20 +422,14 @@ export async function executeParallelShardedPlaylist(
     }));
 
     try {
-      const res = await fetch('/api/ai/playlist/generate-shard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          tracks: lightweightPayload,
-          apiKey: keyToUse.key || undefined,
-          keyLabel: keyToUse.label,
-          workerIndex: workerIdx,
-          totalShards: actualWorkersCount,
-        }),
+      const { status, json } = await requestShardAnalysis({
+        prompt,
+        tracks: lightweightPayload,
+        apiKey: keyToUse.key || undefined,
+        keyLabel: keyToUse.label,
+        workerIndex: workerIdx,
+        totalShards: actualWorkersCount,
       });
-
-      const json = await res.json();
 
       if (json.success && json.data?.matchedTrackIds) {
         currentWorker.status = 'completed';
@@ -336,8 +449,8 @@ export async function executeParallelShardedPlaylist(
       }
 
       // Handle Rate Limit (429) or Invalid Key (401) Failover Guard
-      if (json.isRetryable || res.status === 429 || res.status === 401) {
-        addLog(`⚠️ ${currentWorker.workerName} encountered ${json.error || res.status}. Engaging failover guard...`);
+      if (json.isRetryable || status === 429 || status === 401) {
+        addLog(`⚠️ ${currentWorker.workerName} encountered ${json.error || status}. Engaging failover guard...`);
 
         // Find alternative candidate key that is not keyToUse
         const altCandidates = availableKeys.filter((k) => k.id !== keyToUse.id);
@@ -352,7 +465,7 @@ export async function executeParallelShardedPlaylist(
         }
       }
 
-      throw new Error(json.message || `Worker failed with status ${res.status}`);
+      throw new Error(json.message || `Worker failed with status ${status}`);
     } catch (workerErr: any) {
       addLog(`⚡ ${currentWorker.workerName} AI API error: ${workerErr.message}. Utilizing local acoustic semantic engine.`);
 

@@ -525,4 +525,17 @@ mod tests {
         assert!(!result.errors.is_empty());
         assert!(a.join("song.mp3").exists() && b.join("song.mp3").exists() && a.join("SONG.LRC").exists());
     }
+
+    #[test]
+    fn duplicate_archive_version_names_preserve_stem_and_avoid_existing_candidates() {
+        let dir = TestDir::new();
+        std::fs::write(dir.0.join("song.mp3"), b"first").unwrap();
+        std::fs::write(dir.0.join("song (1).mp3"), b"second").unwrap();
+
+        let (candidate, file) = create_unique_file(&dir.0, "song.mp3").unwrap();
+        drop(file);
+
+        assert_eq!(candidate.file_name().unwrap(), "song (2).mp3");
+        assert_eq!(std::fs::read(candidate).unwrap(), b"");
+    }
 }

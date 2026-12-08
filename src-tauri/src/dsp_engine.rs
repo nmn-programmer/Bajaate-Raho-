@@ -637,8 +637,8 @@ impl DspSource {
         shared: Arc<DspSharedState>,
         progress: Arc<PlaybackProgressTracker>,
     ) -> Self {
-        let channels = inner.channels().get() as usize;
-        let sample_rate = inner.sample_rate().get();
+        let channels = inner.channels() as usize;
+        let sample_rate = inner.sample_rate();
         let params = shared.snapshot_params();
         let target_norm_gain = params.normalization_gain_linear();
         let mut src = Self {
@@ -895,8 +895,8 @@ pub fn compute_file_lufs(path: &Path) -> Result<f32, String> {
     let file = File::open(path).map_err(|e| format!("Cannot open file for LUFS: {e}"))?;
     let telemetry = Arc::new(DecoderTelemetry::new());
     let mut decoder = crate::native_decoder::open_instrumented_decoder(file, telemetry)?;
-    let ch = decoder.channels().get().max(1) as usize;
-    let sr = decoder.sample_rate().get().max(1) as f64;
+    let ch = decoder.channels().max(1) as usize;
+    let sr = decoder.sample_rate().max(1) as f64;
     let dur_secs = decoder.total_duration().map(|d| d.as_secs_f64()).unwrap_or(0.0);
 
     // Seek near 35% of track if > 45s so intro silence doesn't bias loudness estimate
@@ -1001,6 +1001,44 @@ mod tests {
             }
         }
         assert!(out_energy > in_energy * 2.5);
+    }
+
+    #[test]
+    fn biquad_filters_remain_finite_and_stable_at_supported_edge_rates() {
+        let sample_rates = [8_000.0f32, 16_000.0, 44_100.0, 48_000.0, 96_000.0];
+        let frequencies = [10.0f32, 32.0, 80.0, 1_000.0, 16_000.0, 48_000.0];
+        let gains = [-12.0f32, -6.0, 6.0, 12.0];
+
+        for sample_rate in sample_rates {
+            for frequency in frequencies {
+                for gain in gains {
+                    let filters = [
+                        BiquadCoeffs::low_shelf(frequency, sample_rate, gain),
+                        BiquadCoeffs::high_shelf(frequency, sample_rate, gain),
+                        BiquadCoeffs::peaking(frequency, sample_rate, 1.4, gain),
+                    ];
+                    for coeff in filters {
+                        assert!(
+                            [coeff.b0, coeff.b1, coeff.b2, coeff.a1, coeff.a2]
+                                .iter()
+                                .all(|value| value.is_finite()),
+                            "non-finite coefficient at fs={sample_rate}, f={frequency}, gain={gain}"
+                        );
+                        assert!(coeff.a2.abs() < 1.0);
+                        assert!(1.0 + coeff.a1 + coeff.a2 > 0.0);
+                        assert!(1.0 - coeff.a1 + coeff.a2 > 0.0);
+
+                        let mut state = BiquadState::default();
+                        for index in 0..8_192 {
+                            let input = if index == 0 { 1.0 } else { 0.0 };
+                            let output = state.process(input, &coeff);
+                            assert!(output.is_finite());
+                            assert!(output.abs() < 64.0);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -40,6 +40,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   setEqualizerBandGain(bandIdx: number, gainDb: number) {
@@ -53,6 +54,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   setBassBoost(boostDb: number) {
@@ -64,6 +66,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   saveCustomEqPreset(name: string, gains: number[]) {
@@ -83,6 +86,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
     notify.success('Custom EQ Preset Saved', newPreset.name);
     return id;
   },
@@ -108,6 +112,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
     notify.info('Preset Removed');
   },
 
@@ -119,6 +124,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   toggleVolumeNormalization(enabled: boolean) {
@@ -129,6 +135,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   toggleKaraoke(enabled: boolean) {
@@ -139,6 +146,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   setAudioSettings(partial: Partial<AudioEngineSettings>) {
@@ -174,6 +182,7 @@ export const settingsActions = {
     }
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   async setAudioOutputDevice(deviceId: string) {
@@ -217,6 +226,7 @@ export const settingsActions = {
     };
     updateState({ audioSettings: nextSettings });
     audioStorage.saveAudioSettings(nextSettings).catch(silentCatch);
+    nativeAudioBridge.syncDspConfigFromSettings(nextSettings);
   },
 
   setCustomization(partial: Partial<CustomizationSettings>) {

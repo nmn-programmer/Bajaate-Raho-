@@ -91,6 +91,10 @@ const KeyboardShortcutsModal = dynamic(
   () => import('@/components/modals/KeyboardShortcutsModal').then((m) => m.KeyboardShortcutsModal),
   { ssr: false }
 );
+const EqualizerModal = dynamic(
+  () => import('@/components/modals/EqualizerModal').then((m) => m.EqualizerModal),
+  { ssr: false }
+);
 const CommandSearchModal = dynamic(
   () => import('@/components/modals/CommandSearchModal').then((m) => m.CommandSearchModal),
   { ssr: false }
@@ -136,6 +140,7 @@ export default function HomePage() {
       currentTrack,
       isFullPlayerOpen,
       isBackgroundMode,
+      isEqualizerModalOpen,
       isSongAssistantModalOpen,
       isAddToPlaylistModalOpen,
       isRemoveFromPlaylistsModalOpen,
@@ -149,6 +154,7 @@ export default function HomePage() {
     currentTrack: s.currentTrack,
     isFullPlayerOpen: s.isFullPlayerOpen,
     isBackgroundMode: s.isBackgroundMode,
+    isEqualizerModalOpen: s.isEqualizerModalOpen,
     isSongAssistantModalOpen: s.isSongAssistantModalOpen,
     isAddToPlaylistModalOpen: s.isAddToPlaylistModalOpen,
     isRemoveFromPlaylistsModalOpen: s.isRemoveFromPlaylistsModalOpen,
@@ -215,6 +221,7 @@ export default function HomePage() {
 
   // Lazy-mount state keepers (mount on first request, remain mounted for exit animations)
   const [hasOpenedFullPlayer, setHasOpenedFullPlayer] = useState(false);
+  const [hasOpenedEqualizerModal, setHasOpenedEqualizerModal] = useState(false);
   const [hasOpenedShortcuts, setHasOpenedShortcuts] = useState(false);
   const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
   const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
@@ -227,6 +234,10 @@ export default function HomePage() {
   useEffect(() => {
     if (isFullPlayerOpen) setHasOpenedFullPlayer(true);
   }, [isFullPlayerOpen]);
+
+  useEffect(() => {
+    if (isEqualizerModalOpen) setHasOpenedEqualizerModal(true);
+  }, [isEqualizerModalOpen]);
 
   useEffect(() => {
     if (isShortcutsOpen) setHasOpenedShortcuts(true);
@@ -390,10 +401,31 @@ export default function HomePage() {
         return;
       }
 
+      if (!e.repeat && matchesShortcut(e, resolvedMap.open_equalizer)) {
+        const hasBlockingModal =
+          isCommandSearchOpen ||
+          isShortcutsOpen ||
+          isMetadataEditorModalOpen ||
+          Boolean(
+            document.querySelector(
+              '[role="dialog"]:not([data-fullscreen-player="true"]), [aria-modal="true"]:not([data-fullscreen-player="true"]), dialog[open], [role="menu"], [role="listbox"]'
+            )
+          );
+
+        if (!isEqualizerModalOpen && !hasBlockingModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          setHasOpenedEqualizerModal(true);
+          actions.toggleEqualizerModal(true);
+        }
+        return;
+      }
+
       const hasActiveModal =
         isCommandSearchOpen ||
         isShortcutsOpen ||
         isFullPlayerOpen ||
+        isEqualizerModalOpen ||
         isMetadataEditorModalOpen ||
         Boolean(
           document.querySelector('[aria-modal="true"], dialog[open], [data-modal-open="true"], [role="listbox"]')
@@ -556,7 +588,15 @@ export default function HomePage() {
       window.removeEventListener(KEYMAP_UPDATED_EVENT, syncKeymap);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [actions, isCommandSearchOpen, isShortcutsOpen, isFullPlayerOpen, isBackgroundMode, isMetadataEditorModalOpen]);
+  }, [
+    actions,
+    isCommandSearchOpen,
+    isShortcutsOpen,
+    isFullPlayerOpen,
+    isEqualizerModalOpen,
+    isBackgroundMode,
+    isMetadataEditorModalOpen,
+  ]);
 
   useEffect(() => {
     if (activeTab === 'media_inspector') {
@@ -679,6 +719,13 @@ export default function HomePage() {
         <KeyboardShortcutsModal
           isOpen={isShortcutsOpen}
           onClose={() => setIsShortcutsOpen(false)}
+        />
+      )}
+
+      {hasOpenedEqualizerModal && (
+        <EqualizerModal
+          isOpen={isEqualizerModalOpen}
+          onClose={() => actions.toggleEqualizerModal(false)}
         />
       )}
 

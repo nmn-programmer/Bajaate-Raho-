@@ -411,8 +411,8 @@ impl NativeAudioPlayerState {
                                     if dur_ref.is_none() {
                                         *dur_ref = decoder.total_duration().map(|d| d.as_secs_f64());
                                     }
-                                    let ch = decoder.channels().get();
-                                    let dec_sr = decoder.sample_rate().get();
+                                    let ch = decoder.channels();
+                                    let dec_sr = decoder.sample_rate();
                                     let prog = Arc::new(PlaybackProgressTracker::new(
                                         ch,
                                         dec_sr,
@@ -588,8 +588,8 @@ impl NativeAudioPlayerState {
                                         thread_dsp.set_measured_lufs(-14.0);
                                     }
 
-                                    let ch = decoder.channels().get();
-                                    let dec_sr = decoder.sample_rate().get();
+                                    let ch = decoder.channels();
+                                    let dec_sr = decoder.sample_rate();
                                     let seek_start = if start_secs.is_finite() && start_secs > 0.05
                                     {
                                         let _ =

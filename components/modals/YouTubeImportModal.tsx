@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
+import { importYouTubeTrackClient } from '@/lib/remote/youtubeClient';
 import { notify } from '@/lib/toast';
 import { Dialog, Button, IconButton, Spinner, Input, Field } from '@/components/ui';
 import {
@@ -96,21 +97,15 @@ export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps)
     setStatusMessage('Fetching video metadata & thumbnail...');
 
     try {
-      // Step 1: Call API
-      const res = await fetch('/api/youtube/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: inputUrl.trim() }),
-      });
+      // Route through the shared client so static Tauri exports use native HTTP.
+      const data = await importYouTubeTrackClient(inputUrl.trim());
 
       // Step 2: Stream extraction simulation for progress UX
       setCurrentStep(2);
       setStatusMessage('Resolving audio stream & high-res artwork...');
       await new Promise((r) => setTimeout(r, 400));
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success || !data.track) {
         throw new Error(data.error || 'Failed to extract video information');
       }
 

@@ -8,6 +8,7 @@ interface TauriHttpResponse {
   status: number;
   ok: boolean;
   body: string;
+  bodyBase64?: string;
   headers: Record<string, string>;
 }
 
@@ -20,9 +21,34 @@ export async function tauriHttpRequest(payload: {
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
+  responseType?: 'text' | 'base64';
+  maxResponseBytes?: number;
 }): Promise<TauriHttpResponse> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<TauriHttpResponse>('tauri_http_request', { payload });
+}
+
+/** Fetches bounded binary response bodies through native HTTP in static Tauri builds. */
+export async function fetchBinaryThroughTauri(
+  url: string,
+  options: { headers?: Record<string, string>; timeoutMs?: number; maxResponseBytes?: number } = {}
+): Promise<Blob | null> {
+  if (!isTauri() || !/^https?:\/\//i.test(url)) return null;
+
+  const response = await tauriHttpRequest({
+    url,
+    headers: options.headers,
+    timeoutMs: options.timeoutMs ?? 30_000,
+    responseType: 'base64',
+    maxResponseBytes: options.maxResponseBytes ?? 128 * 1024 * 1024,
+  });
+  if (!response.ok || !response.bodyBase64) return null;
+
+  const decoded = atob(response.bodyBase64);
+  const buffer = new ArrayBuffer(decoded.length);
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  return new Blob([buffer], { type: response.headers['content-type'] || 'application/octet-stream' });
 }
 
 /**

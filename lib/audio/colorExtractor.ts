@@ -1,6 +1,7 @@
 import { saveThemeColors } from './themeStorage';
 import { getCoverUrl } from './covers';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+import { fetchImageAsDataUrlClient } from '@/lib/remote/youtubeClient';
 
 // Real client-side canvas pixel sampling color extractor for album artwork
 export interface DynamicThemeColors {
@@ -404,10 +405,15 @@ export async function extractArtworkColors(coverArtUrl: string, coverKey?: strin
           processLoadedImage(img);
         } else {
           // Attempt 2 via image proxy
-          const proxyUrl = `/api/remote/image-proxy?url=${safeEncodeURIComponent(coverArtUrl)}`;
-          loadImage(proxyUrl, false, (proxyImg) => {
-            if (proxyImg) processLoadedImage(proxyImg);
-            else fallbackToHash();
+          void fetchImageAsDataUrlClient(coverArtUrl).then((imageDataUrl) => {
+            if (!imageDataUrl) {
+              fallbackToHash();
+              return;
+            }
+            loadImage(imageDataUrl, false, (proxyImg) => {
+              if (proxyImg) processLoadedImage(proxyImg);
+              else fallbackToHash();
+            });
           });
         }
       });

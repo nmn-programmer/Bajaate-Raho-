@@ -22,8 +22,13 @@ import {
 } from './normalization';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
-import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+import {
+  fetchSpotifyGuestTokenClient,
+  searchSpotifyPublicClient,
+  searchYouTubeMusicClient,
+} from '@/lib/remote/youtubeClient';
 import { runLyricsVideoSearchTask } from '@/lib/ai/tasks/lyricsVideoSearch';
+import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 
 // Guest token cache for Spotify
 let cachedSpotifyGuestToken: { token: string; expiresAt: number } | null = null;
@@ -52,24 +57,7 @@ export async function queryYouTubeMusicCandidates(
 
     let items: any[] = [];
 
-    // Attempt via Next.js server proxy first (avoids browser CORS)
-    try {
-      const proxyRes = await fetch('/api/remote/ytm-search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: queryTerm, limit }),
-        signal: AbortSignal.timeout(5000),
-      });
-
-      if (proxyRes.ok) {
-        const json = await proxyRes.json();
-        if (Array.isArray(json.results) && json.results.length > 0) {
-          items = json.results;
-        }
-      }
-    } catch {
-      // Fallback
-    }
+    items = await searchYouTubeMusicClient(queryTerm, limit);
 
     if (items.length === 0) return [];
 
@@ -161,96 +149,21 @@ export async function querySpotifyPublic(
   if (!title) return null;
 
   try {
-    let token = '';
-    const now = Date.now();
-
-    // Check memory token cache
-    if (cachedSpotifyGuestToken && cachedSpotifyGuestToken.expiresAt > now + 60000) {
-      token = cachedSpotifyGuestToken.token;
-    } else {
-      // Fetch fresh anonymous guest token
-      try {
-        const tokenRes = await fetch(
-          'https://open.spotify.com/get_access_token?reason=transport&productType=web_player',
-          {
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-            },
-            signal: AbortSignal.timeout(4000),
-          }
-        );
-        if (tokenRes.ok) {
-          const tokenData = await tokenRes.json();
-          if (tokenData.accessToken) {
-            token = tokenData.accessToken;
-            const exp = tokenData.accessTokenExpirationTimestampMs || now + 3600000;
-            cachedSpotifyGuestToken = { token, expiresAt: exp };
-          }
-        }
-      } catch {
-        // Direct browser CORS fallback to local route
-        try {
-          const proxyRes = await fetch('/api/remote/spotify-public?action=token', {
-            signal: AbortSignal.timeout(3500),
-          });
-          if (proxyRes.ok) {
-            const data = await proxyRes.json();
-            if (data.accessToken) {
-              token = data.accessToken;
-              cachedSpotifyGuestToken = { token, expiresAt: now + 3600000 };
-            }
-          }
-        } catch {
-          // Token fetch failed
-        }
-      }
-    }
-
     const cleanT = title.trim();
     const cleanA = (artist || '').trim();
-    const queryTerm = cleanA ? `track:${cleanT} artist:${cleanA}` : `track:${cleanT}`;
-
-    let items: any[] = [];
-
-    // Attempt direct search if token exists
-    if (token) {
-      try {
-        const searchUrl = `https://api.spotify.com/v1/search?type=track&limit=5&q=${safeEncodeURIComponent(
-          queryTerm
-        )}`;
-
-        const res = await fetch(searchUrl, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(4500),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          items = data?.tracks?.items || [];
-        }
-      } catch {
-        // Direct call failed (possible CORS in browser)
+    let token = '';
+    // Check memory token cache
+    if (cachedSpotifyGuestToken && cachedSpotifyGuestToken.expiresAt > Date.now() + 60000) {
+      token = cachedSpotifyGuestToken.token;
+    } else {
+      const tokenData = await fetchSpotifyGuestTokenClient();
+      if (tokenData?.accessToken) {
+        token = tokenData.accessToken;
+        cachedSpotifyGuestToken = { token, expiresAt: tokenData.expiresAt };
       }
     }
 
-    // Server-side proxy fallback
-    if (items.length === 0) {
-      try {
-        const proxyRes = await fetch(
-          `/api/remote/spotify-public?action=search&q=${safeEncodeURIComponent(
-            cleanA ? `${cleanA} ${cleanT}` : cleanT
-          )}`,
-          { signal: AbortSignal.timeout(4500) }
-        );
-        if (proxyRes.ok) {
-          const data = await proxyRes.json();
-          items = data?.tracks?.items || [];
-        }
-      } catch {
-        // Proxy failed
-      }
-    }
+    const items = await searchSpotifyPublicClient(`${cleanA} ${cleanT}`.trim(), token || undefined);
 
     if (!Array.isArray(items) || items.length === 0) return null;
 

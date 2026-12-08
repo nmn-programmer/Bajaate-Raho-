@@ -10,6 +10,7 @@ import { extractAudioMetadata, parseLrcLyrics } from '@/lib/audio/tagParser';
 import { notify } from '@/lib/toast';
 import { globalState, updateState } from '@/lib/store/core';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
+import { fetchBinaryThroughTauri, resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
 
 export interface MediaHealthDiagnostic {
   trackId: string;
@@ -38,6 +39,28 @@ export interface AudioRepairResult {
   repairedTrack?: Track;
   outcome: 'repaired' | 'metadata_updated' | 'unchanged' | 'failed';
   warnings?: string[];
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
 }
 
 export interface AudioRepairOptions {
@@ -533,10 +556,25 @@ async function performTrackRepair(track: Track, options: AudioRepairOptions = {}
     // 3. If remote stream URL or proxy route
     if (!originalBlob && track.url && (track.url.startsWith('http') || track.url.startsWith('/'))) {
       try {
-        const fetchUrl = track.url.startsWith('/') ? track.url : `/api/stream?url=${safeEncodeURIComponent(track.url)}`;
-        const res = await fetch(fetchUrl);
-        if (res.ok) {
-          originalBlob = await res.blob();
+        if (isTauri()) {
+          let fetchUrl = track.url;
+          if (track.youtubeId || track.source === 'youtube') {
+            const videoId = track.youtubeId || track.id.replace(/^yt_/, '');
+            fetchUrl = await resolveYouTubeAudioStreamUrl(videoId);
+          } else if (fetchUrl.startsWith('/')) {
+            const parsed = new URL(fetchUrl, 'https://static-tauri.invalid');
+            const sourceUrl = parsed.searchParams.get('url');
+            fetchUrl = sourceUrl && /^https?:\/\//i.test(sourceUrl) ? sourceUrl : '';
+          }
+          if (!fetchUrl) throw new Error('This media route has no native static-export equivalent.');
+          originalBlob = await fetchBinaryThroughTauri(fetchUrl, {
+            maxResponseBytes: 60 * 1024 * 1024,
+            timeoutMs: 60_000,
+          });
+        } else {
+          const fetchUrl = track.url.startsWith('/') ? track.url : `/api/stream?url=${safeEncodeURIComponent(track.url)}`;
+          const res = await fetch(fetchUrl);
+          if (res.ok) originalBlob = await res.blob();
         }
       } catch (err) {
         console.warn('Remote stream fetch failed:', err);
@@ -572,23 +610,43 @@ async function performTrackRepair(track: Track, options: AudioRepairOptions = {}
     let repairedBlob: Blob | null = null;
     let transcodeMethod = '';
 
-    // Primary: Server-Side Native FFmpeg Transcoder (guaranteed 100% universal compatibility for ALAC, WMA, AIFF, CAF, AAC)
-    try {
-      const transcodeRes = await fetch('/api/media/transcode?format=mp3', {
-        method: 'POST',
-        headers: { 'Content-Type': originalBlob.type || 'application/octet-stream' },
-        body: originalBlob,
-      });
-
-      if (transcodeRes.ok && (transcodeRes.headers.get('content-type') || '').startsWith('audio/')) {
-        repairedBlob = await transcodeRes.blob();
-        transcodeMethod = 'FFmpeg High-Fidelity 320kbps MP3';
-      } else {
-        const errorText = await transcodeRes.text().catch(() => '');
-        console.warn('Server FFmpeg transcode returned error status, falling back to Web Audio:', errorText);
+    // Primary: native Tauri FFmpeg or the server FFmpeg route on web.
+    if (isTauri()) {
+      if (arrayBuffer.byteLength <= 60 * 1024 * 1024) {
+        try {
+          const { invoke } = await import('@tauri-apps/api/core');
+          const convertedBase64 = await invoke<string>('tauri_transcode_audio_bytes', {
+            audioBase64: bytesToBase64(new Uint8Array(arrayBuffer)),
+            sourceExt: track.format || info.container,
+            targetFormat: 'mp3',
+          });
+          const convertedBytes = base64ToBytes(convertedBase64);
+          if (convertedBytes.byteLength >= 1000) {
+            repairedBlob = new Blob([toArrayBuffer(convertedBytes)], { type: 'audio/mpeg' });
+            transcodeMethod = 'Native FFmpeg High-Fidelity MP3';
+          }
+        } catch (nativeErr) {
+          console.warn('Native FFmpeg transcode unavailable, falling back to Web Audio:', nativeErr);
+        }
       }
-    } catch (serverErr) {
-      console.warn('Server FFmpeg transcode unreachable:', serverErr);
+    } else {
+      try {
+        const transcodeRes = await fetch('/api/media/transcode?format=mp3', {
+          method: 'POST',
+          headers: { 'Content-Type': originalBlob.type || 'application/octet-stream' },
+          body: originalBlob,
+        });
+
+        if (transcodeRes.ok && (transcodeRes.headers.get('content-type') || '').startsWith('audio/')) {
+          repairedBlob = await transcodeRes.blob();
+          transcodeMethod = 'FFmpeg High-Fidelity 320kbps MP3';
+        } else {
+          const errorText = await transcodeRes.text().catch(() => '');
+          console.warn('Server FFmpeg transcode returned error status, falling back to Web Audio:', errorText);
+        }
+      } catch (serverErr) {
+        console.warn('Server FFmpeg transcode unreachable:', serverErr);
+      }
     }
 
     // Secondary Fallback: Web Audio API PCM WAV Transcoder

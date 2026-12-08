@@ -4,6 +4,8 @@ import React, { useRef, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { isUiSuspended, subscribeBackgroundGovernor } from '@/lib/power/backgroundGovernor';
+import { isTauri } from '@/lib/native/desktopBridge';
+import { nativeAudioBridge, type VisualizerFrame } from '@/lib/native/nativeAudioBridge';
 
 export interface VisualizerProps {
   height?: number;
@@ -23,9 +25,10 @@ export function AudioVisualizer({
   mode = 'bars',
   className = '',
 }: VisualizerProps) {
-  const [{ isPlaying, isBackgroundMode, customization }] = usePlayerStore((s) => ({
+  const [{ isPlaying, isBackgroundMode, activePlaybackEngine, customization }] = usePlayerStore((s) => ({
     isPlaying: s.isPlaying,
     isBackgroundMode: s.isBackgroundMode,
+    activePlaybackEngine: s.activePlaybackEngine,
     customization: s.customization,
   }));
 
@@ -40,6 +43,7 @@ export function AudioVisualizer({
     grad: CanvasGradient;
   } | null>(null);
   const lastRenderMsRef = useRef<number>(0);
+  const nativeFrameRef = useRef<VisualizerFrame | null>(null);
 
   const reduceMotion = Boolean(customization?.reduceMotion);
   const lowPowerMode = Boolean(
@@ -100,6 +104,10 @@ export function AudioVisualizer({
 
     let isDisposed = false;
     let unregisterConsumer: (() => void) | null = null;
+    let unregisterNativeConsumer: (() => void) | null = null;
+    let nativeFrameRequestInFlight = false;
+    let lastNativeFrameRequestMs = 0;
+    const useNativeVisualizer = isTauri() && activePlaybackEngine === 'native-rust';
 
     if (peaksRef.current.length !== barCount) {
       peaksRef.current = new Array(barCount).fill(0);
@@ -181,6 +189,11 @@ export function AudioVisualizer({
         unregisterConsumer();
         unregisterConsumer = null;
       }
+      if (unregisterNativeConsumer) {
+        unregisterNativeConsumer();
+        unregisterNativeConsumer = null;
+      }
+      nativeFrameRef.current = null;
       drawStaticRestingState();
     };
 
@@ -206,7 +219,29 @@ export function AudioVisualizer({
         return;
       }
 
-      const { frequencyData, waveData } = audioEngine.getVisualizerData(true);
+      const webAudioFrame = useNativeVisualizer ? null : audioEngine.getVisualizerData(true);
+      if (
+        useNativeVisualizer &&
+        !nativeFrameRequestInFlight &&
+        now - lastNativeFrameRequestMs >= Math.max(1000 / 30, visualizerFps > 0 ? 1000 / visualizerFps : 0)
+      ) {
+        lastNativeFrameRequestMs = now;
+        nativeFrameRequestInFlight = true;
+        void nativeAudioBridge
+          .getVisualizerFrame()
+          .then((frame) => {
+            if (!isDisposed && frame) nativeFrameRef.current = frame;
+          })
+          .finally(() => {
+            nativeFrameRequestInFlight = false;
+          });
+      }
+      const frequencyData = useNativeVisualizer
+        ? nativeFrameRef.current?.frequencyData || []
+        : webAudioFrame?.frequencyData || [];
+      const waveData = useNativeVisualizer
+        ? nativeFrameRef.current?.waveData || []
+        : webAudioFrame?.waveData || [];
       ctx.clearRect(0, 0, w, h);
 
       if (mode === 'wave') {
@@ -274,7 +309,9 @@ export function AudioVisualizer({
     const syncLifecycle = () => {
       if (isDisposed) return;
       if (canAnimateNow()) {
-        if (!unregisterConsumer) {
+        if (useNativeVisualizer && !unregisterNativeConsumer) {
+          unregisterNativeConsumer = nativeAudioBridge.registerVisualizerConsumer();
+        } else if (!useNativeVisualizer && !unregisterConsumer) {
           unregisterConsumer = audioEngine.registerVisualizerConsumer();
         }
         if (animationFrameRef.current === null) {
@@ -304,6 +341,7 @@ export function AudioVisualizer({
   }, [
     isPlaying,
     isBackgroundMode,
+    activePlaybackEngine,
     lowPowerMode,
     reduceMotion,
     enableVisualizer,

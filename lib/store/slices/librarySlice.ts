@@ -18,6 +18,8 @@ import { syncFolderPlaylist } from '@/lib/audio/folderPlaylist';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
+import { remoteDriveSyncClient } from '@/lib/remote/remoteDriveClient';
+import { fetchBinaryThroughTauri, resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
 import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist, computeActiveLyricIndex, subscribe } from '../core';
 import { playbackActions } from './playbackSlice';
 import { importProgress } from '@/lib/library/importProgress';
@@ -159,19 +161,23 @@ export const libraryActions = {
       const isYoutubeTrack = Boolean(ytId);
 
       if (isYoutubeTrack) {
-        candidates.push(`/api/youtube/stream?v=${ytId}`);
+        candidates.push(isTauri() ? await resolveYouTubeAudioStreamUrl(ytId) : `/api/youtube/stream?v=${ytId}`);
       } else {
-        if (track.url && !track.url.startsWith('blob:')) {
+        if (track.url && /^https?:\/\//i.test(track.url)) {
           candidates.push(track.url);
         }
-        candidates.push(`/api/stream?trackId=${trackId}`);
+        if (!isTauri()) candidates.push(`/api/stream?trackId=${trackId}`);
       }
 
       for (const candidateUrl of candidates) {
+        if (!candidateUrl) continue;
         try {
-          const res = await fetch(candidateUrl, { signal: AbortSignal.timeout(30000) });
-          if (res.ok) {
-            const candidateBlob = await res.blob();
+          const candidateBlob = isTauri()
+            ? await fetchBinaryThroughTauri(candidateUrl, { timeoutMs: 30_000 })
+            : await fetch(candidateUrl, { signal: AbortSignal.timeout(30000) }).then(async (res) =>
+                res.ok ? res.blob() : null
+              );
+          if (candidateBlob) {
             if (
               candidateBlob &&
               candidateBlob.size > 20000 &&
@@ -901,27 +907,21 @@ export const libraryActions = {
       const rawPath = track.remotePath || `${drive?.basePath || '/music'}/${track.artist} - ${track.title}.${track.format || 'mp3'}`;
       const targetPath = rawPath.replace(/\\/g, '/');
 
-      const res = await fetch('/api/remote/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'write_back_tags',
-          driveConfig: drive || globalState.remoteDrives[0],
-          trackId: track.id,
+      const json = await remoteDriveSyncClient({
+        action: 'write_back_tags',
+        driveConfig: drive || globalState.remoteDrives[0],
+        trackId: track.id,
+        remotePath: targetPath,
+        metadata: {
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          year: track.year,
+          genre: track.genre,
+          bpm: track.bpm,
           remotePath: targetPath,
-          metadata: {
-            title: track.title,
-            artist: track.artist,
-            album: track.album,
-            year: track.year,
-            genre: track.genre,
-            bpm: track.bpm,
-            remotePath: targetPath,
-          },
-        }),
+        },
       });
-
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Write-back failed');
 
       const cleanTrack = { ...track, remotePath: targetPath, tagsDirty: false };
@@ -947,16 +947,10 @@ export const libraryActions = {
     updateState({ isAiProcessing: true, aiStatusMessage: `Scanning ${drive.name}...` });
 
     try {
-      const res = await fetch('/api/remote/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'scan_drive',
-          driveConfig: drive,
-        }),
+      const json = await remoteDriveSyncClient({
+        action: 'scan_drive',
+        driveConfig: drive,
       });
-
-      const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Drive sync failed');
 
       const scannedTracks: Track[] = (json.tracks || []).map((t: any) => ({
@@ -1005,19 +999,15 @@ export const libraryActions = {
     }
   },
 
-  async testDriveConnection(driveConfig: Partial<RemoteDriveConfig>) {
+  async testDriveConnection(driveConfig: Partial<RemoteDriveConfig>): Promise<import('@/lib/remote/remoteDriveClient').RemoteSyncClientResponse> {
     try {
-      const res = await fetch('/api/remote/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'test_connection',
-          driveConfig,
-        }),
+      return await remoteDriveSyncClient({
+        action: 'test_connection',
+        driveConfig,
       });
-      return await res.json();
     } catch (err: any) {
-      return { success: false, error: err.message || 'Connection test failed' };
+      const message = err.message || 'Connection test failed';
+      return { success: false, error: message, message };
     }
   },
 
