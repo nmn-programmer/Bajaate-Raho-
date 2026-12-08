@@ -290,7 +290,7 @@ export function SortableList<T>({
           <div
             className={`shadow-2xl rounded-2xl cursor-grabbing ${
               reduceMotion ? '' : 'scale-[1.02]'
-            } border border-orange-500/60 bg-slate-900/98 ring-2 ring-orange-500/20 backdrop-blur-md`}
+            } border border-orange-500/60 bg-slate-900/98 ring-2 ring-orange-500/20`}
           >
             {renderItem(activeItem, {
               index: activeIndex,

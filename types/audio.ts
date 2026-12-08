@@ -5,6 +5,12 @@ export interface SyncedLyricLine {
   text: string;
 }
 
+export interface PlayEvent {
+  trackId: string;
+  artist: string;
+  playedAt: number;
+}
+
 export interface TrackMetadata {
   title: string;
   artist: string;
@@ -169,6 +175,7 @@ export interface CustomizationSettings {
   autoFetchLyrics: boolean;
   crossfadeDuration: number; // 0 - 12 seconds
   visualizerBars: number; // 32, 64, 128
+  visualizerFps?: 0 | 15 | 30 | 60 | -1; // 0 = Off, -1 = Native Display, 15/30/60 FPS cap
   reduceMotion: boolean; // master motion & animation reducer
   lowPowerMode?: boolean; // battery & low power mode toggle
   enableBackdropBlur?: boolean; // glassmorphism GPU blur effects (default true)

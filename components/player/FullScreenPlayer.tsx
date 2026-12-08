@@ -170,60 +170,89 @@ function FullScreenPlayerModal() {
   // Keyboard Navigation Shortcuts for Stage
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing inside input, button, select, or modal
-      const target = e.target as HTMLElement;
-      const isInteractiveOrModal =
+      // Ignore only when typing inside text fields, selects, contenteditable, or sub-modal dialogs (NOT ordinary buttons)
+      const target = e.target as HTMLElement | null;
+      const isTextInput =
         Boolean(target) &&
-        (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName) ||
-          target.isContentEditable ||
-          Boolean(target.closest?.('input, textarea, select, button, [role="dialog"], [aria-modal="true"], dialog')));
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(target!.tagName) ||
+          target!.isContentEditable ||
+          Boolean(target!.closest?.('[contenteditable="true"], input, textarea, select')));
 
-      const hasSubModal = showEqModal || showPlaylistModal || showUtilityDropdown || showSpecModal || showMobileMenu;
+      const hasSubModal =
+        showEqModal ||
+        showPlaylistModal ||
+        showUtilityDropdown ||
+        showSpecModal ||
+        showMobileMenu ||
+        Boolean(
+          target?.closest?.(
+            '[role="dialog"]:not([data-fullscreen-player="true"]), [aria-modal="true"]:not([data-fullscreen-player="true"]), dialog'
+          )
+        );
 
-      if (isInteractiveOrModal) {
+      if (isTextInput) {
         if (e.key === 'Escape') {
-          if (showMobileMenu) setShowMobileMenu(false);
-          else if (showQueueDrawer) actions.toggleQueueDrawer(false);
-          else if (showEqModal) setShowEqModal(false);
-          else if (showPlaylistModal) setShowPlaylistModal(false);
-          else if (showUtilityDropdown) setShowUtilityDropdown(false);
-          else if (showSpecModal) setShowSpecModal(false);
+          target?.blur();
         }
         return;
       }
 
-      if (e.key === 'Escape' || e.key === 'f' || e.key === 'F' || e.key === 'n' || e.key === 'N') {
+      if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         if (showMobileMenu) setShowMobileMenu(false);
         else if (showQueueDrawer) actions.toggleQueueDrawer(false);
         else if (showEqModal) setShowEqModal(false);
         else if (showPlaylistModal) setShowPlaylistModal(false);
         else if (showUtilityDropdown) setShowUtilityDropdown(false);
         else if (showSpecModal) setShowSpecModal(false);
+        else if (isBackgroundMode) actions.toggleBackgroundMode(false);
         else actions.toggleFullPlayer(false);
+        return;
+      }
+
+      if (hasSubModal || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+
+      if (e.key === 'z' || e.key === 'Z') {
+        e.preventDefault();
+        e.stopPropagation();
+        actions.toggleBackgroundMode();
+        return;
+      }
+
+      if (e.key === 'f' || e.key === 'F' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        actions.toggleFullPlayer(false);
       } else if (e.key === '[') {
         e.preventDefault();
         actions.toggleLeftSidebar();
       } else if (e.key === ']') {
         e.preventDefault();
         actions.toggleRightPanel();
-      } else if (!hasSubModal && (e.key === ' ' || e.code === 'Space')) {
+      } else if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault();
         e.stopPropagation();
         actions.togglePlayPause();
       } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
         actions.nextTrack();
       } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
         actions.prevTrack();
-      } else if (e.key === 'l' || e.key === 'L') {
+      } else if (e.key === 'k' || e.key === 'K' || e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        e.stopPropagation();
         setStageMode((prev) => (prev === 'lyrics' ? 'art' : 'lyrics'));
       } else if (e.key === 'q' || e.key === 'Q') {
+        e.preventDefault();
         actions.toggleQueueDrawer(!showQueueDrawer);
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [showQueueDrawer, showEqModal, showPlaylistModal, showUtilityDropdown, showSpecModal, showMobileMenu, actions]);
+  }, [showQueueDrawer, showEqModal, showPlaylistModal, showUtilityDropdown, showSpecModal, showMobileMenu, isBackgroundMode, actions]);
 
   // Audio Format & Quality Calculation
   const audioFormatInfo = useMemo(() => {
@@ -313,6 +342,7 @@ function FullScreenPlayerModal() {
       <div
         role="dialog"
         aria-modal="true"
+        data-fullscreen-player="true"
         aria-label="Background mode minimal player"
         className="fixed inset-0 z-50 flex flex-col justify-between p-6 sm:p-12 select-none text-white font-sans"
         style={{ backgroundColor: '#000000' }}
@@ -470,6 +500,7 @@ function FullScreenPlayerModal() {
     <motion.div
       role="dialog"
       aria-modal="true"
+      data-fullscreen-player="true"
       aria-label="Full-screen audio player"
       {...physics.modalPhysics}
       className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none bg-slate-950 text-slate-100 font-sans"
@@ -498,11 +529,11 @@ function FullScreenPlayerModal() {
           <span className="text-2xs text-slate-400 truncate w-full">{track?.artist || 'Unknown Artist'}</span>
         </div>
 
-        {/* Desktop View Mode Selector Pills with Physics Sliding Pill */}
+        {/* Desktop View Mode Selector Tabs with Physics Sliding Indicator */}
         <div className="hidden md:flex items-center gap-1 rounded-full border border-slate-800/80 bg-slate-900/90 p-1 shadow-sm relative">
           {[
-            { id: 'art' as const, label: 'Art & Specs', icon: Disc },
-            { id: 'lyrics' as const, label: 'Karaoke', icon: Mic2 },
+            { id: 'art' as const, label: 'Art & Specs', icon: Disc, shortcut: 'K' },
+            { id: 'lyrics' as const, label: 'Karaoke', icon: Mic2, shortcut: 'K' },
           ].map((mode) => {
             const Icon = mode.icon;
             const isActive = stageMode === mode.id;
@@ -511,7 +542,8 @@ function FullScreenPlayerModal() {
                 key={mode.id}
                 type="button"
                 onClick={() => setStageMode(mode.id)}
-                className={`focus-ring hit-44 relative flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors cursor-pointer select-none ${
+                title={`Switch to ${mode.label} (Shortcut: K or L)`}
+                className={`focus-ring hit-44 relative flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors cursor-pointer select-none whitespace-nowrap ${
                   isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                 }`}
               >
@@ -525,6 +557,13 @@ function FullScreenPlayerModal() {
                 <span className="relative z-10 flex items-center gap-1.5">
                   <Icon className="h-3.5 w-3.5" />
                   <span>{mode.label}</span>
+                  {mode.id === 'lyrics' && (
+                    <kbd className={`ml-0.5 rounded px-1 py-0.5 text-2xs font-mono font-bold ${
+                      isActive ? 'bg-black/20 text-white' : 'bg-slate-800 text-slate-400'
+                    }`}>
+                      {mode.shortcut}
+                    </kbd>
+                  )}
                 </span>
               </button>
             );
@@ -995,49 +1034,38 @@ function FullScreenPlayerModal() {
             <div className="md:col-span-5 flex flex-col items-center justify-center">
               <motion.div
                 onClick={handleArtworkTap}
-                initial={{ scale: 1, rotate: 0 }}
-                animate={
-                  physics.artworkMotionMode === 'breathing_pulse' && isPlaying && !physics.isReducedMotion
-                    ? { scale: [1, 1.04, 1] }
-                    : physics.artworkMotionMode === 'vinyl_spin' && isPlaying && !physics.isReducedMotion
-                    ? { rotate: 360 }
-                    : { scale: 1, rotate: 0 }
-                }
-                transition={
-                  physics.artworkMotionMode === 'breathing_pulse'
-                    ? { repeat: Infinity, duration: 2.6 / physics.speed, ease: 'easeInOut' }
-                    : physics.artworkMotionMode === 'vinyl_spin'
-                    ? {
-                        repeat: Infinity,
-                        duration: 12 / physics.speed,
-                        ease: isPlaying ? 'linear' : [0, 0, 0.2, 1],
-                      }
-                    : physics.spring
-                }
                 whileHover={
                   physics.artworkMotionMode === '3d_tilt' && !physics.isReducedMotion
                     ? { rotateX: 6, rotateY: -8, scale: 1.04, transition: physics.spring }
-                    : { scale: 1.02, transition: physics.spring }
+                    : !physics.isReducedMotion
+                    ? { scale: 1.02, transition: physics.spring }
+                    : undefined
                 }
                 style={
                   physics.artworkMotionMode === '3d_tilt'
                     ? { perspective: 800, transformStyle: 'preserve-3d' }
                     : undefined
                 }
-                className={`group relative cursor-pointer flex items-center justify-center w-64 h-64 sm:w-72 sm:h-72 lg:w-80 lg:h-80 overflow-hidden border border-slate-700/60 bg-slate-900 shadow-2xl transition-all select-none ${
+                className={`group relative cursor-pointer flex items-center justify-center w-64 h-64 sm:w-72 sm:h-72 lg:w-80 lg:h-80 overflow-hidden border border-slate-700/60 bg-slate-900 shadow-2xl transition-colors select-none ${
                   physics.artworkMotionMode === 'vinyl_spin'
                     ? 'rounded-full ring-2 ring-white/10 ring-offset-4 ring-offset-slate-950'
                     : 'rounded-3xl'
+                } ${
+                  physics.artworkMotionMode === 'vinyl_spin' && !physics.isReducedMotion
+                    ? `animate-spin-slow ${!isPlaying ? 'animate-spin-paused' : ''}`
+                    : physics.artworkMotionMode === 'breathing_pulse' && !physics.isReducedMotion
+                    ? `animate-artwork-breathe ${!isPlaying ? 'animate-spin-paused' : ''}`
+                    : ''
                 }`}
               >
-                {/* Intense Ambient Backlight Glow Ring */}
+                {/* Crisp Ambient Backlight Aura (Zero Blur) */}
                 <div
-                  className={`absolute inset-0 opacity-60 blur-2xl group-hover:opacity-80 transition-opacity duration-500 pointer-events-none ${
+                  className={`absolute inset-0 opacity-45 group-hover:opacity-65 transition-opacity duration-500 pointer-events-none ${
                     physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full' : 'rounded-3xl'
                   }`}
                   style={{
-                    boxShadow: `0 0 80px ${dynamicColors.glowIntense || 'rgba(249,115,22,0.8)'}`,
-                    backgroundColor: dynamicColors.primary || 'var(--accent, #f97316)',
+                    boxShadow: `0 0 64px ${dynamicColors.glow || 'rgba(249,115,22,0.55)'}`,
+                    background: `radial-gradient(circle at center, ${dynamicColors.primary || 'var(--accent, #f97316)'}33 0%, transparent 72%)`,
                   }}
                 />
 
@@ -1189,7 +1217,7 @@ function FullScreenPlayerModal() {
 
         {/* MODE 2: KARAOKE SYNCED LYRICS STAGE */}
         {stageMode === 'lyrics' && (
-          <div className="w-full max-w-4xl h-[75vh] max-h-[700px] rounded-3xl border border-slate-800/80 bg-slate-950/90 p-4 shadow-2xl overflow-hidden backdrop-blur-xl">
+          <div className="w-full max-w-4xl h-[75vh] max-h-[700px] rounded-3xl border border-slate-800/80 bg-slate-950/96 p-4 shadow-2xl overflow-hidden">
             <SyncedLyricsPanel compact={false} />
           </div>
         )}
@@ -1442,7 +1470,7 @@ function FullScreenPlayerModal() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
               onClick={() => setShowQueueDrawer(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer"
+              className="absolute inset-0 bg-black/75 cursor-pointer"
               aria-hidden="true"
             />
 

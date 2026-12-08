@@ -100,12 +100,48 @@ export const SCENES: Record<SceneId, Scene> = {
     },
   },
 
-  // Library Scene: "Crate Flip" with 3D perspective and forward/backward tilt
+  // Library Scene: crisp directional slide + subtle fade (compositor 2D only)
   library: {
     id: 'library',
-    perspective: 1400,
-    enterMs: 500,
+    enterMs: 260,
     css: 'library',
+    enter: (c: SceneCtx) => {
+      const s = Math.max(0.25, c.speed);
+      const xOffset = c.dir * 18;
+      return {
+        initial: {
+          opacity: 0,
+          x: xOffset,
+          y: 8,
+        },
+        animate: {
+          opacity: 1,
+          x: 0,
+          y: 0,
+        },
+        transition: {
+          duration: 0.26 / s,
+          ease: EASE_OUT_SMOOTH,
+        },
+      };
+    },
+    exit: (c: SceneCtx) => {
+      const s = Math.max(0.25, c.speed);
+      return {
+        opacity: 0,
+        transition: {
+          duration: 0.14 / s,
+          ease: EASE_OUT_SMOOTH,
+        },
+      };
+    },
+  },
+
+  // Artists Scene: compositor-safe lateral entrance (no 3D rotateY / perspective)
+  artists: {
+    id: 'artists',
+    enterMs: 260,
+    css: 'artists',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
       const xOffset = c.dir * 20;
@@ -113,19 +149,15 @@ export const SCENES: Record<SceneId, Scene> = {
         initial: {
           opacity: 0,
           x: xOffset,
-          y: 20,
-          rotateX: -6,
-          transformOrigin: '50% 0%',
+          y: 6,
         },
         animate: {
           opacity: 1,
           x: 0,
           y: 0,
-          rotateX: 0,
-          transformOrigin: '50% 0%',
         },
         transition: {
-          duration: 0.50 / s,
+          duration: 0.26 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -134,84 +166,35 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.98,
         transition: {
-          duration: 0.20 / s,
+          duration: 0.14 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
     },
   },
 
-  // Artists Scene: "Spotlight" with lateral 3D yaw hinge and stage perspective
-  artists: {
-    id: 'artists',
-    perspective: 1600,
-    enterMs: 500,
-    css: 'artists',
-    enter: (c: SceneCtx) => {
-      const s = Math.max(0.25, c.speed);
-      const xPct = c.dir * 3;
-      const rotY = c.dir * 4;
-      const originX = 50 - c.dir * 25;
-      return {
-        initial: {
-          opacity: 0,
-          x: `${xPct}%`,
-          rotateY: rotY,
-          scale: 0.985,
-          transformOrigin: `${originX}% 50%`,
-        },
-        animate: {
-          opacity: 1,
-          x: '0%',
-          rotateY: 0,
-          scale: 1,
-          transformOrigin: `${originX}% 50%`,
-        },
-        transition: {
-          duration: 0.50 / s,
-          ease: EASE_OUT_SMOOTH,
-        },
-      };
-    },
-    exit: (c: SceneCtx) => {
-      const s = Math.max(0.25, c.speed);
-      return {
-        opacity: 0,
-        scale: 0.98,
-        transition: {
-          duration: 0.20 / s,
-          ease: EASE_OUT_SMOOTH,
-        },
-      };
-    },
-  },
-
-  // Playlists Scene: "Deal" with fanning card deal and lateral drift
+  // Playlists Scene: directional glide (2D compositor only)
   playlists: {
     id: 'playlists',
-    perspective: 1500,
-    enterMs: 480,
+    enterMs: 260,
     css: 'playlists',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
-      const xPct = c.dir * 3;
+      const xOffset = c.dir * 20;
       return {
         initial: {
           opacity: 0,
-          x: `${xPct}%`,
-          y: 10,
-          scale: 0.99,
+          x: xOffset,
+          y: 8,
         },
         animate: {
           opacity: 1,
-          x: '0%',
+          x: 0,
           y: 0,
-          scale: 1,
         },
         transition: {
-          duration: 0.48 / s,
+          duration: 0.26 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -220,9 +203,8 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.98,
         transition: {
-          duration: 0.20 / s,
+          duration: 0.14 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -361,29 +343,24 @@ export const SCENES: Record<SceneId, Scene> = {
       };
     },
   },
-  // Offline Vault Scene: "Vault door" (T13c.5)
+  // Offline Vault Scene: 2D slide
   offline: {
     id: 'offline',
-    perspective: 1800,
-    enterMs: 500,
+    enterMs: 260,
     css: 'offline',
     enter: (c: SceneCtx) => {
       const s = Math.max(0.25, c.speed);
       return {
         initial: {
           opacity: 0,
-          rotateY: -8,
-          x: '-2%',
-          transformOrigin: '0% 50%',
+          x: -16,
         },
         animate: {
           opacity: 1,
-          rotateY: 0,
-          x: '0%',
-          transformOrigin: '0% 50%',
+          x: 0,
         },
         transition: {
-          duration: 0.50 / s,
+          duration: 0.26 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };
@@ -392,9 +369,8 @@ export const SCENES: Record<SceneId, Scene> = {
       const s = Math.max(0.25, c.speed);
       return {
         opacity: 0,
-        scale: 0.98,
         transition: {
-          duration: 0.20 / s,
+          duration: 0.14 / s,
           ease: EASE_OUT_SMOOTH,
         },
       };

@@ -241,6 +241,58 @@ export const playlistsActions = {
     updateState({ playlists: next });
   },
 
+  async removeTracksFromPlaylists(playlistIds: string[], trackIds: string[]) {
+    if (!playlistIds.length || !trackIds.length) return;
+    const plSet = new Set(playlistIds);
+    const removeSet = new Set(trackIds);
+
+    let nextTracks = globalState.tracks;
+    let favoritesRemoved = false;
+
+    const includesFavorites = globalState.playlists.some(
+      (pl) => plSet.has(pl.id) && (pl.isSystem || pl.isFavorites || pl.id === SYSTEM_FAVORITES_PLAYLIST_ID)
+    );
+
+    if (includesFavorites) {
+      favoritesRemoved = true;
+      nextTracks = globalState.tracks.map((t) => {
+        if (removeSet.has(t.id) && t.isFavorite) {
+          const updated = { ...t, isFavorite: false };
+          audioStorage.updateTrack(updated).catch(silentCatch);
+          return updated;
+        }
+        return t;
+      });
+    }
+
+    const updatedPlaylists = globalState.playlists.map((pl) => {
+      if (!plSet.has(pl.id)) return pl;
+      const isSys = pl.isSystem || pl.isFavorites || pl.id === SYSTEM_FAVORITES_PLAYLIST_ID;
+      if (isSys) return pl;
+      const isFolderSynced = Boolean(pl.sourceFolderId);
+      const updatedExcluded = isFolderSynced
+        ? Array.from(new Set([...(pl.excludedTrackIds || []), ...Array.from(removeSet)]))
+        : pl.excludedTrackIds;
+      return {
+        ...pl,
+        trackIds: pl.trackIds.filter((id) => !removeSet.has(id)),
+        excludedTrackIds: updatedExcluded,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+
+    const synced = ensureSystemFavoritesPlaylist(updatedPlaylists, nextTracks);
+    await audioStorage.savePlaylists(synced);
+
+    updateState((prev) => ({
+      tracks: favoritesRemoved ? nextTracks : prev.tracks,
+      currentTrack: favoritesRemoved && prev.currentTrack && removeSet.has(prev.currentTrack.id)
+        ? { ...prev.currentTrack, isFavorite: false }
+        : prev.currentTrack,
+      playlists: synced,
+    }));
+  },
+
   // Folder as Playlist Actions (FOL-02 / T12.6)
   async createPlaylistFromFolder(
     folder: LocalFolderConfig,
@@ -729,6 +781,35 @@ export const playlistsActions = {
     updateState({
       isAddToPlaylistModalOpen: false,
       addToPlaylistTarget: null,
+    });
+  },
+
+  openRemoveFromPlaylistsModal(target: Track | string[] | { track?: Track | null; trackIds?: string[] }) {
+    if (Array.isArray(target)) {
+      updateState({
+        isRemoveFromPlaylistsModalOpen: true,
+        removeFromPlaylistsTarget: { track: null, trackIds: target },
+      });
+    } else if (target && 'title' in target) {
+      const trk = target as Track;
+      updateState({
+        isRemoveFromPlaylistsModalOpen: true,
+        removeFromPlaylistsTarget: { track: trk, trackIds: [trk.id] },
+      });
+    } else if (target && typeof target === 'object') {
+      const obj = target as { track?: Track | null; trackIds?: string[] };
+      const ids = obj.trackIds || (obj.track ? [obj.track.id] : []);
+      updateState({
+        isRemoveFromPlaylistsModalOpen: true,
+        removeFromPlaylistsTarget: { track: obj.track || null, trackIds: ids },
+      });
+    }
+  },
+
+  closeRemoveFromPlaylistsModal() {
+    updateState({
+      isRemoveFromPlaylistsModalOpen: false,
+      removeFromPlaylistsTarget: null,
     });
   },
 };

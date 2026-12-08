@@ -1,25 +1,22 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine } from '@/lib/audio/audioEngine';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
+import { isUiSuspended, setBackgroundGovernorFlags } from '@/lib/power/backgroundGovernor';
 
 /**
  * useBackgroundPowerOptimizer
- * 
+ *
  * System-wide hardware battery, CPU & memory optimization manager:
- * 1. Monitors document visibility (tab switch, window minimize, screen lock, Wayland surface unmapping).
- * 2. Hooks native OS window events (Tauri minimization, blur, and focus) across Wayland / Niri / X11.
- * 3. In background mode / hidden state:
- *    - Disconnects non-essential Web Audio nodes (such as AnalyserNode FFT) to eliminate 
- *      continuous audio processing overhead.
- *    - Throttles high-frequency timers (e.g. YouTube playback sync from 150ms -> 1000ms).
- *    - Pauses visualizer animation frames and CSS infinite spin/pulse animations.
- *    - Allows CPU cores to enter deeper C-state idle power states during playback.
- * 4. Restores full visualizer pipeline and high-refresh timers when returning to foreground.
+ * 1. Syncs document visibility, native Tauri window state, explicit Background Mode ('Z'),
+ *    and Low Power settings into backgroundGovernor.
+ * 2. Disconnects non-essential Web Audio nodes (AnalyserNode) during power-save/background.
+ * 3. Trims Tauri process working-set RAM cleanly on transition into background/power-save.
+ * 4. Disposes all native & DOM listeners deterministically without handle leaks.
  */
 export function useBackgroundPowerOptimizer() {
   const [{ isBackgroundMode: isExplicitBackgroundMode, customization }] = usePlayerStore((s) => ({
@@ -27,46 +24,51 @@ export function useBackgroundPowerOptimizer() {
     customization: s.customization,
   }));
 
-  const lowPowerMode = Boolean(customization?.lowPowerMode || customization?.powerSaverMode || customization?.batterySaverPreset);
+  const lowPowerMode = Boolean(
+    customization?.lowPowerMode ||
+      customization?.powerSaverMode ||
+      customization?.batterySaverPreset
+  );
+
+  const wasSavingPowerRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
+    let isDisposed = false;
     let isNativeMinimized = false;
     let isWindowFocused = document.hasFocus ? document.hasFocus() : true;
 
     const applyPowerOptimization = () => {
+      if (isDisposed) return;
+
       const isDocHidden = document.visibilityState === 'hidden';
-      const shouldSavePower = isDocHidden || isNativeMinimized || isExplicitBackgroundMode || lowPowerMode;
+      setBackgroundGovernorFlags({
+        isDocHidden,
+        isNativeMinimized,
+        isWindowUnfocused: !isWindowFocused,
+        isExplicitBackgroundMode,
+        lowPowerMode,
+      });
+
+      const suspended = isUiSuspended();
+      const shouldSavePower = suspended || lowPowerMode;
 
       audioEngine.setBackgroundMode(shouldSavePower);
       youtubePlayer.setBackgroundMode(shouldSavePower);
 
-      if (typeof document !== 'undefined') {
-        const root = document.documentElement;
-        if (shouldSavePower) {
-          root.classList.add('app-background-throttled');
-          root.classList.add('battery-saver-active');
-        } else {
-          root.classList.remove('app-background-throttled');
-          if (!lowPowerMode) {
-            root.classList.remove('battery-saver-active');
-          }
-        }
+      const root = document.documentElement;
+      root.classList.toggle('app-background-throttled', shouldSavePower);
+      root.classList.toggle('battery-saver-active', shouldSavePower);
+      root.classList.toggle('app-window-unfocused', !isWindowFocused);
 
-        if (!isWindowFocused) {
-          root.classList.add('app-window-unfocused');
-        } else {
-          root.classList.remove('app-window-unfocused');
-        }
-      }
-
-      if (shouldSavePower && isTauri()) {
+      // Trim OS working set once on entry into background/power-saver mode
+      if (shouldSavePower && !wasSavingPowerRef.current && isTauri()) {
         nativeAudioBridge.trimMemory();
       }
+      wasSavingPowerRef.current = shouldSavePower;
     };
 
-    // Initial state check
     applyPowerOptimization();
 
     const handleVisibilityChange = () => {
@@ -88,46 +90,71 @@ export function useBackgroundPowerOptimizer() {
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', handleWindowFocus);
 
-    // Native Tauri Desktop Window State Listener
     let unlistenTauriEvent: (() => void) | null = null;
+    let unlistenFocusChanged: (() => void) | null = null;
+
     if (isTauri()) {
       import('@tauri-apps/api/event')
-        .then(({ listen }) => {
+        .then(({ listen }) =>
           listen('desktop-window-state', (event: any) => {
+            if (isDisposed) return;
             const payload = event?.payload;
             if (payload && typeof payload.isMinimized === 'boolean') {
               isNativeMinimized = payload.isMinimized;
+              if (typeof payload.isFocused === 'boolean') {
+                isWindowFocused = payload.isFocused;
+              }
               applyPowerOptimization();
             }
-          }).then((unlistenFn) => {
+          })
+        )
+        .then((unlistenFn) => {
+          if (isDisposed) {
+            unlistenFn();
+          } else {
             unlistenTauriEvent = unlistenFn;
-          });
+          }
         })
         .catch((err) => {
           console.warn('[PowerOptimizer] Could not attach Tauri event listener:', err);
         });
 
-      // Also listen to Tauri window focus change if available
       import('@tauri-apps/api/window')
         .then(({ getCurrentWindow }) => {
           const win = getCurrentWindow();
           if (win && typeof win.onFocusChanged === 'function') {
-            win.onFocusChanged(({ payload: focused }) => {
+            return win.onFocusChanged(({ payload: focused }) => {
+              if (isDisposed) return;
               isWindowFocused = focused;
               applyPowerOptimization();
             });
+          }
+          return null;
+        })
+        .then((unlistenFn) => {
+          if (!unlistenFn) return;
+          if (isDisposed) {
+            unlistenFn();
+          } else {
+            unlistenFocusChanged = unlistenFn;
           }
         })
         .catch(() => {});
     }
 
     return () => {
+      isDisposed = true;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('focus', handleWindowFocus);
       if (unlistenTauriEvent) {
         unlistenTauriEvent();
+        unlistenTauriEvent = null;
+      }
+      if (unlistenFocusChanged) {
+        unlistenFocusChanged();
+        unlistenFocusChanged = null;
       }
     };
   }, [isExplicitBackgroundMode, lowPowerMode]);

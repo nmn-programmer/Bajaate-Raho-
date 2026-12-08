@@ -466,6 +466,16 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
       recordRecentSearch(rawInput);
     }
 
+    const runNavigationAfterClose = (fn: () => void) => {
+      inputRef.current?.blur();
+      onClose();
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => fn());
+      } else {
+        fn();
+      }
+    };
+
     if (item.type === 'track') {
       const track = item.track;
 
@@ -485,19 +495,27 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
         const queueContext = songsGroupTracks.length > 0 ? songsGroupTracks : undefined;
         actions.playTrack(track, queueContext, 0);
       }
-    } else if (item.type === 'artist') {
-      actions.openArtist(item.artist);
-    } else if (item.type === 'playlist') {
-      actions.openPlaylist?.(item.playlist.id) ?? (actions.setSelectedPlaylistId?.(item.playlist.id), actions.setActiveTab('playlists'));
-    } else if (item.type === 'navigation') {
-      actions.setActiveTab(item.tab as any);
-    } else if (item.type === 'dsp' || item.type === 'ai') {
-      item.action();
+      inputRef.current?.blur();
+      onClose();
+      return;
     }
 
-    // Close and cleanly blur input
-    inputRef.current?.blur();
-    onClose();
+    if (item.type === 'artist') {
+      runNavigationAfterClose(() => actions.openArtist(item.artist));
+    } else if (item.type === 'playlist') {
+      runNavigationAfterClose(() => {
+        if (actions.openPlaylist) {
+          actions.openPlaylist(item.playlist.id);
+        } else {
+          actions.setSelectedPlaylistId?.(item.playlist.id);
+          actions.setActiveTab('playlists');
+        }
+      });
+    } else if (item.type === 'navigation') {
+      runNavigationAfterClose(() => actions.setActiveTab(item.tab as any));
+    } else if (item.type === 'dsp' || item.type === 'ai') {
+      runNavigationAfterClose(() => item.action());
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

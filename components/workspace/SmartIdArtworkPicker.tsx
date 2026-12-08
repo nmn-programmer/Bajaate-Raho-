@@ -67,7 +67,7 @@ export function SmartIdArtworkPicker({
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
                 {isSelected && (
-                  <div className="absolute inset-0 bg-orange-500/20 backdrop-blur-[1px] flex items-center justify-center">
+                  <div className="absolute inset-0 bg-orange-500/25 flex items-center justify-center">
                     <div className="h-6 w-6 rounded-full bg-orange-500 text-slate-950 flex items-center justify-center shadow-lg">
                       <Check className="h-4 w-4 stroke-[3]" />
                     </div>

@@ -18,7 +18,7 @@ import { syncFolderPlaylist } from '@/lib/audio/folderPlaylist';
 import { INITIAL_TRACKS } from '@/lib/data/initialCatalog';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
-import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist, subscribe } from '../core';
+import { globalState, updateState, silentCatch, triggerHaptic, ensureSystemFavoritesPlaylist, computeActiveLyricIndex, subscribe } from '../core';
 import { playbackActions } from './playbackSlice';
 
 function restoreScannedHandleAliases(tracks: Track[]) {
@@ -201,9 +201,47 @@ export const libraryActions = {
       const cachedIds = await audioStorage.getCachedTrackIds();
       updateState((prev) => ({
         tracks: prev.tracks.map((t) => (t.id === trackId ? updatedTrack : t)),
+        currentTrack: prev.currentTrack?.id === trackId ? updatedTrack : prev.currentTrack,
         cachedOfflineTrackIds: cachedIds,
       }));
     }
+  },
+
+  async removeBatchTracksOffline(trackIds: string[]) {
+    if (!trackIds || trackIds.length === 0) return;
+    const targetSet = new Set(trackIds);
+    const cachedTargets = globalState.tracks.filter(
+      (t) => targetSet.has(t.id) && (t.isOfflineCached || globalState.cachedOfflineTrackIds.includes(t.id))
+    );
+    if (cachedTargets.length === 0) {
+      notify.info('Nothing to Remove', 'None of the selected tracks are stored in offline cache.');
+      return;
+    }
+
+    const updatedTracks: Track[] = [];
+    for (const tr of cachedTargets) {
+      await audioStorage.removeCachedTrackAudio(tr.id).catch(silentCatch);
+      updatedTracks.push({ ...tr, isOfflineCached: false });
+    }
+    if (updatedTracks.length > 0) {
+      await audioStorage.saveTracks(updatedTracks).catch(silentCatch);
+    }
+    const cachedIds = await audioStorage.getCachedTrackIds().catch(() =>
+      globalState.cachedOfflineTrackIds.filter((id) => !targetSet.has(id))
+    );
+    const updatedMap = new Map(updatedTracks.map((t) => [t.id, t]));
+    updateState((prev) => ({
+      tracks: prev.tracks.map((t) => updatedMap.get(t.id) || t),
+      queue: prev.queue.map((t) => updatedMap.get(t.id) || t),
+      currentTrack: prev.currentTrack && updatedMap.has(prev.currentTrack.id)
+        ? updatedMap.get(prev.currentTrack.id)!
+        : prev.currentTrack,
+      cachedOfflineTrackIds: cachedIds,
+    }));
+    notify.info(
+      'Removed from Offline Cache',
+      `Cleared cached audio for ${updatedTracks.length} track${updatedTracks.length > 1 ? 's' : ''} (kept in library)`
+    );
   },
 
   async toggleTrackOffline(track: Track) {
@@ -493,6 +531,9 @@ export const libraryActions = {
       tracks: prev.tracks.map((t) => (t.id === trackId ? nextTrack : t)),
       queue: prev.queue.map((t) => (t.id === trackId ? nextTrack : t)),
       currentTrack: prev.currentTrack?.id === trackId ? nextTrack : prev.currentTrack,
+      ...(prev.currentTrack?.id === trackId
+        ? { activeLyricIndex: computeActiveLyricIndex(nextTrack, prev.currentTime) }
+        : {}),
     }));
   },
 
@@ -949,7 +990,11 @@ export const libraryActions = {
     const nextTracks = globalState.tracks.filter((t) => !idsSet.has(t.id));
     const nextQueue = globalState.queue.filter((t) => !idsSet.has(t.id));
     const nextHistory = globalState.history.filter((t) => !idsSet.has(t.id));
+    const nextPlayEvents = globalState.playEvents.filter((e) => !idsSet.has(e.trackId));
     const nextSelected = globalState.selectedTaggingTrackIds.filter((id) => !idsSet.has(id));
+
+    await audioStorage.saveListeningHistoryIds(nextHistory.map((t) => t.id)).catch(silentCatch);
+    await audioStorage.savePlayEvents(nextPlayEvents).catch(silentCatch);
 
     // Remove from all playlists
     const nextPlaylists = globalState.playlists.map((pl) => ({
@@ -965,6 +1010,7 @@ export const libraryActions = {
       tracks: nextTracks,
       queue: nextQueue,
       history: nextHistory,
+      playEvents: nextPlayEvents,
       playlists: nextPlaylists,
       selectedTaggingTrackIds: nextSelected,
       currentTrack: isCurrentDeleted ? (nextQueue[0] || null) : globalState.currentTrack,

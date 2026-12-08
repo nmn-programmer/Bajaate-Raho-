@@ -342,6 +342,7 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   autoFetchLyrics: true,
   crossfadeDuration: 1.5,
   visualizerBars: 64,
+  visualizerFps: 30,
   reduceMotion: false,
   disableBlur: false,
   disableAmbientGlow: false,
@@ -420,6 +421,7 @@ export let globalState: PlayerState = {
   isMuted: false,
   queue: [],
   history: [],
+  playEvents: [],
   shuffle: false,
   repeatMode: 'all',
   activeTab: 'home',
@@ -441,12 +443,14 @@ export let globalState: PlayerState = {
   isYouTubeImportModalOpen: false,
   isAddToPlaylistModalOpen: false,
   addToPlaylistTarget: null,
+  isRemoveFromPlaylistsModalOpen: false,
+  removeFromPlaylistsTarget: null,
   isSongAssistantModalOpen: false,
   songAssistantTargetTrack: null,
   isLeftSidebarCollapsed: true,
   isRightPanelOpen: false,
   rightPanelTab: 'now_playing',
-  activeLyricIndex: 0,
+  activeLyricIndex: -1,
   dynamicColors: getSavedThemeColors(),
   audioSettings: DEFAULT_AUDIO_SETTINGS,
   customization: DEFAULT_CUSTOMIZATION,
@@ -510,6 +514,40 @@ export function subscribeCurrentTime(onTimeChange: () => void) {
 
 export function getCurrentTime(): number {
   return globalState.currentTime;
+}
+
+export function setCurrentTimeSilently(time: number): void {
+  globalState.currentTime = time;
+  currentTimeVersion++;
+  emitTimeChange();
+}
+
+export function computeActiveLyricIndex(track: Track | null | undefined, currentTimeSec: number): number {
+  if (!track) return -1;
+  let lyrics = track.parsedLyrics;
+  if ((!lyrics || lyrics.length === 0) && track.lrcLyrics) {
+    lyrics = parseLrcLyrics(track.lrcLyrics);
+    if (lyrics.length > 0) {
+      track.parsedLyrics = lyrics;
+    }
+  }
+  if (!lyrics || lyrics.length === 0) return -1;
+  const offset = track.lyricsSyncOffsetMs || 0;
+  const curMs = (Number.isFinite(currentTimeSec) ? currentTimeSec : 0) * 1000 + offset;
+  if (curMs < lyrics[0].timeMs) return -1;
+  let lo = 0;
+  let hi = lyrics.length - 1;
+  let ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (lyrics[mid].timeMs <= curMs) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
 }
 
 export function getGlobalState(): PlayerState {
@@ -632,8 +670,11 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
     globalAudioElement.addEventListener('seeked', () => {
       if (!globalAudioElement) return;
+      const curTime = globalAudioElement.currentTime;
+      const lyricIdx = computeActiveLyricIndex(globalState.currentTrack, curTime);
       updateState({
-        currentTime: globalAudioElement.currentTime,
+        currentTime: curTime,
+        activeLyricIndex: lyricIdx,
         isBuffering: false,
       });
       currentTimeVersion++;
@@ -659,26 +700,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
         lastBgTimeEmit = now;
       }
 
-      // Update active lyrics index with pre-vocal instrumental check
-      let lyricIdx = -1;
-      const currentTrack = globalState.currentTrack;
-      if (currentTrack) {
-        if (!currentTrack.parsedLyrics && currentTrack.lrcLyrics) {
-          currentTrack.parsedLyrics = parseLrcLyrics(currentTrack.lrcLyrics);
-        }
-        if (currentTrack.parsedLyrics && currentTrack.parsedLyrics.length > 0) {
-          const offset = currentTrack.lyricsSyncOffsetMs || 0;
-          const curMs = curTime * 1000 + offset;
-          const lyrics = currentTrack.parsedLyrics;
-          for (let i = 0; i < lyrics.length; i++) {
-            if (lyrics[i].timeMs <= curMs) {
-              lyricIdx = i;
-            } else {
-              break;
-            }
-          }
-        }
-      }
+      const lyricIdx = computeActiveLyricIndex(globalState.currentTrack, curTime);
 
       mediaSessionManager.updatePosition(curTime, dur, globalAudioElement.playbackRate || 1.0);
 
@@ -719,6 +741,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('play', () => {
       consecutiveErrorCount = 0;
       hasPrecachedUpcomingTrack = false;
+      audioEngine.resume();
       mediaSessionManager.updateMetadata(globalState.currentTrack, true);
       updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     });
@@ -726,6 +749,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('pause', () => {
       mediaSessionManager.updateMetadata(globalState.currentTrack, false);
       updateState({ isPlaying: false });
+      audioEngine.scheduleIdleSuspend(15000);
       if (globalAudioElement && !isRehydratingStorage) {
         audioStorage.saveQueueState({
           queue: globalState.queue,
@@ -774,6 +798,7 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
     globalAudioElement.addEventListener('ended', () => {
       if (globalState.activePlaybackEngine !== 'html5') return;
       updateState({ isPlaying: false, isBuffering: false });
+      audioEngine.scheduleIdleSuspend(15000);
       playerStoreActions.nextTrack?.(true);
     });
 

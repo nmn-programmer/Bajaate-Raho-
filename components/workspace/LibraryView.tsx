@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
@@ -371,6 +370,7 @@ export function LibraryView() {
       searchQuery,
       selectedTaggingTrackIds,
       playlists,
+      cachedOfflineTrackIds,
       isAiProcessing,
       aiStatusMessage,
       isStorageLoaded,
@@ -384,6 +384,7 @@ export function LibraryView() {
     searchQuery: s.searchQuery,
     selectedTaggingTrackIds: s.selectedTaggingTrackIds,
     playlists: s.playlists,
+    cachedOfflineTrackIds: s.cachedOfflineTrackIds,
     isAiProcessing: s.isAiProcessing,
     aiStatusMessage: s.aiStatusMessage,
     isStorageLoaded: s.isStorageLoaded,
@@ -638,18 +639,55 @@ export function LibraryView() {
     notify.success(`Shuffled & Playing ${shuffled.length} tracks`);
   };
 
+  const selectedLibraryTracks = useMemo(
+    () => sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id)),
+    [sortedTracks, selectedTaggingTrackIds]
+  );
+
+  const isAllSelectedFavorites = useMemo(
+    () => selectedLibraryTracks.length > 0 && selectedLibraryTracks.every((t) => Boolean(t.isFavorite)),
+    [selectedLibraryTracks]
+  );
+
+  const selectedOfflineCachedCount = useMemo(
+    () =>
+      selectedLibraryTracks.filter(
+        (t) => Boolean(t.isOfflineCached) || cachedOfflineTrackIds.includes(t.id)
+      ).length,
+    [selectedLibraryTracks, cachedOfflineTrackIds]
+  );
+
   const handleBulkPlay = () => {
-    const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
-    if (selected.length > 0) {
-      actions.playTrack(selected[0], selected);
-      notify.success(`Playing ${selected.length} selected tracks`);
+    if (selectedLibraryTracks.length > 0) {
+      actions.playTrack(selectedLibraryTracks[0], selectedLibraryTracks);
+      notify.success(`Playing ${selectedLibraryTracks.length} selected tracks`);
     }
   };
 
+  const handleBulkPlayNext = () => {
+    if (selectedLibraryTracks.length === 0) return;
+    for (let i = selectedLibraryTracks.length - 1; i >= 0; i--) {
+      actions.playNext(selectedLibraryTracks[i]);
+    }
+    notify.success(
+      'Playing Next',
+      `${selectedLibraryTracks.length} track${selectedLibraryTracks.length > 1 ? 's' : ''} queued next`
+    );
+  };
+
   const handleBulkAddToQueue = () => {
-    const selected = sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id));
-    selected.forEach((t) => actions.addToQueue(t));
-    notify.success(`Added ${selected.length} tracks to queue`);
+    selectedLibraryTracks.forEach((t) => actions.addToQueue(t));
+    notify.success(`Added ${selectedLibraryTracks.length} tracks to queue`);
+  };
+
+  const handleBulkToggleFavorite = async () => {
+    if (selectedTaggingTrackIds.length === 0) return;
+    await actions.batchToggleFavorites(selectedTaggingTrackIds, !isAllSelectedFavorites);
+  };
+
+  const handleBulkRemoveOffline = async () => {
+    if (selectedTaggingTrackIds.length === 0) return;
+    await actions.removeBatchTracksOffline(selectedTaggingTrackIds);
   };
 
   const handleOpenFolderSelect = async () => {
@@ -676,7 +714,7 @@ export function LibraryView() {
     >
       {/* Drag & Drop Full Overlay Indicator */}
       {isDragOver && (
-        <div className="absolute inset-0 z-50 bg-slate-950/90 backdrop-blur-md rounded-2xl border-2 border-dashed border-orange-500 flex flex-col items-center justify-center text-center p-6 space-y-3 pointer-events-none">
+        <div className="absolute inset-0 z-50 bg-slate-950/95 rounded-2xl border-2 border-dashed border-orange-500 flex flex-col items-center justify-center text-center p-6 space-y-3 pointer-events-none">
           <FolderPlus className="h-12 w-12 text-orange-400 animate-bounce" />
           <h3 className="text-base font-extrabold text-white">Drop Complete Music Folder or Files Here</h3>
           <p className="text-xs text-slate-300 max-w-sm">
@@ -754,7 +792,7 @@ export function LibraryView() {
       {/* Top Controls Bar (Compact, Modern, Glassmorphic) */}
       <div
         data-anim="bar"
-        className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-slate-900/90 p-2.5 sm:px-4 sm:py-3 shadow-lg shadow-black/20 backdrop-blur-md"
+        className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-slate-900/96 via-slate-900/92 to-slate-900/96 p-2.5 sm:px-4 sm:py-3 shadow-lg shadow-black/20"
       >
         {/* Left Action Indicator & Quick Drives Link */}
         <div className="flex items-center gap-2">
@@ -924,24 +962,26 @@ export function LibraryView() {
         </button>
       </div>
 
-      {/* Floating Batch Action Dock */}
-      {typeof document !== 'undefined' && document.getElementById('app-shell') && createPortal(
+      {/* Floating Batch Action Dock (portals directly to #app-shell above bottom player) */}
       <BatchSelectionDock
-        placement="top"
         confirmDelete={false}
         selectedCount={selectedTaggingTrackIds.length}
         totalCount={sortedTracks.length}
         isAllSelected={sortedTracks.length > 0 && selectedTaggingTrackIds.length === sortedTracks.length}
         onToggleSelectAll={handleSelectAll}
-        onAddToPlaylist={() => actions.openAddToPlaylistModal(selectedTaggingTrackIds)}
-        onEnqueue={handleBulkAddToQueue}
-        onDelete={() => setShowBatchDeleteConfirm(true)}
-        onTag={() => actions.setActiveTab('tagging')}
-        onClearSelection={() => actions.setSelectedTaggingTracks([])}
         onPlay={handleBulkPlay}
-      />,
-      document.getElementById('app-shell')!
-      )}
+        onPlayNext={handleBulkPlayNext}
+        onEnqueue={handleBulkAddToQueue}
+        onAddToPlaylist={() => actions.openAddToPlaylistModal(selectedTaggingTrackIds)}
+        onRemoveFromPlaylist={() => actions.openRemoveFromPlaylistsModal(selectedTaggingTrackIds)}
+        onToggleFavorite={handleBulkToggleFavorite}
+        isAllFavorited={isAllSelectedFavorites}
+        onTag={() => actions.setActiveTab('tagging')}
+        onRemoveOffline={handleBulkRemoveOffline}
+        offlineCachedCount={selectedOfflineCachedCount}
+        onDelete={() => setShowBatchDeleteConfirm(true)}
+        onClearSelection={() => actions.setSelectedTaggingTracks([])}
+      />
 
       {/* Skeletons on Loading / Hydration or Transition Pending */}
       {(isTransitionPending || !isStorageLoaded || (tracks.length === 0 && isAiProcessing)) && (

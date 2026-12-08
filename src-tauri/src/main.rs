@@ -11,8 +11,9 @@ use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 use walkdir::WalkDir;
 
 use rodio::{OutputStreamBuilder, Sink};
@@ -103,6 +104,8 @@ pub struct NativeAudioStatus {
     pub is_playing: bool,
     #[serde(rename = "isPaused")]
     pub is_paused: bool,
+    #[serde(rename = "isEnded")]
+    pub is_ended: bool,
     #[serde(rename = "positionSecs")]
     pub position_secs: f64,
     #[serde(rename = "currentFile")]
@@ -1502,21 +1505,31 @@ pub enum AudioCommand {
 pub struct NativeAudioPlayerState {
     sender: Mutex<std::sync::mpsc::Sender<AudioCommand>>,
     status: Arc<Mutex<NativeAudioStatus>>,
+    app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
 }
 
 impl NativeAudioPlayerState {
+    pub fn attach_app_handle(&self, handle: tauri::AppHandle) {
+        if let Ok(mut guard) = self.app_handle.lock() {
+            *guard = Some(handle);
+        }
+    }
+
     pub fn new() -> Self {
         let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
         let initial_status = NativeAudioStatus {
             is_active: false,
             is_playing: false,
             is_paused: false,
+            is_ended: false,
             position_secs: 0.0,
             current_file: None,
             volume: 1.0,
         };
         let status = Arc::new(Mutex::new(initial_status));
         let thread_status = Arc::clone(&status);
+        let app_handle = Arc::new(Mutex::new(None::<tauri::AppHandle>));
+        let thread_app_handle = Arc::clone(&app_handle);
 
         let _ = std::thread::Builder::new()
             .name("bajaate-native-audio".to_string())
@@ -1532,12 +1545,14 @@ impl NativeAudioPlayerState {
                 let mut sink: Option<Sink> = None;
                 let mut current_file: Option<String> = None;
                 let mut current_volume: f32 = 1.0;
+                let mut was_playing = false;
 
                 loop {
                     // Poll for commands with a short timeout to maintain accurate position telemetry (~20Hz)
                     match rx.recv_timeout(std::time::Duration::from_millis(50)) {
                         Ok(cmd) => match cmd {
                             AudioCommand::Play { file_path, start_secs, volume, reply } => {
+                                was_playing = false;
                                 let outcome: Result<(), String> = 'play: {
                                     let path = Path::new(&file_path);
                                     if !path.is_file() {
@@ -1607,6 +1622,7 @@ impl NativeAudioPlayerState {
                                 }
                             }
                             AudioCommand::Stop => {
+                                was_playing = false;
                                 if let Some(s) = sink.take() {
                                     s.stop();
                                 }
@@ -1626,20 +1642,32 @@ impl NativeAudioPlayerState {
                     }
 
                     // Update shared thread-safe status snapshot
-                    let (is_playing, is_paused, pos_secs) = if let Some(ref s) = sink {
+                    let (is_playing, is_paused, pos_secs, is_ended) = if let Some(ref s) = sink {
                         let paused = s.is_paused();
                         let empty = s.empty();
                         let playing = !paused && !empty;
                         let pos = s.get_pos().as_secs_f64();
-                        (playing, paused, pos)
+                        (playing, paused, pos, !paused && empty)
                     } else {
-                        (false, false, 0.0)
+                        (false, false, 0.0, false)
                     };
+
+                    if is_playing {
+                        was_playing = true;
+                    } else if is_ended && was_playing {
+                        was_playing = false;
+                        if let Ok(guard) = thread_app_handle.lock() {
+                            if let Some(ref app) = *guard {
+                                let _ = app.emit("native-audio-ended", ());
+                            }
+                        }
+                    }
 
                     if let Ok(mut st) = thread_status.lock() {
                         st.is_active = sink.is_some();
                         st.is_playing = is_playing;
                         st.is_paused = is_paused;
+                        st.is_ended = is_ended;
                         st.position_secs = pos_secs;
                         st.current_file = current_file.clone();
                         st.volume = current_volume;
@@ -1650,6 +1678,7 @@ impl NativeAudioPlayerState {
         Self {
             sender: Mutex::new(tx),
             status,
+            app_handle,
         }
     }
 
@@ -1666,6 +1695,7 @@ impl NativeAudioPlayerState {
                 is_active: false,
                 is_playing: false,
                 is_paused: false,
+                is_ended: false,
                 position_secs: 0.0,
                 current_file: None,
                 volume: 1.0,
@@ -1760,7 +1790,7 @@ fn main() {
         if std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_err() {
             std::env::set_var(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--disable-service-workers --disable-background-networking --disable-features=TranslateUI --enable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling --renderer-process-limit=1 --enable-zero-copy --disable-gpu-shader-disk-cache --disable-breakpad --disable-component-update",
+                "--disable-service-workers --disable-background-networking --disable-features=TranslateUI --enable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling --renderer-process-limit=1 --enable-zero-copy --disable-breakpad --disable-component-update",
             );
         }
     }
@@ -1793,28 +1823,37 @@ fn main() {
     }
 
     let audio_player_state = NativeAudioPlayerState::new();
+    let prev_minimized = Arc::new(AtomicBool::new(false));
+    let prev_focused = Arc::new(AtomicBool::new(true));
 
     tauri::Builder::default()
         .manage(audio_player_state)
+        .setup(|app| {
+            app.state::<NativeAudioPlayerState>()
+                .attach_app_handle(app.handle().clone());
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             match event {
                 tauri::WindowEvent::Focused(focused) => {
                     let is_min = window.is_minimized().unwrap_or(false);
-                    let _ = window.emit("desktop-window-state", serde_json::json!({
-                        "isMinimized": is_min,
-                        "isFocused": *focused
-                    }));
-                    #[cfg(target_os = "windows")]
-                    if is_min {
+                    let was_min = prev_minimized.swap(is_min, Ordering::Relaxed);
+                    let was_foc = prev_focused.swap(*focused, Ordering::Relaxed);
+                    if was_min != is_min || was_foc != *focused {
+                        let _ = window.emit("desktop-window-state", serde_json::json!({
+                            "isMinimized": is_min,
+                            "isFocused": *focused
+                        }));
+                    }
+                    if !was_min && is_min {
+                        #[cfg(target_os = "windows")]
                         unsafe {
                             let _ = EmptyWorkingSet(GetCurrentProcess());
                         }
-                    }
-                    #[cfg(target_os = "linux")]
-                    if is_min {
+                        #[cfg(target_os = "linux")]
                         unsafe {
                             libc::malloc_trim(0);
                         }
@@ -1822,20 +1861,22 @@ fn main() {
                 }
                 tauri::WindowEvent::Resized(_) => {
                     let is_min = window.is_minimized().unwrap_or(false);
-                    let _ = window.emit("desktop-window-state", serde_json::json!({
-                        "isMinimized": is_min,
-                        "isFocused": true
-                    }));
-                    #[cfg(target_os = "windows")]
-                    if is_min {
-                        unsafe {
-                            let _ = EmptyWorkingSet(GetCurrentProcess());
-                        }
-                    }
-                    #[cfg(target_os = "linux")]
-                    if is_min {
-                        unsafe {
-                            libc::malloc_trim(0);
+                    let was_min = prev_minimized.swap(is_min, Ordering::Relaxed);
+                    if was_min != is_min {
+                        let is_foc = prev_focused.load(Ordering::Relaxed);
+                        let _ = window.emit("desktop-window-state", serde_json::json!({
+                            "isMinimized": is_min,
+                            "isFocused": is_foc
+                        }));
+                        if !was_min && is_min {
+                            #[cfg(target_os = "windows")]
+                            unsafe {
+                                let _ = EmptyWorkingSet(GetCurrentProcess());
+                            }
+                            #[cfg(target_os = "linux")]
+                            unsafe {
+                                libc::malloc_trim(0);
+                            }
                         }
                     }
                 }

@@ -9,7 +9,7 @@ export const cardVariants = cva('transition-all', {
     variant: {
       default: 'rounded-2xl border border-slate-800/80 bg-slate-900/50 shadow-md',
       panel: 'rounded-3xl border border-slate-800/80 bg-slate-900/60 shadow-xl',
-      hero: 'rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-slate-950 shadow-2xl backdrop-blur-md',
+      hero: 'rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/96 via-slate-900/90 to-slate-950 shadow-2xl',
       interactive:
         'rounded-2xl border border-slate-800/80 bg-slate-900/60 hover:bg-slate-900 hover:border-slate-700 shadow-md cursor-pointer',
       subtle: 'rounded-2xl border border-slate-800/60 bg-slate-950/60',

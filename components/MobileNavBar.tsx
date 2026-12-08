@@ -26,7 +26,7 @@ export function MobileNavBar() {
     <>
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/95 backdrop-blur-xl px-2 pt-1.5 justify-around items-center"
+        className="fixed bottom-0 left-0 right-0 z-20 flex md:hidden border-t border-slate-800/80 bg-slate-950/98 px-2 pt-1.5 justify-around items-center"
         style={{
           contain: 'layout paint',
           paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))',

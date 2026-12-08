@@ -237,7 +237,7 @@ function PlaylistTrackRowItem({
 }
 
 export function PlaylistsView() {
-  const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives, selection, selectedPlaylistId }, actions] =
+  const [{ playlists, tracks, currentTrack, isAiProcessing, aiStatusMessage, remoteDrives, cachedOfflineTrackIds, selection, selectedPlaylistId }, actions] =
     usePlayerStore((s) => ({
       playlists: s.playlists,
       tracks: s.tracks,
@@ -245,6 +245,7 @@ export function PlaylistsView() {
       isAiProcessing: s.isAiProcessing,
       aiStatusMessage: s.aiStatusMessage,
       remoteDrives: s.remoteDrives,
+      cachedOfflineTrackIds: s.cachedOfflineTrackIds,
       selection: s.selection,
       selectedPlaylistId: s.selectedPlaylistId,
     }));
@@ -410,6 +411,43 @@ export function PlaylistsView() {
     }
   };
 
+  const selectedTracksList = useMemo(
+    () => selectedPlaylistTracks.filter((t) => selectedTrackIds.includes(t.id)),
+    [selectedPlaylistTracks, selectedTrackIds]
+  );
+
+  const isAllSelectedFavorites = useMemo(
+    () => selectedTracksList.length > 0 && selectedTracksList.every((t) => Boolean(t.isFavorite)),
+    [selectedTracksList]
+  );
+
+  const selectedOfflineCachedCount = useMemo(
+    () =>
+      selectedTracksList.filter(
+        (t) => Boolean(t.isOfflineCached) || cachedOfflineTrackIds.includes(t.id)
+      ).length,
+    [selectedTracksList, cachedOfflineTrackIds]
+  );
+
+  const handlePlaySelected = () => {
+    if (selectedTracksList.length === 0) return;
+    actions.playTrack(selectedTracksList[0], selectedTracksList);
+    notify.success(`Playing ${selectedTracksList.length} selected track${selectedTracksList.length > 1 ? 's' : ''}`);
+    actions.selectionClear();
+  };
+
+  const handlePlayNextSelected = () => {
+    if (selectedTracksList.length === 0) return;
+    for (let i = selectedTracksList.length - 1; i >= 0; i--) {
+      actions.playNext(selectedTracksList[i]);
+    }
+    notify.success(
+      'Playing Next',
+      `${selectedTracksList.length} track${selectedTracksList.length > 1 ? 's' : ''} queued next`
+    );
+    actions.selectionClear();
+  };
+
   const handleCreatePlaylistFromSelection = async () => {
     if (selectedTrackIds.length === 0) return;
     const name = `New Playlist (${selectedTrackIds.length} tracks)`;
@@ -419,10 +457,28 @@ export function PlaylistsView() {
   };
 
   const handleAddSelectedToQueue = () => {
+    if (selectedTracksList.length === 0) return;
+    selectedTracksList.forEach((t) => actions.addToQueue(t));
+    notify.success(`Added ${selectedTracksList.length} tracks to Queue`);
+    actions.selectionClear();
+  };
+
+  const handleToggleFavoriteSelected = async () => {
     if (selectedTrackIds.length === 0) return;
-    const selectedTracks = selectedPlaylistTracks.filter((t) => selectedTrackIds.includes(t.id));
-    selectedTracks.forEach((t) => actions.addToQueue(t));
-    notify.success(`Added ${selectedTracks.length} tracks to Queue`);
+    await actions.batchToggleFavorites(selectedTrackIds, !isAllSelectedFavorites);
+    actions.selectionClear();
+  };
+
+  const handleTagSelected = () => {
+    if (selectedTrackIds.length === 0) return;
+    actions.setSelectedTaggingTracks(selectedTrackIds);
+    actions.setActiveTab('tagging');
+    actions.selectionClear();
+  };
+
+  const handleRemoveOfflineSelected = async () => {
+    if (selectedTrackIds.length === 0) return;
+    await actions.removeBatchTracksOffline(selectedTrackIds);
     actions.selectionClear();
   };
 
@@ -1003,10 +1059,18 @@ export function PlaylistsView() {
             totalCount={selectedPlaylistTracks.length}
             isAllSelected={selectedTrackIds.length === selectedPlaylistTracks.length && selectedPlaylistTracks.length > 0}
             onToggleSelectAll={selectAllTracks}
+            onPlay={handlePlaySelected}
+            onPlayNext={handlePlayNextSelected}
             onCreatePlaylist={handleCreatePlaylistFromSelection}
             onEnqueue={handleAddSelectedToQueue}
             onAddToPlaylist={() => actions.openAddToPlaylistModal(selectedTrackIds)}
-            onDelete={handleRemoveSelected}
+            onRemoveFromPlaylist={handleRemoveSelected}
+            removeFromPlaylistLabel="Remove from Playlist"
+            onToggleFavorite={handleToggleFavoriteSelected}
+            isAllFavorited={isAllSelectedFavorites}
+            onTag={handleTagSelected}
+            onRemoveOffline={handleRemoveOfflineSelected}
+            offlineCachedCount={selectedOfflineCachedCount}
             onClearSelection={() => actions.selectionClear()}
           />
 
@@ -1149,28 +1213,28 @@ export function PlaylistsView() {
                   <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors" />
 
                   {(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-rose-600/90 backdrop-blur-md px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-rose-600/95 px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
                       <Heart className="h-3 w-3 fill-current" />
                       Favorites
                     </div>
                   )}
 
                   {pl.isSmart && !(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites') && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-purple-600/90 backdrop-blur-md px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-purple-600/95 px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
                       <Sparkles className="h-3 w-3" />
                       AI Smart
                     </div>
                   )}
 
                   {pl.sourceFolderId && !(pl.isSystem || pl.isFavorites || pl.id === 'pl-favorites' || pl.isSmart) && (
-                    <div className="absolute top-2.5 left-2.5 rounded-full bg-sky-600/90 backdrop-blur-md px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 left-2.5 rounded-full bg-sky-600/95 px-2.5 py-1 text-2xs font-extrabold text-white flex items-center gap-1 shadow-md">
                       <FolderOpen className="h-3 w-3" />
                       Folder
                     </div>
                   )}
 
                   {pl.isPinned && (
-                    <div className="absolute top-2.5 right-2.5 rounded-full bg-orange-500/90 backdrop-blur-md px-2 py-0.5 text-2xs font-extrabold text-slate-950 flex items-center gap-1 shadow-md">
+                    <div className="absolute top-2.5 right-2.5 rounded-full bg-orange-500/95 px-2 py-0.5 text-2xs font-extrabold text-slate-950 flex items-center gap-1 shadow-md">
                       <Pin className="h-3 w-3 fill-current" />
                       Pinned
                     </div>

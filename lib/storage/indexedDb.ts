@@ -1,4 +1,4 @@
-import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, AiModelConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
+import { Track, Playlist, PlayEvent, RemoteDriveConfig, ApiKeyConfig, AiModelConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 
 const DB_NAME = 'bajaate_raho_db_v1';
@@ -797,6 +797,59 @@ export class AudioStorageDB {
     });
   }
 
+  // --- Listening History & Play Events (Durable Home Recents & Timeframe Stats) ---
+  async saveListeningHistoryIds(trackIds: string[]): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const clean = Array.from(new Set(trackIds.filter(Boolean))).slice(0, 60);
+      const request = store.put({ key: 'listening_history_ids', value: clean });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getListeningHistoryIds(): Promise<string[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('listening_history_ids');
+      request.onsuccess = () => {
+        resolve(Array.isArray(request.result?.value) ? request.result.value : []);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async savePlayEvents(events: PlayEvent[]): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readwrite');
+      const store = tx.objectStore('appConfig');
+      const clean = (events || [])
+        .filter((e) => e && e.trackId && typeof e.playedAt === 'number' && Number.isFinite(e.playedAt))
+        .slice(-5000);
+      const request = store.put({ key: 'listening_play_events', value: clean });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async getPlayEvents(): Promise<PlayEvent[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('appConfig', 'readonly');
+      const store = tx.objectStore('appConfig');
+      const request = store.get('listening_play_events');
+      request.onsuccess = () => {
+        resolve(Array.isArray(request.result?.value) ? request.result.value : []);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   // --- Batched Initial State Load ---
   async getInitialAppState(): Promise<{
     isInitialized: boolean;
@@ -810,6 +863,8 @@ export class AudioStorageDB {
     customizationSettings: any | null;
     queueState: { queue: Track[]; currentTrackId: string | null; currentTime?: number; activeTab?: string; savedAt?: string } | null;
     localFolders: LocalFolderConfig[];
+    listeningHistoryIds: string[];
+    playEvents: PlayEvent[];
   }> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -828,6 +883,8 @@ export class AudioStorageDB {
       let customizationSettings: any = null;
       let queueState: any = null;
       let localFolders: LocalFolderConfig[] = [];
+      let listeningHistoryIds: string[] = [];
+      let playEvents: PlayEvent[] = [];
       let remoteDrives: RemoteDriveConfig[] = [];
       let tracks: Track[] = [];
       let playlists: Playlist[] = [];
@@ -853,6 +910,12 @@ export class AudioStorageDB {
 
       const reqFolders = appConfigStore.get('local_folders_config');
       reqFolders.onsuccess = () => { if (reqFolders.result?.value) localFolders = reqFolders.result.value; };
+
+      const reqHistory = appConfigStore.get('listening_history_ids');
+      reqHistory.onsuccess = () => { if (Array.isArray(reqHistory.result?.value)) listeningHistoryIds = reqHistory.result.value; };
+
+      const reqPlayEvents = appConfigStore.get('listening_play_events');
+      reqPlayEvents.onsuccess = () => { if (Array.isArray(reqPlayEvents.result?.value)) playEvents = reqPlayEvents.result.value; };
 
       const reqDrives = drivesStore.getAll();
       reqDrives.onsuccess = () => { remoteDrives = reqDrives.result || []; };
@@ -896,6 +959,8 @@ export class AudioStorageDB {
           customizationSettings,
           queueState: hydratedQueueState,
           localFolders,
+          listeningHistoryIds,
+          playEvents,
         });
       };
 

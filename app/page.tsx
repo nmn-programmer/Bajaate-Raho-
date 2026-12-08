@@ -97,6 +97,10 @@ const AddToPlaylistModal = dynamic(
   () => import('@/components/modals/AddToPlaylistModal').then((m) => m.AddToPlaylistModal),
   { ssr: false }
 );
+const RemoveFromPlaylistsModal = dynamic(
+  () => import('@/components/modals/RemoveFromPlaylistsModal').then((m) => m.RemoveFromPlaylistsModal),
+  { ssr: false }
+);
 const MediaHealthModal = dynamic(
   () => import('@/components/modals/MediaHealthModal').then((m) => m.MediaHealthModal),
   { ssr: false }
@@ -117,8 +121,10 @@ export default function HomePage() {
       activeTab,
       currentTrack,
       isFullPlayerOpen,
+      isBackgroundMode,
       isSongAssistantModalOpen,
       isAddToPlaylistModalOpen,
+      isRemoveFromPlaylistsModalOpen,
       isMediaInspectorOpen,
     },
     actions,
@@ -126,8 +132,10 @@ export default function HomePage() {
     activeTab: s.activeTab,
     currentTrack: s.currentTrack,
     isFullPlayerOpen: s.isFullPlayerOpen,
+    isBackgroundMode: s.isBackgroundMode,
     isSongAssistantModalOpen: s.isSongAssistantModalOpen,
     isAddToPlaylistModalOpen: s.isAddToPlaylistModalOpen,
+    isRemoveFromPlaylistsModalOpen: s.isRemoveFromPlaylistsModalOpen,
     isMediaInspectorOpen: s.isMediaInspectorOpen,
   }));
 
@@ -157,6 +165,7 @@ export default function HomePage() {
   const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
   const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
   const [hasOpenedAddToPlaylist, setHasOpenedAddToPlaylist] = useState(false);
+  const [hasOpenedRemoveFromPlaylists, setHasOpenedRemoveFromPlaylists] = useState(false);
   const [hasOpenedMediaHealth, setHasOpenedMediaHealth] = useState(false);
 
   useEffect(() => {
@@ -180,6 +189,10 @@ export default function HomePage() {
   }, [isAddToPlaylistModalOpen]);
 
   useEffect(() => {
+    if (isRemoveFromPlaylistsModalOpen) setHasOpenedRemoveFromPlaylists(true);
+  }, [isRemoveFromPlaylistsModalOpen]);
+
+  useEffect(() => {
     if (isMediaInspectorOpen) setHasOpenedMediaHealth(true);
   }, [isMediaInspectorOpen]);
 
@@ -191,6 +204,7 @@ export default function HomePage() {
       import('@/components/modals/KeyboardShortcutsModal');
       import('@/components/modals/SmartSongAssistantModal');
       import('@/components/modals/AddToPlaylistModal');
+      import('@/components/modals/RemoveFromPlaylistsModal');
       import('@/components/modals/MediaHealthModal');
     };
 
@@ -272,6 +286,10 @@ export default function HomePage() {
         setIsCommandSearchOpen(false);
         actions.toggleFullPlayer(false);
         actions.toggleLyrics(false);
+        actions.toggleBackgroundMode(false);
+      } else if ((e.key === 'z' || e.key === 'Z') && !isMeta && !e.altKey) {
+        e.preventDefault();
+        actions.toggleBackgroundMode();
       } else if ((e.key === 'p' || e.key === 'P') && !isMeta) {
         e.preventDefault();
         actions.toggleCompactMode();
@@ -401,6 +419,31 @@ export default function HomePage() {
           className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 max-w-full scrollbar-spotify focus:outline-none"
         >
           <div className="w-full">
+            {isBackgroundMode && !isFullPlayerOpen && (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-slate-950/95 px-4 py-3 shadow-lg"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white">
+                      Background Saver Mode Active
+                    </p>
+                    <p className="text-xs text-slate-400 truncate">
+                      Visualizer, ambient animations, and background scans are paused while audio keeps playing.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => actions.toggleBackgroundMode(false)}
+                  className="shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  Resume UI (Z)
+                </button>
+              </div>
+            )}
             <KineticRefreshTrigger />
             <WorkspaceViewTransition viewKey={activeTab} renderView={renderViewByKey} />
           </div>
@@ -439,6 +482,7 @@ export default function HomePage() {
 
       {hasOpenedAssistant && <SmartSongAssistantModal />}
       {hasOpenedAddToPlaylist && <AddToPlaylistModal />}
+      {hasOpenedRemoveFromPlaylists && <RemoveFromPlaylistsModal />}
       {hasOpenedMediaHealth && <MediaHealthModal />}
 
       {/* Desktop PiP Mini-Dock */}

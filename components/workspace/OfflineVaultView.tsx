@@ -67,26 +67,66 @@ export function OfflineVaultView() {
     }
   }, [selectedTrackIds.length, cachedTracks, actions]);
 
+  const selectedTracks = useMemo(
+    () => cachedTracks.filter((t) => selectedTrackIds.includes(t.id)),
+    [cachedTracks, selectedTrackIds]
+  );
+
+  const isAllSelectedFavorites = useMemo(
+    () => selectedTracks.length > 0 && selectedTracks.every((t) => Boolean(t.isFavorite)),
+    [selectedTracks]
+  );
+
+  const handleBatchPlay = () => {
+    if (selectedTracks.length === 0) return;
+    actions.playTrack(selectedTracks[0], selectedTracks);
+    notify.success(`Playing ${selectedTracks.length} selected track${selectedTracks.length > 1 ? 's' : ''}`);
+    actions.selectionClear();
+  };
+
+  const handleBatchPlayNext = () => {
+    if (selectedTracks.length === 0) return;
+    for (let i = selectedTracks.length - 1; i >= 0; i--) {
+      actions.playNext(selectedTracks[i]);
+    }
+    notify.success('Playing Next', `${selectedTracks.length} track${selectedTracks.length > 1 ? 's' : ''} queued next`);
+    actions.selectionClear();
+  };
+
   const handleBatchDelete = async () => {
     if (selectedTrackIds.length === 0) return;
-    for (const id of selectedTrackIds) {
-      await actions.removeTrackOffline(id);
-    }
-    notify.info(`Removed ${selectedTrackIds.length} tracks from offline vault`);
+    await actions.removeBatchTracksOffline(selectedTrackIds);
     actions.selectionClear();
   };
 
   const handleBatchEnqueue = () => {
-    const selected = cachedTracks.filter((t) => selectedTrackIds.includes(t.id));
-    if (selected.length === 0) return;
-    actions.addToQueue(selected);
-    notify.success(`Enqueued ${selected.length} offline tracks`);
+    if (selectedTracks.length === 0) return;
+    actions.addToQueue(selectedTracks);
+    notify.success(`Enqueued ${selectedTracks.length} offline tracks`);
     actions.selectionClear();
   };
 
   const handleBatchAddToPlaylist = () => {
     if (selectedTrackIds.length === 0) return;
     actions.openAddToPlaylistModal(selectedTrackIds);
+    actions.selectionClear();
+  };
+
+  const handleBatchRemoveFromPlaylist = () => {
+    if (selectedTrackIds.length === 0) return;
+    actions.openRemoveFromPlaylistsModal(selectedTrackIds);
+  };
+
+  const handleBatchToggleFavorite = async () => {
+    if (selectedTrackIds.length === 0) return;
+    await actions.batchToggleFavorites(selectedTrackIds, !isAllSelectedFavorites);
+    actions.selectionClear();
+  };
+
+  const handleBatchTag = () => {
+    if (selectedTrackIds.length === 0) return;
+    actions.setSelectedTaggingTracks(selectedTrackIds);
+    actions.setActiveTab('tagging');
     actions.selectionClear();
   };
 
@@ -182,9 +222,16 @@ export function OfflineVaultView() {
         totalCount={cachedTracks.length}
         isAllSelected={cachedTracks.length > 0 && selectedTrackIds.length === cachedTracks.length}
         onToggleSelectAll={handleToggleSelectAll}
+        onPlay={handleBatchPlay}
+        onPlayNext={handleBatchPlayNext}
         onAddToPlaylist={handleBatchAddToPlaylist}
+        onRemoveFromPlaylist={handleBatchRemoveFromPlaylist}
+        onToggleFavorite={handleBatchToggleFavorite}
+        isAllFavorited={isAllSelectedFavorites}
+        onTag={handleBatchTag}
         onEnqueue={handleBatchEnqueue}
-        onDelete={handleBatchDelete}
+        onRemoveOffline={handleBatchDelete}
+        offlineCachedCount={selectedTrackIds.length}
         onClearSelection={() => actions.selectionClear()}
       />
 

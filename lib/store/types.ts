@@ -1,6 +1,7 @@
 import {
   Track,
   Playlist,
+  PlayEvent,
   RemoteDriveConfig,
   ApiKeyConfig,
   AiModelConfig,
@@ -29,6 +30,7 @@ export interface PlayerState {
   isMuted: boolean;
   queue: Track[];
   history: Track[];
+  playEvents: PlayEvent[];
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
   activeTab: 'home' | 'library' | 'artists' | 'playlists' | 'drives' | 'ai_magic' | 'tagging' | 'equalizer' | 'keys' | 'offline' | 'settings' | 'media_inspector';
@@ -50,6 +52,8 @@ export interface PlayerState {
   isYouTubeImportModalOpen: boolean;
   isAddToPlaylistModalOpen: boolean;
   addToPlaylistTarget: { track?: Track | null; trackIds: string[] } | null;
+  isRemoveFromPlaylistsModalOpen: boolean;
+  removeFromPlaylistsTarget: { track?: Track | null; trackIds: string[] } | null;
   isSongAssistantModalOpen: boolean;
   songAssistantTargetTrack: Track | null;
   isLeftSidebarCollapsed: boolean;

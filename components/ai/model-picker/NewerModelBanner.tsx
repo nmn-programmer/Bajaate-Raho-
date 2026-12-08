@@ -45,7 +45,7 @@ export function NewerModelBanner() {
   };
 
   return (
-    <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-slate-900/90 via-purple-950/30 to-slate-900/90 p-4 backdrop-blur-md shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in-50 duration-300 ring-1 ring-white/5">
+    <div className="rounded-2xl border border-orange-500/30 bg-gradient-to-r from-slate-900/96 via-purple-950/40 to-slate-900/96 p-4 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in-50 duration-300 ring-1 ring-white/5">
       <div className="flex items-start sm:items-center gap-3">
         <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center flex-shrink-0 border border-orange-500/30 shadow-sm shadow-orange-500/20">
           <Sparkles className="w-4 h-4" />

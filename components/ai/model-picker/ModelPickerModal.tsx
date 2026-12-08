@@ -148,10 +148,10 @@ export function ModelPickerModal({
     <Dialog
       isOpen={isOpen}
       onClose={handleAttemptClose}
-      className="h-[100dvh] max-h-[100dvh] w-full rounded-none sm:h-auto sm:max-h-[85vh] sm:max-w-2xl sm:rounded-3xl p-0 overflow-hidden flex flex-col bg-slate-950/95 backdrop-blur-2xl border border-slate-800 shadow-2xl ring-1 ring-white/10"
+      className="h-[100dvh] max-h-[100dvh] w-full rounded-none sm:h-auto sm:max-h-[85vh] sm:max-w-2xl sm:rounded-3xl p-0 overflow-hidden flex flex-col bg-slate-950/98 border border-slate-800 shadow-2xl ring-1 ring-white/10"
     >
       {/* Sticky Modal Header */}
-      <div className="flex-shrink-0 px-5 py-4 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex items-center justify-between z-10">
+      <div className="flex-shrink-0 px-5 py-4 border-b border-slate-800 bg-slate-900/98 flex items-center justify-between z-10">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center border border-orange-500/30 shadow-sm shadow-orange-500/20">
             <Sparkles className="w-4 h-4" />
@@ -318,7 +318,7 @@ export function ModelPickerModal({
       </div>
 
       {/* Sticky Modal Footer */}
-      <div className="flex-shrink-0 px-5 py-3.5 border-t border-slate-800 bg-slate-900/90 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+      <div className="flex-shrink-0 px-5 py-3.5 border-t border-slate-800 bg-slate-900/98 flex flex-col sm:flex-row items-center justify-between gap-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
         <div className="text-xs text-slate-400 flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
           <span>Active selection: <strong className="font-mono text-slate-100">{draftDefaultModel}</strong></span>

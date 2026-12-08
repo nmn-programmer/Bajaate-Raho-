@@ -18,10 +18,10 @@ export function AiKeyRequiredCard({
 
   return (
     <div
-      className={`rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-background/95 to-amber-950/20 p-6 md:p-8 backdrop-blur-md shadow-xl text-center flex flex-col items-center justify-center relative overflow-hidden ${className}`}
+      className={`rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-slate-900/96 to-amber-950/30 p-6 md:p-8 shadow-xl text-center flex flex-col items-center justify-center relative overflow-hidden ${className}`}
     >
-      <div className="absolute -top-12 -right-12 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-      <div className="absolute -bottom-12 -left-12 w-36 h-36 bg-orange-500/10 rounded-full blur-2xl pointer-events-none" />
+      <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.14)_0%,transparent_70%)] pointer-events-none" />
+      <div className="absolute -bottom-12 -left-12 w-40 h-40 rounded-full bg-[radial-gradient(circle,rgba(249,115,22,0.14)_0%,transparent_70%)] pointer-events-none" />
 
       <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-lg shadow-amber-500/25 mb-4 animate-in zoom-in-90 duration-300">
         <KeyRound className="w-7 h-7" />

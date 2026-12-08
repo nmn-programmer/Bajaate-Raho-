@@ -56,6 +56,8 @@ export class WebAudioEngine {
   private currentEqGains: number[] = new Array(EQ_FREQUENCIES.length).fill(0);
   private isFilterChainConnected: boolean = false;
   private isBackgroundMode: boolean = false;
+  private visualizerConsumerCount: number = 0;
+  private idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
   private currentMasterVolume: number = 0.85;
   private allowSyntheticDemo: boolean = false;
 
@@ -229,7 +231,31 @@ export class WebAudioEngine {
     return this.activeChannel === 'primary' ? this.secondaryAudioElement : this.primaryAudioElement;
   }
 
+  public cancelIdleSuspend() {
+    if (this.idleSuspendTimer) {
+      clearTimeout(this.idleSuspendTimer);
+      this.idleSuspendTimer = null;
+    }
+  }
+
+  public scheduleIdleSuspend(delayMs: number = 15000) {
+    this.cancelIdleSuspend();
+    if (typeof window === 'undefined' || !this.ctx) return;
+
+    this.idleSuspendTimer = setTimeout(() => {
+      this.idleSuspendTimer = null;
+      const primaryIdle = !this.primaryAudioElement || this.primaryAudioElement.paused || this.primaryAudioElement.ended;
+      const secondaryIdle = !this.secondaryAudioElement || this.secondaryAudioElement.paused || this.secondaryAudioElement.ended;
+      if (this.ctx && this.ctx.state === 'running' && primaryIdle && secondaryIdle) {
+        this.ctx.suspend().catch(() => {
+          // Ignore suspension errors during teardown
+        });
+      }
+    }, delayMs);
+  }
+
   public resume() {
+    this.cancelIdleSuspend();
     if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
       this.ctx.resume().catch(() => {
         // Will be resumed on next user interaction gesture
@@ -318,8 +344,8 @@ export class WebAudioEngine {
       }
 
       currentNode.connect(this.gainNode);
-      if (this.isBackgroundMode) {
-        // Battery-saver background mode: completely bypass AnalyserNode FFT computation
+      if (this.isBackgroundMode || this.visualizerConsumerCount === 0) {
+        // Bypass AnalyserNode FFT computation when hidden/backgrounded or when no visualizer is active
         this.gainNode.connect(this.ctx.destination);
       } else {
         this.gainNode.connect(this.analyserNode);
@@ -328,6 +354,26 @@ export class WebAudioEngine {
     } catch (err) {
       console.warn('Error connecting audio graph:', err);
     }
+  }
+
+  /**
+   * Register an active, visible visualizer consumer so AnalyserNode is only
+   * connected in the Web Audio DSP graph while frames are actively rendered.
+   */
+  public registerVisualizerConsumer(): () => void {
+    this.visualizerConsumerCount++;
+    if (this.visualizerConsumerCount === 1 && !this.isBackgroundMode) {
+      this.rebuildAudioGraph();
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.visualizerConsumerCount = Math.max(0, this.visualizerConsumerCount - 1);
+      if (this.visualizerConsumerCount === 0 && !this.isBackgroundMode) {
+        this.rebuildAudioGraph();
+      }
+    };
   }
 
   /**
@@ -636,7 +682,7 @@ export class WebAudioEngine {
   }
 
   public getVisualizerData(_overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
-    if (!this.analyserNode || this.isBackgroundMode) {
+    if (!this.analyserNode || this.isBackgroundMode || this.visualizerConsumerCount === 0) {
       const dummy = new Uint8Array(0);
       return { frequencyData: dummy, waveData: dummy };
     }

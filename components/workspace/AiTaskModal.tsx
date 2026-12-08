@@ -40,7 +40,7 @@ export function AiTaskModal() {
       onClose={() => actions.closeAiTaskModal()}
       ariaLabel="AI Operations Monitor"
       showCloseButton={false}
-      className="p-0 max-w-xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/95 shadow-2xl backdrop-blur-2xl text-slate-100 max-h-[90vh] flex flex-col"
+      className="p-0 max-w-xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/98 shadow-2xl text-slate-100 max-h-[90vh] flex flex-col"
     >
       <div
         id="ai-task-monitor-modal"

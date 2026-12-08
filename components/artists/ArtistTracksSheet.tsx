@@ -225,18 +225,62 @@ export function ArtistTracksSheet({
     }
   }, [selectedTrackIds, filteredAndSortedTracks, selectionScope, actions]);
 
+  const selectedTracks = useMemo(
+    () => filteredAndSortedTracks.filter((t) => selectedTrackIds.includes(t.id)),
+    [filteredAndSortedTracks, selectedTrackIds]
+  );
+
+  const isAllSelectedFavorites = useMemo(
+    () => selectedTracks.length > 0 && selectedTracks.every((t) => Boolean(t.isFavorite)),
+    [selectedTracks]
+  );
+
+  const handleBatchPlay = useCallback(() => {
+    if (selectedTracks.length === 0) return;
+    actions.playTrack?.(selectedTracks[0], selectedTracks, 0);
+    notify.success(`Playing ${selectedTracks.length} selected track${selectedTracks.length > 1 ? 's' : ''}`);
+    actions.selectionClear?.();
+  }, [selectedTracks, actions]);
+
+  const handleBatchPlayNext = useCallback(() => {
+    if (selectedTracks.length === 0) return;
+    for (let i = selectedTracks.length - 1; i >= 0; i--) {
+      actions.playNext?.(selectedTracks[i]);
+    }
+    notify.success('Playing Next', `${selectedTracks.length} track${selectedTracks.length > 1 ? 's' : ''} queued next`);
+    actions.selectionClear?.();
+  }, [selectedTracks, actions]);
+
   const handleBatchAddToPlaylist = useCallback(() => {
     if (selectedTrackIds.length === 0) return;
-    actions.openAddToPlaylistModal?.({ trackIds: selectedTrackIds });
+    actions.openAddToPlaylistModal?.(selectedTrackIds);
   }, [selectedTrackIds, actions]);
 
-  const handleBatchEnqueue = useCallback(() => {
+  const handleBatchRemoveFromPlaylist = useCallback(() => {
     if (selectedTrackIds.length === 0) return;
-    const selected = filteredAndSortedTracks.filter((t) => selectedTrackIds.includes(t.id));
-    actions.addToQueue?.(selected);
-    notify.success('Added to Queue', `${selected.length} tracks added to queue`);
+    actions.openRemoveFromPlaylistsModal?.(selectedTrackIds);
+  }, [selectedTrackIds, actions]);
+
+  const handleBatchToggleFavorite = useCallback(async () => {
+    if (selectedTrackIds.length === 0) return;
+    await actions.batchToggleFavorites?.(selectedTrackIds, !isAllSelectedFavorites);
     actions.selectionClear?.();
-  }, [selectedTrackIds, filteredAndSortedTracks, actions]);
+  }, [selectedTrackIds, isAllSelectedFavorites, actions]);
+
+  const handleBatchTag = useCallback(() => {
+    if (selectedTrackIds.length === 0) return;
+    actions.setSelectedTaggingTracks?.(selectedTrackIds);
+    actions.setActiveTab?.('tagging');
+    actions.selectionClear?.();
+    onClose();
+  }, [selectedTrackIds, actions, onClose]);
+
+  const handleBatchEnqueue = useCallback(() => {
+    if (selectedTracks.length === 0) return;
+    actions.addToQueue?.(selectedTracks);
+    notify.success('Added to Queue', `${selectedTracks.length} tracks added to queue`);
+    actions.selectionClear?.();
+  }, [selectedTracks, actions]);
 
   if (!artist) return null;
 
@@ -353,20 +397,6 @@ export function ArtistTracksSheet({
           </div>
         )}
 
-        {/* Selection Dock (when tracks are multi-selected inside the sheet) */}
-        <BatchSelectionDock
-          selectedCount={selectedTrackIds.length}
-          totalCount={filteredAndSortedTracks.length}
-          isAllSelected={
-            filteredAndSortedTracks.length > 0 &&
-            selectedTrackIds.length === filteredAndSortedTracks.length
-          }
-          onToggleSelectAll={handleToggleSelectAll}
-          onAddToPlaylist={handleBatchAddToPlaylist}
-          onEnqueue={handleBatchEnqueue}
-          onClearSelection={() => actions.selectionClear?.()}
-        />
-
         {/* Single Scrollable Virtual Tracklist Body */}
         <div
           ref={scrollParentRef}
@@ -411,6 +441,28 @@ export function ArtistTracksSheet({
             </div>
           )}
         </div>
+
+        {/* Selection Dock (rendered inline inside Sheet above footer edge) */}
+        <BatchSelectionDock
+          portal={false}
+          placement="inline"
+          selectedCount={selectedTrackIds.length}
+          totalCount={filteredAndSortedTracks.length}
+          isAllSelected={
+            filteredAndSortedTracks.length > 0 &&
+            selectedTrackIds.length === filteredAndSortedTracks.length
+          }
+          onToggleSelectAll={handleToggleSelectAll}
+          onPlay={handleBatchPlay}
+          onPlayNext={handleBatchPlayNext}
+          onAddToPlaylist={handleBatchAddToPlaylist}
+          onRemoveFromPlaylist={handleBatchRemoveFromPlaylist}
+          onToggleFavorite={handleBatchToggleFavorite}
+          isAllFavorited={isAllSelectedFavorites}
+          onTag={handleBatchTag}
+          onEnqueue={handleBatchEnqueue}
+          onClearSelection={() => actions.selectionClear?.()}
+        />
       </div>
     </Sheet>
   );

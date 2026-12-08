@@ -507,7 +507,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     >
       <div
         id="smart-song-assistant-modal"
-        className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl bg-slate-950/95 border border-slate-800/90 text-white shadow-2xl backdrop-blur-2xl"
+        className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl bg-slate-950/98 border border-slate-800/90 text-white shadow-2xl"
       >
         {/* HEADER & 5-STEP STEPPER BAR */}
         <div className="border-b border-slate-800/80 px-6 py-4 bg-slate-900/50 shrink-0">

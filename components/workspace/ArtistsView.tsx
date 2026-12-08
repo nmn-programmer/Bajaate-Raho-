@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
-import { getArtistsAggregate, ArtistAggregate } from '@/lib/store/libraryIndex';
+import { getArtistsAggregate, ArtistAggregate, parseArtistNames } from '@/lib/store/libraryIndex';
 import { generateProceduralCoverArt } from '@/lib/audio/tagParser';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import { desktopBridge } from '@/lib/native/desktopBridge';
@@ -260,6 +259,7 @@ export function ArtistsView() {
   const [
     {
       tracks,
+      activeTab,
       currentTrack,
       isPlaying,
       cachedOfflineTrackIds,
@@ -273,6 +273,7 @@ export function ArtistsView() {
     actions,
   ] = usePlayerStore((s) => ({
     tracks: s.tracks,
+    activeTab: s.activeTab,
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
     cachedOfflineTrackIds: s.cachedOfflineTrackIds,
@@ -462,11 +463,19 @@ export function ArtistsView() {
     overscan: 8,
   });
 
-  // Current selected artist (if viewing an artist profile)
+  // Current selected artist (if viewing an artist profile), resilient to multi-artist or punctuation variations
   const currentArtist = useMemo(() => {
     if (!selectedArtistName) return null;
     const cleanTarget = selectedArtistName.trim().toLowerCase();
-    return allArtists.find((a) => a.artist.trim().toLowerCase() === cleanTarget) || null;
+    if (!cleanTarget) return null;
+    const exact = allArtists.find((a) => a.artist.trim().toLowerCase() === cleanTarget);
+    if (exact) return exact;
+    const parsedCandidates = parseArtistNames(selectedArtistName).map((n) => n.trim().toLowerCase());
+    return (
+      allArtists.find((a) => parsedCandidates.includes(a.artist.trim().toLowerCase())) ||
+      allArtists.find((a) => a.artist.trim().toLowerCase().includes(cleanTarget)) ||
+      null
+    );
   }, [allArtists, selectedArtistName]);
 
   // Group artist tracks by Album for Discography Shelf (chronologically sorted with full release year extraction)
@@ -619,17 +628,77 @@ export function ArtistsView() {
     actions.selectionToggle('artist', trackId, idx);
   }, [actions]);
 
-  const handleBatchEnqueue = useCallback(() => {
-    const selectedTracks = tracks.filter((t) => selectedTrackIds.includes(t.id));
-    if (selectedTracks.length === 0) return;
-    actions.addToQueue(selectedTracks);
-    notify.success(`Enqueued ${selectedTracks.length} tracks`);
+  const selectedArtistTracks = useMemo(
+    () => filteredArtistTracks.filter((t) => selectedTrackIds.includes(t.id)),
+    [filteredArtistTracks, selectedTrackIds]
+  );
+
+  const isAllSelectedFavorites = useMemo(
+    () => selectedArtistTracks.length > 0 && selectedArtistTracks.every((t) => Boolean(t.isFavorite)),
+    [selectedArtistTracks]
+  );
+
+  const selectedOfflineCachedCount = useMemo(
+    () =>
+      selectedArtistTracks.filter(
+        (t) => Boolean(t.isOfflineCached) || cachedOfflineTrackIds.includes(t.id)
+      ).length,
+    [selectedArtistTracks, cachedOfflineTrackIds]
+  );
+
+  const handleBatchPlay = useCallback(() => {
+    if (selectedArtistTracks.length === 0) return;
+    actions.playTrack(selectedArtistTracks[0], selectedArtistTracks);
+    notify.success(`Playing ${selectedArtistTracks.length} selected track${selectedArtistTracks.length > 1 ? 's' : ''}`);
     actions.selectionClear();
-  }, [selectedTrackIds, tracks, actions]);
+  }, [selectedArtistTracks, actions]);
+
+  const handleBatchPlayNext = useCallback(() => {
+    if (selectedArtistTracks.length === 0) return;
+    for (let i = selectedArtistTracks.length - 1; i >= 0; i--) {
+      actions.playNext(selectedArtistTracks[i]);
+    }
+    notify.success(
+      'Playing Next',
+      `${selectedArtistTracks.length} track${selectedArtistTracks.length > 1 ? 's' : ''} queued next`
+    );
+    actions.selectionClear();
+  }, [selectedArtistTracks, actions]);
+
+  const handleBatchEnqueue = useCallback(() => {
+    if (selectedArtistTracks.length === 0) return;
+    actions.addToQueue(selectedArtistTracks);
+    notify.success(`Enqueued ${selectedArtistTracks.length} tracks`);
+    actions.selectionClear();
+  }, [selectedArtistTracks, actions]);
 
   const handleBatchAddToPlaylist = useCallback(() => {
     if (selectedTrackIds.length === 0) return;
     actions.openAddToPlaylistModal(selectedTrackIds);
+    actions.selectionClear();
+  }, [selectedTrackIds, actions]);
+
+  const handleBatchRemoveFromPlaylist = useCallback(() => {
+    if (selectedTrackIds.length === 0) return;
+    actions.openRemoveFromPlaylistsModal(selectedTrackIds);
+  }, [selectedTrackIds, actions]);
+
+  const handleBatchToggleFavorite = useCallback(async () => {
+    if (selectedTrackIds.length === 0) return;
+    await actions.batchToggleFavorites(selectedTrackIds, !isAllSelectedFavorites);
+    actions.selectionClear();
+  }, [selectedTrackIds, isAllSelectedFavorites, actions]);
+
+  const handleBatchTag = useCallback(() => {
+    if (selectedTrackIds.length === 0) return;
+    actions.setSelectedTaggingTracks(selectedTrackIds);
+    actions.setActiveTab('tagging');
+    actions.selectionClear();
+  }, [selectedTrackIds, actions]);
+
+  const handleBatchRemoveOffline = useCallback(async () => {
+    if (selectedTrackIds.length === 0) return;
+    await actions.removeBatchTracksOffline(selectedTrackIds);
     actions.selectionClear();
   }, [selectedTrackIds, actions]);
 
@@ -657,22 +726,37 @@ export function ArtistsView() {
     }
   };
 
-  // Scroll to top when opening an artist or returning
+  // Scroll to top & re-measure virtualizers after switching to artists tab or selecting an artist
+  // Prevents pre-mounted display:none views from keeping 0px virtualizer heights
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const scrollEl = document.getElementById('center-workspace-scroll');
-      if (scrollEl) {
-        scrollEl.scrollTop = 0;
-      }
+    if (activeTab !== 'artists' || typeof window === 'undefined') return;
+    const scrollEl = document.getElementById('center-workspace-scroll');
+    if (scrollEl) {
+      scrollEl.scrollTop = 0;
     }
-  }, [selectedArtistName]);
+    const rafId = window.requestAnimationFrame(() => {
+      discographyVirtualizer.measure();
+      artistGridVirtualizer.measure();
+      artistListVirtualizer.measure();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [
+    activeTab,
+    selectedArtistName,
+    viewMode,
+    filteredArtists.length,
+    filteredArtistTracks.length,
+    discographyVirtualizer,
+    artistGridVirtualizer,
+    artistListVirtualizer,
+  ]);
 
   // =========================================================================
   // VIEW MODE 1: ALL ARTISTS DIRECTORY VIEW
   // =========================================================================
   if (!currentArtist) {
     return (
-      <PageShell className={`${uiTokens.spacing.sectionGap} pb-20 animate-in fade-in duration-200`}>
+      <PageShell className={`${uiTokens.spacing.sectionGap} pb-20`}>
         {/* 1. Header & Hero Metrics Banner */}
         <PageHeader
           variant="hero"
@@ -1087,15 +1171,11 @@ export function ArtistsView() {
   const currentArtistArt = currentArtist.coverArt || generateProceduralCoverArt(currentArtist.artist, 'Artist');
 
   return (
-    <PageShell className="space-y-7 pb-24 animate-in fade-in duration-200">
-      {/* 1. Atmospheric Hero Header */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-slate-900/95 p-5 sm:p-8 md:p-10 shadow-2xl">
-        {/* Dynamic Art Backdrop Glow */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-20 bg-cover bg-center blur-2xl scale-125"
-          style={{ backgroundImage: `url(${currentArtistArt})` }}
-        />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-transparent" />
+    <PageShell className="space-y-7 pb-24">
+      {/* 1. Atmospheric Hero Header (GPU-cheap gradient backdrop instead of blur-2xl scaled artwork) */}
+      <section className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-slate-900/95 p-5 sm:p-8 md:p-10 shadow-xl">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(249,115,22,0.18),transparent_62%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-transparent" />
 
         <div className="relative z-10 space-y-6">
           {/* Breadcrumb Back Button */}
@@ -1415,7 +1495,15 @@ export function ArtistsView() {
           totalCount={filteredArtistTracks.length}
           isAllSelected={filteredArtistTracks.length > 0 && selectedTrackIds.length === filteredArtistTracks.length}
           onToggleSelectAll={handleToggleSelectAll}
+          onPlay={handleBatchPlay}
+          onPlayNext={handleBatchPlayNext}
           onAddToPlaylist={handleBatchAddToPlaylist}
+          onRemoveFromPlaylist={handleBatchRemoveFromPlaylist}
+          onToggleFavorite={handleBatchToggleFavorite}
+          isAllFavorited={isAllSelectedFavorites}
+          onTag={handleBatchTag}
+          onRemoveOffline={handleBatchRemoveOffline}
+          offlineCachedCount={selectedOfflineCachedCount}
           onEnqueue={handleBatchEnqueue}
           onClearSelection={() => actions.selectionClear()}
         />

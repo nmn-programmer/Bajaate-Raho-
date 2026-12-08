@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
 import { getArtistsAggregate } from '@/lib/store/libraryIndex';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';
@@ -24,15 +24,12 @@ const preloadTabChunk = (tab: PlayerState['activeTab']) => {
 
 export function NavigationSidebar() {
   const [
-    { trackCount, artistsCount, dirtyTagsCount, playlistsCount, remoteDrivesCount, offlineCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
+    { tracks, playlistsCount, remoteDrivesCount, activeTab, isLeftSidebarCollapsed, reduceMotion },
     actions,
   ] = usePlayerStore((s) => ({
-    trackCount: s.tracks.length,
-    artistsCount: getArtistsAggregate(s.tracks).length,
-    dirtyTagsCount: s.tracks.filter((t) => t.tagsDirty).length,
+    tracks: s.tracks,
     playlistsCount: s.playlists.length,
     remoteDrivesCount: s.remoteDrives.length,
-    offlineCount: s.cachedOfflineTrackIds.length,
     activeTab: s.activeTab,
     isLeftSidebarCollapsed: s.isLeftSidebarCollapsed,
     reduceMotion: Boolean(s.customization?.reduceMotion),
@@ -40,26 +37,38 @@ export function NavigationSidebar() {
 
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
 
-  const getBadgeForTab = (id: PlayerState['activeTab']) => {
-    switch (id) {
-      case 'library': return trackCount;
-      case 'artists': return artistsCount;
-      case 'playlists': return playlistsCount;
-      case 'tagging': return dirtyTagsCount || undefined;
-      case 'drives': return remoteDrivesCount || undefined;
-      default: return undefined;
+  const trackCount = tracks.length;
+  const artistsCount = useMemo(() => getArtistsAggregate(tracks).length, [tracks]);
+  const dirtyTagsCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < tracks.length; i++) {
+      if (tracks[i].tagsDirty) count++;
     }
-  };
+    return count;
+  }, [tracks]);
 
-  const discoverItems: NavItemWithBadge[] = TABS.filter((t) => t.category === 'discover').map((t) => ({
-    ...t,
-    badge: getBadgeForTab(t.id),
-  }));
-
-  const systemItems: NavItemWithBadge[] = TABS.filter((t) => t.category === 'system').map((t) => ({
-    ...t,
-    badge: getBadgeForTab(t.id),
-  }));
+  const { discoverItems, systemItems } = useMemo(() => {
+    const getBadgeForTab = (id: PlayerState['activeTab']) => {
+      switch (id) {
+        case 'library': return trackCount;
+        case 'artists': return artistsCount;
+        case 'playlists': return playlistsCount;
+        case 'tagging': return dirtyTagsCount || undefined;
+        case 'drives': return remoteDrivesCount || undefined;
+        default: return undefined;
+      }
+    };
+    return {
+      discoverItems: TABS.filter((t) => t.category === 'discover').map((t) => ({
+        ...t,
+        badge: getBadgeForTab(t.id),
+      })),
+      systemItems: TABS.filter((t) => t.category === 'system').map((t) => ({
+        ...t,
+        badge: getBadgeForTab(t.id),
+      })),
+    };
+  }, [trackCount, artistsCount, playlistsCount, dirtyTagsCount, remoteDrivesCount]);
 
   const isCollapsed = isLeftSidebarCollapsed;
 
@@ -166,7 +175,7 @@ export function NavigationSidebar() {
   return (
     <aside
       id="left-navigation-sidebar"
-      className={`shrink-0 flex flex-col justify-between border-r border-slate-800/80 bg-slate-950/80 backdrop-blur-xl hidden md:flex transition-[width,padding] duration-200 ease-[cubic-bezier(0.1,0.9,0.2,1)] h-full overflow-hidden select-none z-20 ${
+      className={`shrink-0 flex flex-col justify-between border-r border-slate-800/80 bg-slate-950/96 hidden md:flex transition-[width,padding] duration-200 ease-[cubic-bezier(0.1,0.9,0.2,1)] h-full overflow-hidden select-none z-20 ${
         isCollapsed ? 'w-[72px] p-2.5 pb-6' : 'w-60 lg:w-64 p-3.5 pb-8'
       }`}
       style={{ contain: 'layout paint' }}

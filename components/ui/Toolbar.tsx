@@ -84,7 +84,7 @@ export function Toolbar({
           {menuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-full mt-1.5 z-70 min-w-[180px] rounded-2xl border border-slate-800 bg-slate-900/98 p-1.5 shadow-2xl backdrop-blur-xl"
+              className="absolute right-0 top-full mt-1.5 z-70 min-w-[180px] rounded-2xl border border-slate-800 bg-slate-900/98 p-1.5 shadow-2xl"
             >
               {overflowActions.map((item) => (
                 <button

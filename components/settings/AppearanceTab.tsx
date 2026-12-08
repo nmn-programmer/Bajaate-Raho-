@@ -27,6 +27,7 @@ export function AppearanceTab() {
   const isCompact = customization.compactDensity ?? false;
   const enableAmbientGlow = customization.enableAmbientGlow !== false;
   const visualizerBars = customization.visualizerBars || 64;
+  const visualizerFps = customization.visualizerFps ?? 30;
   const autoLyrics = customization.autoFetchLyrics !== false;
 
   const themes = [
@@ -189,6 +190,28 @@ export function AppearanceTab() {
                   { value: '32', label: '32 Bars' },
                   { value: '64', label: '64 Bars' },
                   { value: '128', label: '128 Bars' },
+                ]}
+              />
+            }
+          />
+
+          <SettingRow
+            label="Visualizer Frame Rate"
+            description="Controls canvas refresh rate. Lower FPS saves battery & GPU; automatically pauses when hidden or in Background Mode"
+            control={
+              <SegmentedControl
+                value={String(visualizerFps)}
+                onChange={(val) =>
+                  actions.setCustomization({
+                    visualizerFps: parseInt(val, 10) as 0 | 15 | 30 | 60 | -1,
+                  })
+                }
+                options={[
+                  { value: '0', label: 'Off' },
+                  { value: '15', label: '15 FPS' },
+                  { value: '30', label: '30 FPS' },
+                  { value: '60', label: '60 FPS' },
+                  { value: '-1', label: 'Native' },
                 ]}
               />
             }

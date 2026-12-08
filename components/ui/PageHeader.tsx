@@ -53,13 +53,13 @@ export function PageHeader({
   const desc = description ?? subtitle;
   const variantClasses = {
     default:
-      'rounded-2xl border border-slate-800/80 bg-slate-900/50 p-4 sm:p-5 shadow-lg backdrop-blur-md',
+      'rounded-2xl border border-slate-800/80 bg-slate-900/95 p-4 sm:p-5 shadow-lg',
     hero:
-      'relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/95 via-slate-900/75 to-slate-950 p-5 sm:p-7 shadow-2xl backdrop-blur-xl',
+      'relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/98 via-slate-900/92 to-slate-950 p-5 sm:p-7 shadow-2xl',
     compact:
-      'rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 sm:px-4 sm:py-3 shadow-md backdrop-blur-md',
+      'rounded-2xl border border-slate-800/80 bg-slate-900/95 p-3 sm:px-4 sm:py-3 shadow-md',
     sticky:
-      'sticky top-0 z-20 rounded-2xl border border-slate-800/90 bg-slate-950/90 p-3.5 sm:px-5 sm:py-4 shadow-xl backdrop-blur-xl',
+      'sticky top-0 z-20 rounded-2xl border border-slate-800/90 bg-slate-950/96 p-3.5 sm:px-5 sm:py-4 shadow-xl',
   };
 
   return (
@@ -69,7 +69,7 @@ export function PageHeader({
       style={style}
       className={cn(
         variantClasses[variant],
-        sticky && variant !== 'sticky' && 'sticky top-0 z-20 bg-slate-950/90 backdrop-blur-xl',
+        sticky && variant !== 'sticky' && 'sticky top-0 z-20 bg-slate-950/96',
         className
       )}
     >
@@ -77,11 +77,11 @@ export function PageHeader({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-orange-500/15 blur-3xl"
+            className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(249,115,22,0.16)_0%,transparent_70%)]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-rose-500/15 blur-3xl"
+            className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(244,63,94,0.16)_0%,transparent_70%)]"
           />
         </>
       )}

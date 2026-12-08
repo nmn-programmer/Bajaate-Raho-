@@ -36,7 +36,7 @@ export function SelectionBar({
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: -16, opacity: 0 }}
         transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-        className={`sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-orange-500/40 shadow-xl shadow-orange-500/5 select-none ${className}`}
+        className={`sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-900/98 border border-orange-500/40 shadow-xl shadow-orange-500/5 select-none ${className}`}
       >
         {/* Left: ✕ Exit button + Count */}
         <div className="flex items-center gap-2.5 min-w-0">

@@ -320,7 +320,7 @@ export function UniversalContextMenu() {
         ref={menuRef}
         role="menu"
         style={{ top: `${menuState.y}px`, left: `${menuState.x}px` }}
-        className="fixed z-70 w-60 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
+        className="fixed z-70 w-60 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-100 select-none"
       >
         {/* Track header summary */}
         <div className="flex items-center gap-2.5 px-2.5 py-2 border-b border-slate-800/80 mb-1">
@@ -404,7 +404,7 @@ export function UniversalContextMenu() {
               <div
                 ref={submenuRef}
                 role="menu"
-                className={`absolute top-0 w-52 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in duration-100 z-10 ${
+                className={`absolute top-0 w-52 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl animate-in fade-in duration-100 z-10 ${
                   typeof window !== 'undefined' && menuState.x + 240 + 215 > window.innerWidth
                     ? 'right-full mr-1.5'
                     : 'left-full ml-1.5'
@@ -531,7 +531,7 @@ export function UniversalContextMenu() {
         ref={menuRef}
         role="menu"
         style={{ top: `${menuState.y}px`, left: `${menuState.x}px` }}
-        className="fixed z-70 w-56 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
+        className="fixed z-70 w-56 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-100 select-none"
       >
         <div className="px-2.5 py-2 border-b border-slate-800/80 mb-1">
           <p className="font-bold text-white truncate text-[11px]">{playlist.name}</p>
@@ -606,7 +606,7 @@ export function UniversalContextMenu() {
         ref={menuRef}
         role="menu"
         style={{ top: `${menuState.y}px`, left: `${menuState.x}px` }}
-        className="fixed z-70 w-56 rounded-2xl border border-slate-700/80 bg-slate-900/95 p-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 select-none"
+        className="fixed z-70 w-56 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-100 select-none"
       >
         <div className="px-2.5 py-2 border-b border-slate-800/80 mb-1">
           <p className="font-bold text-white truncate text-[11px]">{data.albumName}</p>

@@ -6,6 +6,8 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
 import { TabId, useNavDirection } from '@/lib/nav/tabs';
 import { resolveScene, SceneCtx, MotionPrefs, Scene } from '@/lib/motion/scenes';
+import { WorkspaceErrorBoundary } from '@/components/ui/WorkspaceErrorBoundary';
+import { playerStoreActions } from '@/lib/store/playerStore';
 
 interface StageContextValue {
   beginChoreography: () => void;
@@ -329,14 +331,13 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
                 className={`w-full absolute inset-0 z-0 pointer-events-none ${
                   !keyIsCrossfade ? `scene-${keySceneId}` : 'scene-crossfade'
                 }`}
-                style={
-                  {
-                    perspective: !keyIsCrossfade && keyScene.perspective ? `${keyScene.perspective}px` : undefined,
-                    willChange: 'transform, opacity',
-                  } as React.CSSProperties
-                }
               >
-                {renderView ? renderView(key) : null}
+                <WorkspaceErrorBoundary
+                  viewKey={key}
+                  onReset={() => playerStoreActions.setActiveTab('home')}
+                >
+                  {renderView ? renderView(key) : null}
+                </WorkspaceErrorBoundary>
               </motion.div>
             );
           }
@@ -360,14 +361,23 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
               }`}
               style={
                 {
-                  perspective: !keyIsCrossfade && keyScene.perspective ? `${keyScene.perspective}px` : undefined,
-                  willChange: isEntering ? 'transform, opacity' : 'auto',
                   '--ox': `${origin?.x ?? 50}%`,
                   '--oy': `${origin?.y ?? 20}%`,
                 } as React.CSSProperties
               }
             >
-              {renderView ? renderView(key) : children}
+              <WorkspaceErrorBoundary
+                viewKey={key}
+                onReset={() => {
+                  if (key === 'artists') {
+                    playerStoreActions.clearSelectedArtist();
+                  } else {
+                    playerStoreActions.setActiveTab('home');
+                  }
+                }}
+              >
+                {renderView ? renderView(key) : children}
+              </WorkspaceErrorBoundary>
             </motion.div>
           );
         })}

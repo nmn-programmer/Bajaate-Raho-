@@ -22,22 +22,49 @@ export function formatPlaybackTime(seconds: number): string {
 }
 
 /**
- * Shared SeekBar (T15.8)
- * Built on the Slider primitive (and WaveformScrubber when waveform style is active),
- * subscribing via usePlaybackTime so there is zero per-tick app-wide re-render.
- * Enforces touch-action: none, 44px coarse hit area (hit-44), and aria-valuetext ("1:23 of 3:45").
+ * Isolated leaf time-label subscriber so waveform bars & parent wrappers
+ * experience zero React re-renders during steady-state playback ticks.
  */
-export function SeekBar({
+function SeekBarTimeLabels({
   duration,
-  variant = 'mini',
-  showTimeLabels = false,
   className,
-}: SeekBarProps) {
+}: {
+  duration: number;
+  className?: string;
+}) {
   const currentTime = usePlaybackTime();
-  const [{ currentTrack, customization }, actions] = usePlayerStore((s) => ({
-    currentTrack: s.currentTrack,
-    customization: s.customization,
-  }));
+  const safeDuration = Math.max(0, duration || 0);
+  const clamped = Math.min(safeDuration, currentTime);
+
+  return (
+    <div
+      className={cn(
+        'flex items-center justify-between text-[11px] font-mono tabular-nums font-bold text-slate-400 px-1 select-none',
+        className
+      )}
+    >
+      <span>{formatPlaybackTime(clamped)}</span>
+      <span>-{formatPlaybackTime(Math.max(0, safeDuration - clamped))}</span>
+    </div>
+  );
+}
+
+/**
+ * Leaf subscriber for linear Slider-based seekbars (zen, linear fullscreen, linear mini).
+ */
+function LinearSeekBar({
+  duration,
+  variant,
+  showTimeLabels,
+  className,
+}: {
+  duration: number;
+  variant: 'mini' | 'fullscreen' | 'zen';
+  showTimeLabels: boolean;
+  className?: string;
+}) {
+  const currentTime = usePlaybackTime();
+  const [, actions] = usePlayerStore(() => ({}));
 
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,7 +73,6 @@ export function SeekBar({
   const safeDuration = Math.max(0, duration || 0);
   const ariaValueText = `${formatPlaybackTime(displayTime)} of ${formatPlaybackTime(safeDuration)}`;
 
-  // Zero rubber-banding: clear scrubTime as soon as real currentTime catches up
   useEffect(() => {
     if (scrubTime !== null && Math.abs(currentTime - scrubTime) < 0.6) {
       setScrubTime(null);
@@ -79,70 +105,6 @@ export function SeekBar({
       setScrubTime(null);
     }, 350);
   };
-
-  const isWaveformMode =
-    variant === 'compact' ||
-    (variant !== 'zen' && (customization?.scrubberStyle ?? 'waveform') !== 'linear');
-
-  if (variant === 'compact') {
-    return (
-      <div className={cn('relative w-full touch-none hit-44', className)}>
-        <WaveformScrubber
-          track={currentTrack}
-          duration={safeDuration}
-          height={20}
-          barCount={48}
-          interactive={true}
-          showTimeTooltip={true}
-        />
-      </div>
-    );
-  }
-
-  if (isWaveformMode) {
-    if (variant === 'mini') {
-      return (
-        <div
-          className={cn(
-            'relative w-full group/scrubber bg-slate-950/90 px-2 sm:px-6 pt-0.5 pb-0.5 border-b border-white/[0.04] transition-all touch-none hit-44',
-            className
-          )}
-        >
-          <WaveformScrubber
-            track={currentTrack}
-            duration={safeDuration}
-            height={14}
-            barCount={128}
-            interactive={true}
-            showTimeTooltip={true}
-            className="transition-opacity group-hover/scrubber:brightness-110"
-          />
-        </div>
-      );
-    }
-
-    return (
-      <div className={cn('w-full max-w-4xl mx-auto space-y-2', className)}>
-        <div className="relative group/wave py-1 touch-none hit-44">
-          <WaveformScrubber
-            track={currentTrack}
-            duration={safeDuration}
-            height={32}
-            barCount={128}
-            interactive={true}
-            showTimeTooltip={true}
-            className="px-1"
-          />
-        </div>
-        {showTimeLabels && (
-          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums font-bold text-slate-400 px-1 select-none">
-            <span>{formatPlaybackTime(displayTime)}</span>
-            <span>-{formatPlaybackTime(Math.max(0, safeDuration - displayTime))}</span>
-          </div>
-        )}
-      </div>
-    );
-  }
 
   if (variant === 'zen') {
     return (
@@ -217,5 +179,90 @@ export function SeekBar({
         rangeClassName="rounded-none"
       />
     </div>
+  );
+}
+
+/**
+ * Shared SeekBar (T15.8)
+ * Waveform branches stay unsubscribed from high-frequency time ticks;
+ * time labels subscribe only inside the tiny SeekBarTimeLabels leaf component.
+ */
+export function SeekBar({
+  duration,
+  variant = 'mini',
+  showTimeLabels = false,
+  className,
+}: SeekBarProps) {
+  const [{ currentTrack, scrubberStyle }] = usePlayerStore((s) => ({
+    currentTrack: s.currentTrack,
+    scrubberStyle: s.customization?.scrubberStyle ?? 'waveform',
+  }));
+
+  const safeDuration = Math.max(0, duration || 0);
+  const isWaveformMode =
+    variant === 'compact' || (variant !== 'zen' && scrubberStyle !== 'linear');
+
+  if (variant === 'compact') {
+    return (
+      <div className={cn('relative w-full touch-none hit-44', className)}>
+        <WaveformScrubber
+          track={currentTrack}
+          duration={safeDuration}
+          height={20}
+          barCount={48}
+          interactive={true}
+          showTimeTooltip={true}
+        />
+      </div>
+    );
+  }
+
+  if (isWaveformMode) {
+    if (variant === 'mini') {
+      return (
+        <div
+          className={cn(
+            'relative w-full group/scrubber bg-slate-950/90 px-2 sm:px-6 pt-0.5 pb-0.5 border-b border-white/[0.04] transition-all touch-none hit-44',
+            className
+          )}
+        >
+          <WaveformScrubber
+            track={currentTrack}
+            duration={safeDuration}
+            height={14}
+            barCount={128}
+            interactive={true}
+            showTimeTooltip={true}
+            className="transition-opacity group-hover/scrubber:brightness-110"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className={cn('w-full max-w-4xl mx-auto space-y-2', className)}>
+        <div className="relative group/wave py-1 touch-none hit-44">
+          <WaveformScrubber
+            track={currentTrack}
+            duration={safeDuration}
+            height={32}
+            barCount={128}
+            interactive={true}
+            showTimeTooltip={true}
+            className="px-1"
+          />
+        </div>
+        {showTimeLabels && <SeekBarTimeLabels duration={safeDuration} />}
+      </div>
+    );
+  }
+
+  return (
+    <LinearSeekBar
+      duration={safeDuration}
+      variant={variant}
+      showTimeLabels={showTimeLabels}
+      className={className}
+    />
   );
 }

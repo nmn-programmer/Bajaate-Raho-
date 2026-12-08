@@ -49,8 +49,8 @@
 :root {
   --app-bg: #080c14;
   --app-fg: #f1f5f9;
-  --glass-bg: rgba(15, 23, 42, 0.75);
-  --glass-pill-bg: rgba(30, 41, 59, 0.6);
+  --glass-bg: rgba(10, 15, 28, 0.96);
+  --glass-pill-bg: rgba(30, 41, 59, 0.88);
   --glass-border: rgba(255, 255, 255, 0.08);
   --bottom-stack: 0px;
 
@@ -132,8 +132,8 @@ html.light {
   --app-bg: #f8fafc;
   --app-fg: #0f172a;
 
-  --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-pill-bg: rgba(241, 245, 249, 0.9);
+  --glass-bg: rgba(255, 255, 255, 0.96);
+  --glass-pill-bg: rgba(241, 245, 249, 0.95);
   --glass-border: rgba(15, 23, 42, 0.12);
 
   /* Overrides for Tailwind Slate palette to invert light/dark scales */
@@ -171,9 +171,9 @@ html[data-color-mode="adaptive"] {
   --app-bg: #05070d;
   --app-fg: #f8fafc;
 
-  --glass-bg: rgba(8, 12, 22, 0.82);
-  --glass-pill-bg: rgba(var(--track-accent-rgb, 249, 115, 22), 0.10);
-  --glass-border: rgba(var(--track-accent-rgb, 249, 115, 22), 0.22);
+  --glass-bg: rgba(8, 12, 22, 0.95);
+  --glass-pill-bg: rgba(var(--track-accent-rgb, 249, 115, 22), 0.14);
+  --glass-border: rgba(var(--track-accent-rgb, 249, 115, 22), 0.24);
 
   --color-slate-950: #060911;
   --color-slate-900: #0c101d;
@@ -377,11 +377,9 @@ html[data-theme="adaptive_atmosphere"] {
               box-shadow 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
-/* Glass & Neon Accents */
+/* Crisp high-contrast gradient panels (zero expensive backdrop-filter compositing) */
 .glass-panel {
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, transparent 100%), var(--glass-bg);
   border: 1px solid var(--glass-border);
   transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
               border-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
@@ -389,8 +387,6 @@ html[data-theme="adaptive_atmosphere"] {
 
 .glass-pill {
   background: var(--glass-pill-bg);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--glass-border);
   transition: background-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1),
               border-color 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
@@ -426,8 +422,21 @@ html[data-theme="adaptive_atmosphere"] {
   animation: spin-slow 20s linear infinite;
 }
 
+@keyframes artwork-breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+.animate-artwork-breathe {
+  animation: artwork-breathe 2.6s ease-in-out infinite;
+}
+
 .animate-spin-paused {
-  animation-play-state: paused;
+  animation-play-state: paused !important;
 }
 
 /* Ambient mesh breathing motion */
@@ -448,25 +457,31 @@ html[data-theme="adaptive_atmosphere"] {
   transition-duration: 1200ms !important;
 }
 
-/* Pulsing audio wave animation */
+/* Compositor-only pulsing audio wave animation (zero layout reflow) */
 @keyframes wave-bar {
-  0%, 100% { height: 20%; }
-  50% { height: 100%; }
+  0%, 100% { transform: scaleY(0.22); }
+  50% { transform: scaleY(1); }
 }
 
-.animate-wave-1 { animation: wave-bar 0.9s ease-in-out infinite; }
-.animate-wave-2 { animation: wave-bar 1.2s ease-in-out 0.2s infinite; }
-.animate-wave-3 { animation: wave-bar 0.8s ease-in-out 0.4s infinite; }
-.animate-wave-4 { animation: wave-bar 1.1s ease-in-out 0.1s infinite; }
-.animate-wave-5 { animation: wave-bar 1.3s ease-in-out 0.3s infinite; }
+.animate-wave-1 { animation: wave-bar 0.9s ease-in-out infinite; transform-origin: bottom; }
+.animate-wave-2 { animation: wave-bar 1.2s ease-in-out 0.2s infinite; transform-origin: bottom; }
+.animate-wave-3 { animation: wave-bar 0.8s ease-in-out 0.4s infinite; transform-origin: bottom; }
+.animate-wave-4 { animation: wave-bar 1.1s ease-in-out 0.1s infinite; transform-origin: bottom; }
+.animate-wave-5 { animation: wave-bar 1.3s ease-in-out 0.3s infinite; transform-origin: bottom; }
 
-/* Master Reduce Motion mode */
-.reduce-motion,
-.reduce-motion * {
-  animation-duration: 0.0001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.0001ms !important;
+/* Master Reduce Motion mode (targeted selectors instead of wildcard * invalidation) */
+.reduce-motion {
   scroll-behavior: auto !important;
+}
+.reduce-motion .animate-spin-slow,
+.reduce-motion .animate-artwork-breathe,
+.reduce-motion .animate-ambient-breathe,
+.reduce-motion [class*="animate-wave-"],
+.reduce-motion .animate-pulse,
+.reduce-motion .animate-ping,
+.reduce-motion .animate-bounce,
+.reduce-motion .animate-spin {
+  animation: none !important;
 }
 
 /* Accessible keyboard focus indicator across all interactive elements */
@@ -477,36 +492,6 @@ html[data-theme="adaptive_atmosphere"] {
 
 :focus:not(:focus-visible) {
   outline: none;
-}
-
-.reduce-motion .glass-panel,
-.reduce-motion .glass-pill,
-.reduce-motion [class*="backdrop-blur"],
-.no-blur .glass-panel,
-.no-blur .glass-pill,
-.no-blur [class*="backdrop-blur"],
-.wayland-120hz .glass-panel,
-.wayland-120hz .glass-pill,
-.wayland-120hz [class*="backdrop-blur"],
-.battery-saver-active .glass-panel,
-.battery-saver-active .glass-pill,
-.battery-saver-active [class*="backdrop-blur"],
-.window-hidden .glass-panel,
-.window-hidden .glass-pill,
-.window-hidden [class*="backdrop-blur"] {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-.wayland-120hz .glass-panel,
-.wayland-120hz [class*="backdrop-blur"],
-.high-refresh-display .glass-panel,
-.high-refresh-display [class*="backdrop-blur"],
-.battery-saver-active .glass-panel,
-.battery-saver-active [class*="backdrop-blur"],
-.no-blur .glass-panel,
-.no-blur [class*="backdrop-blur"] {
-  background-color: rgba(12, 17, 29, 0.96) !important;
 }
 
 /* GPU Hardware compositing layer helper for 120Hz Wayland / Niri */
@@ -526,27 +511,6 @@ html[data-theme="adaptive_atmosphere"] {
     opacity: 1 !important;
     visibility: visible !important;
   }
-}
-
-/* Ambient decorative background glows: only hide decorative pointer-events-none blur orbs */
-.battery-saver-active .pointer-events-none.blur-3xl,
-.battery-saver-active .pointer-events-none.blur-2xl,
-.no-ambient-glow .pointer-events-none.blur-3xl,
-.no-ambient-glow .pointer-events-none.blur-2xl,
-.window-hidden .pointer-events-none.blur-3xl,
-.window-hidden .pointer-events-none.blur-2xl {
-  display: none !important;
-  opacity: 0 !important;
-  filter: none !important;
-}
-
-.battery-saver-active .blur-3xl,
-.battery-saver-active .blur-2xl,
-.no-ambient-glow .blur-3xl,
-.no-ambient-glow .blur-2xl,
-.window-hidden .blur-3xl,
-.window-hidden .blur-2xl {
-  filter: none !important;
 }
 
 .no-ambient-glow [class*="shadow-orange-"],
@@ -574,33 +538,23 @@ html[data-theme="adaptive_atmosphere"] {
   perspective: none !important;
 }
 
-.reduce-motion .animate-spin-slow,
-.reduce-motion [class*="animate-wave-"],
-.reduce-motion [class*="animate-pulse"],
-.reduce-motion [class*="animate-ping"],
-.reduce-motion [class*="animate-bounce"],
-.reduce-motion [class*="animate-spin"],
 .battery-saver-active .animate-spin-slow,
+.battery-saver-active .animate-artwork-breathe,
+.battery-saver-active .animate-ambient-breathe,
 .battery-saver-active [class*="animate-wave-"],
-.battery-saver-active [class*="animate-spin"],
-.battery-saver-active [class*="animate-pulse"],
-.battery-saver-active [class*="animate-ping"],
-.battery-saver-active [class*="animate-bounce"],
+.battery-saver-active .animate-spin,
+.battery-saver-active .animate-pulse,
+.battery-saver-active .animate-ping,
+.battery-saver-active .animate-bounce,
 .window-hidden .animate-spin-slow,
+.window-hidden .animate-artwork-breathe,
+.window-hidden .animate-ambient-breathe,
 .window-hidden [class*="animate-wave-"],
-.window-hidden [class*="animate-spin"],
-.window-hidden [class*="animate-pulse"],
-.window-hidden [class*="animate-ping"],
-.window-hidden [class*="animate-bounce"],
-.window-hidden *,
-.battery-saver-active *,
-.reduce-motion * {
-  &.animate-pulse,
-  &.animate-ping,
-  &.animate-bounce,
-  &.animate-spin-slow {
-    animation-play-state: paused !important;
-  }
+.window-hidden .animate-spin,
+.window-hidden .animate-pulse,
+.window-hidden .animate-ping,
+.window-hidden .animate-bounce {
+  animation-play-state: paused !important;
 }
 
 /* Accessibility Focus Rings & Skip Link */
@@ -650,16 +604,23 @@ div[class*="dev-overlay"],
   opacity: 0 !important;
 }
 
-/* Phase 4: Zero-CPU background battery saver when minimized or hidden on Wayland/CachyOS */
-.app-background-throttled *,
-.app-background-throttled *::before,
-.app-background-throttled *::after {
+/* Phase 4: Zero-CPU background battery saver when minimized, hidden, or in Background Mode */
+.app-background-throttled .animate-spin-slow,
+.app-background-throttled .animate-artwork-breathe,
+.app-background-throttled .animate-ambient-breathe,
+.app-background-throttled [class*="animate-wave-"],
+.app-background-throttled .animate-spin,
+.app-background-throttled .animate-pulse,
+.app-background-throttled .animate-ping,
+.app-background-throttled .animate-bounce,
+.app-background-throttled [data-anim] {
   animation-play-state: paused !important;
-  transition-duration: 0ms !important;
 }
 
 /* Reduce GPU/CPU compositing when window is unfocused in tiling compositors like Niri */
 .app-window-unfocused .animate-spin-slow,
+.app-window-unfocused .animate-artwork-breathe,
+.app-window-unfocused .animate-ambient-breathe,
 .app-window-unfocused [class*="animate-pulse"] {
   animation-play-state: paused !important;
 }
@@ -687,7 +648,7 @@ div[class*="dev-overlay"],
 @keyframes scene-row-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) rotateX(-5deg);
+    transform: translate3d(0, 12px, 0);
   }
 }
 

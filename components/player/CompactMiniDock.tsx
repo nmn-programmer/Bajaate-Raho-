@@ -54,22 +54,22 @@ export function CompactMiniDock() {
     : `${track.format?.toUpperCase() || 'MP3'} 320k`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 animate-fadeIn">
       {/* Draggable / Centered Floating Hi-Fi Dock */}
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 15 }}
         transition={{ type: 'spring', damping: 24, stiffness: 300 }}
-        className="relative w-full max-w-[420px] rounded-3xl border border-slate-700/80 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur-2xl overflow-hidden select-none"
+        className="relative w-full max-w-[420px] rounded-3xl border border-slate-700/80 bg-slate-900/98 p-3.5 shadow-2xl overflow-hidden select-none"
         style={{
           boxShadow: '0 20px 50px -10px var(--track-accent-glow, rgba(249, 115, 22, 0.45)), 0 0 0 1px rgba(255,255,255,0.08)',
         }}
       >
-        {/* Subtle Accent Glow Ring */}
+        {/* Subtle Accent Radial Glow */}
         <div
-          className="pointer-events-none absolute -top-12 -left-12 h-36 w-36 rounded-full opacity-35 blur-2xl transition-all duration-700"
-          style={{ backgroundColor: 'var(--track-accent-color, var(--accent, #f97316))' }}
+          className="pointer-events-none absolute -top-12 -left-12 h-40 w-40 rounded-full opacity-25 transition-opacity duration-500"
+          style={{ background: 'radial-gradient(circle, var(--track-accent-color, var(--accent, #f97316)) 0%, transparent 70%)' }}
         />
 
         {/* Top Header Row: Status, Hi-Fi Badge & Window Controls */}
@@ -204,7 +204,7 @@ export function CompactMiniDock() {
                   animate={{ opacity: 1, scale: 1, x: 0 }}
                   exit={{ opacity: 0, scale: 0.9, x: -4 }}
                   onMouseLeave={() => setShowVolumeSlider(false)}
-                  className="absolute left-8 bottom-0 z-30 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/95 px-3 py-1.5 shadow-xl backdrop-blur-md"
+                  className="absolute left-8 bottom-0 z-30 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/98 px-3 py-1.5 shadow-xl"
                 >
                   <VolumeSlider size="sm" sliderClassName="w-20" showPercentage />
                 </motion.div>

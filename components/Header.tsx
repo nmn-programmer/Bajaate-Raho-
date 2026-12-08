@@ -28,7 +28,7 @@ export function Header() {
   }));
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-xl px-4 py-2.5 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/96 px-4 py-2.5 sm:px-6">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
         {/* Brand & Logo */}
         <div className="flex items-center gap-3">
@@ -40,11 +40,11 @@ export function Header() {
             {/* Animated Equalizer Boombox Icon */}
             <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-orange-500 via-rose-500 to-pink-600 shadow-lg shadow-orange-500/20">
               <div className="flex items-end gap-0.5 h-5">
-                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'animate-wave-1' : 'h-2'}`} />
-                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'animate-wave-2' : 'h-4'}`} />
-                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'animate-wave-3' : 'h-5'}`} />
-                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'animate-wave-4' : 'h-3'}`} />
-                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'animate-wave-5' : 'h-2'}`} />
+                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'h-5 animate-wave-1' : 'h-2'}`} />
+                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'h-5 animate-wave-2' : 'h-4'}`} />
+                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'h-5 animate-wave-3' : 'h-5'}`} />
+                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'h-5 animate-wave-4' : 'h-3'}`} />
+                <span className={`w-1 rounded-full bg-white ${isPlaying ? 'h-5 animate-wave-5' : 'h-2'}`} />
               </div>
             </div>
 

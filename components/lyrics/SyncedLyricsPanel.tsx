@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';
 import { searchLrclibWithArtistVerification, computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
-import { subscribeCurrentTime, getCurrentTime } from '@/lib/store/core';
+import { computeActiveLyricIndex, subscribeCurrentTime, getCurrentTime } from '@/lib/store/core';
 import { Button, IconButton } from '@/components/ui';
 import { notify } from '@/lib/toast';
 import {
@@ -52,7 +52,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   const [pastedLrcText, setPastedLrcText] = useState<string>('');
 
   const autoResumeTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const isUserInteractingRef = useRef<boolean>(false);
+  const programmaticScrollUntilRef = useRef<number>(0);
 
   useEffect(() => {
     try {
@@ -163,6 +163,31 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
   const prevLyricIndexRef = useRef<number>(-1);
 
+  const effectiveActiveLyricIndex = useMemo(() => {
+    if (lyrics.length === 0) return -1;
+    if (currentTrack) {
+      return computeActiveLyricIndex({ ...currentTrack, parsedLyrics: lyrics }, currentTimeSec);
+    }
+    return activeLyricIndex;
+  }, [lyrics, currentTrack, currentTimeSec, activeLyricIndex]);
+
+  const scrollActiveLineIntoContainer = useCallback((behavior: 'auto' | 'smooth') => {
+    const container = containerRef.current;
+    const activeEl = activeLineRef.current;
+    if (!container || !activeEl) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const activeRect = activeEl.getBoundingClientRect();
+    const offsetWithinContainer = activeRect.top - containerRect.top + container.scrollTop;
+    const targetTop = Math.max(0, offsetWithinContainer - container.clientHeight / 2 + activeRect.height / 2);
+
+    programmaticScrollUntilRef.current = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + (behavior === 'smooth' ? 500 : 120);
+    container.scrollTo({
+      top: targetTop,
+      behavior,
+    });
+  }, []);
+
   // Resume auto-scroll helper
   const resumeAutoScroll = useCallback(() => {
     setIsAutoScrollPaused(false);
@@ -170,88 +195,77 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
       clearTimeout(autoResumeTimerRef.current);
       autoResumeTimerRef.current = null;
     }
-    if (activeLineRef.current && containerRef.current) {
-      activeLineRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }
-  }, []);
+    scrollActiveLineIntoContainer('smooth');
+  }, [scrollActiveLineIntoContainer]);
 
-  // Listen for user scroll/touch to suspend auto-scroll temporarily
+  // Listen for user wheel/touch/scrollbar interactions inside the lyrics container to pause auto-scroll cleanly
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const handleUserInteractionStart = () => {
-      isUserInteractingRef.current = true;
+    const scheduleAutoResume = () => {
+      setIsAutoScrollPaused(true);
+      if (autoResumeTimerRef.current) {
+        clearTimeout(autoResumeTimerRef.current);
+      }
+      autoResumeTimerRef.current = setTimeout(() => {
+        setIsAutoScrollPaused(false);
+        scrollActiveLineIntoContainer('smooth');
+      }, 6000);
     };
 
-    const handleUserInteractionEnd = () => {
-      isUserInteractingRef.current = false;
+    const handleUserScrollInput = () => {
+      scheduleAutoResume();
     };
 
     const handleScroll = () => {
-      if (isUserInteractingRef.current) {
-        setIsAutoScrollPaused(true);
-        if (autoResumeTimerRef.current) {
-          clearTimeout(autoResumeTimerRef.current);
-        }
-        // Auto-resume after 6 seconds of inactivity
-        autoResumeTimerRef.current = setTimeout(() => {
-          setIsAutoScrollPaused(false);
-          if (activeLineRef.current) {
-            activeLineRef.current.scrollIntoView({
-              behavior: 'smooth',
-              block: 'center',
-            });
-          }
-        }, 6000);
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now <= programmaticScrollUntilRef.current) {
+        return;
       }
+      scheduleAutoResume();
     };
 
-    container.addEventListener('wheel', handleUserInteractionStart, { passive: true });
-    container.addEventListener('touchstart', handleUserInteractionStart, { passive: true });
-    container.addEventListener('pointerdown', handleUserInteractionStart, { passive: true });
-    window.addEventListener('mouseup', handleUserInteractionEnd, { passive: true });
-    window.addEventListener('touchend', handleUserInteractionEnd, { passive: true });
+    container.addEventListener('wheel', handleUserScrollInput, { passive: true });
+    container.addEventListener('touchmove', handleUserScrollInput, { passive: true });
     container.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
-      container.removeEventListener('wheel', handleUserInteractionStart);
-      container.removeEventListener('touchstart', handleUserInteractionStart);
-      container.removeEventListener('pointerdown', handleUserInteractionStart);
-      window.removeEventListener('mouseup', handleUserInteractionEnd);
-      window.removeEventListener('touchend', handleUserInteractionEnd);
+      container.removeEventListener('wheel', handleUserScrollInput);
+      container.removeEventListener('touchmove', handleUserScrollInput);
       container.removeEventListener('scroll', handleScroll);
       if (autoResumeTimerRef.current) {
         clearTimeout(autoResumeTimerRef.current);
       }
     };
-  }, []);
+  }, [scrollActiveLineIntoContainer]);
+
+  // Reset scroll tracking when switching tracks
+  useEffect(() => {
+    prevLyricIndexRef.current = -1;
+    setIsAutoScrollPaused(false);
+    if (containerRef.current) {
+      programmaticScrollUntilRef.current = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 120;
+      containerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [trackId]);
 
   // Auto-scroll lyrics smoothly to keep active line centered (when not paused by user scroll)
   useEffect(() => {
-    if (!isAutoScrollPaused && activeLineRef.current && containerRef.current) {
-      const prevIdx = prevLyricIndexRef.current;
-      const isLargeJump = prevIdx < 0 || Math.abs(activeLyricIndex - prevIdx) > 2;
+    if (isAutoScrollPaused || effectiveActiveLyricIndex < 0) return;
+    if (!activeLineRef.current || !containerRef.current) return;
 
-      activeLineRef.current.scrollIntoView({
-        behavior: isLargeJump ? 'auto' : 'smooth',
-        block: 'center',
-      });
-      prevLyricIndexRef.current = activeLyricIndex;
-    }
-  }, [activeLyricIndex, isAutoScrollPaused]);
+    const prevIdx = prevLyricIndexRef.current;
+    const isLargeJump = prevIdx < 0 || Math.abs(effectiveActiveLyricIndex - prevIdx) > 2;
+    scrollActiveLineIntoContainer(isLargeJump ? 'auto' : 'smooth');
+    prevLyricIndexRef.current = effectiveActiveLyricIndex;
+  }, [effectiveActiveLyricIndex, isAutoScrollPaused, scrollActiveLineIntoContainer]);
 
   // Window visibility catch-up
   useEffect(() => {
     const handleVisibilityCatchup = () => {
-      if (document.visibilityState === 'visible' && !isAutoScrollPaused && activeLineRef.current) {
-        activeLineRef.current.scrollIntoView({
-          behavior: 'auto',
-          block: 'center',
-        });
+      if (document.visibilityState === 'visible' && !isAutoScrollPaused) {
+        scrollActiveLineIntoContainer('auto');
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityCatchup);
@@ -260,7 +274,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
       document.removeEventListener('visibilitychange', handleVisibilityCatchup);
       window.removeEventListener('focus', handleVisibilityCatchup);
     };
-  }, [isAutoScrollPaused]);
+  }, [isAutoScrollPaused, scrollActiveLineIntoContainer]);
 
   const handleLineClick = (timeMs: number) => {
     actions.seekTo(timeMs / 1000);
@@ -352,7 +366,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   return (
     <div className="flex flex-col h-full overflow-hidden relative">
       {/* Panel Header */}
-      <div className="flex flex-wrap items-center justify-between border-b border-slate-800/80 px-3 sm:px-4 py-2.5 bg-slate-950/60 backdrop-blur-md gap-2 shrink-0">
+      <div className="flex flex-wrap items-center justify-between border-b border-slate-800/80 px-3 sm:px-4 py-2.5 bg-slate-950/96 gap-2 shrink-0">
         <div className="flex items-center gap-2">
           <Mic2 className="h-4 w-4 text-orange-400" />
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
@@ -588,8 +602,8 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
         {lyrics.length > 0 ? (
           lyrics.map((line, idx) => {
-            const isActive = idx === activeLyricIndex;
-            const isPast = idx < activeLyricIndex;
+            const isActive = idx === effectiveActiveLyricIndex;
+            const isPast = idx < effectiveActiveLyricIndex;
 
             // Interlude check
             const nextLine = lyrics[idx + 1];
@@ -609,25 +623,25 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
                 <div
                   ref={isActive ? activeLineRef : null}
                   onClick={() => handleLineClick(line.timeMs)}
-                  className={`group relative cursor-pointer transition-all duration-300 rounded-2xl px-3 sm:px-4 py-2.5 text-left select-none ${
+                  className={`group relative cursor-pointer transition-[opacity,transform,background-color,border-color] duration-200 rounded-2xl px-3 sm:px-4 py-2.5 text-left select-none border ${
                     isActive
                       ? focusVocalMode
-                        ? 'bg-gradient-to-r from-orange-500/25 via-rose-500/20 to-pink-500/15 border-l-4 border-orange-400 scale-[1.02] shadow-xl shadow-orange-500/20 my-2'
-                        : 'bg-gradient-to-r from-orange-500/20 via-rose-500/15 to-pink-500/10 border-l-4 border-orange-400 scale-[1.01] shadow-lg shadow-orange-500/10'
+                        ? 'bg-gradient-to-r from-orange-500/20 via-rose-500/15 to-amber-500/10 border-orange-400/40 ring-1 ring-orange-400/20 scale-[1.015] shadow-lg shadow-orange-500/15 my-2'
+                        : 'bg-gradient-to-r from-orange-500/15 via-rose-500/10 to-amber-500/5 border-orange-400/35 scale-[1.01] shadow-md shadow-orange-500/10'
                       : isPast
                       ? focusVocalMode
-                        ? 'opacity-25 hover:opacity-75 blur-[0.3px] transition-all'
-                        : 'text-slate-500 hover:text-slate-300 opacity-60'
+                        ? 'border-transparent opacity-30 hover:opacity-80'
+                        : 'border-transparent text-slate-500 hover:text-slate-300 opacity-60'
                       : focusVocalMode
-                      ? 'opacity-40 hover:opacity-85 transition-all'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'border-transparent opacity-45 hover:opacity-85'
+                      : 'border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p
-                      className={`tracking-wide transition-all ${
+                      className={`tracking-wide transition-colors duration-200 ${
                         isActive
-                          ? `${fontSizeClasses.active} text-transparent bg-clip-text bg-gradient-to-r from-orange-200 via-rose-200 to-amber-200 drop-shadow-[0_0_20px_rgba(249,115,22,0.4)]`
+                          ? `${fontSizeClasses.active} text-orange-100 drop-shadow-[0_0_14px_rgba(249,115,22,0.35)]`
                           : `${fontSizeClasses.inactive} text-slate-300`
                       }`}
                     >

@@ -1,6 +1,0 @@
-{
-  "summary": "Comprehensive implementation plan to fix the missing artwork extraction and rendering pipeline with elegant soft pastel fallbacks, and completely redesign the Settings page into 5 clean, production-grade categories (Playback, Audio Engine, Appearance, Local Data, System) with all real working controls and zero fluff.",
-  "updatedAt": "2026-10-18T02:08:33.322652815Z",
-  "requestFeedback": true,
-  "userFacing": true
-}

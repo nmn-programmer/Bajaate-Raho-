@@ -56,12 +56,12 @@ export const uiTokens = {
    * Surfaces & Elevations
    */
   surfaces: {
-    hero: 'rounded-3xl border border-slate-800/80 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-slate-950 p-5 sm:p-8 shadow-2xl backdrop-blur-md',
-    card: 'rounded-3xl border border-slate-800/80 bg-slate-900/70 hover:bg-slate-900 p-3.5 sm:p-4 transition-all shadow-md',
-    panel: 'rounded-3xl border border-slate-800/80 bg-slate-900/60 p-4 sm:p-5 shadow-xl',
-    glassDock: 'rounded-2xl border border-orange-500/40 bg-slate-950/95 p-2 sm:px-3.5 sm:py-2.5 shadow-2xl shadow-black/80 backdrop-blur-xl ring-1 ring-white/10',
-    tableContainer: 'rounded-3xl border border-slate-800/80 bg-slate-900/60 overflow-hidden shadow-xl',
-    emptyState: 'rounded-3xl border border-dashed border-slate-800 bg-slate-900/30 py-16 px-6 text-center space-y-4',
+    hero: 'rounded-3xl border border-slate-800/80 bg-gradient-to-br from-slate-900/95 via-slate-900/90 to-slate-950 p-5 sm:p-8 shadow-2xl',
+    card: 'rounded-3xl border border-slate-800/80 bg-slate-900/90 hover:bg-slate-900 p-3.5 sm:p-4 transition-colors shadow-md',
+    panel: 'rounded-3xl border border-slate-800/80 bg-slate-900/90 p-4 sm:p-5 shadow-xl',
+    glassDock: 'rounded-2xl border border-orange-500/40 bg-slate-950/98 p-2 sm:px-3.5 sm:py-2.5 shadow-2xl shadow-black/80 ring-1 ring-white/10',
+    tableContainer: 'rounded-3xl border border-slate-800/80 bg-slate-900/90 overflow-hidden shadow-xl',
+    emptyState: 'rounded-3xl border border-dashed border-slate-800 bg-slate-900/60 py-16 px-6 text-center space-y-4',
   },
 
   /**
@@ -123,9 +123,9 @@ export const uiTokens = {
    */
   layout: {
     pageShell: 'w-full space-y-6 pb-20 select-none',
-    pageHeaderDefault: 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-4 sm:p-5 shadow-lg backdrop-blur-md',
-    pageHeaderHero: 'relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/95 via-slate-900/75 to-slate-950 p-5 sm:p-7 shadow-2xl backdrop-blur-xl',
-    pageHeaderCompact: 'flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3 sm:px-4 sm:py-3 shadow-md backdrop-blur-md',
+    pageHeaderDefault: 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/95 p-4 sm:p-5 shadow-lg',
+    pageHeaderHero: 'relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-br from-slate-900/98 via-slate-900/92 to-slate-950 p-5 sm:p-7 shadow-2xl',
+    pageHeaderCompact: 'flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/95 p-3 sm:px-4 sm:py-3 shadow-md',
   },
 } as const;
 

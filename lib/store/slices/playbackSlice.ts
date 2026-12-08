@@ -1,6 +1,6 @@
 import { backgroundFolderScanner } from '@/lib/library/backgroundFolderScan';
 import { libraryActions } from './librarySlice';
-import { Track } from '@/types/audio';
+import { Track, PlayEvent } from '@/types/audio';
 import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import {
   INITIAL_TRACKS,
@@ -18,6 +18,7 @@ import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 import {
   globalState,
   updateState,
+  setCurrentTimeSilently,
   getGlobalAudioElement,
   safePlayAudio,
   preCacheUpcomingTracks,
@@ -25,6 +26,7 @@ import {
   triggerHaptic,
   silentCatch,
   ensureSystemFavoritesPlaylist,
+  computeActiveLyricIndex,
   playerStoreActions,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_CUSTOMIZATION,
@@ -38,92 +40,227 @@ import {
   handlePlaybackCircuitBreaker,
   cancelAutoSkip,
 } from '../core';
+import { isUiSuspended, subscribeBackgroundGovernor, waitWhileUiSuspended } from '@/lib/power/backgroundGovernor';
 import { parseModelId } from '@/lib/ai/gemini/modelId';
 import { migrateTrackFolderIds } from '@/lib/store/folderMigration';
 
 let nativeAudioPollTimer: NodeJS.Timeout | null = null;
+let nativeAudioGovernorUnsub: (() => void) | null = null;
+let nativeAudioEndedListenerAttached = false;
+let lastNativeEndedHandledAt = 0;
 let currentPlaySessionId = 0;
+let lastRecordedPlay = { trackId: '', timestamp: 0 };
+
+function ensureNativeEndedListener() {
+  if (nativeAudioEndedListenerAttached || typeof window === 'undefined' || !isTauri()) return;
+  nativeAudioEndedListenerAttached = true;
+  import('@tauri-apps/api/event')
+    .then(({ listen }) =>
+      listen('native-audio-ended', () => {
+        const now = Date.now();
+        if (now - lastNativeEndedHandledAt < 400) return;
+        if (globalState.activePlaybackEngine !== 'native-rust' || !globalState.isPlaying) return;
+        lastNativeEndedHandledAt = now;
+        stopNativeAudioSync();
+        playerStoreActions.nextTrack?.(true);
+      })
+    )
+    .catch(() => {
+      nativeAudioEndedListenerAttached = false;
+    });
+}
+
+async function recordTrackPlayback(track: Track, allowImmediateRepeat: boolean = false) {
+  const now = Date.now();
+  if (!allowImmediateRepeat && lastRecordedPlay.trackId === track.id && now - lastRecordedPlay.timestamp < 1500) {
+    return;
+  }
+  lastRecordedPlay = { trackId: track.id, timestamp: now };
+
+  const existingTrack = globalState.tracks.find((t) => t.id === track.id) || track;
+  const updatedTrack: Track = {
+    ...existingTrack,
+    lastPlayedAt: now,
+    playCount: (existingTrack.playCount || 0) + 1,
+  };
+
+  const event: PlayEvent = {
+    trackId: track.id,
+    artist: existingTrack.artist || 'Unknown Artist',
+    playedAt: now,
+  };
+
+  await audioStorage.updateTrack(updatedTrack).catch(silentCatch);
+
+  let nextHistoryIds: string[] = [];
+  let nextPlayEvents: PlayEvent[] = [];
+
+  updateState((prev) => {
+    const nextHistory = [updatedTrack, ...prev.history.filter((h) => h.id !== track.id)].slice(0, 50);
+    nextHistoryIds = nextHistory.map((h) => h.id);
+    const cutoff = now - 365 * 24 * 60 * 60 * 1000;
+    nextPlayEvents = [...prev.playEvents.filter((e) => e.playedAt >= cutoff), event].slice(-5000);
+    return {
+      tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
+      queue: prev.queue.map((t) => (t.id === track.id ? updatedTrack : t)),
+      currentTrack: prev.currentTrack?.id === track.id ? updatedTrack : prev.currentTrack,
+      history: nextHistory,
+      playEvents: nextPlayEvents,
+    };
+  });
+
+  audioStorage.saveListeningHistoryIds(nextHistoryIds).catch(silentCatch);
+  audioStorage.savePlayEvents(nextPlayEvents).catch(silentCatch);
+}
 
 function stopNativeAudioSync() {
   if (nativeAudioPollTimer) {
     clearInterval(nativeAudioPollTimer);
     nativeAudioPollTimer = null;
   }
+  if (nativeAudioGovernorUnsub) {
+    nativeAudioGovernorUnsub();
+    nativeAudioGovernorUnsub = null;
+  }
 }
 
 function startNativeAudioSync(track: Track) {
   stopNativeAudioSync();
-  const pollInterval = globalState.isBackgroundMode ? 1000 : 250;
+  ensureNativeEndedListener();
+
+  const expectedSessionId = currentPlaySessionId;
   let inactivePollCount = 0;
   let hasSelfHealedDuration = false;
+  let isPollInFlight = false;
 
-  nativeAudioPollTimer = setInterval(async () => {
-    if (globalState.activePlaybackEngine !== 'native-rust') {
+  const pollStatusOnce = async () => {
+    if (isPollInFlight) return;
+    if (
+      globalState.activePlaybackEngine !== 'native-rust' ||
+      currentPlaySessionId !== expectedSessionId
+    ) {
       stopNativeAudioSync();
       return;
     }
-    const status = await nativeAudioBridge.getStatus();
-    if (!status) return;
 
-    if (status.isActive) {
-      inactivePollCount = 0;
-      const engineDur = status.durationSecs && isFinite(status.durationSecs) && status.durationSecs > 0 ? status.durationSecs : 0;
-      const effectiveDur = engineDur > 0 ? engineDur : (track.duration || 0);
+    isPollInFlight = true;
+    try {
+      const status = await nativeAudioBridge.getStatus();
+      if (!status || currentPlaySessionId !== expectedSessionId) return;
 
-      // Self-heal track duration if missing or inaccurate
-      if (engineDur > 0.5 && !hasSelfHealedDuration) {
-        const realSec = Math.round(engineDur);
-        if (track.duration <= 0 || Math.abs(track.duration - realSec) > 2) {
-          hasSelfHealedDuration = true;
-          const updatedTrack = { ...track, duration: realSec };
-          audioStorage.updateTrack(updatedTrack).catch(silentCatch);
-          updateState((prev) => ({
-            duration: realSec,
-            currentTrack: updatedTrack,
-            tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
-            queue: prev.queue.map((t) => (t.id === track.id ? updatedTrack : t)),
-          }));
+      if (status.isActive) {
+        inactivePollCount = 0;
+        const engineDur =
+          status.durationSecs && isFinite(status.durationSecs) && status.durationSecs > 0
+            ? status.durationSecs
+            : 0;
+        const effectiveDur = engineDur > 0 ? engineDur : track.duration || 0;
+
+        // Self-heal track duration if missing or inaccurate
+        if (engineDur > 0.5 && !hasSelfHealedDuration) {
+          const realSec = Math.round(engineDur);
+          if (track.duration <= 0 || Math.abs(track.duration - realSec) > 2) {
+            hasSelfHealedDuration = true;
+            const updatedTrack = { ...track, duration: realSec };
+            audioStorage.updateTrack(updatedTrack).catch(silentCatch);
+            updateState((prev) => ({
+              duration: realSec,
+              currentTrack: updatedTrack,
+              tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
+              queue: prev.queue.map((t) => (t.id === track.id ? updatedTrack : t)),
+            }));
+          }
+        }
+
+        const latestTrack = globalState.currentTrack?.id === track.id ? globalState.currentTrack : track;
+        const nextLyricIndex = computeActiveLyricIndex(latestTrack, status.positionSecs);
+
+        setCurrentTimeSilently(status.positionSecs);
+        const durChanged = Math.abs(effectiveDur - globalState.duration) > 0.5;
+        const playingChanged = status.isPlaying !== globalState.isPlaying;
+        const bufferingChanged = globalState.isBuffering !== false;
+        const lyricChanged = nextLyricIndex !== globalState.activeLyricIndex;
+        if (durChanged || playingChanged || bufferingChanged || lyricChanged) {
+          updateState({
+            duration: effectiveDur,
+            isPlaying: status.isPlaying,
+            isBuffering: false,
+            activeLyricIndex: nextLyricIndex,
+          });
+        }
+        if (effectiveDur > 0) {
+          mediaSessionManager.updatePosition(status.positionSecs, effectiveDur, 1.0);
+        }
+
+        // Detect song end using engine-reported duration or status.isEnded
+        const isAtEnd =
+          Boolean(status.isEnded) ||
+          (effectiveDur > 0 ? status.positionSecs >= effectiveDur - 1.5 : false);
+        if (!status.isPlaying && !status.isPaused && status.positionSecs > 1 && isAtEnd) {
+          const now = Date.now();
+          if (now - lastNativeEndedHandledAt >= 400) {
+            lastNativeEndedHandledAt = now;
+            stopNativeAudioSync();
+            playerStoreActions.nextTrack?.(true);
+          }
+        }
+      } else {
+        // If native player engine didn't become active within 3 polls (~750ms), fallback to HTML5 WebKit
+        inactivePollCount++;
+        if (inactivePollCount >= 4) {
+          stopNativeAudioSync();
+          console.warn(
+            `[Player] Native audio playback did not activate for "${track.title}". Seamlessly falling back to HTML5 WebKit.`
+          );
+          updateState({ activePlaybackEngine: 'html5' });
+          desktopBridge
+            .resolveTrackAudioUrl(track)
+            .then((resolvedUrl) => {
+              const audioEl = getGlobalAudioElement();
+              if (audioEl) {
+                const finalSrc = resolvedUrl || track.url;
+                if (finalSrc) {
+                  audioEl.src = finalSrc;
+                  audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
+                  audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
+                  safePlayAudio(audioEl).catch(silentCatch);
+                }
+              }
+            })
+            .catch(silentCatch);
         }
       }
+    } finally {
+      isPollInFlight = false;
+    }
+  };
 
-      updateState({
-        currentTime: status.positionSecs,
-        duration: effectiveDur,
-        isPlaying: status.isPlaying,
-        isBuffering: false,
-      });
-      if (effectiveDur > 0) {
-        mediaSessionManager.updatePosition(status.positionSecs, effectiveDur, 1.0);
-      }
+  let wasSuspended = isUiSuspended();
 
-      // Detect song end using engine-reported duration or status.isEnded
-      const isAtEnd = effectiveDur > 0 ? status.positionSecs >= effectiveDur - 1.5 : Boolean(status.isEnded);
-      if (!status.isPlaying && !status.isPaused && status.positionSecs > 1 && isAtEnd) {
-        stopNativeAudioSync();
-        playerStoreActions.nextTrack?.(true);
+  const syncPollTimer = () => {
+    const suspended = isUiSuspended();
+    if (suspended) {
+      if (nativeAudioPollTimer) {
+        clearInterval(nativeAudioPollTimer);
+        nativeAudioPollTimer = null;
       }
     } else {
-      // If native player engine didn't become active within 3 polls (~750ms), fallback to HTML5 WebKit
-      inactivePollCount++;
-      if (inactivePollCount >= 4) {
-        stopNativeAudioSync();
-        console.warn(`[Player] Native audio playback did not activate for "${track.title}". Seamlessly falling back to HTML5 WebKit.`);
-        updateState({ activePlaybackEngine: 'html5' });
-        desktopBridge.resolveTrackAudioUrl(track).then((resolvedUrl) => {
-          const audioEl = getGlobalAudioElement();
-          if (audioEl) {
-            const finalSrc = resolvedUrl || track.url;
-            if (finalSrc) {
-              audioEl.src = finalSrc;
-              audioEl.volume = globalState.isMuted ? 0 : globalState.volume;
-              audioEl.playbackRate = globalState.audioSettings.playbackSpeed || 1.0;
-              safePlayAudio(audioEl).catch(silentCatch);
-            }
+      if (wasSuspended) {
+        void pollStatusOnce();
+      }
+      if (!nativeAudioPollTimer) {
+        nativeAudioPollTimer = setInterval(() => {
+          if (!isUiSuspended()) {
+            void pollStatusOnce();
           }
-        }).catch(silentCatch);
+        }, 250);
       }
     }
-  }, pollInterval);
+    wasSuspended = suspended;
+  };
+
+  nativeAudioGovernorUnsub = subscribeBackgroundGovernor(syncPollTimer);
+  syncPollTimer();
 }
 
 export const playbackActions = {
@@ -164,6 +301,8 @@ export const playbackActions = {
         customizationSettings: savedCustomization,
         queueState: savedQueueState,
         localFolders: savedFolders,
+        listeningHistoryIds: savedHistoryIds,
+        playEvents: savedPlayEvents,
       } = initialData as any;
 
       if (savedFolders && Array.isArray(savedFolders) && savedFolders.length > 0) {
@@ -269,17 +408,72 @@ export const playbackActions = {
       const isAlreadyPlaying = Boolean(globalState.isPlaying);
       const isAlreadyLoaded = Boolean(globalState.isStorageLoaded);
 
+      // Hydrate persistent listening history & timestamped play events from IndexedDB
+      const typedRawTracks: Track[] = Array.isArray(rawTracks) ? rawTracks : [];
+      const trackById = new Map<string, Track>();
+      for (const tr of typedRawTracks) {
+        if (tr?.id) trackById.set(tr.id, tr);
+      }
+      let hydratedHistory: Track[] = [];
+      if (Array.isArray(savedHistoryIds) && savedHistoryIds.length > 0) {
+        const seenHist = new Set<string>();
+        for (const id of savedHistoryIds) {
+          if (typeof id !== 'string' || seenHist.has(id)) continue;
+          const tr = trackById.get(id);
+          if (tr) {
+            seenHist.add(id);
+            hydratedHistory.push(tr);
+          }
+        }
+      }
+      if (hydratedHistory.length === 0) {
+        hydratedHistory = rawTracks
+          .filter((t: Track) => typeof t.lastPlayedAt === 'number' && t.lastPlayedAt > 0)
+          .sort((a: Track, b: Track) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0))
+          .slice(0, 50);
+      }
+
+      const yearCutoff = Date.now() - 365 * 24 * 60 * 60 * 1000;
+      let hydratedPlayEvents: PlayEvent[] = Array.isArray(savedPlayEvents)
+        ? savedPlayEvents.filter(
+            (ev: PlayEvent) =>
+              ev &&
+              typeof ev.trackId === 'string' &&
+              typeof ev.playedAt === 'number' &&
+              ev.playedAt >= yearCutoff &&
+              trackById.has(ev.trackId)
+          )
+        : [];
+
+      // Seamless upgrade migration: if legacy tracks already had lastPlayedAt timestamps before playEvents existed,
+      // preserve their recent/all-time presence in playEvents so stats don't reset to 0 after updating.
+      if (hydratedPlayEvents.length === 0) {
+        hydratedPlayEvents = rawTracks
+          .filter((t: Track) => typeof t.lastPlayedAt === 'number' && t.lastPlayedAt >= yearCutoff)
+          .map((t: Track) => ({
+            trackId: t.id,
+            artist: t.artist || 'Unknown Artist',
+            playedAt: t.lastPlayedAt!,
+          }))
+          .sort((a: PlayEvent, b: PlayEvent) => a.playedAt - b.playedAt);
+      }
+
       updateState({
         tracks: rawTracks,
         queue: isAlreadyLoaded && globalState.queue?.length > 0 ? globalState.queue : rawTracks,
         playlists: syncedPlaylists,
+        history: hydratedHistory,
+        playEvents: hydratedPlayEvents,
         isPlaying: isAlreadyPlaying,
         cachedOfflineTrackIds: effectiveCachedIds,
       });
 
       // Start only after the real folder/playlist snapshot has been restored.
-      backgroundFolderScanner.start(() => globalState.localFolders,
-        (id, progress) => libraryActions.backgroundRescanDeviceFolder(id, progress));
+      backgroundFolderScanner.start(
+        () => globalState.localFolders,
+        (id, progress) => libraryActions.backgroundRescanDeviceFolder(id, progress),
+        () => (isUiSuspended() ? waitWhileUiSuspended() : undefined)
+      );
 
       if (!isInitialized) {
         await audioStorage.setStorageInitialized();
@@ -615,7 +809,7 @@ export const playbackActions = {
       isPlaying: true,
       currentTime: initialSeekTime,
       duration: track.duration || 0,
-      activeLyricIndex: 0,
+      activeLyricIndex: computeActiveLyricIndex(track, initialSeekTime),
       playbackError: null,
       ...(isExplicitQueueAction ? { isEndlessRadioEnabled: false } : {}),
     });
@@ -702,10 +896,11 @@ export const playbackActions = {
       youtubePlayer.setCallbacks({
         onTimeUpdate: (curTime, dur) => {
           const durationSec = dur || track.duration || 180;
-          updateState({
-            currentTime: curTime,
-            duration: isNaN(durationSec) ? globalState.duration : durationSec,
-          });
+          setCurrentTimeSilently(curTime);
+          const resolvedDur = isNaN(durationSec) ? globalState.duration : durationSec;
+          if (Math.abs(resolvedDur - globalState.duration) > 0.5) {
+            updateState({ duration: resolvedDur });
+          }
           mediaSessionManager.updatePosition(curTime, durationSec, globalState.audioSettings.playbackSpeed || 1.0);
         },
         onPlay: () => {
@@ -777,17 +972,7 @@ export const playbackActions = {
     if (playSessionId !== currentPlaySessionId) return;
 
     mediaSessionManager.updateMetadata(track, true);
-
-    const updatedTrack = {
-      ...track,
-      lastPlayedAt: Date.now(),
-      playCount: (track.playCount || 0) + 1,
-    };
-    await audioStorage.updateTrack(updatedTrack);
-    updateState((prev) => ({
-      tracks: prev.tracks.map((t) => (t.id === track.id ? updatedTrack : t)),
-      history: [track, ...prev.history.filter((h) => h.id !== track.id)].slice(0, 30),
-    }));
+    await recordTrackPlayback(track);
   },
 
   togglePlayPause() {
@@ -892,7 +1077,10 @@ export const playbackActions = {
 
     if (globalState.activePlaybackEngine === 'native-rust') {
       nativeAudioBridge.seek(targetTime);
-      updateState({ currentTime: targetTime });
+      updateState({
+        currentTime: targetTime,
+        activeLyricIndex: computeActiveLyricIndex(curTrack, targetTime),
+      });
       mediaSessionManager.updatePosition(targetTime, globalState.duration, 1.0);
       return;
     }
@@ -909,7 +1097,10 @@ export const playbackActions = {
 
     if (isYouTubeTrack) {
       youtubePlayer.seekTo(targetTime);
-      updateState({ currentTime: targetTime });
+      updateState({
+        currentTime: targetTime,
+        activeLyricIndex: computeActiveLyricIndex(curTrack, targetTime),
+      });
       return;
     }
 
@@ -923,7 +1114,11 @@ export const playbackActions = {
 
       if (isFinite(clampedTarget)) {
         audioEl.currentTime = clampedTarget;
-        updateState({ currentTime: clampedTarget, isBuffering: false });
+        updateState({
+          currentTime: clampedTarget,
+          activeLyricIndex: computeActiveLyricIndex(curTrack, clampedTarget),
+          isBuffering: false,
+        });
         if (globalState.isPlaying && audioEl.paused) {
           safePlayAudio(audioEl);
         }
@@ -955,9 +1150,24 @@ export const playbackActions = {
     }
 
     if (repeatMode === 'one' && autoTriggered) {
-      playerStoreActions.seekTo(0);
-      const audioEl = getGlobalAudioElement();
-      if (audioEl) safePlayAudio(audioEl);
+      if (globalState.activePlaybackEngine === 'native-rust' && currentTrack.filePath) {
+        updateState({
+          currentTime: 0,
+          activeLyricIndex: computeActiveLyricIndex(currentTrack, 0),
+          isPlaying: true,
+        });
+        nativeAudioBridge
+          .play(currentTrack.filePath, 0, globalState.isMuted ? 0 : globalState.volume)
+          .then((started) => {
+            if (started) startNativeAudioSync(currentTrack);
+          })
+          .catch(silentCatch);
+      } else {
+        playerStoreActions.seekTo(0);
+        const audioEl = getGlobalAudioElement();
+        if (audioEl) safePlayAudio(audioEl);
+      }
+      recordTrackPlayback(currentTrack, true).catch(silentCatch);
       return;
     }
 

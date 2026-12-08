@@ -42,17 +42,15 @@ export function DynamicAmbientGlow({
   );
 
   const [
-    { dynamicColors, isPlaying, customization, isBackgroundMode },
+    { dynamicColors, customization, isBackgroundMode },
   ] = usePlayerStore((s) => ({
     dynamicColors: s.dynamicColors,
-    isPlaying: s.isPlaying,
     customization: s.customization,
     isBackgroundMode: s.isBackgroundMode,
   }));
 
   const isDeep = intensity === 'deep';
   const disableAmbientGlow = customization?.disableAmbientGlow || isBackgroundMode;
-  const reduceMotion = customization?.reduceMotion;
   const speedPreset = customization?.ambientTransitionSpeed || 'gentle';
 
   const transitionDurationMs =
@@ -71,7 +69,6 @@ export function DynamicAmbientGlow({
   const currentGradient = buildChromaticMesh(activeColors, isDeep);
   const currentColorKey = `${activeColors.primary}-${activeColors.secondary}-${activeColors.tertiary || ''}`;
 
-  // Store current and previous gradients during render for smooth cross-fade
   const [gradientState, setGradientState] = useState<{
     prevGradient: string;
     currentGradient: string;
@@ -84,14 +81,20 @@ export function DynamicAmbientGlow({
     crossfadeActive: false,
   }));
 
-  if (isClient && gradientState.colorKey !== currentColorKey) {
-    setGradientState({
-      prevGradient: gradientState.currentGradient,
-      currentGradient,
-      colorKey: currentColorKey,
-      crossfadeActive: transitionDurationMs > 50,
+  useEffect(() => {
+    if (!isClient) return;
+    setGradientState((prev) => {
+      if (prev.colorKey === currentColorKey && prev.currentGradient === currentGradient) {
+        return prev;
+      }
+      return {
+        prevGradient: prev.currentGradient,
+        currentGradient,
+        colorKey: currentColorKey,
+        crossfadeActive: transitionDurationMs > 50,
+      };
     });
-  }
+  }, [isClient, currentColorKey, currentGradient, transitionDurationMs]);
 
   // After transition completes, deactivate crossfade layer
   useEffect(() => {
@@ -124,31 +127,29 @@ export function DynamicAmbientGlow({
     <div
       aria-hidden="true"
       suppressHydrationWarning
-      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden select-none transform-gpu ${baseOpacity} ${className}`}
+      className={`pointer-events-none absolute inset-0 z-0 overflow-hidden select-none ${baseOpacity} ${className}`}
     >
-      {/* Previous Buffer Layer (fades out during crossfade) */}
+      {/* Previous Buffer Layer (fades out only during active track color crossfade) */}
       {gradientState.crossfadeActive && (
         <div
-          className="absolute inset-0 transform-gpu opacity-0"
+          className="absolute inset-0 opacity-0"
           style={{
             ...transitionStyle,
             background: gradientState.prevGradient,
-            willChange: 'opacity, transform',
+            willChange: 'opacity',
           }}
         />
       )}
 
-      {/* Incoming / Active Buffer Layer (smooth transition) */}
+      {/* Active Gradient Layer (static steady-state backdrop, zero continuous repaint) */}
       <div
         key={gradientState.colorKey}
         suppressHydrationWarning
-        className={`absolute inset-0 transform-gpu opacity-100 ${
-          isPlaying && !reduceMotion ? 'animate-ambient-breathe' : ''
-        }`}
+        className="absolute inset-0 opacity-100"
         style={{
           ...transitionStyle,
           background: gradientState.currentGradient,
-          willChange: 'opacity, transform',
+          ...(gradientState.crossfadeActive ? { willChange: 'opacity' } : {}),
         }}
       />
 

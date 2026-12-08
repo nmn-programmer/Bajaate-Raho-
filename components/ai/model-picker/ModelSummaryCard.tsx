@@ -43,9 +43,9 @@ export function ModelSummaryCard() {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-3xl border border-orange-500/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-purple-950/40 p-4 sm:p-6 backdrop-blur-xl shadow-2xl relative overflow-hidden ring-1 ring-white/5">
-        <div className="absolute top-0 right-0 w-72 h-72 bg-gradient-to-br from-orange-500/15 via-purple-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+      <div className="rounded-3xl border border-orange-500/25 bg-gradient-to-br from-slate-900/96 via-slate-900/92 to-purple-950/50 p-4 sm:p-6 shadow-2xl relative overflow-hidden ring-1 ring-white/5">
+        <div className="absolute top-0 right-0 w-80 h-80 rounded-full bg-[radial-gradient(circle,rgba(249,115,22,0.16)_0%,rgba(168,85,247,0.08)_45%,transparent_72%)] pointer-events-none" />
+        <div className="absolute -bottom-10 -left-10 w-56 h-56 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.12)_0%,transparent_70%)] pointer-events-none" />
 
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative z-10">
           <div>

@@ -105,24 +105,15 @@ export function MiniPlayer() {
           onClick={() => actions.toggleFullPlayer(true)}
           className="flex cursor-pointer items-center gap-3 min-w-0 max-w-[45%] md:max-w-[30%] group"
         >
-          <motion.div
-            initial={{ scale: 1, rotate: 0 }}
-            animate={
-              physics.artworkMotionMode === 'breathing_pulse' && isPlaying && !physics.isReducedMotion
-                ? { scale: [1, 1.05, 1] }
-                : physics.artworkMotionMode === 'vinyl_spin' && isPlaying && !physics.isReducedMotion
-                ? { rotate: 360 }
-                : { scale: 1, rotate: 0 }
-            }
-            transition={
-              physics.artworkMotionMode === 'breathing_pulse'
-                ? { repeat: Infinity, duration: 2.4 / physics.speed, ease: 'easeInOut' }
-                : physics.artworkMotionMode === 'vinyl_spin'
-                ? { repeat: Infinity, duration: 10 / physics.speed, ease: 'linear' }
-                : physics.spring
-            }
-            className={`relative h-11 w-11 shrink-0 overflow-hidden border border-slate-800 shadow-md ${
+          <div
+            className={`relative h-11 w-11 shrink-0 overflow-hidden border border-slate-800 shadow-md transition-transform duration-300 group-hover:scale-105 ${
               physics.artworkMotionMode === 'vinyl_spin' ? 'rounded-full ring-1 ring-white/10' : 'rounded-xl'
+            } ${
+              physics.artworkMotionMode === 'vinyl_spin' && !physics.isReducedMotion
+                ? `animate-spin-slow ${!isPlaying ? 'animate-spin-paused' : ''}`
+                : physics.artworkMotionMode === 'breathing_pulse' && !physics.isReducedMotion
+                ? `animate-artwork-breathe ${!isPlaying ? 'animate-spin-paused' : ''}`
+                : ''
             }`}
           >
             <img
@@ -138,7 +129,7 @@ export function MiniPlayer() {
               <span className="absolute inset-0 m-auto h-2.5 w-2.5 rounded-full bg-slate-950 border border-white/30" />
             )}
             <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors" />
-          </motion.div>
+          </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">

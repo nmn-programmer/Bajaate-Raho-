@@ -7,7 +7,7 @@ import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio/colorExtractor';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
-import { globalState, updateState } from '../core';
+import { globalState, updateState, computeActiveLyricIndex } from '../core';
 import { runEnrichTask } from '@/lib/ai/tasks/enrich';
 import { runLyricsTask } from '@/lib/ai/tasks/lyrics';
 
@@ -412,6 +412,9 @@ export const aiActions = {
       tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
       queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
       currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+      ...(prev.currentTrack?.id === trackId
+        ? { activeLyricIndex: computeActiveLyricIndex(updated, prev.currentTime) }
+        : {}),
     }));
   },
 
@@ -434,6 +437,9 @@ export const aiActions = {
       tracks: prev.tracks.map((t) => (t.id === trackId ? updated : t)),
       queue: prev.queue.map((t) => (t.id === trackId ? updated : t)),
       currentTrack: prev.currentTrack?.id === trackId ? updated : prev.currentTrack,
+      ...(prev.currentTrack?.id === trackId
+        ? { activeLyricIndex: computeActiveLyricIndex(updated, prev.currentTime) }
+        : {}),
     }));
   },
 };

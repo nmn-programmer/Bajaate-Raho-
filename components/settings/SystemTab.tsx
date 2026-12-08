@@ -104,6 +104,7 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
     { keys: ['F'], action: 'Toggle favorite for current track' },
     { keys: ['S'], action: 'Toggle shuffle mode' },
     { keys: ['R'], action: 'Cycle repeat (Off / All / One)' },
+    { keys: ['Z'], action: 'Toggle Background Saver Mode' },
     { keys: ['⌘ / Ctrl', 'K'], action: 'Open universal command search' },
   ];
 

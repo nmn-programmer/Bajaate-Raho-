@@ -250,6 +250,35 @@ export const uiActions = {
     });
   },
 
+  openRemoveFromPlaylistsModal(target: Track | string[] | { track?: Track | null; trackIds?: string[] }) {
+    if (Array.isArray(target)) {
+      updateState({
+        isRemoveFromPlaylistsModalOpen: true,
+        removeFromPlaylistsTarget: { track: null, trackIds: target },
+      });
+    } else if (target && 'title' in target) {
+      const trk = target as Track;
+      updateState({
+        isRemoveFromPlaylistsModalOpen: true,
+        removeFromPlaylistsTarget: { track: trk, trackIds: [trk.id] },
+      });
+    } else if (target && typeof target === 'object') {
+      const obj = target as { track?: Track | null; trackIds?: string[] };
+      const ids = obj.trackIds || (obj.track ? [obj.track.id] : []);
+      updateState({
+        isRemoveFromPlaylistsModalOpen: true,
+        removeFromPlaylistsTarget: { track: obj.track || null, trackIds: ids },
+      });
+    }
+  },
+
+  closeRemoveFromPlaylistsModal() {
+    updateState({
+      isRemoveFromPlaylistsModalOpen: false,
+      removeFromPlaylistsTarget: null,
+    });
+  },
+
   setLibraryViewState(partial: Partial<PlayerState['libraryViewState']>) {
     updateState((prev) => ({
       libraryViewState: { ...prev.libraryViewState, ...partial },

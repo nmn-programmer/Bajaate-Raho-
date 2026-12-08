@@ -7,27 +7,49 @@ import { assertMp3Audio } from '@/lib/audio/browserFileSafety';
 
 export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
   if (!lrcText) return [];
-  const lines = lrcText.split('\n');
+  const normalized = lrcText.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
   const result: SyncedLyricLine[] = [];
 
-  // Match [mm:ss.xx] or [mm:ss:xx] or [mm:ss.xxx]
-  const timeRegex = /\[(\d{2}):(\d{2})(?:[.:](\d{2,3}))?\]/g;
+  // Match [m:ss], [mm:ss.xx], [mmm:ss.xxx], with optional inline enhanced LRC <mm:ss.xx> tags
+  const timeRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  const inlineWordTagRegex = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g;
+  const offsetRegex = /^\[\s*offset\s*:\s*([+-]?\d+)\s*\]$/i;
+  let offsetMs = 0;
 
-  for (const line of lines) {
-    const text = line.replace(timeRegex, '').trim();
-    if (!text && !line.includes('[')) continue;
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    const offsetMatch = offsetRegex.exec(trimmed);
+    if (offsetMatch) {
+      const parsedOffset = parseInt(offsetMatch[1], 10);
+      if (Number.isFinite(parsedOffset)) {
+        offsetMs = parsedOffset;
+      }
+      continue;
+    }
 
     let match: RegExpExecArray | null;
     const matches: number[] = [];
     timeRegex.lastIndex = 0;
 
-    while ((match = timeRegex.exec(line)) !== null) {
+    while ((match = timeRegex.exec(rawLine)) !== null) {
       const min = parseInt(match[1], 10);
       const sec = parseInt(match[2], 10);
       const ms = match[3] ? parseInt(match[3].padEnd(3, '0').slice(0, 3), 10) : 0;
-      const totalMs = (min * 60 + sec) * 1000 + ms;
+      const totalMs = Math.max(0, (min * 60 + sec) * 1000 + ms + offsetMs);
       matches.push(totalMs);
     }
+
+    if (matches.length === 0) continue;
+
+    const text = rawLine
+      .replace(timeRegex, '')
+      .replace(inlineWordTagRegex, '')
+      .trim();
+
+    if (!text) continue;
 
     for (const timeMs of matches) {
       result.push({ timeMs, text });

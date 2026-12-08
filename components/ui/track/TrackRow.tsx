@@ -204,7 +204,7 @@ export const TrackRow = memo(function TrackRow({
               className="h-full w-full object-cover"
             />
             {isTrackPlaying && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[1px]">
+              <div className="absolute inset-0 flex items-center justify-center bg-black/55">
                 <Pause className="h-4 w-4 text-white fill-white" />
               </div>
             )}

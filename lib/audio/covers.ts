@@ -6,6 +6,7 @@ export type CoverSize = 'sm' | 'lg';
 
 export { coverKeyFor } from './coverIdentity';
 import { coverKeyFor } from './coverIdentity';
+import { waitWhileUiSuspended } from '@/lib/power/backgroundGovernor';
 
 // ============================================================================
 // 2. Thumbnail & High-Res WebP Generation Pipeline (T14a.2)
@@ -542,10 +543,12 @@ export async function migrateCovers(
   const batchSize = 20;
 
   for (let i = 0; i < eligibleTracks.length; i += batchSize) {
+    await waitWhileUiSuspended();
     const batch = eligibleTracks.slice(i, i + batchSize);
     const updatedBatch: Track[] = [];
 
     for (const track of batch) {
+      await waitWhileUiSuspended();
       currentIdx++;
       try {
         const coverKey = await coverKeyFor(track, track.coverArt);

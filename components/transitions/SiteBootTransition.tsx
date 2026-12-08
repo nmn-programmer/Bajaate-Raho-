@@ -101,7 +101,7 @@ export function SiteBootTransition() {
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, scale: 1.02 }}
           transition={{ duration: 0.25, ease: 'easeInOut' }}
-          className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950/95 backdrop-blur-xl text-white select-none ${
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-slate-950/98 text-white select-none ${
             allowPointerThrough ? 'pointer-events-none' : ''
           }`}
           aria-live="polite"
@@ -121,8 +121,8 @@ export function SiteBootTransition() {
             <X className="h-3.5 w-3.5" />
           </button>
 
-          {/* Background Ambient Plasma Glow */}
-          <div className="pointer-events-none absolute -inset-[100px] rounded-full bg-gradient-to-tr from-orange-500/15 via-rose-500/10 to-amber-500/15 blur-3xl opacity-30" />
+          {/* Background Ambient Radial Glow */}
+          <div className="pointer-events-none absolute -inset-[100px] rounded-full bg-[radial-gradient(circle,rgba(249,115,22,0.16)_0%,rgba(244,63,94,0.08)_45%,transparent_72%)] opacity-45" />
 
           {/* Archetype: Vinyl Needle Drop */}
           <div className="relative flex flex-col items-center pointer-events-none">

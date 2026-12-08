@@ -32,7 +32,7 @@ export function AppToaster() {
           : undefined,
       }}
       toastOptions={{
-        className: 'border border-slate-800 bg-slate-900/95 text-slate-100 backdrop-blur-xl shadow-2xl',
+        className: 'border border-slate-800 bg-slate-900/98 text-slate-100 shadow-2xl',
       }}
     />
   );

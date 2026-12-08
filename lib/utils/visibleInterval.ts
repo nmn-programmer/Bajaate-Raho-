@@ -1,30 +1,23 @@
 /**
- * Visibility-Aware Interval Utility (P14c)
- * 
- * Automatically pauses interval execution when document.hidden / tab is in background,
- * and immediately resumes when returning to foreground.
- * Eliminates unnecessary CPU timer wakeups and battery drain.
+ * Visibility & Background-Governor Aware Interval Utility
+ *
+ * Automatically pauses interval execution when document is hidden,
+ * Tauri window is minimized, or user enters Background Mode ('Z'),
+ * and executes once then resumes cadence when returning to foreground.
  */
 
+import { isUiSuspended, subscribeBackgroundGovernor } from '@/lib/power/backgroundGovernor';
+
 export function setVisibleInterval(callback: () => void, ms: number): () => void {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
     const id = setInterval(callback, ms);
     return () => clearInterval(id);
   }
 
   let intervalId: ReturnType<typeof setInterval> | null = null;
   let isDisposed = false;
-
-  const start = () => {
-    if (intervalId !== null || isDisposed) return;
-    if (document.visibilityState !== 'hidden') {
-      intervalId = setInterval(() => {
-        if (document.visibilityState !== 'hidden' && !isDisposed) {
-          callback();
-        }
-      }, ms);
-    }
-  };
+  const checkSuspended = () => isUiSuspended() || document.visibilityState === 'hidden';
+  let wasSuspended = checkSuspended();
 
   const stop = () => {
     if (intervalId !== null) {
@@ -33,23 +26,39 @@ export function setVisibleInterval(callback: () => void, ms: number): () => void
     }
   };
 
-  const handleVisibilityChange = () => {
-    if (isDisposed) return;
-    if (document.visibilityState === 'hidden') {
-      stop();
-    } else {
-      // Execute immediately upon returning to foreground, then resume cadence
-      callback();
-      start();
-    }
+  const start = () => {
+    if (intervalId !== null || isDisposed || checkSuspended()) return;
+    intervalId = setInterval(() => {
+      if (!isDisposed && !checkSuspended()) {
+        callback();
+      }
+    }, ms);
   };
 
-  document.addEventListener('visibilitychange', handleVisibilityChange);
-  start();
+  const sync = () => {
+    if (isDisposed) return;
+    const suspended = checkSuspended();
+    if (suspended) {
+      stop();
+    } else {
+      if (wasSuspended) {
+        callback();
+      }
+      start();
+    }
+    wasSuspended = suspended;
+  };
+
+  const unsubscribeGovernor = subscribeBackgroundGovernor(sync);
+  document.addEventListener('visibilitychange', sync);
+  if (!wasSuspended) {
+    start();
+  }
 
   return () => {
     isDisposed = true;
     stop();
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    unsubscribeGovernor();
+    document.removeEventListener('visibilitychange', sync);
   };
 }

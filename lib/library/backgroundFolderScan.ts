@@ -20,6 +20,7 @@ const idle: BackgroundFolderScanStatus = { phase: 'idle', folderName: '', fileNa
 export function createBackgroundFolderScanner(options: {
   now?: () => number;
   schedule?: (run: () => void, delay: number) => unknown;
+  waitIfSuspended?: () => Promise<void> | void;
 } = {}) {
   let started = false;
   let status = idle;
@@ -32,9 +33,14 @@ export function createBackgroundFolderScanner(options: {
     getSnapshot: () => status,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     dismiss: () => { if (status.phase === 'complete') publish({ phase: 'idle' }); },
-    start(getFolders: () => LocalFolderConfig[], scan: (id: string, onProgress: (count: number, name: string) => void) => Promise<FolderResult>) {
+    start(
+      getFolders: () => LocalFolderConfig[],
+      scan: (id: string, onProgress: (count: number, name: string) => void) => Promise<FolderResult>,
+      waitIfSuspended?: () => Promise<void> | void
+    ) {
       if (started) return;
       started = true;
+      const checkPause = waitIfSuspended || options.waitIfSuspended;
       (options.schedule || setTimeout)(() => {
         void (async () => {
           const folders = [...getFolders()];
@@ -44,6 +50,8 @@ export function createBackgroundFolderScanner(options: {
           const skipped = folders.filter((folder) => folder.autoRescan === false).map((folder) => `${folder.name} (automatic scan off)`);
           publish({ ...idle, phase: 'running', total: enabled.length, skipped: [...skipped] });
           for (const [index, folder] of enabled.entries()) {
+            const pausePromise = checkPause?.();
+            if (pausePromise) await pausePromise;
             const current = getFolders().find((entry) => entry.id === folder.id);
             if (!current || current.autoRescan === false) {
               skipped.push(`${folder.name} (removed or disabled)`);

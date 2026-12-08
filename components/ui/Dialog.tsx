@@ -78,7 +78,7 @@ export function Dialog({
         <div
           role="presentation"
           className={cn(
-            'fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md pointer-events-auto',
+            'fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-black/85 pointer-events-auto',
             overlayClassName
           )}
           onClick={(e) => {

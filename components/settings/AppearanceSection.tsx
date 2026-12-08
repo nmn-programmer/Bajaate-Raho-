@@ -83,7 +83,7 @@ export function AppearanceSection() {
                   <div className="w-1/2 h-full" style={{ backgroundColor: th.primary }} />
                   <div className="w-1/2 h-full" style={{ backgroundColor: th.secondary }} />
                   {th.isDynamic && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[1px]">
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/40">
                       <Sparkles className="h-3 w-3 text-white animate-spin-slow" />
                     </div>
                   )}

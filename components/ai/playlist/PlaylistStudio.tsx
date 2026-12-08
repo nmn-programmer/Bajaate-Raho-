@@ -152,7 +152,7 @@ function SortableTrackRow({
             <Music2 className="w-5 h-5 text-indigo-300/80" />
           </div>
         )}
-        <div className="absolute inset-0 bg-black/50 backdrop-blur-[1px] opacity-0 group-hover/art:opacity-100 flex items-center justify-center transition-opacity duration-200">
+        <div className="absolute inset-0 bg-black/55 opacity-0 group-hover/art:opacity-100 flex items-center justify-center transition-opacity duration-200">
           <Play className="w-4 h-4 text-white fill-white drop-shadow" />
         </div>
       </div>
@@ -186,7 +186,7 @@ function SortableTrackRow({
 
       {/* Score Badge with Glow */}
       <div
-        className={`px-2.5 py-1 rounded-xl border text-xs font-black font-mono flex items-center gap-1 backdrop-blur-sm ${scoreBadgeColor}`}
+        className={`px-2.5 py-1 rounded-xl border text-xs font-black font-mono flex items-center gap-1 ${scoreBadgeColor}`}
         title={`Match confidence: ${item.score}/10`}
       >
         <span>{item.score}</span>
@@ -462,8 +462,8 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-24 sm:pb-16">
       {/* Header Banner */}
-      <div className="relative rounded-3xl border border-slate-800/80 bg-slate-900/60 p-5 sm:p-7 backdrop-blur-xl overflow-hidden shadow-xl">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-orange-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative rounded-3xl border border-slate-800/80 bg-slate-900/95 p-5 sm:p-7 overflow-hidden shadow-xl">
+        <div className="absolute top-0 right-0 w-80 h-80 rounded-full bg-[radial-gradient(circle,rgba(249,115,22,0.14)_0%,transparent_70%)] pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
           <div className="space-y-1.5">
@@ -493,7 +493,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
           </div>
 
           {/* Pre-flight Library Health Card */}
-          <div className="w-full md:w-auto flex-shrink-0 bg-slate-950/80 border border-slate-800/80 rounded-2xl p-4 backdrop-blur-xl shadow-lg">
+          <div className="w-full md:w-auto flex-shrink-0 bg-slate-950/95 border border-slate-800/80 rounded-2xl p-4 shadow-lg">
             <div className="flex items-center justify-between gap-4 text-xs font-bold mb-2.5">
               <span className="flex items-center gap-1.5 text-white">
                 <Music2 className="w-3.5 h-3.5 text-orange-400" />
@@ -556,7 +556,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
       {hasNoKeysConfigured && <AiKeyRequiredCard featureName="Playlist Studio curation features" />}
 
       {/* Main Prompt Studio Input Block */}
-      <div data-anim="hero" className="rounded-3xl border border-slate-800/80 bg-slate-900/50 p-4 sm:p-6 backdrop-blur-xl shadow-lg space-y-4">
+      <div data-anim="hero" className="rounded-3xl border border-slate-800/80 bg-slate-900/92 p-4 sm:p-6 shadow-lg space-y-4">
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-foreground">
@@ -725,7 +725,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
       {/* Error Card */}
       {errorState && (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 backdrop-blur-md animate-in fade-in-50 duration-200">
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 animate-in fade-in-50 duration-200">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
@@ -778,7 +778,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
 
       {/* Curated Results View */}
       {result && items.length > 0 && (
-        <div className="rounded-3xl border border-border/80 bg-card/70 p-4 sm:p-6 backdrop-blur-xl shadow-xl space-y-5 animate-in fade-in-50 duration-300">
+        <div className="rounded-3xl border border-border/80 bg-card/95 p-4 sm:p-6 shadow-xl space-y-5 animate-in fade-in-50 duration-300">
           {/* Header & Controls */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/50 pb-4">
             <div>

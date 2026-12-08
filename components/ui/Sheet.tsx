@@ -140,7 +140,7 @@ export function Sheet({
         <div
           role="presentation"
           className={cn(
-            'fixed inset-0 z-60 bg-black/80 backdrop-blur-md pointer-events-auto flex',
+            'fixed inset-0 z-60 bg-black/85 pointer-events-auto flex',
             isSideRight
               ? 'justify-end items-stretch p-0'
               : isSideLeft
