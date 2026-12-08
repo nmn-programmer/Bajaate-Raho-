@@ -237,6 +237,7 @@ export interface AudioEngineSettings {
   closeToTray?: boolean; // Minimize/hide to system tray when closing desktop window
   pauseOnOutputDisconnect?: boolean; // Safely pause when active output device disconnects
   audioOutputDeviceId?: string; // 'system-default' or OS device ID/name
+  backupBeforeTagWrite?: boolean; // Archive original copy to duplicates/ before writing tags (default true)
 }
 
 export interface KeyFailoverLog {

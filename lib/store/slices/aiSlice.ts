@@ -25,18 +25,24 @@ async function persistIdentifiedTagsIfLocal(
 
   if (isLocalTauriFile || originalTrack.localFileHandleId) {
     try {
-      const diskRes = await desktopBridge.writeTagsToDisk(originalTrack, {
-        title: updatedTrack.title,
-        artist: updatedTrack.artist,
-        album: updatedTrack.album,
-        year: updatedTrack.year,
-        genre: updatedTrack.genre,
-        bpm: updatedTrack.bpm,
-        musicalKey: updatedTrack.musicalKey,
-        comment: updatedTrack.comment,
-        lrcLyrics: updatedTrack.lrcLyrics,
-        coverArt: updatedTrack.coverArt,
-      });
+      const diskRes = await desktopBridge.writeTagsToDisk(
+        originalTrack,
+        {
+          title: updatedTrack.title,
+          artist: updatedTrack.artist,
+          albumArtist: updatedTrack.albumArtist,
+          album: updatedTrack.album,
+          year: updatedTrack.year,
+          genre: updatedTrack.genre,
+          bpm: updatedTrack.bpm,
+          trackNumber: updatedTrack.trackNumber,
+          musicalKey: updatedTrack.musicalKey,
+          comment: updatedTrack.comment,
+          lrcLyrics: updatedTrack.lrcLyrics,
+          coverArt: updatedTrack.coverArt,
+        },
+        { backupBeforeWrite: true }
+      );
       if (diskRes.success) {
         return { savedToDisk: true, tagsDirty: false };
       }

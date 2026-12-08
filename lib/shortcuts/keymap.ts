@@ -24,6 +24,7 @@ export type ShortcutId =
   | 'command_search'
   | 'ai_enrich'
   | 'download_offline'
+  | 'edit_metadata'
   | 'open_shortcuts'
   | 'tab_1'
   | 'tab_2'
@@ -78,6 +79,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'tab_9', description: 'Navigate to Settings & DSP', category: 'Navigation', defaultCombo: '9', allowCustom: true },
   { id: 'ai_enrich', description: 'AI Track Fingerprint & Lyrics enrichment', category: 'AI & Organization', defaultCombo: 'Mod+I', allowCustom: true },
   { id: 'download_offline', description: 'Save active song to offline vault', category: 'AI & Organization', defaultCombo: 'Mod+D', allowCustom: true },
+  { id: 'edit_metadata', description: 'Open Media Metadata Editor for active track', category: 'AI & Organization', defaultCombo: 'E', allowCustom: true },
 ];
 
 export type KeybindOverrides = Partial<Record<ShortcutId, string>>;

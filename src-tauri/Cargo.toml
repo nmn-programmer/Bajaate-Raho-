@@ -24,6 +24,7 @@ base64 = "0.23.1"
 metaflac = "0.2.8"
 lofty = "0.22"
 rodio = { version = "0.21.1", default-features = false, features = ["playback", "symphonia-all"] }
+notify = "6"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.33"

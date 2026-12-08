@@ -233,19 +233,24 @@ export function SmartIdentificationView() {
 
             if ((isTauri() && original.filePath) || original.localFileHandleId) {
               desktopBridge
-                .writeTagsToDisk(original, {
-                  title: updated.title,
-                  artist: updated.artist,
-                  album: updated.album,
-                  year: updated.year,
-                  genre: updated.genre,
-                  bpm: updated.bpm,
-                  musicalKey: updated.musicalKey,
-                  comment: updated.comment,
-                  trackNumber: updated.trackNumber,
-                  coverArt: updated.coverArt,
-                  lrcLyrics: updated.lrcLyrics,
-                })
+                .writeTagsToDisk(
+                  original,
+                  {
+                    title: updated.title,
+                    artist: updated.artist,
+                    albumArtist: updated.albumArtist,
+                    album: updated.album,
+                    year: updated.year,
+                    genre: updated.genre,
+                    bpm: updated.bpm,
+                    musicalKey: updated.musicalKey,
+                    comment: updated.comment,
+                    trackNumber: updated.trackNumber,
+                    coverArt: updated.coverArt,
+                    lrcLyrics: updated.lrcLyrics,
+                  },
+                  { backupBeforeWrite: true }
+                )
                 .then((res) => {
                   if (res.success) actions.markTrackTagsSaved(original.id);
                 })
@@ -302,19 +307,24 @@ export function SmartIdentificationView() {
     const isLocalFile = Boolean((isTauri() && activeTrack.filePath) || activeTrack.localFileHandleId);
     if (isLocalFile) {
       try {
-        const diskRes = await desktopBridge.writeTagsToDisk(activeTrack, {
-          title: updated.title,
-          artist: updated.artist,
-          album: updated.album,
-          year: updated.year,
-          genre: updated.genre,
-          bpm: updated.bpm,
-          musicalKey: updated.musicalKey,
-          comment: updated.comment,
-          trackNumber: updated.trackNumber,
-          coverArt: updated.coverArt,
-          lrcLyrics: updated.lrcLyrics,
-        });
+        const diskRes = await desktopBridge.writeTagsToDisk(
+          activeTrack,
+          {
+            title: updated.title,
+            artist: updated.artist,
+            albumArtist: updated.albumArtist,
+            album: updated.album,
+            year: updated.year,
+            genre: updated.genre,
+            bpm: updated.bpm,
+            musicalKey: updated.musicalKey,
+            comment: updated.comment,
+            trackNumber: updated.trackNumber,
+            coverArt: updated.coverArt,
+            lrcLyrics: updated.lrcLyrics,
+          },
+          { backupBeforeWrite: true }
+        );
         if (diskRes.success) {
           actions.markTrackTagsSaved(activeTrack.id);
           notify.success('Metadata Saved to File', `${updated.artist} — ${updated.title}`);

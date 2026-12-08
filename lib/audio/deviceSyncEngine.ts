@@ -154,10 +154,12 @@ export class DeviceSyncEngine {
       metadata: {
         title: updatedMetadata.title ?? track.title,
         artist: updatedMetadata.artist ?? track.artist,
+        albumArtist: updatedMetadata.albumArtist ?? track.albumArtist,
         album: updatedMetadata.album ?? track.album,
         year: updatedMetadata.year ?? track.year,
         genre: updatedMetadata.genre ?? track.genre,
         bpm: updatedMetadata.bpm ?? track.bpm,
+        trackNumber: updatedMetadata.trackNumber ?? track.trackNumber,
         musicalKey: updatedMetadata.musicalKey ?? track.musicalKey,
         comment: updatedMetadata.comment ?? track.comment,
         lrcLyrics: targetLyrics,
@@ -167,7 +169,13 @@ export class DeviceSyncEngine {
     };
 
     onStepProgress?.('embedding', `Embedding metadata and artwork into ${targetFileName}...`);
-    const result: any = await invoke('rewrite_and_archive_track', { payload });
+    let result: any;
+    try {
+      result = await invoke('rewrite_and_archive_track', { payload });
+    } catch (invokeErr: any) {
+      const msg = (typeof invokeErr === 'string' ? invokeErr : invokeErr?.message) || 'Failed to rewrite audio file on disk.';
+      throw new Error(msg.replace(/^UNSUPPORTED_CONTAINER:\s*/, ''));
+    }
 
     if (!result?.success) {
       throw new Error(result?.error || 'Failed to rewrite audio file on disk via Tauri native core.');

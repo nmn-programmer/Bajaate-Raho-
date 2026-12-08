@@ -32,7 +32,7 @@ impl Sidecars {
         let stem = path.file_stem()?.to_str()?;
         ["lrc", "txt"].iter().find_map(|ext| {
             let file = self.find(&format!("{stem}.{ext}"))?;
-            let text = String::from_utf8(super::read_bounded_file(file, 2 * 1024 * 1024).ok()?).ok()?;
+            let text = String::from_utf8(crate::library_scanner::read_bounded_file(file, 2 * 1024 * 1024).ok()?).ok()?;
             let lyrics = text.trim().trim_start_matches('\u{feff}').trim();
             (!lyrics.is_empty()).then(|| lyrics.to_owned())
         })
@@ -43,7 +43,7 @@ impl Sidecars {
         for name in [stem, "cover", "folder", "album", "front"] {
             for ext in ["jpg", "jpeg", "png", "webp"] {
                 if let Some(file) = self.find(&format!("{name}.{ext}")).cloned() {
-                    let art = self.cached_art.entry(file.clone()).or_insert_with(|| super::cache_sidecar_file(&file));
+                    let art = self.cached_art.entry(file.clone()).or_insert_with(|| crate::library_scanner::cache_sidecar_file(&file));
                     if art.is_some() { return art.clone(); }
                 }
             }

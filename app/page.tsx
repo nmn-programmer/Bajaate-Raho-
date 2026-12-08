@@ -518,6 +518,11 @@ export default function HomePage() {
         e.stopPropagation();
         const cur = currentTrackRef.current;
         if (cur) actions.runAiFingerprint(cur);
+      } else if (!e.repeat && matchesShortcut(e, resolvedMap.edit_metadata)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const cur = currentTrackRef.current;
+        if (cur) actions.openMetadataEditor(cur);
       } else if (!e.repeat && matchesShortcut(e, resolvedMap.download_offline)) {
         e.preventDefault();
         e.stopPropagation();

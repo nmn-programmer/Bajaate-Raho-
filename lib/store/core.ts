@@ -377,7 +377,7 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   hapticFeedback: true,
   keepScreenAwake: false,
   autoFetchLyrics: true,
-  crossfadeDuration: 0,
+  crossfadeDuration: 1.0,
   visualizerBars: 64,
   visualizerFps: 30,
   reduceMotion: false,
@@ -417,7 +417,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
   equalizerEnabled: false,
   equalizerPreset: 'flat',
   equalizerGains: new Array(10).fill(0),
-  crossfadeDuration: 0,
+  crossfadeDuration: 1.0,
   visualizerMode: 'bars',
   playbackSpeed: 1.0,
   sleepTimerDuration: null,
@@ -426,6 +426,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioEngineSettings = {
   customEqPresets: [],
   closeToTray: true,
   pauseOnOutputDisconnect: true,
+  backupBeforeTagWrite: true,
 };
 
 export function triggerHaptic(durationMs = 25) {

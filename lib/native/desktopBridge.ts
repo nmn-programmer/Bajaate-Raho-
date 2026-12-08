@@ -373,21 +373,37 @@ export async function resolveImageBytes(url?: string): Promise<{ dataBase64: str
   }
   try {
     const res = await fetch(url);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    const buffer = await blob.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)));
+    if (res.ok) {
+      const blob = await res.blob();
+      const buffer = await blob.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)));
+      }
+      const dataBase64 = btoa(binary);
+      return { dataBase64, mimeType: blob.type || 'image/jpeg' };
     }
-    const dataBase64 = btoa(binary);
-    return { dataBase64, mimeType: blob.type || 'image/jpeg' };
   } catch (err) {
-    console.warn('Could not resolve image bytes for embedding:', err);
-    return null;
+    if (!isTauri()) {
+      console.warn('Could not resolve image bytes for embedding:', err);
+    }
   }
+
+  if (isTauri() && (url.startsWith('http://') || url.startsWith('https://'))) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const dataUrl = await invoke<string>('tauri_fetch_image_data_url', { url });
+      const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        return { mimeType: match[1], dataBase64: match[2] };
+      }
+    } catch (nativeErr) {
+      console.warn('Tauri image fetch fallback failed:', nativeErr);
+    }
+  }
+  return null;
 }
 
 /** Result of the Rust `probe_audio_file` command (no audio is loaded into the webview). */
@@ -821,8 +837,9 @@ export const desktopBridge = {
    */
   async writeTagsToDisk(
     track: Track,
-    updatedMeta: Partial<TrackMetadata> & { coverArt?: string }
-  ): Promise<{ success: boolean; error?: string }> {
+    updatedMeta: Partial<TrackMetadata> & { coverArt?: string },
+    options?: { backupBeforeWrite?: boolean }
+  ): Promise<{ success: boolean; unsupportedContainer?: boolean; error?: string }> {
     const targetCoverArt = updatedMeta.coverArt || track.coverArt;
     const imgData = await resolveImageBytes(targetCoverArt);
 
@@ -835,21 +852,32 @@ export const desktopBridge = {
           metadata: {
             title: updatedMeta.title ?? track.title,
             artist: updatedMeta.artist ?? track.artist,
+            albumArtist: updatedMeta.albumArtist ?? track.albumArtist,
             album: updatedMeta.album ?? track.album,
             year: updatedMeta.year ?? track.year,
             genre: updatedMeta.genre ?? track.genre,
             bpm: updatedMeta.bpm ?? track.bpm,
+            trackNumber: updatedMeta.trackNumber ?? track.trackNumber,
             musicalKey: updatedMeta.musicalKey ?? track.musicalKey,
             comment: updatedMeta.comment ?? track.comment,
             lrcLyrics: updatedMeta.lrcLyrics ?? track.lrcLyrics,
             coverArtBase64: imgData?.dataBase64,
             coverArtMime: imgData?.mimeType,
           },
+          backupBeforeWrite: options?.backupBeforeWrite ?? null,
         });
         return { success: true };
       } catch (err: any) {
         console.error('Tauri native tag write error:', err);
-        return { success: false, error: (typeof err === 'string' ? err : err?.message) || 'Native tag write failed' };
+        const rawErr = (typeof err === 'string' ? err : err?.message) || 'Native tag write failed';
+        if (rawErr.startsWith('UNSUPPORTED_CONTAINER:')) {
+          return {
+            success: false,
+            unsupportedContainer: true,
+            error: rawErr.replace(/^UNSUPPORTED_CONTAINER:\s*/, '').trim(),
+          };
+        }
+        return { success: false, error: rawErr };
       }
     }
 
@@ -989,6 +1017,7 @@ export const desktopBridge = {
     tags: {
       title?: string;
       artist?: string;
+      albumArtist?: string;
       album?: string;
       year?: number;
       genre?: string;
@@ -1007,6 +1036,7 @@ export const desktopBridge = {
           metadata: {
             title: tags.title,
             artist: tags.artist,
+            albumArtist: tags.albumArtist,
             album: tags.album,
             year: tags.year,
             genre: tags.genre,
@@ -1016,6 +1046,7 @@ export const desktopBridge = {
             coverArtBase64: imgData?.dataBase64,
             coverArtMime: imgData?.mimeType,
           },
+          backupBeforeWrite: null,
         });
         return true;
       } catch (err) {
@@ -1024,6 +1055,16 @@ export const desktopBridge = {
       }
     }
     return false;
+  },
+
+  async watchLocalFolders(folders: Array<{ id: string; path: string }>): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('watch_local_folders', { folders });
+    } catch (err) {
+      console.warn('[DesktopBridge] watch_local_folders error:', err);
+    }
   },
 
   async rewriteAndArchiveTrack(

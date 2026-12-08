@@ -629,10 +629,14 @@ export const libraryActions = {
     // If local device track, write directly to the physical file on disk
     if (track.source === 'local_dir' || track.filePath) {
       try {
-        const diskRes = await desktopBridge.writeTagsToDisk(track, {
-          ...(metadata || {}),
-          coverArt: updated.coverArt,
-        });
+        const diskRes = await desktopBridge.writeTagsToDisk(
+          track,
+          {
+            ...(metadata || {}),
+            coverArt: updated.coverArt,
+          },
+          { backupBeforeWrite: true }
+        );
         if (diskRes.success) {
           updated.tagsDirty = false;
         } else {

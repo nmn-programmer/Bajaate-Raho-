@@ -1319,6 +1319,7 @@ export function LibraryView() {
                   >
                     <Pencil className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                     <span>Edit Metadata...</span>
+                    <span className="ml-auto font-mono text-2xs rounded bg-slate-800 px-1.5 py-0.5 text-slate-400 border border-slate-700/60">E</span>
                   </button>
 
                   <button
