@@ -56,7 +56,7 @@ npm run test:media-controls    # Browser and OS play/pause action routing
 npm run test:imports           # Storage, import, scanning, and playlist checks
 npx playwright install chromium
 npm run test:e2e               # Browser playback, metadata, and queue flows
-npm run verify                 # Type check, lint, design checks, AI tests, and web build
+npm run verify                 # Type check, lint, design checks, AI/media-control tests, and web build
 npm run tauri:dev              # Run the native desktop app in development
 npm run tauri:build            # Build the native package for the current host
 ```
@@ -95,6 +95,7 @@ Tauri packaging needs the Rust stable toolchain and platform development librari
 - The settings UI uses the existing Playback, Audio Engine, Appearance, Local Data, and System categories. Put each control in the category that matches what it changes.
 - `app/layout.tsx`, `package.json`, and `src-tauri/tauri.conf.json` each contain release metadata. Keep displayed and native versions aligned when preparing a release.
 - CI currently checks the web app, focused import tests, Playwright browser flows, and Rust compilation. Keep GitHub Actions permissions read-only unless a workflow step needs more.
+- The latest local Playwright run failed all three browser flows while waiting for imported tracks to appear. The helper now scopes its file input and title assertion to the Library view because outgoing tabs remain mounted during transitions; rerun the browser flows before treating this fix or browser coverage as verified.
 
 ## Maintenance Rule
 

@@ -1,9 +1,9 @@
 'use client';
 
 /*
- * Render the Workspace View Transition interface in the workspace screens area.
- * Show this component’s content and handle its user actions.
- * Used by `app/page.tsx`, `components/ui/PageShell.tsx`; imports `lib/store/playerStore.ts`, `lib/hooks/useReducedMotion.ts`.
+ * Manage workspace screen mounting and transitions when the user changes tabs.
+ * Keep active and exiting screens mounted, then release dormant screen trees using the memory and power settings.
+ * `app/page.tsx` supplies each screen; shared preferences come from `playerStore` and scenes from `lib/motion/scenes.ts`.
  */
 
 import React, { useState, useEffect, useCallback, useRef, createContext, useContext, useLayoutEffect } from 'react';

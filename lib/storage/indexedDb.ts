@@ -1,7 +1,7 @@
 /*
- * Provide indexed db logic for local data storage.
- * Keep this local data storage behavior reusable across the app.
- * Uses `types/audio.ts`, `lib/toast.ts`.
+ * Persist the browser library, playlists, cached audio, settings, and related local data in IndexedDB.
+ * Own database creation, schema upgrades, and the storage methods used by import and store actions.
+ * `audioStorage` is the shared entry point; preserve its database version and upgrade path when changing stored data.
  */
 
 import { Track, Playlist, PlayEvent, RemoteDriveConfig, ApiKeyConfig, AiModelConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';

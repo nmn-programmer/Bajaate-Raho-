@@ -1,7 +1,7 @@
 /*
- * Provide audio engine logic for audio playback and processing.
- * Keep this audio playback and processing behavior reusable across the app.
- * Uses `types/audio.ts`, `lib/audio/youtubePlayer.ts`.
+ * Own browser playback and the Web Audio graph used for equalizer and audio processing.
+ * Expose one engine instance so playback state can manage browser audio consistently.
+ * The shared store calls this for HTML audio; Tauri native playback is handled through `lib/native/desktopBridge.ts` and Rust.
  */
 
 // Web Audio API Engine for Bajaate Raho!

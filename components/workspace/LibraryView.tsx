@@ -1,9 +1,9 @@
 'use client';
 
 /*
- * Render the Library View interface in the workspace screens area.
- * Show this component’s content and handle its user actions.
- * Used by `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ * Render the searchable, sortable music library and its track actions.
+ * Handle file imports, selection, and virtualized list or grid rows without copying library state into the screen.
+ * Loaded through `lib/nav/viewLoaders.ts`; track state and actions come from `lib/store/playerStore.ts`.
  */
 
 import React, { useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';

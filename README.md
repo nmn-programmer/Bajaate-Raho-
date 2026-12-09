@@ -181,11 +181,12 @@ npm run lint              # ESLint checks
 npm run check:design      # Design tokens and style rule validation
 npm run test:imports      # Audio storage, atomic transactions, and playlist parsing
 npm run test:ai           # AI core models and prompt generation verification
+npm run test:media-controls  # Headphone, speaker, and OS play/pause action routing
 npx playwright install chromium
 npm run test:e2e          # Browser playback, metadata, and queue flows
 ```
 
-`npm run verify` runs type checking, lint, design checks, AI tests, and the web build. Run `npm run test:imports` and `npm run test:e2e` separately for storage and browser-flow coverage.
+`npm run verify` runs type checking, lint, design checks, AI and media-control tests, and the web build. Run `npm run test:imports` and `npm run test:e2e` separately for storage and browser-flow coverage.
 
 ---
 

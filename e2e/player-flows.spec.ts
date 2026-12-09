@@ -65,11 +65,14 @@ async function importAudioFiles(
   page: Page,
   files: ReturnType<typeof createWavFilePayload>[] | ReturnType<typeof createMp3FilePayload>[]
 ) {
-  const fileInput = page.locator('input[type="file"][accept*="audio/"]').first();
+  // The outgoing tab stays mounted during its transition, so scope this to the active Library screen.
+  const libraryView = page.locator('#workspace-view-library');
+  const fileInput = libraryView.locator('input[type="file"][accept*="audio/"]');
+  await expect(fileInput).toHaveCount(1);
   await fileInput.setInputFiles(files);
   for (const file of files) {
     const title = file.name.replace(/\.[^.]+$/, '');
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(libraryView.getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   }
 }
 
