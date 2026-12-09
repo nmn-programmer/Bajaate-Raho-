@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Toolbar interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/PageHeader.tsx`, `components/ui/index.ts`; imports `lib/utils.ts`.
+ */
+
 import React, { useState, useRef, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { MoreHorizontal } from 'lucide-react';

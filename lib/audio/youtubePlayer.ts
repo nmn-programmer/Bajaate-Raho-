@@ -1,3 +1,9 @@
+/*
+ * Provide youtube player logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `lib/utils/visibleInterval.ts`.
+ */
+
 // YouTube IFrame Player Engine for Bajaate Raho!
 // Provides seamless synchronization between YouTube media stream and the application audio controller.
 

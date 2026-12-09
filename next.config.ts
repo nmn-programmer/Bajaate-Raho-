@@ -1,3 +1,9 @@
+/*
+ * Configure next.config for the project.
+ * Keep build or development tool behavior in one place.
+ * Read by the matching framework or package script.
+ */
+
 import type {NextConfig} from 'next';
 
 const isTauriExport = process.env.NEXT_EXPORT === 'true';

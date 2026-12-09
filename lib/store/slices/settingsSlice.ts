@@ -1,3 +1,9 @@
+/*
+ * Update shared state for settings actions.
+ * Keep feature state changes in the central store instead of screen-local copies.
+ * Connects to `lib/store/core.ts` and `lib/store/playerStore.ts`.
+ */
+
 import { AudioEngineSettings, CustomizationSettings } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
@@ -5,6 +11,7 @@ import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
 import { notify } from '@/lib/toast';
+import { applyColorModePreference } from '@/lib/theme/colorMode';
 import { DEFAULT_THEME_COLORS } from '@/lib/audio/themeStorage';
 import {
   INITIAL_TRACKS,
@@ -186,7 +193,6 @@ export const settingsActions = {
       nativeAudioBridge.syncPlaybackBehaviorConfig({
         closeToTray: nextSettings.closeToTray,
         pauseOnOutputDisconnect: nextSettings.pauseOnOutputDisconnect,
-        audioOutputDeviceId: nextSettings.audioOutputDeviceId,
       }).catch(() => {});
     }
     updateState({ audioSettings: nextSettings });
@@ -219,7 +225,6 @@ export const settingsActions = {
     nativeAudioBridge.syncPlaybackBehaviorConfig({
       closeToTray: nextSettings.closeToTray,
       pauseOnOutputDisconnect: nextSettings.pauseOnOutputDisconnect,
-      audioOutputDeviceId: normalized,
     }).catch(() => {});
     return webApplied || nativeApplied || normalized === 'system-default';
   },
@@ -271,20 +276,13 @@ export const settingsActions = {
       } catch {}
     }
 
-    // Apply data-theme and data-color-mode immediately to DOM
+    // Apply theme changes now; adaptive mode follows the operating system.
     if (typeof document !== 'undefined') {
       if (nextCustomization.theme) {
         document.documentElement.setAttribute('data-theme', nextCustomization.theme);
       }
       if (nextCustomization.colorMode) {
-        document.documentElement.setAttribute('data-color-mode', nextCustomization.colorMode);
-        if (nextCustomization.colorMode === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
-        } else {
-          document.documentElement.classList.remove('light');
-          document.documentElement.classList.add('dark');
-        }
+        applyColorModePreference(nextCustomization.colorMode);
       }
     }
   },
@@ -360,9 +358,7 @@ export const settingsActions = {
       if (typeof document !== 'undefined') {
         try {
           document.documentElement.setAttribute('data-theme', 'default');
-          document.documentElement.setAttribute('data-color-mode', 'dark');
-          document.documentElement.classList.remove('light');
-          document.documentElement.classList.add('dark');
+          applyColorModePreference('dark');
         } catch {}
       }
 

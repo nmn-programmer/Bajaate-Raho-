@@ -1,3 +1,9 @@
+/*
+ * Configure playwright.config for the project.
+ * Keep build or development tool behavior in one place.
+ * Read by the matching framework or package script.
+ */
+
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -9,16 +15,18 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    // Use a dedicated port and never reuse an arbitrary server on port 3000.
+    // This keeps browser tests attached to Bajaate Raho, not another local app.
+    baseURL: 'http://127.0.0.1:3100',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     ...devices['Desktop Chrome'],
     viewport: { width: 1440, height: 900 },
   },
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    command: 'npx next dev -p 3100 -H 127.0.0.1',
+    url: 'http://127.0.0.1:3100',
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

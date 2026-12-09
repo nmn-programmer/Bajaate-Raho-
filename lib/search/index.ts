@@ -1,3 +1,9 @@
+/*
+ * Provide index logic for music search.
+ * Keep this music search behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import { Track } from '@/types/audio';
 
 /**

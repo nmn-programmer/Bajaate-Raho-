@@ -1,3 +1,9 @@
+/*
+ * Implement media controls behavior in the native desktop layer.
+ * Handle work that needs Rust, operating-system APIs, or native audio.
+ * Commands are registered by Tauri and called through `lib/native/`.
+ */
+
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -74,16 +80,21 @@ pub fn attach_os_media_controls(app: &mut tauri::App) {
     if controls
         .attach(move |event| {
             let action = match event {
-                MediaControlEvent::Play | MediaControlEvent::Pause | MediaControlEvent::Toggle => {
-                    Some("play-pause")
-                }
+                // Keep explicit play and pause requests distinct. Headset buttons
+                // may send either one, while the OS play/pause button sends Toggle.
+                MediaControlEvent::Play => Some("play"),
+                MediaControlEvent::Pause => Some("pause"),
+                MediaControlEvent::Toggle => Some("toggle"),
                 MediaControlEvent::Next => Some("next"),
                 MediaControlEvent::Previous => Some("prev"),
-                MediaControlEvent::Stop => Some("play-pause"),
+                MediaControlEvent::Stop => Some("stop"),
                 _ => None,
             };
             if let Some(action) = action {
-                let _ = app_handle.emit("native-tray-action", action);
+                let _ = app_handle.emit(
+                    "native-media-action",
+                    serde_json::json!({ "action": action }),
+                );
             }
         })
         .is_ok()

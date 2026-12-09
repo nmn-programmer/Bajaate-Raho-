@@ -1,3 +1,9 @@
+/*
+ * Check AI and playlist core behavior.
+ * Run focused assertions against playlist generation helpers.
+ * Run with `npm run test:ai`.
+ */
+
 import assert from 'node:assert';
 import {
   parseModelId,

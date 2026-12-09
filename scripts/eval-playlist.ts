@@ -1,3 +1,9 @@
+/*
+ * Measure playlist generation against local prompts and tracks.
+ * Compare selected songs with the fixture expectations and report timing.
+ * Run locally with `npm run eval:playlist`; an optional Gemini key enables the AI path.
+ */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { generatePlaylist } from '../lib/ai/playlist/engine';

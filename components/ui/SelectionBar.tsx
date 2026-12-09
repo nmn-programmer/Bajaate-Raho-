@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Selection Bar interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `components/ui/Button.tsx`, `components/ui/IconButton.tsx`.
+ */
+
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, MoreHorizontal } from 'lucide-react';

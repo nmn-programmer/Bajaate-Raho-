@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Dialog interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/modals/EqualizerModal.tsx`, `components/modals/KeyboardShortcutsModal.tsx`; imports `lib/utils.ts`, `lib/hooks/useFocusTrap.ts`.
+ */
+
 import React, { useEffect, useRef, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';

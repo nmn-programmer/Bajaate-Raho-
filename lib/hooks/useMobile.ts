@@ -1,3 +1,9 @@
+/*
+ * Provide use mobile logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Used by `hooks/use-mobile.ts`, `lib/hooks/index.ts`.
+ */
+
 import * as React from 'react';
 
 const MOBILE_BREAKPOINT = 768;

@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use track selection logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/store/playerStore.ts`.
+ */
+
 import { useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 

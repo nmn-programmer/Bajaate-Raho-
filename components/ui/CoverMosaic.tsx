@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Cover Mosaic interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/PlaylistCover.tsx`; imports `types/audio.ts`, `lib/store/libraryIndex.ts`.
+ */
+
 import React, { useMemo, useState } from 'react';
 import { Track, Playlist } from '@/types/audio';
 import { getTrackMap } from '@/lib/store/libraryIndex';

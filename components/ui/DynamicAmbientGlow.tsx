@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Dynamic Ambient Glow interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`, `components/player/FullScreenPlayer.tsx`; imports `lib/store/playerStore.ts`, `lib/audio/colorExtractor.ts`.
+ */
+
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { DynamicThemeColors } from '@/lib/audio/colorExtractor';

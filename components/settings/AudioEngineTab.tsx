@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Audio Engine Tab interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/settings/index.ts`; imports `lib/store/playerStore.ts`, `lib/audio/audioEngine.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine, DEFAULT_EQ_PRESETS } from '@/lib/audio/audioEngine';
@@ -38,12 +44,14 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
   const eqGains = audioSettings.equalizerGains || new Array(10).fill(0);
   const bassBoost = audioSettings.bassBoostDb || 0;
   const isKaraoke = audioSettings.karaokeVocalSuppressor ?? false;
+  const visualizerBars = customization.visualizerBars || 64;
+  const visualizerFps = customization.visualizerFps ?? 30;
 
   const bandFrequencies = ['32Hz', '64Hz', '125Hz', '250Hz', '500Hz', '1kHz', '2kHz', '4kHz', '8kHz', '16kHz'];
 
   return (
     <div className="space-y-5">
-      {/* 1. Volume Normalization & Loudness Processing */}
+      {/* Volume normalization and loudness processing */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-surface)] text-[var(--accent-strong)]">
@@ -92,7 +100,7 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
         </div>
       </div>
 
-      {/* 2. 10-Band Graphic Equalizer */}
+      {/* 10-band graphic equalizer */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -184,7 +192,7 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
         )}
       </div>
 
-      {/* 4. Karaoke Vocal Attenuation & DSP Features */}
+      {/* Karaoke vocal attenuation */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-3">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
@@ -209,7 +217,55 @@ export function AudioEngineTab({ audioCtxDiagnostics }: AudioEngineTabProps) {
         />
       </div>
 
-      {/* 5. Live Audio Context Diagnostics */}
+      {/* Visualizer load belongs with audio output settings because it trades detail for GPU work. */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
+            <Activity className="h-4.5 w-4.5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">Audio Visualizer</h3>
+            <p className="text-xs text-slate-400">Adjust visual detail and refresh rate to control graphics work</p>
+          </div>
+        </div>
+
+        <div className="space-y-4 pt-1 divide-y divide-slate-800/60">
+          <SettingRow
+            label="Visualizer Density"
+            description="More bars show finer detail and use more graphics work"
+            control={
+              <SegmentedControl
+                value={visualizerBars.toString()}
+                onChange={(val) => actions.setCustomization({ visualizerBars: parseInt(val, 10) })}
+                options={[
+                  { value: '32', label: '32 Bars' },
+                  { value: '64', label: '64 Bars' },
+                  { value: '128', label: '128 Bars' },
+                ]}
+              />
+            }
+          />
+          <SettingRow
+            label="Visualizer Frame Rate"
+            description="Lower frame rates reduce GPU work; the visualizer pauses when hidden or in Background Mode"
+            control={
+              <SegmentedControl
+                value={String(visualizerFps)}
+                onChange={(val) => actions.setCustomization({ visualizerFps: parseInt(val, 10) as 0 | 15 | 30 | 60 | -1 })}
+                options={[
+                  { value: '0', label: 'Off' },
+                  { value: '15', label: '15 FPS' },
+                  { value: '30', label: '30 FPS' },
+                  { value: '60', label: '60 FPS' },
+                  { value: '-1', label: 'Native' },
+                ]}
+              />
+            }
+          />
+        </div>
+      </div>
+
+      {/* Live audio context diagnostics */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-950/60 p-4 flex flex-wrap items-center justify-between gap-4 text-xs font-mono">
         <div className="flex items-center gap-2 text-slate-400">
           <Activity className="h-4 w-4 text-emerald-400" />

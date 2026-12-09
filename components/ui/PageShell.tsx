@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Page Shell interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`, `components/workspace/LibraryView.tsx`; imports `lib/utils.ts`, `components/workspace/WorkspaceViewTransition.tsx`.
+ */
+
 import React, { useLayoutEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { useStageChoreography } from '@/components/workspace/WorkspaceViewTransition';

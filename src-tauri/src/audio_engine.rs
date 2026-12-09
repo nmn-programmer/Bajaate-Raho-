@@ -1,3 +1,9 @@
+/*
+ * Implement audio engine behavior in the native desktop layer.
+ * Handle work that needs Rust, operating-system APIs, or native audio.
+ * Commands are registered by Tauri and called through `lib/native/`.
+ */
+
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::{OutputStream, OutputStreamBuilder, Sink, Source};
 use serde::{Deserialize, Serialize};
@@ -131,6 +137,7 @@ struct PreloadedTrack {
 
 const MAX_AUDIO_READ_AHEAD_BYTES: usize = 32 * 1024 * 1024;
 const FALLBACK_AUDIO_BITRATE_BYTES_PER_SECOND: f64 = 64.0 * 1024.0;
+const OUTPUT_DISCONNECT_GRACE: Duration = Duration::from_millis(1_800);
 
 fn audio_read_ahead_capacity(path: &Path, file: &File, seconds: f32) -> usize {
     let seconds = if seconds.is_finite() && seconds > 0.0 {
@@ -387,6 +394,9 @@ impl NativeAudioPlayerState {
                 let mut last_pos_seen: f64 = 0.0;
                 let mut last_progress_instant = Instant::now();
                 let mut last_topology_check = Instant::now();
+                let mut stall_recovery_attempts: u8 = 0;
+                let mut pending_default_disconnect: Option<Instant> = None;
+                let mut default_disconnect_reported = false;
 
                 let hotswap_stream_and_sink = |target_id: &str,
                                                stream_ref: &mut Option<OutputStream>,
@@ -414,6 +424,44 @@ impl NativeAudioPlayerState {
                         (0.0, true, false)
                     };
 
+                    // Open the replacement output before dropping the current one. A short
+                    // Windows endpoint reset must not leave playback without a recoverable sink.
+                    let (new_stream, dev_name, sr, def_name) = open_output_stream_for(target_id)?;
+
+                    let mut prepared_track: Option<(
+                        DspSource,
+                        Arc<DecoderTelemetry>,
+                        Arc<PlaybackProgressTracker>,
+                        Option<f64>,
+                    )> = None;
+                    if had_sink {
+                        if let Some(ref file_path) = cur_file {
+                            let path = Path::new(file_path);
+                            let file = File::open(path).map_err(|e| {
+                                format!("Cannot reopen audio file {}: {e}", path.display())
+                            })?;
+                            let telemetry = Arc::new(DecoderTelemetry::new());
+                            let buffer_capacity =
+                                audio_read_ahead_capacity(path, &file, pre_buffer_secs);
+                            let decoder = open_instrumented_decoder_with_capacity(
+                                file,
+                                Arc::clone(&telemetry),
+                                buffer_capacity,
+                            )
+                            .map_err(|e| format!("Could not restore audio decoder: {e}"))?;
+                            let duration = decoder.total_duration().map(|d| d.as_secs_f64());
+                            let ch = decoder.channels();
+                            let dec_sr = decoder.sample_rate();
+                            let prog = Arc::new(PlaybackProgressTracker::new(ch, dec_sr, resume_pos));
+                            let mut dsp_source =
+                                DspSource::new(decoder, Arc::clone(&thread_dsp), Arc::clone(&prog));
+                            if resume_pos.is_finite() && resume_pos > 0.05 {
+                                let _ = dsp_source.try_seek(Duration::from_secs_f64(resume_pos));
+                            }
+                            prepared_track = Some((dsp_source, telemetry, prog, duration));
+                        }
+                    }
+
                     if let Some((fs, _, _, _)) = fading_ref.take() {
                         fs.stop();
                     }
@@ -423,60 +471,28 @@ impl NativeAudioPlayerState {
                     }
                     *stream_ref = None;
 
-                    let (new_stream, dev_name, sr, def_name) = open_output_stream_for(target_id)?;
                     *dev_name_ref = dev_name;
                     *sr_ref = sr;
                     if def_name.is_some() {
                         *def_name_ref = def_name;
                     }
 
-                    if had_sink {
-                        if let Some(ref file_path) = cur_file {
-                            let path = Path::new(file_path);
-                            if let Ok(file) = File::open(path) {
-                                let telemetry = Arc::new(DecoderTelemetry::new());
-                                let buffer_capacity =
-                                    audio_read_ahead_capacity(path, &file, pre_buffer_secs);
-                                if let Ok(decoder) = open_instrumented_decoder_with_capacity(
-                                    file,
-                                    Arc::clone(&telemetry),
-                                    buffer_capacity,
-                                )
-                                {
-                                    if dur_ref.is_none() {
-                                        *dur_ref = decoder.total_duration().map(|d| d.as_secs_f64());
-                                    }
-                                    let ch = decoder.channels();
-                                    let dec_sr = decoder.sample_rate();
-                                    let prog = Arc::new(PlaybackProgressTracker::new(
-                                        ch,
-                                        dec_sr,
-                                        resume_pos,
-                                    ));
-                                    let mut dsp_source = DspSource::new(
-                                        decoder,
-                                        Arc::clone(&thread_dsp),
-                                        Arc::clone(&prog),
-                                    );
-                                    if resume_pos.is_finite() && resume_pos > 0.05 {
-                                        let _ = dsp_source
-                                            .try_seek(Duration::from_secs_f64(resume_pos));
-                                    }
-                                    let new_sink = Sink::connect_new(new_stream.mixer());
-                                    new_sink.set_volume(cur_vol);
-                                    new_sink.append(dsp_source);
-                                    if was_paused {
-                                        new_sink.pause();
-                                    } else {
-                                        new_sink.play();
-                                    }
-                                    *telemetry_ref = Some(telemetry);
-                                    *progress_ref = Some(prog);
-                                    *sink_ref = Some(new_sink);
-                                    *progress_instant_ref = Instant::now();
-                                }
-                            }
+                    if let Some((dsp_source, telemetry, prog, duration)) = prepared_track {
+                        if dur_ref.is_none() {
+                            *dur_ref = duration;
                         }
+                        let new_sink = Sink::connect_new(new_stream.mixer());
+                        new_sink.set_volume(cur_vol);
+                        new_sink.append(dsp_source);
+                        if was_paused {
+                            new_sink.pause();
+                        } else {
+                            new_sink.play();
+                        }
+                        *telemetry_ref = Some(telemetry);
+                        *progress_ref = Some(prog);
+                        *sink_ref = Some(new_sink);
+                        *progress_instant_ref = Instant::now();
                     }
 
                     *stream_ref = Some(new_stream);
@@ -505,6 +521,7 @@ impl NativeAudioPlayerState {
                                 crossfade_triggered = false;
                                 decode_stalled_prematurely = false;
                                 last_decode_error = None;
+                                stall_recovery_attempts = 0;
                                 let outcome: Result<(), String> = 'play: {
                                     let path = Path::new(&file_path);
                                     if !path.is_file() {
@@ -893,17 +910,23 @@ impl NativeAudioPlayerState {
                         if selected_device_id == "system-default" {
                             if new_default.is_none() && last_default_device_name.is_some() {
                                 last_default_device_name = None;
-                                if pause_on_disconnect {
-                                    if let Some(ref s) = sink {
-                                        s.pause();
-                                    }
-                                    was_playing = false;
-                                }
-                                emit_device_disconnected(&thread_app_handle);
+                                // Brief Windows endpoint resets are common during power-profile
+                                // changes. Wait briefly before treating one as a real disconnect.
+                                pending_default_disconnect = Some(Instant::now());
+                                default_disconnect_reported = false;
                             } else if new_default.is_some()
-                                && new_default != last_default_device_name
+                                && (new_default != last_default_device_name
+                                    || pending_default_disconnect.is_some()
+                                    // A missing sink is normal while no track is loaded. Only
+                                    // retry a lost stream when there is an active track to resume.
+                                    || (stream.is_none() && current_file.is_some()))
                             {
-                                last_default_device_name = new_default.clone();
+                                // Startup discovery is not a reconnect notification. Announce
+                                // only a real change while playing or a confirmed disconnect return.
+                                let should_announce_reconnect =
+                                    was_playing || pending_default_disconnect.is_some();
+                                pending_default_disconnect = None;
+                                default_disconnect_reported = false;
                                 if hotswap_stream_and_sink(
                                     &selected_device_id,
                                     &mut stream,
@@ -928,9 +951,24 @@ impl NativeAudioPlayerState {
                                         "system-default",
                                         active_device_name.as_deref(),
                                         active_sample_rate,
-                                        true,
+                                        should_announce_reconnect,
                                     );
                                 }
+                            }
+
+                            if !default_disconnect_reported
+                                && pending_default_disconnect
+                                    .map(|since| since.elapsed() >= OUTPUT_DISCONNECT_GRACE)
+                                    .unwrap_or(false)
+                            {
+                                if pause_on_disconnect {
+                                    if let Some(ref s) = sink {
+                                        s.pause();
+                                    }
+                                    was_playing = false;
+                                }
+                                emit_device_disconnected(&thread_app_handle);
+                                default_disconnect_reported = true;
                             }
                         } else if let Some(ref active_name) = active_device_name.clone() {
                             let still_present = host
@@ -1035,7 +1073,39 @@ impl NativeAudioPlayerState {
                             last_samples_seen = cur_samples;
                             last_pos_seen = pos_secs;
                             last_progress_instant = Instant::now();
+                            stall_recovery_attempts = 0;
                         } else if last_progress_instant.elapsed() >= Duration::from_millis(2600) {
+                            // Windows can silently invalidate a WASAPI stream during a power
+                            // profile or endpoint change. Reopen the output and resume the same
+                            // file before treating a short interruption as a broken track.
+                            if stall_recovery_attempts < 2 {
+                                stall_recovery_attempts += 1;
+                                let recovered = hotswap_stream_and_sink(
+                                    &selected_device_id,
+                                    &mut stream,
+                                    &mut sink,
+                                    &mut fading_sink,
+                                    &mut fade_in_state,
+                                    &current_file,
+                                    current_volume,
+                                    current_pre_buffer_secs,
+                                    &mut current_telemetry,
+                                    &mut current_progress,
+                                    &mut current_duration_secs,
+                                    &mut active_device_name,
+                                    &mut active_sample_rate,
+                                    &mut last_default_device_name,
+                                    &mut last_progress_instant,
+                                );
+                                last_samples_seen = 0;
+                                last_pos_seen = pos_secs;
+                                last_progress_instant = Instant::now();
+                                if recovered.is_ok() {
+                                    was_playing = true;
+                                }
+                                continue;
+                            }
+
                             decode_stalled_prematurely = true;
                             last_decode_error =
                                 Some("Native audio decoder stalled mid-stream".to_string());

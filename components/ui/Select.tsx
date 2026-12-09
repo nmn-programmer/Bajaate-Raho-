@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Select interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`, `components/workspace/LibraryView.tsx`; imports `lib/utils.ts`.
+ */
+
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { ChevronDown } from 'lucide-react';

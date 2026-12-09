@@ -1,3 +1,9 @@
+/*
+ * Provide import resolver logic for playlist behavior.
+ * Keep this playlist behavior behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/native/localImportIdentity.ts`.
+ */
+
 import type { Track } from '@/types/audio';
 import { normalizeLocalPath } from '../native/localImportIdentity';
 

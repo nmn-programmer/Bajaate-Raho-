@@ -1,3 +1,9 @@
+/*
+ * Provide local import identity logic for Tauri desktop integration.
+ * Keep this Tauri desktop integration behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import type { Track } from '@/types/audio';
 
 /** Lexical file identity: preserve POSIX case, normalize Windows case and separators. */

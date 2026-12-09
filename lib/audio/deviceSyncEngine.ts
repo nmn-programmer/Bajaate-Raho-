@@ -1,3 +1,9 @@
+/*
+ * Provide device sync engine logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `lib/audio/browserFileSafety.ts`, `types/audio.ts`.
+ */
+
 import { assertMp3Audio, backupBrowserFile, findBrowserFile, writeBrowserFile } from '@/lib/audio/browserFileSafety';
 /**
  * DeviceSyncEngine - Production-grade Audio Import, Export & Device Rewriting Engine

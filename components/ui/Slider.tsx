@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Slider interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/player/SeekBar.tsx`, `components/player/VolumeSlider.tsx`; imports `lib/utils.ts`.
+ */
+
 import React, { useRef, useCallback } from 'react';
 import { cn } from '@/lib/utils';
 

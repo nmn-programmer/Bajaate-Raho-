@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Volume Slider interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/player/CompactMiniDock.tsx`, `components/player/FullScreenPlayer.tsx`; imports `components/ui/Slider.tsx`, `lib/store/playerStore.ts`.
+ */
+
 import React from 'react';
 import { Slider } from '@/components/ui/Slider';
 import { usePlayerStore } from '@/lib/store/playerStore';

@@ -49,6 +49,17 @@ function walkFiles(dir, exts = ['.ts', '.tsx']) {
   return results;
 }
 
+// Match real JSX input elements, not CSS selectors such as input[type="range"]
+// used by keyboard handlers. The old text search confused those selectors with controls.
+function hasRawInputType(source, acceptedTypes) {
+  const wantedTypes = new Set(acceptedTypes);
+  for (const [tag] of source.matchAll(/<input\b[^>]*>/gs)) {
+    const type = tag.match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (type && wantedTypes.has(type)) return true;
+  }
+  return false;
+}
+
 console.log('=== Bajaate Raho! Design System Check (P15) ===\n');
 
 // 1. Check CSS variables & tokens
@@ -129,7 +140,7 @@ const settingsFiles = walkFiles('components/settings');
 let rawSettingsInputs = 0;
 for (const file of settingsFiles) {
   const src = readText(file) || '';
-  if (/type=["'](?:checkbox|range)["']/.test(src)) {
+  if (hasRawInputType(src, ['checkbox', 'range'])) {
     fail(`${file} still contains raw <input type="checkbox|range"> instead of Switch/Slider`);
     rawSettingsInputs++;
   }
@@ -177,7 +188,7 @@ for (const file of allUiFiles) {
     continue;
   }
   const src = readText(file) || '';
-  if (/type=["']range["']/.test(src)) {
+  if (hasRawInputType(src, ['range'])) {
     fail(`${file} contains raw <input type="range"> outside Slider/SeekBar`);
     rawRangeCount++;
   }

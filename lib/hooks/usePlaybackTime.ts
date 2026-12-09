@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use playback time logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/store/playerStore.ts`.
+ */
+
 import { useCurrentTime } from '@/lib/store/playerStore';
 
 /**

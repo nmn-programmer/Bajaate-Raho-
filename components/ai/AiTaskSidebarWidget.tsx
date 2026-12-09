@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Ai Task Sidebar Widget interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/workspace/AiMagicView.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Dialog, Button, IconButton } from '@/components/ui';

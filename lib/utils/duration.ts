@@ -1,3 +1,9 @@
+/*
+ * Provide duration logic for shared utilities.
+ * Keep this shared utilities behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import { Track } from '@/types/audio';
 
 /**

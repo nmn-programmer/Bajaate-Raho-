@@ -1,3 +1,9 @@
+/*
+ * Check background folder scan for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import { libraryActions } from '../lib/store/slices/librarySlice';
 import { updateState, getGlobalState } from '../lib/store/core';

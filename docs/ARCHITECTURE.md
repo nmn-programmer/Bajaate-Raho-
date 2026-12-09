@@ -1,7 +1,7 @@
 # Bajaate Raho — Architecture & Code Quality Guidelines
 
 ## Overview
-Bajaate Raho is a high-performance, client-side web and desktop audio workstation built with Next.js 15, Tailwind CSS 4, Web Audio API DSP, and Google Gemini.
+Bajaate Raho is a web and Tauri desktop audio player built with Next.js 15, React 19, Tailwind CSS 4, Web Audio DSP, and a Rust native layer.
 
 ---
 
@@ -22,7 +22,34 @@ Bajaate Raho is a high-performance, client-side web and desktop audio workstatio
 
 ---
 
-## 3. Client-Side AI & Key Security
-- AI calls run client-side directly against Gemini API (`generativelanguage.googleapis.com`) using `appFetch` and user-provided API keys stored in IndexedDB.
-- API keys are never logged to console or sent to any server origin; all logs are passed through `redactKey`.
+## 3. AI Requests & Key Security
+- AI keys are entered by the user and stored in the local application settings. Playlist shard requests send the selected key to the same-origin Next.js route, which calls Google Gemini; the repository does not supply a server key fallback.
+- Do not log or persist request keys on the server. Keep error logging redacted and avoid including key values in diagnostics.
+- `GEMINI_API_KEY` is only read by the optional local playlist evaluation script. It is not a runtime server fallback.
 - Failover logs and cooldown periods are managed in local store state with exponential backoff and rate-limit mitigation.
+
+---
+
+## 4. Quick Map for Future Changes
+
+- `app/page.tsx` owns the main app shell, global overlays, and workspace navigation.
+- `components/workspace/` contains each workspace screen. `WorkspaceViewTransition.tsx` keeps the current screen and its exit animation mounted, then releases idle screens according to the Memory Saver setting.
+- `components/settings/` contains the panels used by the existing Playback, Audio Engine, Appearance, Local Data, and System categories. Put a control in the category that describes what the setting changes.
+- `lib/store/core.ts` defines default app state. Feature actions live in `lib/store/slices/`, and UI reads them through `lib/store/playerStore.ts`.
+- `lib/storage/indexedDb.ts` owns browser-side persistence. Add new saved settings to the shared customization type and defaults so old installs receive a safe default.
+- `lib/audio/` contains browser playback and shared audio helpers. `lib/native/nativeAudioBridge.ts` connects the UI to Tauri commands, while `src-tauri/src/` contains native Rust behavior.
+- `lib/theme/colorMode.ts` resolves fixed and system-adaptive color modes. `app/globals.css` defines the matching color tokens and theme surfaces.
+- `app/api/` is the Next.js web server route tree. Normal web builds use standalone server output; static Tauri exports temporarily move this folder because Next.js cannot export server handlers as static files.
+
+### Playback and Memory Boundaries
+
+Music state and audio engines live outside workspace screens. Unmounting an inactive screen should release that screen's UI and effects without stopping playback. When adding an effect to a screen, return cleanup for timers, listeners, observers, and media resources so Memory Saver can release them.
+
+Memory Saver uses the same React lifecycle in the browser and in Tauri WebViews on Windows, macOS, and Linux. It keeps the active screen and a short transition mounted, then unmounts inactive screens after 10 seconds. The operating system may reclaim released process memory later, so compare runtime measurements before making numeric RAM claims.
+
+### Build Entry Points
+
+- Web production build: `npm run build`
+- Tauri desktop build for the current host: `npm run tauri:build`
+- Platform-specific native packages must be built on a compatible host toolchain unless a configured cross-build workflow is used.
+- `npm run build:tauri` safely stages API handlers out of the App Router and restores them after the static frontend export. If a build is interrupted, run it again to recover the source folder; if both source and staging folders exist, inspect them before proceeding.

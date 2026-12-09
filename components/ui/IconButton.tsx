@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Icon Button interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/BatchSelectionDock.tsx`, `components/ui/SelectionBar.tsx`; imports `components/ui/Button.tsx`, `components/ui/Tooltip.tsx`.
+ */
+
 import React from 'react';
 import { Button, ButtonProps } from './Button';
 import { Tooltip } from './Tooltip';

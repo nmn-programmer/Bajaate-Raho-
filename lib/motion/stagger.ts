@@ -1,3 +1,9 @@
+/*
+ * Provide stagger logic for motion.
+ * Keep this motion behavior reusable across the app.
+ * Used by `components/ai/playlist/PlaylistStudio.tsx`, `components/workspace/ApiKeyManagerView.tsx`.
+ */
+
 import React from 'react';
 
 export const ANIM_CAP = 16;

@@ -6,9 +6,6 @@
   "permissions": [
     "core:default",
     "dialog:default",
-    "fs:default",
-    "fs:allow-read",
-    "fs:allow-write",
     {
       "identifier": "http:default",
       "allow": [

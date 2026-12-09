@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Smart Id Artwork Picker interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/workspace/SmartIdentificationView.tsx`; imports `lib/smart-id/types.ts`.
+ */
+
 import React from 'react';
 import { SmartArtwork } from '@/lib/smart-id/types';
 import { Check, Sparkles, Image as ImageIcon } from 'lucide-react';

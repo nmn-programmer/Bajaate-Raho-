@@ -1,3 +1,9 @@
+/*
+ * Check dedup actions for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import { DuplicateCluster } from '../lib/audio/dedup';
 import { planCleanup } from '../lib/audio/dedupActions';
 import { Track, Playlist } from '../types/audio';

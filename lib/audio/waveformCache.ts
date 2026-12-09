@@ -1,3 +1,9 @@
+/*
+ * Provide waveform cache logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/audio/energy.ts`.
+ */
+
 import { Track } from '@/types/audio';
 import { getTrackEnergyPercent } from '@/lib/audio/energy';
 

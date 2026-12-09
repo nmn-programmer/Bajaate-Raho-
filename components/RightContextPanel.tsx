@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Right Context Panel interface in the RightContextPanel.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/lyrics/SyncedLyricsPanel.tsx`.
+ */
+
 import React, { useRef, useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { SyncedLyricsPanel } from '@/components/lyrics/SyncedLyricsPanel';

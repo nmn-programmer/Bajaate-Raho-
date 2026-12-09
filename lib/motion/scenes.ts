@@ -1,3 +1,9 @@
+/*
+ * Provide scenes logic for motion.
+ * Keep this motion behavior reusable across the app.
+ * Uses `lib/nav/tabs.ts`, `types/audio.ts`.
+ */
+
 import { TargetAndTransition, Transition } from 'motion/react';
 import { TabId, SceneId, TABS } from '@/lib/nav/tabs';
 import { PageTransitionArchetype } from '@/types/audio';

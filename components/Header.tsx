@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Header interface in the Header.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Kbd } from '@/components/ui';

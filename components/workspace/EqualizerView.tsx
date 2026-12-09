@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Equalizer View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/modals/EqualizerModal.tsx`, `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';

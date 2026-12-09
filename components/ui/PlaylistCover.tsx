@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Playlist Cover interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/workspace/HomeView.tsx`, `components/workspace/PlaylistsView.tsx`; imports `types/audio.ts`, `components/ui/CoverMosaic.tsx`.
+ */
+
 import React from 'react';
 import { Track, Playlist } from '@/types/audio';
 import { CoverMosaic } from './CoverMosaic';

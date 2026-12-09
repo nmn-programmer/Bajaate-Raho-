@@ -1,3 +1,9 @@
+/*
+ * Provide folder migration logic for shared application state.
+ * Keep this shared application state behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/storage/indexedDb.ts`.
+ */
+
 import { Track, LocalFolderConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 

@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Duplicate Manager Section interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/modals/DuplicateManagerModal.tsx`, `components/settings/DataStorageSection.tsx`; imports `types/audio.ts`, `lib/audio/dedup.ts`.
+ */
+
 import React, { useState, useMemo, useDeferredValue, useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Track, Playlist, LocalFolderConfig } from '@/types/audio';

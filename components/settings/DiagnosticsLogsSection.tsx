@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Diagnostics Logs Section interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/modals/MediaHealthModal.tsx`; imports `lib/audio/playbackDiagnostics.ts`, `lib/audio/relinkLocalAudio.ts`.
+ */
+
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Activity,

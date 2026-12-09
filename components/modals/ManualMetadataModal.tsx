@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Manual Metadata Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,

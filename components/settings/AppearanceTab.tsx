@@ -1,8 +1,14 @@
 'use client';
 
+/*
+ * Render the Appearance Tab interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/settings/index.ts`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
-import { Switch, SettingRow, SegmentedControl, Badge } from '@/components/ui';
+import { Switch, SettingRow, SegmentedControl } from '@/components/ui';
 import {
   Sun,
   Moon,
@@ -10,7 +16,6 @@ import {
   Palette,
   Check,
   LayoutGrid,
-  BatteryCharging,
 } from 'lucide-react';
 
 export function AppearanceTab() {
@@ -24,14 +29,6 @@ export function AppearanceTab() {
 
   const isCompact = customization.compactDensity ?? false;
   const enableAmbientGlow = customization.enableAmbientGlow !== false;
-  const visualizerBars = customization.visualizerBars || 64;
-  const visualizerFps = customization.visualizerFps ?? 30;
-  const autoLyrics = customization.autoFetchLyrics !== false;
-  const lowPowerMode = Boolean(
-    customization.lowPowerMode ||
-      customization.powerSaverMode ||
-      customization.batterySaverPreset
-  );
   const reduceMotion = customization.reduceMotion ?? false;
   const ambientPace = customization.ambientTransitionSpeed || 'gentle';
 
@@ -144,38 +141,19 @@ export function AppearanceTab() {
         </div>
       </div>
 
-      {/* 3. Performance & Low Resource Preset */}
+      {/* Motion controls stay here because they change how the interface feels. */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-              <BatteryCharging className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white">Performance & Low Resource Mode</h3>
-              <p className="text-xs text-slate-400">Throttle visualizers, ambient glows, parallax, and dormant tabs to save battery & RAM</p>
-            </div>
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
+            <Sparkles className="h-4.5 w-4.5" />
           </div>
-          {lowPowerMode && (
-            <Badge variant="success" dot size="sm">
-              Active Override
-            </Badge>
-          )}
+          <div>
+            <h3 className="text-sm font-bold text-white">Motion &amp; Transitions</h3>
+            <p className="text-xs text-slate-400">Choose how the interface moves and how artwork colors fade</p>
+          </div>
         </div>
 
         <div className="space-y-4 pt-1 divide-y divide-slate-800/60">
-          <SettingRow
-            label="Low Resource Mode"
-            description="Master runtime override: disables canvas visualizers, ambient glows, parallax, scene animations, and heavy chunk pre-warming without overwriting your preferences"
-            control={
-              <Switch
-                checked={lowPowerMode}
-                onCheckedChange={(checked) => actions.setCustomization({ lowPowerMode: checked })}
-                aria-label="Low Resource Mode"
-              />
-            }
-          />
-
           <SettingRow
             label="Reduce Motion"
             description="Disables sliding page transitions, spinning artwork, and pulsing waveforms"
@@ -208,7 +186,7 @@ export function AppearanceTab() {
         </div>
       </div>
 
-      {/* 4. Interface Density & Ambient Effects */}
+      {/* Interface spacing and ambient color effects belong to appearance. */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400">
@@ -248,55 +226,6 @@ export function AppearanceTab() {
             }
           />
 
-          <SettingRow
-            label="Audio Visualizer Density"
-            description="Number of frequency bins rendered in the bottom player visualizer"
-            control={
-              <SegmentedControl
-                value={visualizerBars.toString()}
-                onChange={(val) => actions.setCustomization({ visualizerBars: parseInt(val, 10) })}
-                options={[
-                  { value: '32', label: '32 Bars' },
-                  { value: '64', label: '64 Bars' },
-                  { value: '128', label: '128 Bars' },
-                ]}
-              />
-            }
-          />
-
-          <SettingRow
-            label="Visualizer Frame Rate"
-            description="Controls canvas refresh rate. Lower FPS saves battery & GPU; automatically pauses when hidden or in Background Mode"
-            control={
-              <SegmentedControl
-                value={String(visualizerFps)}
-                onChange={(val) =>
-                  actions.setCustomization({
-                    visualizerFps: parseInt(val, 10) as 0 | 15 | 30 | 60 | -1,
-                  })
-                }
-                options={[
-                  { value: '0', label: 'Off' },
-                  { value: '15', label: '15 FPS' },
-                  { value: '30', label: '30 FPS' },
-                  { value: '60', label: '60 FPS' },
-                  { value: '-1', label: 'Native' },
-                ]}
-              />
-            }
-          />
-
-          <SettingRow
-            label="Auto-Fetch Synced Lyrics"
-            description="Automatically retrieves synced LRC lyrics when playing new songs"
-            control={
-              <Switch
-                checked={autoLyrics}
-                onCheckedChange={(checked) => actions.setCustomization({ autoFetchLyrics: checked })}
-                aria-label="Auto-Fetch Synced Lyrics"
-              />
-            }
-          />
         </div>
       </div>
     </div>

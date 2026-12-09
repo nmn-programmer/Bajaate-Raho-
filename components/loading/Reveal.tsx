@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Reveal interface in the loading area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `lib/hooks/useReducedMotion.ts`.
+ */
+
 import React from 'react';
 import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
 

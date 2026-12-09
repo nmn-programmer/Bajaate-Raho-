@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Resume Left Off Banner interface in the ResumeLeftOffBanner.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Button, IconButton } from '@/components/ui';

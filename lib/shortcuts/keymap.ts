@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide keymap logic for shortcuts.
+ * Keep this shortcuts behavior reusable across the app.
+ * Used by `app/page.tsx`, `components/modals/KeyboardShortcutsModal.tsx`.
+ */
+
 export type ShortcutCategory = 'Playback' | 'Navigation' | 'Editing' | 'AI & Organization';
 
 export type ShortcutId =

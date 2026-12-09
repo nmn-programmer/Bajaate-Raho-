@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Offline Vault View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `lib/toast.ts`.
+ */
+
 import React, { useState, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { notify } from '@/lib/toast';

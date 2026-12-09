@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Audio Visualizer interface in the visualizer area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `lib/store/playerStore.ts`, `lib/audio/audioEngine.ts`.
+ */
+
 import React, { useRef, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine } from '@/lib/audio/audioEngine';

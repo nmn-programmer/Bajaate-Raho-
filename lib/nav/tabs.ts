@@ -1,3 +1,9 @@
+/*
+ * Provide tabs logic for navigation.
+ * Keep this navigation behavior reusable across the app.
+ * Uses `lib/store/types.ts`.
+ */
+
 import { PlayerState } from '@/lib/store/types';
 import {
   Home,

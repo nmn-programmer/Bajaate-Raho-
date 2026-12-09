@@ -1,3 +1,9 @@
+/*
+ * Check tag write safety for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import { writeId3v2TagsToAudio } from '../lib/audio/tagParser';
 

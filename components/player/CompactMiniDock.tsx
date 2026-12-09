@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Compact Mini Dock interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';

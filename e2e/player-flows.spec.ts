@@ -1,3 +1,9 @@
+/*
+ * Check the player flows.spec user flow in a browser.
+ * Exercise visible app behavior with Playwright and realistic input.
+ * Runs against the Next.js server configured in `playwright.config.ts`.
+ */
+
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 function createWavFilePayload(name: string, durationSeconds = 12) {

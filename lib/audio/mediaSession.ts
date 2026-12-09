@@ -1,3 +1,9 @@
+/*
+ * Provide media session logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/debug/mediaTrace.ts`.
+ */
+
 import { Track } from '@/types/audio';
 import { logMediaTrace } from '@/lib/debug/mediaTrace';
 import { isTauri } from '@/lib/native/desktopBridge';

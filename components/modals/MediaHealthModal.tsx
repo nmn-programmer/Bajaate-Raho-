@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Media Health Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Activity,

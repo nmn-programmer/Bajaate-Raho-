@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Sortable List interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/queue/QueueList.tsx`; imports `lib/hooks/useReducedMotion.ts`.
+ */
+
 import React, { useState, useMemo } from 'react';
 import {
   DndContext,

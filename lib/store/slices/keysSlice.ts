@@ -1,3 +1,9 @@
+/*
+ * Update shared state for keys actions.
+ * Keep feature state changes in the central store instead of screen-local copies.
+ * Connects to `lib/store/core.ts` and `lib/store/playerStore.ts`.
+ */
+
 import { ApiKeyConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';

@@ -1,3 +1,9 @@
+/*
+ * Check folder access for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import { desktopBridge, fileRegistry, scanDirectoryHandle } from '../lib/native/desktopBridge';
 

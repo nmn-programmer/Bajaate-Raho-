@@ -1,3 +1,9 @@
+/*
+ * Provide background folder scan logic for library.
+ * Keep this library behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/native/desktopBridge.ts`.
+ */
+
 import type { LocalFolderConfig } from '@/types/audio';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
 import { listeners } from '@/lib/store/core';

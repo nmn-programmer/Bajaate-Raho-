@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use focus trap logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Used by `components/ui/Dialog.tsx`, `components/ui/Sheet.tsx`.
+ */
+
 import { useEffect, useRef, useCallback } from 'react';
 
 const FOCUSABLE_SELECTOR =

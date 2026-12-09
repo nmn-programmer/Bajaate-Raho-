@@ -1,11 +1,17 @@
 'use client';
 
+/*
+ * Render the System Tab interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/settings/index.ts`; imports `lib/store/playerStore.ts`, `lib/native/desktopBridge.ts`.
+ */
+
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { checkKey } from '@/lib/ai/gemini/keyCheck';
 import { notify } from '@/lib/toast';
-import { Button, Input, Field, Dialog, Kbd, Switch } from '@/components/ui';
+import { Button, Input, Field, Dialog, Kbd, Switch, SettingRow } from '@/components/ui';
 import {
   KeyRound,
   ShieldCheck,
@@ -32,16 +38,20 @@ interface SystemTabProps {
 
 export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
   const [
-    { apiKeyConfig, isAiProcessing, audioSettings },
+    { apiKeyConfig, isAiProcessing, audioSettings, customization },
     actions,
   ] = usePlayerStore((s) => ({
     apiKeyConfig: s.apiKeyConfig,
     isAiProcessing: s.isAiProcessing,
     audioSettings: s.audioSettings,
+    customization: s.customization,
   }));
 
   const isDesktop = isTauri();
   const closeToTray = audioSettings.closeToTray !== false;
+  const isLowResourceMode = Boolean(
+    customization.lowPowerMode || customization.powerSaverMode || customization.batterySaverPreset
+  );
 
   const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
   const [isTestingKey, setIsTestingKey] = useState(false);
@@ -162,6 +172,44 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
           </div>
         </div>
       )}
+
+      {/* Memory and runtime controls are system-wide and work in web and desktop builds. */}
+      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+            <Cpu className="h-4.5 w-4.5" aria-hidden="true" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">Performance &amp; Memory</h3>
+            <p className="text-xs text-slate-400">Reduce background interface work while music keeps playing</p>
+          </div>
+        </div>
+
+        <div className="space-y-1 divide-y divide-slate-800/60 pt-1">
+          <SettingRow
+            label="Memory Saver"
+            description="Unmounts inactive workspace tabs after 10 seconds. The current tab and its transition stay mounted."
+            control={
+              <Switch
+                checked={customization.memorySaverMode !== false}
+                onCheckedChange={(checked) => actions.setCustomization({ memorySaverMode: checked })}
+                aria-label="Memory Saver"
+              />
+            }
+          />
+          <SettingRow
+            label="Low Resource Mode"
+            description="Turns off visualizers, ambient glow, parallax, and scene motion without changing your saved preferences"
+            control={
+              <Switch
+                checked={isLowResourceMode}
+                onCheckedChange={(checked) => actions.setCustomization({ lowPowerMode: checked })}
+                aria-label="Low Resource Mode"
+              />
+            }
+          />
+        </div>
+      </div>
 
       {/* 1. Google Gemini AI Engine & API Key */}
       <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-4">

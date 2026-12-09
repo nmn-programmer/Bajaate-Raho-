@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Ai Magic View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { PageShell, PageHeader, Button, IconButton, SegmentedControl, Select, Input, Dialog } from '@/components/ui';

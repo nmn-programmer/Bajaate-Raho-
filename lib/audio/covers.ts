@@ -1,3 +1,9 @@
+/*
+ * Provide covers logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `lib/storage/indexedDb.ts`, `types/audio.ts`.
+ */
+
 import { audioStorage, CoverStoreEntry } from '@/lib/storage/indexedDb';
 import { Track } from '@/types/audio';
 import { useState, useEffect } from 'react';

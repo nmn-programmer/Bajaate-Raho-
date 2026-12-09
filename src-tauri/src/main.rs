@@ -1,3 +1,9 @@
+/*
+ * Start the native Tauri desktop application.
+ * Register Rust commands and initialize desktop plugins and services.
+ * Connects native modules to the JavaScript bridge in `lib/native/`.
+ */
+
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -105,7 +111,6 @@ fn main() {
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
         .on_window_event(move |window, event| {
             handle_window_event(window, event, &prev_minimized, &prev_focused);

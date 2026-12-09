@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use background power optimizer logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/store/playerStore.ts`, `lib/audio/audioEngine.ts`.
+ */
+
 import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine } from '@/lib/audio/audioEngine';

@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Ai Key Required Card interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ai/playlist/PlaylistStudio.tsx`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Button } from '@/components/ui';

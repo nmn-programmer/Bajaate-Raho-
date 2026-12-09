@@ -1,3 +1,9 @@
+/*
+ * Provide errors logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `lib/ai/gemini/client.ts`.
+ */
+
 import { GeminiErrorKind } from '@/lib/ai/gemini/client';
 
 export type PlaylistEngineErrorKind = GeminiErrorKind | 'empty';

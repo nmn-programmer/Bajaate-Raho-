@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Background Folder Scan Status interface in the BackgroundFolderScanStatus.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/library/importProgress.ts`.
+ */
+
 import { useSyncExternalStore } from 'react';
 import { CheckCircle2, FolderSync, HardDriveDownload, RefreshCw, X } from 'lucide-react';
 import { getDisplayProgressPercent, importProgress } from '@/lib/library/importProgress';

@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use motion physics logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/store/playerStore.ts`, `lib/hooks/useReducedMotion.ts`.
+ */
+
 import { useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { useReducedMotion } from './useReducedMotion';

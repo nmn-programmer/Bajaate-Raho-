@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Artist Tracks Sheet interface in the artist pages area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `types/audio.ts`, `lib/store/libraryIndex.ts`.
+ */
+
 import React, { useState, useMemo, useRef, useCallback } from 'react';
 import { Track } from '@/types/audio';
 import { ArtistAggregate } from '@/lib/store/libraryIndex';

@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Data Storage Section interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `lib/store/playerStore.ts`, `lib/storage/indexedDb.ts`.
+ */
+
 import React, { useState } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioStorage } from '@/lib/storage/indexedDb';

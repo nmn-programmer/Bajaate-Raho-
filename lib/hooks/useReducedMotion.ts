@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use reduced motion logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/motion/MotionEnvironment.tsx`.
+ */
+
 import { useMotionEnvironment } from '@/lib/motion/MotionEnvironment';
 
 /**

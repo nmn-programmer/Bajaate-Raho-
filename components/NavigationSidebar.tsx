@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Navigation Sidebar interface in the NavigationSidebar.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/AnimatedNavIcon.tsx`.
+ */
+
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore, PlayerState } from '@/lib/store/playerStore';
 import { AnimatedNavIcon } from '@/components/ui/AnimatedNavIcon';

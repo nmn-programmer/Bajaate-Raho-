@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Smart Song Assistant Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore, useCurrentTime } from '@/lib/store/playerStore';

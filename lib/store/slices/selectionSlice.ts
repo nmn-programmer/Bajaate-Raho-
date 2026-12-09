@@ -1,3 +1,9 @@
+/*
+ * Update shared state for selection actions.
+ * Keep feature state changes in the central store instead of screen-local copies.
+ * Connects to `lib/store/core.ts` and `lib/store/playerStore.ts`.
+ */
+
 import { globalState, updateState, triggerHaptic } from '../core';
 
 export const selectionActions = {

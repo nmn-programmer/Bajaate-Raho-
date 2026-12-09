@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Kinetic Refresh Trigger interface in the transitions area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/hooks/useMotionPhysics.ts`, `lib/store/playerStore.ts`.
+ */
+
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';

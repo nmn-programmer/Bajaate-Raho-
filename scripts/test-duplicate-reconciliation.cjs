@@ -1,3 +1,9 @@
+/*
+ * Check duplicate reconciliation for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 // Run: node scripts/test-duplicate-reconciliation.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -1,3 +1,9 @@
+/*
+ * Check relink local for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');

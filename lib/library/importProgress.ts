@@ -1,3 +1,9 @@
+/*
+ * Provide import progress logic for library.
+ * Keep this library behavior reusable across the app.
+ * Used by `components/BackgroundFolderScanStatus.tsx`, `lib/store/slices/librarySlice.ts`.
+ */
+
 export type ImportPhase = 'idle' | 'scanning' | 'saving' | 'complete';
 export type ImportSource = 'manual-folder' | 'manual-files' | 'rescan' | 'startup-sync';
 

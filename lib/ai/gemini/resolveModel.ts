@@ -1,3 +1,9 @@
+/*
+ * Provide resolve model logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/store/core.ts`.
+ */
+
 import { GeminiFeatureId, ThinkingPreference } from '@/types/audio';
 import { globalState } from '@/lib/store/core';
 

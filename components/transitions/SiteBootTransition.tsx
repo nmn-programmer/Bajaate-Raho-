@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Site Boot Transition interface in the transitions area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/hooks/useMotionPhysics.ts`.
+ */
+
 import React, { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';

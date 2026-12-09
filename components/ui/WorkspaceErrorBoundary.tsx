@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Workspace Error Boundary interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/workspace/WorkspaceViewTransition.tsx`; imports `components/ui/Button.tsx`.
+ */
+
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from './Button';

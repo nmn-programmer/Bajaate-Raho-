@@ -1,3 +1,9 @@
+/*
+ * Provide audio engine logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/audio/youtubePlayer.ts`.
+ */
+
 // Web Audio API Engine for Bajaate Raho!
 import { EqualizerPreset } from '@/types/audio';
 import { youtubePlayer } from '@/lib/audio/youtubePlayer';

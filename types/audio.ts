@@ -1,3 +1,9 @@
+/*
+ * Define shared audio data types.
+ * Keep data contracts consistent across components, storage, and services.
+ * Imported by app modules that read or write these values.
+ */
+
 export type StorageProtocol = 'webdav' | 's3' | 'sftp' | 'smb' | 'local_dir' | 'local' | 'demo' | 'youtube';
 
 export interface SyncedLyricLine {
@@ -179,6 +185,7 @@ export interface CustomizationSettings {
   visualizerFps?: 0 | 15 | 30 | 60 | -1; // 0 = Off, -1 = Native Display, 15/30/60 FPS cap
   reduceMotion: boolean; // master motion & animation reducer
   lowPowerMode?: boolean; // battery & low power mode toggle
+  memorySaverMode?: boolean; // defaults on; unmounts inactive workspace views after 10 seconds
   enableBackdropBlur?: boolean; // glassmorphism GPU blur effects (default true)
   enableAmbientGlow?: boolean; // dynamic-color glow/gradient mesh (default true)
   enableVisualizer?: boolean; // live audio analyser render loop (default true)

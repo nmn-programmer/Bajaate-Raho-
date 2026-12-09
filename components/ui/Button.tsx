@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Button interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/modals/KeyboardShortcutsModal.tsx`, `components/ui/BatchSelectionDock.tsx`; imports `lib/utils.ts`, `components/ui/Spinner.tsx`.
+ */
+
 import React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';

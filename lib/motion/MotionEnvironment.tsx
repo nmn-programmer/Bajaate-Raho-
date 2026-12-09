@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide motion environment logic for motion.
+ * Keep this motion behavior reusable across the app.
+ * Uses `lib/store/playerStore.ts`, `lib/power/backgroundGovernor.ts`.
+ */
+
 import React, { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { isUiSuspended, subscribeBackgroundGovernor } from '@/lib/power/backgroundGovernor';

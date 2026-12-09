@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the App Toaster interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/layout.tsx`; imports `lib/store/playerStore.ts`.
+ */
+
 import React, { useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { usePlayerStore } from '@/lib/store/playerStore';

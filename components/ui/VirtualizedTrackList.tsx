@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Virtualized Track List interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`; imports `types/audio.ts`, `components/ui/track/TrackRow.tsx`.
+ */
+
 import React, { useRef, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Track } from '@/types/audio';

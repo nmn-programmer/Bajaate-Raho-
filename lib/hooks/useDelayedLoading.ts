@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use delayed loading logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Used by other hooks modules and feature screens.
+ */
+
 import { useState, useEffect, useRef } from 'react';
 
 export interface DelayedLoadingOptions {

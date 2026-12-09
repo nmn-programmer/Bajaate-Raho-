@@ -59,7 +59,7 @@ Every overlay (`fixed inset-0`) in the codebase is classified and converted or r
 | File | Converted Elements | Status | Notes |
 | :--- | :--- | :--- | :--- |
 | `components/settings/AppearanceSection.tsx` | `SettingRow`, `Switch`, `Select`, `SegmentedControl` | **DONE** | Theme accent, glassmorphism, compact mode toggles |
-| `components/settings/AudioSection.tsx` | `SettingRow`, `Switch`, `Slider`, `Select` | **DONE** | Replaced 18 raw checkboxes with `Switch` + `SettingRow`, crossfade / buffer sliders |
+| Playback and audio controls | `PlaybackTab`, `AudioEngineTab` | **ACTIVE** | The unused legacy `AudioSection.tsx` was removed; current settings are mounted from the five category tabs in `SettingsView.tsx`. |
 | `components/settings/MotionSection.tsx` | `SettingRow`, `Switch`, `SegmentedControl` | **DONE** | Reduced motion, 3D visualizer intensity, transitions |
 | `components/settings/PerformanceSection.tsx` | `SettingRow`, `Switch`, `Select` | **DONE** | Memory limit, cache size, background worker limits |
 | `components/settings/DuplicateManagerSection.tsx` | `SettingRow`, `Switch`, `Button`, `IconButton`, `Checkbox`, `Dialog` | **DONE** | Deduplication strategy, threshold sliders, batch selection |

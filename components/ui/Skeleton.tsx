@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Skeleton interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/GranularSkeleton.tsx`, `components/ui/index.ts`; imports `lib/utils.ts`, `components/ui/GranularSkeleton.tsx`.
+ */
+
 import React from 'react';
 import { cn } from '@/lib/utils';
 

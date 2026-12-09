@@ -1,3 +1,9 @@
+/*
+ * Provide cover identity logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import type { Track } from '@/types/audio';
 
 /** Versioned, content-based identity. Album labels alone cannot identify art:

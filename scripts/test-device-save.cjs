@@ -1,3 +1,9 @@
+/*
+ * Check device save for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 // Run with: node scripts/test-device-save.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

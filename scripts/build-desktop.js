@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+/*
+ * Build and package the Tauri desktop app for this host.
+ * Select the platform bundle and run the native release build.
+ * Calls the Tauri CLI and the static frontend staging helper.
+ */
+
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');

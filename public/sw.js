@@ -1,3 +1,9 @@
+/*
+ * Provide the sw browser asset.
+ * Support the app shell, background worker, or installable web experience.
+ * Loaded by browser code or referenced from the root layout and web manifest.
+ */
+
 const CACHE_NAME = 'bajaate-raho-v5.1.0';
 const STATIC_ASSETS = [
   '/',

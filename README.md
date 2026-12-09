@@ -1,6 +1,6 @@
 # Bajaate Raho!
 
-Bajaate Raho is an open-source, high-performance audio player and music library built with Next.js 15, React 19, Tailwind CSS, and Tauri 2. It runs both as a modern responsive web application and as a native desktop application with hardware audio decoding and local filesystem synchronization.
+Bajaate Raho is an open-source music player and library built with Next.js 15, React 19, Tailwind CSS 4, and Tauri 2. It runs in modern desktop and mobile browsers, and as a native desktop app with local file access and Rust audio support.
 
 ---
 
@@ -14,6 +14,11 @@ Bajaate Raho is an open-source, high-performance audio player and music library 
 - **Customizable Keybind Studio**: Centralized shortcut manager with interactive key recording, conflict resolution, and global command palette integration (`Cmd+K` / `Ctrl+K`).
 - **Synchronized Lyrics**: Precision LRC timestamp rendering, interactive line-by-line sync mode, and single-click text copying.
 - **Low Resource Mode**: Dedicated efficiency preset that disables canvas visualizers, ambient glows, and heavy compositing to maximize battery life on portable devices.
+
+## Screenshots
+
+- Desktop library: screenshot placeholder; add a current application screenshot here.
+- Mobile layout: screenshot placeholder; add a current narrow-screen screenshot here.
 
 ---
 
@@ -39,6 +44,8 @@ Bajaate Raho is an open-source, high-performance audio player and music library 
 │   ├── ARCHITECTURE.md   # System overview and component lifecycle
 │   ├── IMPORT_RELIABILITY.md # Audio import validation and storage integrity
 │   └── DESIGN_SYSTEM.md  # Design tokens and UI guidelines
+├── e2e/                  # Playwright browser flows
+├── hooks/                # Shared React hooks
 ├── lib/                  # Core application logic and utilities
 │   ├── audio/            # Web Audio engine, DSP nodes, and visualizers
 │   ├── native/           # Tauri IPC bridge and platform integration
@@ -71,9 +78,9 @@ Bajaate Raho is an open-source, high-performance audio player and music library 
    cd Bajaate-Raho-
    ```
 
-2. Install dependencies:
+2. Install the locked dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 
 3. Launch the development server:
@@ -86,6 +93,8 @@ Bajaate Raho is an open-source, high-performance audio player and music library 
 ---
 
 ## Desktop Application (Tauri)
+
+The checked-in Tauri bundle targets currently produce Windows NSIS and Linux AppImage/DEB packages. The build runs on the current host; each operating system needs its own native build environment. See [AGENTS.md](AGENTS.md) for the complete platform and recovery notes.
 
 ### Linux System Prerequisites
 
@@ -163,30 +172,39 @@ The repository includes a comprehensive verification suite:
 # Run complete verification (TypeScript, Lint, Design checks, Tests, and Build)
 npm run verify
 
+# Check production and development dependencies for known advisories
+npm audit
+
 # Focused test suites
 npx tsc --noEmit           # Type checking
 npm run lint              # ESLint checks
 npm run check:design      # Design tokens and style rule validation
 npm run test:imports      # Audio storage, atomic transactions, and playlist parsing
 npm run test:ai           # AI core models and prompt generation verification
+npx playwright install chromium
+npm run test:e2e          # Browser playback, metadata, and queue flows
 ```
+
+`npm run verify` runs type checking, lint, design checks, AI tests, and the web build. Run `npm run test:imports` and `npm run test:e2e` separately for storage and browser-flow coverage.
 
 ---
 
 ## Environment Variables
 
-Copy `.env.example` to `.env.local` to configure optional integrations:
+Copy `.env.example` to `.env.local` when you need the optional playlist evaluation or to configure the server-side LAN sync route:
 
 ```env
-# Optional Google Gemini API key for AI metadata identification and smart playlists
+# Optional key used only by the playlist evaluation script (not required to run the app)
 GEMINI_API_KEY=
 
-# Set to true to allow connecting to private LAN endpoints (WebDAV, SMB, S3)
+# Set to true only when the hosted Next.js sync route should access private LAN hosts
 ALLOW_LAN_DRIVES=false
 ```
+
+The web app's AI features use keys entered by the user in Settings and send them with requests to the same-origin Next.js API route that handles the task. The project does not provide a server-held Gemini key. Server API routes are available when running the Next.js server. Tauri uses a static frontend export, so server API routes are intentionally omitted from desktop bundles; desktop integrations must use the native bridge or direct client flows.
 
 ---
 
 ## License
 
-This project is licensed under the MIT License.
+This project is licensed under the [MIT License](LICENSE).

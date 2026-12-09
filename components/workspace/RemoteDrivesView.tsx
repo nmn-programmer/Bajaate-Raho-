@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Remote Drives View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { PageShell, PageHeader, SectionHeader, Badge, Select, SettingRow, Switch, Button, IconButton, SegmentedControl, Input, Field, Dialog } from '@/components/ui';
@@ -96,8 +102,8 @@ export function RemoteDrivesView() {
         baseUrl: 'https://s3.us-east-1.amazonaws.com',
         bucket: 'hifi-music-vault',
         region: 'us-east-1',
-        username: 'AKIAIOSFODNN7EXAMPLE',
-        password: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+        username: 'your-access-key-id',
+        password: 'your-secret-access-key',
         autoSyncIntervalMinutes: 30,
         writeBackEnabled: true,
       });
@@ -108,8 +114,8 @@ export function RemoteDrivesView() {
         baseUrl: 'https://acc123456789.r2.cloudflarestorage.com',
         bucket: 'flac-audio-archive',
         region: 'auto',
-        username: 'r2_access_key_demo_987',
-        password: 'r2_secret_key_demo_654321',
+        username: 'your-r2-access-key',
+        password: 'your-r2-secret-key',
         autoSyncIntervalMinutes: 15,
         writeBackEnabled: true,
       });
@@ -118,8 +124,8 @@ export function RemoteDrivesView() {
         name: 'Nextcloud Personal Music',
         type: 'webdav',
         baseUrl: 'https://cloud.my-domain.com/remote.php/dav/files/user/Music',
-        username: 'alex_audiophile',
-        password: 'app-password-xxxx-yyyy-zzzz',
+        username: 'your-username',
+        password: 'your-app-password',
         autoSyncIntervalMinutes: 30,
         writeBackEnabled: true,
       });
@@ -128,8 +134,8 @@ export function RemoteDrivesView() {
         name: 'Synology NAS DiskStation',
         type: 'webdav',
         baseUrl: 'https://synology-nas.local:5006/Music',
-        username: 'nas_admin',
-        password: 'nas_secure_password_123',
+        username: 'your-nas-username',
+        password: 'your-nas-password',
         autoSyncIntervalMinutes: 60,
         writeBackEnabled: true,
       });
@@ -140,8 +146,8 @@ export function RemoteDrivesView() {
         baseUrl: 'http://minio.home.arpa:9000',
         bucket: 'master-audio-collection',
         region: 'us-east-1',
-        username: 'minioadmin',
-        password: 'minioadmin',
+        username: 'your-minio-access-key',
+        password: 'your-minio-secret-key',
         autoSyncIntervalMinutes: 30,
         writeBackEnabled: true,
       });
@@ -151,8 +157,8 @@ export function RemoteDrivesView() {
         type: 'sftp',
         baseUrl: 'sftp://media.home-server.local:22',
         basePath: '/var/media/music/lossless',
-        username: 'mediauser',
-        password: 'ssh_access_password',
+        username: 'your-media-username',
+        password: 'your-ssh-password',
         autoSyncIntervalMinutes: 60,
         writeBackEnabled: false,
       });

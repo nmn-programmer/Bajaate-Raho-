@@ -1,3 +1,9 @@
+/*
+ * Provide runtime logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/ai/gemini/client.ts`.
+ */
+
 import { GeminiFeatureId, GeminiUsage, KeyFailoverLog } from '@/types/audio';
 import {
   geminiGenerate,

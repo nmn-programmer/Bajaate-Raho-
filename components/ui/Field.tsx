@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Field interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`; imports `lib/utils.ts`.
+ */
+
 import React, { useId } from 'react';
 import { cn } from '@/lib/utils';
 

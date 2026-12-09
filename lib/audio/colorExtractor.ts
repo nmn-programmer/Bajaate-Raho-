@@ -1,3 +1,9 @@
+/*
+ * Provide color extractor logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `lib/audio/themeStorage.ts`, `lib/audio/covers.ts`.
+ */
+
 import { saveThemeColors } from './themeStorage';
 import { getCoverUrl } from './covers';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';

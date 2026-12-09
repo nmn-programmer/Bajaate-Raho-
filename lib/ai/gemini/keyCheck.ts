@@ -1,3 +1,9 @@
+/*
+ * Provide key check logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `lib/net/appFetch.ts`, `lib/ai/gemini/client.ts`.
+ */
+
 import { appFetch } from '@/lib/net/appFetch';
 import { parseGeminiErrorBody } from './client';
 

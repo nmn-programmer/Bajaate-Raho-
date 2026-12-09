@@ -1,7 +1,14 @@
 'use client';
 
+/*
+ * Show the internal UI and theme preview page.
+ * Provide a focused place to inspect shared components and appearance settings.
+ * Uses shared interface components and theme helpers without changing the main workspace.
+ */
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { applyColorModePreference } from '@/lib/theme/colorMode';
 import {
   Button,
   IconButton,
@@ -81,10 +88,7 @@ export default function DesignSystemGalleryPage() {
   }, [activeTheme]);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.setAttribute('data-color-mode', colorMode);
-    document.documentElement.classList.toggle('light', colorMode === 'light');
-    document.documentElement.classList.toggle('dark', colorMode !== 'light');
+    applyColorModePreference(colorMode);
   }, [colorMode]);
 
   return (

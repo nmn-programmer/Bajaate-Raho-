@@ -1,3 +1,9 @@
+/*
+ * Check audio storage and import behavior.
+ * Exercise focused browser-storage and import cases.
+ * Run as part of `npm run test:imports`.
+ */
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');

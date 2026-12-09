@@ -1,3 +1,9 @@
+/*
+ * Provide sharded playlist generator logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/native/desktopBridge.ts`.
+ */
+
 import { ApiKeyConfig, Track } from '@/types/audio';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { tauriHttpRequest } from '@/lib/remote/youtubeClient';
@@ -352,7 +358,7 @@ export async function executeParallelShardedPlaylist(
     availableKeys.push({
       id: 'server-default',
       label: 'Gemini Server Engine',
-      key: '', // Route will use process.env.GEMINI_API_KEY
+      key: '', // The route returns a clear setup message until a user key is configured.
     });
   }
 

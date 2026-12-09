@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide fallbacks logic for loading.
+ * Keep this loading behavior reusable across the app.
+ * Uses `lib/nav/tabs.ts`, `components/ui/GranularSkeleton.tsx`.
+ */
+
 import React from 'react';
 import { TabId } from '@/lib/nav/tabs';
 import {

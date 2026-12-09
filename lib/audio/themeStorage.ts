@@ -1,3 +1,9 @@
+/*
+ * Provide theme storage logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `lib/audio/colorExtractor.ts`.
+ */
+
 import { DynamicThemeColors, applyThemeVariablesToDocument } from './colorExtractor';
 
 export const THEME_STORAGE_KEY = 'bajaate_raho_saved_theme';

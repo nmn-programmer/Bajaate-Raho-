@@ -1,3 +1,9 @@
+/*
+ * Provide initial catalog logic for data.
+ * Keep this data behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import { Track, RemoteDriveConfig, ApiKeyConfig, Playlist } from '@/types/audio';
 
 export const INITIAL_REMOTE_DRIVES: RemoteDriveConfig[] = [];

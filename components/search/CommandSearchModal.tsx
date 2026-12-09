@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Command Search Modal interface in the music search area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/modals/CommandSearchModal.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
@@ -9,10 +15,12 @@ import { buildSearchIndex, searchTracks, highlightMatches } from '@/lib/search/i
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { TRACK_SORT_OPTIONS, LibrarySortField, SortDirection } from '@/lib/library/trackSort';
 import { notify } from '@/lib/toast';
+import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
 import {
   Search,
   Music,
   ListMusic,
+  MoreVertical,
   Sparkles,
   Tag,
   HardDrive,
@@ -884,7 +892,7 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                           isSelected
                             ? 'bg-[var(--accent-surface)] border border-[var(--accent-border)] text-white shadow-sm'
                             : 'hover:bg-slate-800/60 border border-transparent text-slate-200'
-                        }`}
+                        } group`}
                       >
                         {/* Track Result Item */}
                         {item.type === 'track' && (
@@ -915,6 +923,23 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
                               </p>
                             </div>
                           </div>
+                        )}
+
+                        {/* Keep track actions available from search without starting playback. */}
+                        {item.type === 'track' && (
+                          <button
+                            type="button"
+                            aria-label={`Options for ${item.track.title}`}
+                            title="Song options"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              openContextMenuGlobal(e, { type: 'track', track: item.track });
+                            }}
+                            className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 opacity-0 transition-[opacity,background-color,color] duration-150 hover:bg-slate-700/80 hover:text-white group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                          >
+                            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         )}
 
                         {/* Artist Result Item */}

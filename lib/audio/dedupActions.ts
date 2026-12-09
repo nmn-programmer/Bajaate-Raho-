@@ -1,3 +1,9 @@
+/*
+ * Provide dedup actions logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/audio/dedup.ts`.
+ */
+
 import { Track, Playlist } from '@/types/audio';
 import { DuplicateCluster } from './dedup';
 import { audioStorage } from '@/lib/storage/indexedDb';

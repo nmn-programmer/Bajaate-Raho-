@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use view ready logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/store/playerStore.ts`.
+ */
+
 import { usePlayerStore } from '@/lib/store/playerStore';
 
 /**

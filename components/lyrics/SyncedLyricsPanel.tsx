@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Synced Lyrics Panel interface in the lyrics area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/RightContextPanel.tsx`, `components/player/FullScreenPlayer.tsx`; imports `lib/store/playerStore.ts`, `lib/audio/tagParser.ts`.
+ */
+
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { parseLrcLyrics } from '@/lib/audio/tagParser';

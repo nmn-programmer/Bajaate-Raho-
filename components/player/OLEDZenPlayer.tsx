@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the OLEDZen Player interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`.
+ */
+
 import React from 'react';
 import { Play, Pause, Volume2, VolumeX, Maximize2 } from 'lucide-react';
 import { usePlayerStore } from '@/lib/store/playerStore';
@@ -11,12 +17,13 @@ export function OLEDZenPlayer() {
     isMuted: s.isMuted,
   }));
 
+  // Keep the OLED overlay's white text white in light mode too.
   return (
     <main
       role="main"
       aria-label="Background Mode minimal OLED player"
       className="fixed inset-0 z-50 flex flex-col justify-between p-6 sm:p-10 select-none text-white font-sans"
-      style={{ backgroundColor: '#000000' }}
+      style={{ backgroundColor: '#000000', '--color-white': '#ffffff' } as React.CSSProperties}
     >
       {/* Top Bar */}
       <header className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">

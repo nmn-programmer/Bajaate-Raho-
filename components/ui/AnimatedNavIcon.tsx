@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Animated Nav Icon interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/MobileNavBar.tsx`, `components/NavigationSidebar.tsx`; imports `lib/store/playerStore.ts`.
+ */
+
 import React from 'react';
 import { motion } from 'motion/react';
 import { PlayerState } from '@/lib/store/playerStore';

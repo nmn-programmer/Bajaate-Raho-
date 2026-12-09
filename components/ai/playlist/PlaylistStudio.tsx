@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Playlist Studio interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ai/ParallelShardedPlaylistGenerator.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist, ThinkingPreference } from '@/types/audio';

@@ -1,3 +1,9 @@
+/*
+ * Check local imports for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import type { Track } from '../types/audio';
 import { browserTrackId, nativeTrackId, normalizeLocalPath, reconcileLocalTracks } from '../lib/native/localImportIdentity';

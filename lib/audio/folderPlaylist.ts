@@ -1,3 +1,9 @@
+/*
+ * Provide folder playlist logic for audio playback and processing.
+ * Keep this audio playback and processing behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import { Track, Playlist, LocalFolderConfig } from '@/types/audio';
 
 export type FolderPlaylistSortOption = 'filename' | 'trackNumber' | 'dateAdded';

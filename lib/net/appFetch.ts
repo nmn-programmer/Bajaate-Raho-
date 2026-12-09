@@ -1,3 +1,9 @@
+/*
+ * Provide app fetch logic for net.
+ * Keep this net behavior reusable across the app.
+ * Uses `lib/native/desktopBridge.ts`.
+ */
+
 import { isTauri } from '@/lib/native/desktopBridge';
 
 export interface AppFetchInit extends RequestInit {

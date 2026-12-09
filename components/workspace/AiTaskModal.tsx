@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Ai Task Modal interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Dialog, Button, IconButton, EmptyState, Spinner } from '@/components/ui';

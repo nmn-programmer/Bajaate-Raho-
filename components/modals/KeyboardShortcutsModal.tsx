@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Keyboard Shortcuts Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `components/ui/Dialog.tsx`, `components/ui/Button.tsx`.
+ */
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { Command, Search, RotateCcw, AlertTriangle, X } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';

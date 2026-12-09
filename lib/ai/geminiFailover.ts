@@ -1,3 +1,9 @@
+/*
+ * Provide gemini failover logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import { GoogleGenAI } from '@google/genai';
 import { ApiKeyConfig, KeyFailoverLog } from '@/types/audio';
 

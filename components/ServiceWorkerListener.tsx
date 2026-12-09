@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Service Worker Listener interface in the ServiceWorkerListener.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/layout.tsx`; imports shared local components.
+ */
+
 import { useEffect } from 'react';
 
 /**

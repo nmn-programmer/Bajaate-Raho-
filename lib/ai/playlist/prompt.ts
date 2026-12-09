@@ -1,3 +1,9 @@
+/*
+ * Provide prompt logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Used by `lib/ai/playlist/engine.ts`.
+ */
+
 export interface PlaylistPromptOptions {
   prompt: string;
   catalogTable: string;

@@ -1,3 +1,9 @@
+/*
+ * Check cover identity for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import { coverKeyFor } from '../lib/audio/coverIdentity';
 

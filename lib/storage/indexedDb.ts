@@ -1,3 +1,9 @@
+/*
+ * Provide indexed db logic for local data storage.
+ * Keep this local data storage behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/toast.ts`.
+ */
+
 import { Track, Playlist, PlayEvent, RemoteDriveConfig, ApiKeyConfig, AiModelConfig, KeyFailoverLog, CachedIdentification, LocalFolderConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
 

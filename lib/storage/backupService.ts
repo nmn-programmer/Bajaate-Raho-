@@ -1,3 +1,9 @@
+/*
+ * Provide backup service logic for local data storage.
+ * Keep this local data storage behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/storage/indexedDb.ts`.
+ */
+
 import JSZip from 'jszip';
 import { Track, Playlist, RemoteDriveConfig, ApiKeyConfig, AudioEngineSettings, CustomizationSettings, LocalFolderConfig } from '@/types/audio';
 import { audioStorage, CoverStoreEntry } from './indexedDb';

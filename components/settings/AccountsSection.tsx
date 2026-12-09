@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Accounts Section interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';

@@ -1,3 +1,9 @@
+/*
+ * Configure not found for the project.
+ * Keep build or development tool behavior in one place.
+ * Read by the matching framework or package script.
+ */
+
 import Link from 'next/link';
 
 export default function NotFound() {

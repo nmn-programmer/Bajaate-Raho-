@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Queue List interface in the the playback queue area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/queue/index.ts`; imports `types/audio.ts`, `lib/store/playerStore.ts`.
+ */
+
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Track } from '@/types/audio';
 import { usePlayerStore } from '@/lib/store/playerStore';

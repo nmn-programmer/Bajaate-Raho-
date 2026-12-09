@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Coordinate the main application workspace.
+ * Own the app shell, global navigation, and top-level overlays.
+ * Loads workspace screens and connects them to the shared player store.
+ */
+
 import React, { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { usePlayerStore } from '@/lib/store/playerStore';

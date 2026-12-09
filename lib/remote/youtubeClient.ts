@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide youtube client logic for remote.
+ * Keep this remote behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/native/desktopBridge.ts`.
+ */
+
 import { Track } from '@/types/audio';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';

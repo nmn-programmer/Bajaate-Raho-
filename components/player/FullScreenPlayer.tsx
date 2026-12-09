@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Full Screen Player interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/native/desktopBridge.ts`, `lib/hooks/useMotionPhysics.ts`.
+ */
+
 import { isTauri } from '@/lib/native/desktopBridge';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';

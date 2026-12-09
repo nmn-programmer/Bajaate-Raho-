@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Waveform Scrubber interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/player/SeekBar.tsx`; imports `types/audio.ts`, `lib/store/playerStore.ts`.
+ */
+
 import React, { useRef, useMemo, useCallback, useEffect, useId } from 'react';
 import { Track } from '@/types/audio';
 import { usePlayerStore } from '@/lib/store/playerStore';

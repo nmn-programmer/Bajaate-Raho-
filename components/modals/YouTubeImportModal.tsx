@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the You Tube Import Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by its parent screen; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';

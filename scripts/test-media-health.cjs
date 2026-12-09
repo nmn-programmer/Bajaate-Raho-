@@ -1,3 +1,9 @@
+/*
+ * Check media health for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 // Run: node scripts/test-media-health.cjs
 const fs = require('node:fs');
 const vm = require('node:vm');

@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+/*
+ * Build the Arch and CachyOS desktop package.
+ * Package the existing Tauri release output for those distributions.
+ * Run from the matching npm script after a compatible Linux Tauri build.
+ */
+
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');

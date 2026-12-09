@@ -1,3 +1,9 @@
+/*
+ * Provide engine logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/ai/gemini/runtime.ts`.
+ */
+
 import { Track, GeminiUsage } from '@/types/audio';
 import { runGemini } from '@/lib/ai/gemini/runtime';
 import { parseJsonFromAiResponse } from '@/lib/ai/json';

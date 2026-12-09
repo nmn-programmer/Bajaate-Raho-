@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use responsive columns logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Used by `components/workspace/ArtistsView.tsx`, `components/workspace/LibraryView.tsx`.
+ */
+
 import { useState, useEffect } from 'react';
 
 export interface BreakpointConfig {

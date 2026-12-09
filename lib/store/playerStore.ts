@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Expose the application store to React screens.
+ * Combine feature actions and provide selectors for shared state.
+ * Connects `lib/store/core.ts` and its slices to components.
+ */
+
 import { useSyncExternalStore, useRef, useCallback, useMemo } from 'react';
 import { PlayerState } from './types';
 import {

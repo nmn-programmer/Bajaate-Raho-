@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Audio Output Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `components/ui/index.ts`, `lib/store/playerStore.ts`.
+ */
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { Headphones, RefreshCw, Speaker, Check, Volume2 } from 'lucide-react';
 import { Dialog, Button, Switch } from '@/components/ui';

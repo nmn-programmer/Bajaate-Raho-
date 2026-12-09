@@ -1,3 +1,9 @@
+/*
+ * Provide logger logic for logger.ts.
+ * Keep this logger.ts behavior reusable across the app.
+ * Uses `lib/ai/gemini/client.ts`.
+ */
+
 import { redactKey } from './ai/gemini/client';
 
 const isDev = process.env.NODE_ENV !== 'production';

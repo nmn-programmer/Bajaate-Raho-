@@ -1,4 +1,10 @@
 #!/usr/bin/env -S npx tsx
+/*
+ * Check scanned playlists for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import { importFolderPlaylists } from '../lib/playlists/folderImport.ts';
 

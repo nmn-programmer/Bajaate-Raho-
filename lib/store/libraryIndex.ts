@@ -1,3 +1,9 @@
+/*
+ * Provide library index logic for shared application state.
+ * Keep this shared application state behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/audio/tagParser.ts`.
+ */
+
 import { Track } from '@/types/audio';
 import { generateProceduralCoverArt } from '@/lib/audio/tagParser';
 import {

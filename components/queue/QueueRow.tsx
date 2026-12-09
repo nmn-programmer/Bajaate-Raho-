@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Queue Row interface in the the playback queue area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/queue/QueueList.tsx`, `components/queue/index.ts`; imports `types/audio.ts`, `components/ui/index.ts`.
+ */
+
 import React from 'react';
 import { Track } from '@/types/audio';
 import { ArtworkImage, IconButton } from '@/components/ui';

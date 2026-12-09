@@ -1,3 +1,9 @@
+/*
+ * Set up the root document and application providers.
+ * Own metadata, global styles, theme startup, and service-worker setup.
+ * Wraps the page and every other Next.js route.
+ */
+
 import type { Metadata, Viewport } from 'next';
 import { ServiceWorkerListener } from '@/components/ServiceWorkerListener';
 import { MotionEnvironmentProvider } from '@/lib/motion/MotionEnvironment';
@@ -62,7 +68,7 @@ const jsonLd = {
   name: 'Bajaate Raho!',
   operatingSystem: 'Windows, Linux, macOS, Android, iOS, Web',
   applicationCategory: 'MultimediaApplication',
-  softwareVersion: '5.0.0',
+  softwareVersion: '5.2.2',
   offers: {
     '@type': 'Offer',
     price: '0',

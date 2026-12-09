@@ -1,3 +1,9 @@
+/*
+ * Provide model id logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Used by `components/ai/model-picker/ModelCatalogList.tsx`, `components/ai/model-picker/ModelIdBuilder.tsx`.
+ */
+
 export type ModelTier = 'flash-lite' | 'flash' | 'pro' | 'other';
 
 export interface ParsedModelId {

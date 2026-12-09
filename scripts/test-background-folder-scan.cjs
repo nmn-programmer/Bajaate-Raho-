@@ -1,3 +1,9 @@
+/*
+ * Check background folder scan for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 // Run: node scripts/test-background-folder-scan.cjs
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -5,7 +11,26 @@ const assert = require('node:assert/strict');
 const ts = require('typescript');
 const compiled = ts.transpileModule(fs.readFileSync(require('node:path').join(__dirname, '../lib/library/backgroundFolderScan.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const loaded = { exports: {} };
-vm.runInNewContext(compiled, { module: loaded, exports: loaded.exports, setTimeout, Date });
+
+// Load the scanner without bringing browser storage, Tauri IPC, or app state
+// into this focused scheduler test. The injected services keep it deterministic.
+const testDependencies = {
+  '@/lib/native/desktopBridge': {
+    desktopBridge: { watchLocalFolders: async () => {} },
+    isTauri: () => false,
+  },
+  '@/lib/store/core': { listeners: new Set() },
+};
+vm.runInNewContext(compiled, {
+  module: loaded,
+  exports: loaded.exports,
+  setTimeout,
+  Date,
+  require: (name) => {
+    if (!Object.hasOwn(testDependencies, name)) throw new Error(`Unexpected test dependency: ${name}`);
+    return testDependencies[name];
+  },
+});
 const { createBackgroundFolderScanner } = loaded.exports;
 const tick = () => new Promise(setImmediate);
 (async () => {

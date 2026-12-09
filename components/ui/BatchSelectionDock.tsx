@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Batch Selection Dock interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`, `components/workspace/ArtistsView.tsx`; imports `components/ui/Sheet.tsx`, `components/ui/Button.tsx`.
+ */
+
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';

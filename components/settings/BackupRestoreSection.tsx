@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Backup Restore Section interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/settings/DataStorageSection.tsx`, `components/settings/LocalDataTab.tsx`; imports `lib/store/playerStore.ts`, `lib/storage/indexedDb.ts`.
+ */
+
 import React, { useState, useRef, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioStorage } from '@/lib/storage/indexedDb';

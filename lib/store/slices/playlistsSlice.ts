@@ -1,3 +1,9 @@
+/*
+ * Update shared state for playlists actions.
+ * Keep feature state changes in the central store instead of screen-local copies.
+ * Connects to `lib/store/core.ts` and `lib/store/playerStore.ts`.
+ */
+
 import { Playlist, Track, LocalFolderConfig } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';

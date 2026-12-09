@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Model Picker Modal interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ai/model-picker/ModelSummaryCard.tsx`, `components/ai/model-picker/index.ts`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { GeminiFeatureId, ThinkingPreference } from '@/types/audio';

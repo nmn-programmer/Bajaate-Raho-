@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Duplicate Manager Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `components/ui/index.ts`, `components/settings/DuplicateManagerSection.tsx`.
+ */
+
 import { Dialog } from '@/components/ui';
 import { DuplicateManagerSection } from '@/components/settings/DuplicateManagerSection';
 

@@ -1,3 +1,9 @@
+/*
+ * Implement duplicate archiver behavior in the native desktop layer.
+ * Handle work that needs Rust, operating-system APIs, or native audio.
+ * Commands are registered by Tauri and called through `lib/native/`.
+ */
+
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs::File;

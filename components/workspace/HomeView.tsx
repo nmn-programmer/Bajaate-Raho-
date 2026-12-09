@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Home View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';

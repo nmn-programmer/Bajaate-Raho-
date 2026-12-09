@@ -1,3 +1,9 @@
+/*
+ * Provide track sort logic for library.
+ * Keep this library behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/audio/energy.ts`.
+ */
+
 import { Track } from '@/types/audio';
 import { getTrackEnergyPercent } from '@/lib/audio/energy';
 

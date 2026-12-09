@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Playback Tab interface in the settings area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/settings/index.ts`; imports `lib/store/playerStore.ts`, `components/ui/index.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Switch, Slider, SettingRow, SegmentedControl, Button } from '@/components/ui';
@@ -197,6 +203,18 @@ export function PlaybackTab({ remainingSleepSeconds }: PlaybackTabProps) {
                 checked={restoreOnLaunch}
                 onCheckedChange={(checked) => actions.setCustomization({ restoreTabScroll: checked })}
                 aria-label="Remember Playback Position"
+              />
+            }
+          />
+
+          <SettingRow
+            label="Auto-Fetch Synced Lyrics"
+            description="Automatically searches for synchronized lyrics when a new song starts"
+            control={
+              <Switch
+                checked={customization.autoFetchLyrics !== false}
+                onCheckedChange={(checked) => actions.setCustomization({ autoFetchLyrics: checked })}
+                aria-label="Auto-Fetch Synced Lyrics"
               />
             }
           />

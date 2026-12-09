@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Library View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useRef, useMemo, useDeferredValue, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { usePlayerStore } from '@/lib/store/playerStore';

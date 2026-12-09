@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Provide use press select logic for hooks.
+ * Keep this hooks behavior reusable across the app.
+ * Uses `lib/store/core.ts`.
+ */
+
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { triggerHaptic } from '@/lib/store/core';
 

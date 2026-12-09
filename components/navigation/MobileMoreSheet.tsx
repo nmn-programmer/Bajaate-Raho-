@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Mobile More Sheet interface in the navigation area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/MobileNavBar.tsx`; imports `lib/store/playerStore.ts`, `lib/nav/tabs.ts`.
+ */
+
 import React from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { APP_TABS } from '@/lib/nav/tabs';

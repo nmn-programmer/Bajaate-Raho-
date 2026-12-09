@@ -1,3 +1,9 @@
+/*
+ * Provide folder import logic for playlist behavior.
+ * Keep this playlist behavior behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/playlists/importResolver.ts`.
+ */
+
 import type { Playlist, Track } from '@/types/audio';
 import { createPlaylistResolver, playlistEntries } from './importResolver';
 

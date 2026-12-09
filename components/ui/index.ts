@@ -1,3 +1,9 @@
+/*
+ * Render the Index interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/dev/ui/page.tsx`, `components/Header.tsx`; imports `components/ui/Button.tsx`, `components/ui/IconButton.tsx`.
+ */
+
 export * from './Button';
 export * from './IconButton';
 export * from './Dialog';

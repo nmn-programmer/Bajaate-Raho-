@@ -1,3 +1,9 @@
+/*
+ * Check folder playlist for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import { Track, Playlist, LocalFolderConfig } from '../types/audio';
 import { findMatchingFolderForTrack } from '../lib/store/folderMigration';
 import {

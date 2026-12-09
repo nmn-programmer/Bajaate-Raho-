@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Surface interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`; imports `lib/utils.ts`, `lib/ui/tokens.ts`.
+ */
+
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { uiTokens } from '@/lib/ui/tokens';

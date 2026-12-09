@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Delete Playlist Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/workspace/PlaylistsView.tsx`; imports `components/ui/index.ts`.
+ */
+
 import React, { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { Dialog, Button, Input, Field } from '@/components/ui';

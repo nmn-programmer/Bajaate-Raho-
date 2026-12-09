@@ -1,3 +1,9 @@
+/*
+ * Provide semantic search logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `lib/ai/gemini/runtime.ts`, `lib/ai/json.ts`.
+ */
+
 import { runGemini } from '@/lib/ai/gemini/runtime';
 import { parseJsonFromAiResponse } from '@/lib/ai/json';
 import { Track } from '@/types/audio';

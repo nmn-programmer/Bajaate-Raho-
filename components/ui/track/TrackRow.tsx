@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Track Row interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/artists/ArtistTracksSheet.tsx`, `components/ui/VirtualizedTrackList.tsx`; imports `types/audio.ts`, `components/ui/index.ts`.
+ */
+
 import React, { memo } from 'react';
 import { Track } from '@/types/audio';
 import { ArtworkImage, IconButton } from '@/components/ui';

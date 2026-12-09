@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Smart Identification View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/workspace/TaggingQueueView.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';

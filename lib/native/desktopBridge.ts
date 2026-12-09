@@ -1,3 +1,9 @@
+/*
+ * Provide desktop bridge logic for Tauri desktop integration.
+ * Keep this Tauri desktop integration behavior reusable across the app.
+ * Uses `lib/audio/browserFileSafety.ts`, `lib/playlists/folderImport.ts`.
+ */
+
 import { assertMp3Audio, backupBrowserFile, writeBrowserFile } from '@/lib/audio/browserFileSafety';
 import type { ScannedPlaylist } from '@/lib/playlists/folderImport';
 import { browserTrackId, nativeFolderId, nativeTrackId } from './localImportIdentity';

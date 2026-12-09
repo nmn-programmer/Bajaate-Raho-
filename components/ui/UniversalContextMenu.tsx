@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Universal Context Menu interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`, `components/RightContextPanel.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track, Playlist } from '@/types/audio';
@@ -215,14 +221,21 @@ export function UniversalContextMenu() {
       }
     };
 
+    // Scrolling inside the playlist flyout must not dismiss the whole menu.
+    const handleScroll = (e: Event) => {
+      const target = e.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      closeMenu();
+    };
+
     window.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('blur', closeMenu);
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('blur', closeMenu);
     };
   }, [menuState.isOpen, closeMenu, activeSubmenu]);

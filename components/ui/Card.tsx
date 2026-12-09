@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Card interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/index.ts`; imports `lib/utils.ts`.
+ */
+
 import React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';

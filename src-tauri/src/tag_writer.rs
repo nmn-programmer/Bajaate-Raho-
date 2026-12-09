@@ -1,3 +1,9 @@
+/*
+ * Implement tag writer behavior in the native desktop layer.
+ * Handle work that needs Rust, operating-system APIs, or native audio.
+ * Commands are registered by Tauri and called through `lib/native/`.
+ */
+
 use base64::Engine;
 use id3::TagLike;
 use lofty::config::WriteOptions;

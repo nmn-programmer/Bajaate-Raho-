@@ -1,3 +1,9 @@
+/*
+ * Provide types logic for shared application state.
+ * Keep this shared application state behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/audio/colorExtractor.ts`.
+ */
+
 import {
   Track,
   Playlist,

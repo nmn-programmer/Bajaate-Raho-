@@ -40,8 +40,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Environment Variables & Secrets
-.env
-.env*.local
+.env*
 !.env.example
 
 # OS & Editor Files
@@ -57,3 +56,8 @@ Thumbs.db
 # Tooling Artifacts & Upload Staging
 .aistudio/
 public/assets/aistudio/
+
+# Playwright output
+playwright-report/
+test-results/
+blob-report/

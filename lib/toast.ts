@@ -1,3 +1,9 @@
+/*
+ * Provide toast logic for toast.ts.
+ * Keep this toast.ts behavior reusable across the app.
+ * Used by `components/RightContextPanel.tsx`, `components/ai/model-picker/ModelIdBuilder.tsx`.
+ */
+
 import { toast } from 'sonner';
 
 export { toast };

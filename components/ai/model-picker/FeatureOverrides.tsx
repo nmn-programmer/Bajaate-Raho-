@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Feature Overrides interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ai/model-picker/ModelPickerModal.tsx`, `components/ai/model-picker/index.ts`; imports `types/audio.ts`, `components/ui/index.ts`.
+ */
+
 import React, { useState } from 'react';
 import { GeminiFeatureId } from '@/types/audio';
 import { Switch, Select, Input, IconButton } from '@/components/ui';

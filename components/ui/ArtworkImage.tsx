@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Artwork Image interface in the shared interface elements area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ui/CoverMosaic.tsx`, `components/ui/UniversalContextMenu.tsx`; imports `lib/utils.ts`, `lib/native/desktopBridge.ts`.
+ */
+
 import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';

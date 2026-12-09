@@ -1,3 +1,10 @@
+/**
+ * Purpose: Build the static Next.js frontend used by the Tauri desktop app.
+ * Responsibilities: Temporarily hide server API routes, run the export, and
+ * restore those routes even when the export fails.
+ * Connections: Called by `npm run build:tauri` before Tauri packages `out/`.
+ */
+
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -7,59 +14,70 @@ const apiDir = path.join(rootDir, 'app', 'api');
 const backupDir = path.join(rootDir, 'api_routes_backup');
 const outDir = path.join(rootDir, 'out');
 
+/**
+ * Wait briefly between Windows rename retries when antivirus or indexing holds
+ * a directory handle. The sleep is only used during the packaging step.
+ */
 function sleep(ms) {
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  } catch {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {}
-  }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** Move a directory without ever replacing an existing destination. */
 function safeMoveDir(source, target, maxAttempts = 10, delayMs = 400) {
-  for (let i = 0; i < maxAttempts; i++) {
+  if (fs.existsSync(target)) {
+    throw new Error(`Refusing to overwrite existing directory: ${target}`);
+  }
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      if (fs.existsSync(target)) {
-        throw new Error(`Refusing to overwrite existing directory: ${target}`);
-      }
       fs.renameSync(source, target);
       return;
-    } catch (err) {
-      if (i === maxAttempts - 1) {
-        // Fallback: Copy and remove
-        try {
-          if (fs.existsSync(target)) throw err;
-          fs.cpSync(source, target, { recursive: true, errorOnExist: true });
-          fs.rmSync(source, { recursive: true, force: true });
-          return;
-        } catch (copyErr) {
-          throw err;
-        }
-      }
+    } catch (error) {
+      if (attempt === maxAttempts - 1) throw error;
       sleep(delayMs);
     }
   }
 }
 
-let moved = false;
+/** Recover the source route folder if an earlier build was interrupted. */
+function recoverInterruptedMove() {
+  const hasApi = fs.existsSync(apiDir);
+  const hasBackup = fs.existsSync(backupDir);
+
+  if (hasApi && hasBackup) {
+    throw new Error(
+      'Both app/api and api_routes_backup exist. Resolve this safely before building; neither folder was changed.'
+    );
+  }
+
+  if (!hasApi && hasBackup) {
+    console.warn('[Tauri Build] Recovering API routes from an interrupted earlier build...');
+    safeMoveDir(backupDir, apiDir);
+  }
+}
+
+recoverInterruptedMove();
+
+let routesTemporarilyMoved = false;
+let buildFailed = false;
 
 try {
-  // Clean previous out directory to prevent stale caches
+  if (fs.existsSync(apiDir)) {
+    console.log('[Tauri Build] Temporarily isolating server API routes for static export...');
+    safeMoveDir(apiDir, backupDir);
+    routesTemporarilyMoved = true;
+  }
+
+  // Clear generated output only after route recovery and staging are safe.
   if (fs.existsSync(outDir)) {
     console.log('[Tauri Build] Cleaning previous static out directory...');
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  if (fs.existsSync(apiDir)) {
-    console.log('[Tauri Build] Temporarily isolating server API routes for static export...');
-    safeMoveDir(apiDir, backupDir);
-    moved = true;
-  }
-
   console.log('[Tauri Build] Generating Next.js static export for desktop application...');
-  const cmd = process.platform === 'win32' ? 'npm.cmd run build' : 'npm run build';
-  
-  execSync(cmd, {
+  const command = process.platform === 'win32' ? 'npm.cmd run build' : 'npm run build';
+
+  execSync(command, {
     cwd: rootDir,
     stdio: 'inherit',
     shell: true,
@@ -70,18 +88,28 @@ try {
   });
 
   const indexHtmlPath = path.join(outDir, 'index.html');
-  if (fs.existsSync(indexHtmlPath)) {
-    console.log('[Tauri Build] Static export successfully verified at ' + indexHtmlPath);
-  } else {
+  if (!fs.existsSync(indexHtmlPath)) {
     throw new Error('Static export index.html was not generated in out/ folder.');
   }
-} catch (err) {
-  console.error('[Tauri Build] Build error:', err.message);
-  process.exitCode = 1;
+
+  console.log('[Tauri Build] Static export successfully verified at ' + indexHtmlPath);
+} catch (error) {
+  buildFailed = true;
+  console.error('[Tauri Build] Build error:', error.message);
 } finally {
-  if (moved && fs.existsSync(backupDir)) {
-    console.log('[Tauri Build] Restoring server API routes...');
-    safeMoveDir(backupDir, apiDir);
-    console.log('[Tauri Build] API routes restored successfully.');
+  if (routesTemporarilyMoved) {
+    try {
+      console.log('[Tauri Build] Restoring server API routes...');
+      safeMoveDir(backupDir, apiDir);
+      console.log('[Tauri Build] API routes restored successfully.');
+    } catch (error) {
+      buildFailed = true;
+      console.error(
+        '[Tauri Build] Could not restore API routes. They remain in api_routes_backup for recovery on the next run:',
+        error.message
+      );
+    }
   }
 }
+
+if (buildFailed) process.exitCode = 1;

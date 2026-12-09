@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Add To Playlist Modal interface in the dialogs area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `lib/toast.ts`.
+ */
+
 import React, { useState, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import {

@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Mini Player interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/hooks/useMotionPhysics.ts`, `lib/store/playerStore.ts`.
+ */
+
 import React from 'react';
 import { motion } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';

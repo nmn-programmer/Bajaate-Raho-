@@ -1,3 +1,9 @@
+/*
+ * Provide catalog logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`.
+ */
+
 import { Track } from '@/types/audio';
 
 export interface CatalogEntry {

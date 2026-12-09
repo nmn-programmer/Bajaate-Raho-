@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Use Model Validation interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ai/model-picker/ModelIdBuilder.tsx`, `components/ai/model-picker/ModelPickerModal.tsx`; imports `lib/store/playerStore.ts`, `lib/ai/gemini/client.ts`.
+ */
+
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { GeminiModelInfo } from '@/lib/ai/gemini/client';

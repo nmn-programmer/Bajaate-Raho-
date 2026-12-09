@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Workspace View Transition interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`, `components/ui/PageShell.tsx`; imports `lib/store/playerStore.ts`, `lib/hooks/useReducedMotion.ts`.
+ */
+
 import React, { useState, useEffect, useCallback, useRef, createContext, useContext, useLayoutEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';
@@ -8,10 +14,10 @@ import { TabId, useNavDirection } from '@/lib/nav/tabs';
 import { resolveScene, SceneCtx, MotionPrefs, Scene } from '@/lib/motion/scenes';
 import { WorkspaceErrorBoundary } from '@/components/ui/WorkspaceErrorBoundary';
 import { playerStoreActions } from '@/lib/store/playerStore';
-import { setVisibleInterval } from '@/lib/utils/visibleInterval';
 
 const STANDARD_IDLE_TTL_MS = 4 * 60 * 1000; // 4 minutes
 const LOW_RESOURCE_IDLE_TTL_MS = 60 * 1000; // 60 seconds
+const MEMORY_SAVER_IDLE_TTL_MS = 10_000; // Free inactive workspace views after 10 seconds.
 const MAX_DORMANT_TABS = 2; // active + up to 2 most recent tabs
 
 interface StageContextValue {
@@ -92,9 +98,9 @@ export function useStageScroll() {
 
 /**
  * WorkspaceViewTransition / ViewStage
- * Orchestrates directional transitions between workspace views with pre-mounted view stages,
- * CSS-based active/inactive state switches, compositor-only transforms,
- * per-tab scroll memory, and performance instrumentation.
+ * Keeps the current view and its short exit animation mounted. Old views are unmounted
+ * after their idle limit so their UI trees can release memory. Playback state lives in
+ * the shared store, so unmounting a view does not stop music or lose the active queue.
  */
 export function WorkspaceViewTransition({ viewKey, renderView, children }: WorkspaceViewTransitionProps) {
   const [
@@ -111,6 +117,7 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
       customization?.powerSaverMode ||
       customization?.batterySaverPreset
   );
+  const isMemorySaverEnabled = customization?.memorySaverMode !== false;
 
   const isReducedMotion = useReducedMotion();
   const { resetScroll } = useStageScroll();
@@ -180,7 +187,11 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
   const pruneDormantViews = useCallback(
     (currentActive: string, currentExiting: string | null) => {
       const now = Date.now();
-      const ttlMs = isLowResource ? LOW_RESOURCE_IDLE_TTL_MS : STANDARD_IDLE_TTL_MS;
+      const ttlMs = isMemorySaverEnabled
+        ? MEMORY_SAVER_IDLE_TTL_MS
+        : isLowResource
+          ? LOW_RESOURCE_IDLE_TTL_MS
+          : STANDARD_IDLE_TTL_MS;
       const maxDormant = isBackgroundMode ? 0 : isLowResource ? 1 : MAX_DORMANT_TABS;
 
       setMountedKeys((prev) => {
@@ -192,7 +203,7 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
             keep.add(k);
           } else {
             const ts = lastVisitedAtRef.current.get(k) ?? 0;
-            if (!isBackgroundMode && now - ts <= ttlMs) {
+            if (!isBackgroundMode && now - ts < ttlMs) {
               dormantEntries.push({ key: k, ts });
             }
           }
@@ -210,7 +221,7 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
         return keep;
       });
     },
-    [isBackgroundMode, isLowResource]
+    [isBackgroundMode, isLowResource, isMemorySaverEnabled]
   );
 
   // Mount entering view, stamp lastVisitedAt, and enforce LRU cap
@@ -244,14 +255,39 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
     }
   }, [viewKey, prevViewKey, isCrossfade, speed, pruneDormantViews]);
 
-  // Immediately evict dormant tabs in Background Mode ('Z') and periodically enforce idle TTL
+  // Evict dormant tabs at their actual idle deadline, then schedule the next one.
+  // This avoids keeping heavy tab trees mounted just because a long polling interval has not run.
   useEffect(() => {
     pruneDormantViews(viewKey, exitingKey);
-    const dispose = setVisibleInterval(() => {
-      pruneDormantViews(viewKey, exitingKey);
-    }, 15000);
-    return dispose;
-  }, [viewKey, exitingKey, pruneDormantViews]);
+
+    const ttlMs = isMemorySaverEnabled
+      ? MEMORY_SAVER_IDLE_TTL_MS
+      : isLowResource
+        ? LOW_RESOURCE_IDLE_TTL_MS
+        : STANDARD_IDLE_TTL_MS;
+    const nextExpiry = Array.from(mountedKeys)
+      .filter((key) => key !== viewKey && key !== exitingKey)
+      .reduce((nearest, key) => {
+        const visitedAt = lastVisitedAtRef.current.get(key) ?? 0;
+        return Math.min(nearest, visitedAt + ttlMs);
+      }, Number.POSITIVE_INFINITY);
+
+    if (!Number.isFinite(nextExpiry)) return;
+    // Use one deadline timer instead of polling; visibility changes recalculate it if the OS delays it.
+    const timeout = window.setTimeout(
+      () => pruneDormantViews(viewKey, exitingKey),
+      Math.max(0, nextExpiry - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [
+    viewKey,
+    exitingKey,
+    mountedKeys,
+    isDocumentHidden,
+    isLowResource,
+    isMemorySaverEnabled,
+    pruneDormantViews,
+  ]);
 
   // Remember scroll offset of outgoing tab when navigating
   useEffect(() => {

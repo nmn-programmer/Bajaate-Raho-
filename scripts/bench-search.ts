@@ -1,3 +1,9 @@
+/*
+ * Run bench search for the project.
+ * Provide a focused verification, build, packaging, or maintenance task.
+ * Invoked by an npm script or developer command.
+ */
+
 import { Track } from '../types/audio';
 import { buildSearchIndex, searchTracks } from '../lib/search/index';
 

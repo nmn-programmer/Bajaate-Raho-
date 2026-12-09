@@ -1,3 +1,9 @@
+/*
+ * Provide library report logic for diagnostics.
+ * Keep this diagnostics behavior reusable across the app.
+ * Uses `lib/storage/indexedDb.ts`, `types/audio.ts`.
+ */
+
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { Track } from '@/types/audio';
 

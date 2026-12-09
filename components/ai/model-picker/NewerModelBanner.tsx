@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Newer Model Banner interface in the AI and playlist tools area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/ai/model-picker/ModelSummaryCard.tsx`, `components/ai/model-picker/index.ts`; imports `lib/store/playerStore.ts`, `lib/ai/gemini/modelId.ts`.
+ */
+
 import React, { useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { suggestNewer } from '@/lib/ai/gemini/modelId';

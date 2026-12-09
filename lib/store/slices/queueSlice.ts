@@ -1,3 +1,9 @@
+/*
+ * Update shared state for queue actions.
+ * Keep feature state changes in the central store instead of screen-local copies.
+ * Connects to `lib/store/core.ts` and `lib/store/playerStore.ts`.
+ */
+
 import { Track, Playlist } from '@/types/audio';
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { globalState, updateState, silentCatch, triggerHaptic, playerStoreActions } from '../core';

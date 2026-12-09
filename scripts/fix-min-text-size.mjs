@@ -1,3 +1,9 @@
+/*
+ * Run fix min text size for the project.
+ * Provide a focused verification, build, packaging, or maintenance task.
+ * Invoked by an npm script or developer command.
+ */
+
 import fs from 'node:fs';
 import path from 'node:path';
 

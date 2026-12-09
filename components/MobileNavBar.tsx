@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Mobile Nav Bar interface in the MobileNavBar.tsx area.
+ * Show this component’s content and handle its user actions.
+ * Used by `app/page.tsx`; imports `lib/store/playerStore.ts`, `components/ui/AnimatedNavIcon.tsx`.
+ */
+
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { usePlayerStore } from '@/lib/store/playerStore';

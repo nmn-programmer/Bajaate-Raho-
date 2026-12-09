@@ -1,3 +1,9 @@
+/*
+ * Check selection for the project.
+ * Exercise a focused behavior with assertions and local fixtures.
+ * Invoked by an npm script or developer command.
+ */
+
 import assert from 'node:assert/strict';
 import { globalState } from '../lib/store/core';
 import { selectionActions } from '../lib/store/slices/selectionSlice';

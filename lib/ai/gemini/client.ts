@@ -1,3 +1,9 @@
+/*
+ * Provide client logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `lib/net/appFetch.ts`, `lib/utils/safeUri.ts`.
+ */
+
 import { appFetch } from '@/lib/net/appFetch';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 

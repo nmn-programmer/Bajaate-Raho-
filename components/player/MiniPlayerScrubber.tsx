@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Mini Player Scrubber interface in the music playback area.
+ * Show this component’s content and handle its user actions.
+ * Used by `components/player/MiniPlayer.tsx`; imports `lib/hooks/usePlaybackTime.ts`, `components/player/SeekBar.tsx`.
+ */
+
 import React from 'react';
 import { usePlaybackTime } from '@/lib/hooks/usePlaybackTime';
 import { SeekBar, formatPlaybackTime } from './SeekBar';

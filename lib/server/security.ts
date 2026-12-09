@@ -1,3 +1,9 @@
+/*
+ * Provide security logic for server.
+ * Keep this server behavior reusable across the app.
+ * Used by `app/api/media/transcode/route.ts`, `app/api/remote/image-proxy/route.ts`.
+ */
+
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { NextRequest } from 'next/server';

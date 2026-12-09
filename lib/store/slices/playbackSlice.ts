@@ -1,3 +1,9 @@
+/*
+ * Update shared state for playback actions.
+ * Keep feature state changes in the central store instead of screen-local copies.
+ * Connects to `lib/store/core.ts` and `lib/store/playerStore.ts`.
+ */
+
 import { backgroundFolderScanner } from '@/lib/library/backgroundFolderScan';
 import { libraryActions } from './librarySlice';
 import { Track, PlayEvent } from '@/types/audio';
@@ -13,7 +19,9 @@ import { extractArtworkColors, applyThemeVariablesToDocument } from '@/lib/audio
 import { getTrackEnergyPercent } from '@/lib/audio/energy';
 import { coverLruManager } from '@/lib/audio/covers';
 import { mediaSessionManager } from '@/lib/audio/mediaSession';
+import { dispatchExternalMediaAction } from '@/lib/audio/mediaControlActions';
 import { notify } from '@/lib/toast';
+import { applyColorModePreference } from '@/lib/theme/colorMode';
 import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
 import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 import { resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
@@ -99,99 +107,41 @@ function ensureTauriPlaybackListeners() {
         }),
 
         listen('native-media-action', (event: any) => {
-          const payload = event?.payload || {};
-          const action = payload.action as string | undefined;
-          const curTrack = globalState.currentTrack;
-          const isNativeEngine = globalState.activePlaybackEngine === 'native-rust';
-
-          switch (action) {
-            case 'play': {
-              if (isNativeEngine) {
-                updateState({ isPlaying: true });
-                if (curTrack) {
-                  startNativeAudioSync(curTrack);
-                  mediaSessionManager.updateMetadata(curTrack, true, globalState.duration, globalState.currentTime);
-                }
-              } else {
-                playerStoreActions.resumeIfPaused?.();
-              }
-              break;
-            }
-            case 'pause':
-            case 'stop': {
-              if (isNativeEngine) {
-                updateState({ isPlaying: false });
-                if (curTrack) {
-                  mediaSessionManager.updateMetadata(curTrack, false, globalState.duration, globalState.currentTime);
-                }
-              } else {
-                playerStoreActions.pauseIfPlaying?.();
-              }
-              break;
-            }
-            case 'toggle': {
-              if (isNativeEngine) {
-                const nextPlaying = !globalState.isPlaying;
-                updateState({ isPlaying: nextPlaying });
-                if (curTrack) {
-                  if (nextPlaying) startNativeAudioSync(curTrack);
-                  mediaSessionManager.updateMetadata(curTrack, nextPlaying, globalState.duration, globalState.currentTime);
-                }
-              } else {
-                playerStoreActions.togglePlayPause?.();
-              }
-              break;
-            }
-            case 'next': {
-              playerStoreActions.nextTrack?.();
-              break;
-            }
-            case 'prev': {
-              playerStoreActions.prevTrack?.();
-              break;
-            }
-            case 'seek-to': {
-              const pos = Number(payload.positionSecs);
-              if (!Number.isFinite(pos)) break;
-              if (isNativeEngine) {
-                const clamped = Math.max(0, Math.min(globalState.duration || pos, pos));
-                setCurrentTimeSilently(clamped);
-                updateState({
-                  currentTime: clamped,
-                  activeLyricIndex: computeActiveLyricIndex(curTrack, clamped),
-                });
-                mediaSessionManager.updatePosition(clamped, globalState.duration, 1.0, true);
-              } else {
-                playerStoreActions.seekTo?.(pos);
-              }
-              break;
-            }
-            case 'seek-by': {
-              const delta = Number(payload.deltaSecs);
-              if (!Number.isFinite(delta)) break;
-              const target = Math.max(0, Math.min(globalState.duration || 0, (globalState.currentTime || 0) + delta));
-              playerStoreActions.seekTo?.(target);
-              break;
-            }
+          const payload = event?.payload as { action?: unknown; positionSecs?: unknown; deltaSecs?: unknown } | undefined;
+          const action = payload?.action;
+          if (action === 'seek-to') {
+            const position = Number(payload?.positionSecs);
+            if (Number.isFinite(position)) playerStoreActions.seekTo?.(position);
+            return;
           }
+          if (action === 'seek-by') {
+            const delta = Number(payload?.deltaSecs);
+            if (Number.isFinite(delta)) {
+              const target = Math.max(0, Math.min(globalState.duration || 0, globalState.currentTime + delta));
+              playerStoreActions.seekTo?.(target);
+            }
+            return;
+          }
+
+          // These shared store actions also call the native engine, so the UI and
+          // actual audio stay in sync when a headset or Windows media key is used.
+          dispatchExternalMediaAction(action, {
+            play: () => playerStoreActions.resumeIfPaused?.(),
+            pause: () => playerStoreActions.pauseIfPlaying?.(),
+            toggle: () => playerStoreActions.togglePlayPause?.(),
+            next: () => playerStoreActions.nextTrack?.(),
+            prev: () => playerStoreActions.prevTrack?.(),
+          });
         }),
 
         listen('native-tray-action', (event: any) => {
           const action = event?.payload as string | undefined;
           const curTrack = globalState.currentTrack;
-          const isNativeEngine = globalState.activePlaybackEngine === 'native-rust';
 
           if (action === 'play-pause') {
-            if (isNativeEngine) {
-              const nextPlaying = !globalState.isPlaying;
-              updateState({ isPlaying: nextPlaying });
-              if (curTrack) {
-                if (nextPlaying) startNativeAudioSync(curTrack);
-                mediaSessionManager.updateMetadata(curTrack, nextPlaying, globalState.duration, globalState.currentTime);
-              }
-            } else {
-              playerStoreActions.togglePlayPause?.();
-            }
+            // Older native builds sent a plain toggle event. Keep the event
+            // compatible but route it through the action that controls the engine.
+            playerStoreActions.togglePlayPause?.();
           } else if (action === 'next') {
             playerStoreActions.nextTrack?.();
           } else if (action === 'prev') {
@@ -219,8 +169,11 @@ function ensureTauriPlaybackListeners() {
         }),
 
         listen('native-audio-device-changed', (event: any) => {
-          const deviceName = event?.payload?.deviceName;
-          if (deviceName) {
+          const payload = event?.payload;
+          const deviceName = payload?.deviceName;
+          // Manual device changes are confirmed by the output picker. Only announce
+          // automatic reconnects here so startup/config sync cannot create extra toasts.
+          if (payload?.reconnected && deviceName) {
             notify.info('Audio Output Switched', `Now playing through ${deviceName}`);
           }
         }),
@@ -720,14 +673,7 @@ export const playbackActions = {
         const theme = savedCustomization?.theme || DEFAULT_CUSTOMIZATION.theme;
         const colorMode = savedCustomization?.colorMode || DEFAULT_CUSTOMIZATION.colorMode;
         document.documentElement.setAttribute('data-theme', theme);
-        document.documentElement.setAttribute('data-color-mode', colorMode);
-        if (colorMode === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
-        } else {
-          document.documentElement.classList.remove('light');
-          document.documentElement.classList.add('dark');
-        }
+        applyColorModePreference(colorMode);
         applyThemeVariablesToDocument(globalState.dynamicColors);
       }
 
@@ -884,9 +830,9 @@ export const playbackActions = {
 
       // Set up Media Session API Handlers (Issue 6, PB-05 Idempotent Handlers)
       mediaSessionManager.setupHandlers({
-        onPlay: () => playerStoreActions.resumeIfPaused?.() ?? playerStoreActions.togglePlayPause?.(),
-        onPause: () => playerStoreActions.pauseIfPlaying?.() ?? playerStoreActions.togglePlayPause?.(),
-        onStop: () => playerStoreActions.pauseIfPlaying?.() ?? playerStoreActions.togglePlayPause?.(),
+        onPlay: () => playerStoreActions.resumeIfPaused?.(),
+        onPause: () => playerStoreActions.pauseIfPlaying?.(),
+        onStop: () => playerStoreActions.pauseIfPlaying?.(),
         onPlayPause: () => playerStoreActions.togglePlayPause?.(),
         onPrev: () => playerStoreActions.prevTrack?.(),
         onNext: () => playerStoreActions.nextTrack?.(),

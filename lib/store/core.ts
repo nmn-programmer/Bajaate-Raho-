@@ -1,3 +1,9 @@
+/*
+ * Define shared application state and its defaults.
+ * Provide update, subscription, and common helper functions for store actions.
+ * Feature slices import this module; the UI reads state through `lib/store/playerStore.ts`.
+ */
+
 import {
   Track,
   Playlist,
@@ -382,6 +388,7 @@ export const DEFAULT_CUSTOMIZATION: CustomizationSettings = {
   visualizerFps: 30,
   reduceMotion: false,
   lowPowerMode: false,
+  memorySaverMode: true,
   powerSaverMode: false,
   disableBlur: false,
   disableAmbientGlow: false,

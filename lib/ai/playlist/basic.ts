@@ -1,3 +1,9 @@
+/*
+ * Provide basic logic for AI and playlist tools.
+ * Keep this AI and playlist tools behavior reusable across the app.
+ * Uses `types/audio.ts`, `lib/ai/playlist/catalog.ts`.
+ */
+
 import { Track } from '@/types/audio';
 import { normalizeEnergy } from './catalog';
 

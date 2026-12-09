@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * Render the Api Key Manager View interface in the workspace screens area.
+ * Show this component’s content and handle its user actions.
+ * Used by `lib/nav/viewLoaders.ts`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
+ */
+
 import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';

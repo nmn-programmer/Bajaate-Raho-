@@ -1,3 +1,9 @@
+/*
+ * Define global design tokens and application styles.
+ * Set shared colors, responsive rules, and motion behavior.
+ * Loaded by the root layout and used across the interface.
+ */
+
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -187,7 +193,7 @@ html.light .keep-white-text {
 /* -------------------------------------------------------------------------- */
 /* DISPLAY COLOR MODE: ADAPTIVE ATMOSPHERE MODE                               */
 /* -------------------------------------------------------------------------- */
-html[data-color-mode="adaptive"] {
+html[data-color-mode-preference="adaptive"][data-color-mode="dark"] {
   color-scheme: dark;
   --app-bg: #05070d;
   --app-fg: #f8fafc;
