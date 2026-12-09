@@ -88,6 +88,9 @@ let nativeAudioGovernorUnsub: (() => void) | null = null;
 let tauriPlaybackListenersAttached = false;
 let lastNativeEndedHandledAt = 0;
 let currentPlaySessionId = 0;
+// Older status polls must not overwrite the position from a newer seek request.
+let nativeSeekRevision = 0;
+let nativePendingSeekCount = 0;
 let lastRecordedPlay = { trackId: '', timestamp: 0 };
 
 function ensureTauriPlaybackListeners() {
@@ -259,9 +262,17 @@ function startNativeAudioSync(track: Track) {
     }
 
     isPollInFlight = true;
+    const seekRevisionAtStart = nativeSeekRevision;
+    const pollStartedDuringSeek = nativePendingSeekCount > 0;
     try {
       const status = await nativeAudioBridge.getStatus();
-      if (!status || currentPlaySessionId !== expectedSessionId) return;
+      if (
+        !status ||
+        currentPlaySessionId !== expectedSessionId ||
+        seekRevisionAtStart !== nativeSeekRevision ||
+        pollStartedDuringSeek ||
+        nativePendingSeekCount > 0
+      ) return;
 
       if (status.isActive) {
         inactivePollCount = 0;
@@ -1296,16 +1307,62 @@ export const playbackActions = {
 
   seekTo(timeInSec: number) {
     const curTrack = globalState.currentTrack;
-    const targetTime = Math.max(0, Math.min(globalState.duration || 0, timeInSec));
+    if (!Number.isFinite(timeInSec)) return;
+
+    // Duration can be briefly unavailable while native playback starts or recovers.
+    // Keep the requested position until a reliable upper bound is available.
+    const knownDuration = [globalState.duration, curTrack?.duration].find(
+      (duration): duration is number =>
+        typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+    );
+    const targetTime = Math.max(
+      0,
+      knownDuration ? Math.min(knownDuration, timeInSec) : timeInSec
+    );
 
     if (globalState.activePlaybackEngine === 'native-rust') {
-      nativeAudioBridge.seek(targetTime);
+      const requestRevision = ++nativeSeekRevision;
+      nativePendingSeekCount++;
       setCurrentTimeSilently(targetTime);
       updateState({
         currentTime: targetTime,
         activeLyricIndex: computeActiveLyricIndex(curTrack, targetTime),
       });
-      mediaSessionManager.updatePosition(targetTime, globalState.duration, 1.0, true);
+      mediaSessionManager.updatePosition(
+        targetTime,
+        knownDuration || 0,
+        1.0,
+        true
+      );
+
+      // Native seek now reports decoder errors. If it rejects the request, restore
+      // the actual engine position instead of leaving the UI at a false timestamp.
+      void nativeAudioBridge
+        .seek(targetTime)
+        .then(async (succeeded) => {
+          if (succeeded || requestRevision !== nativeSeekRevision) return;
+          const status = await nativeAudioBridge.getStatus();
+          if (!status || requestRevision !== nativeSeekRevision) return;
+
+          const actualTime = Number.isFinite(status.positionSecs)
+            ? Math.max(0, status.positionSecs)
+            : globalState.currentTime;
+          setCurrentTimeSilently(actualTime);
+          updateState({
+            currentTime: actualTime,
+            activeLyricIndex: computeActiveLyricIndex(globalState.currentTrack, actualTime),
+          });
+          mediaSessionManager.updatePosition(
+            actualTime,
+            status.durationSecs || knownDuration || 0,
+            1.0,
+            true
+          );
+        })
+        .catch(silentCatch)
+        .finally(() => {
+          nativePendingSeekCount = Math.max(0, nativePendingSeekCount - 1);
+        });
       return;
     }
 
@@ -1333,9 +1390,10 @@ export const playbackActions = {
     const audioEl = getGlobalAudioElement();
     if (!audioEl) return;
     try {
-      const maxDuration = (audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 0.5)
+      const mediaDuration = Number.isFinite(audioEl.duration) && audioEl.duration > 0.5
         ? audioEl.duration
-        : (globalState.duration || 0);
+        : knownDuration;
+      const maxDuration = mediaDuration || Number.POSITIVE_INFINITY;
       const clampedTarget = Math.max(0, Math.min(maxDuration, timeInSec));
 
       if (isFinite(clampedTarget)) {

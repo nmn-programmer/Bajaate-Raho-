@@ -39,7 +39,10 @@ export async function fetchBinaryThroughTauri(
   url: string,
   options: { headers?: Record<string, string>; timeoutMs?: number; maxResponseBytes?: number } = {}
 ): Promise<Blob | null> {
-  if (!isTauri() || !/^https?:\/\//i.test(url)) return null;
+  if (!isTauri()) return null;
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error('The audio provider did not return a direct HTTP audio link. Refresh the track and retry.');
+  }
 
   const response = await tauriHttpRequest({
     url,
@@ -48,13 +51,34 @@ export async function fetchBinaryThroughTauri(
     responseType: 'base64',
     maxResponseBytes: options.maxResponseBytes ?? 128 * 1024 * 1024,
   });
-  if (!response.ok || !response.bodyBase64) return null;
+  if (!response.ok) {
+    const status = response.status;
+    if (status === 401 || status === 403 || status === 410) {
+      throw new Error(`The audio host rejected this stream link (HTTP ${status}). It may have expired or the track may be restricted; refresh the stream and retry.`);
+    }
+    if (status === 404) throw new Error('The audio host no longer has this track (HTTP 404). Refresh the song details and retry.');
+    if (status === 429) throw new Error('The audio host is rate-limiting downloads (HTTP 429). Wait a few minutes, then retry.');
+    throw new Error(`The audio host returned HTTP ${status}. Check your connection and retry later.`);
+  }
+  if (!response.bodyBase64) {
+    throw new Error('The audio host returned an empty response. The track may be unavailable; refresh it and retry.');
+  }
 
-  const decoded = atob(response.bodyBase64);
+  const contentType = response.headers['content-type']?.toLowerCase() || '';
+  if (contentType.includes('text/html') || contentType.includes('application/json')) {
+    throw new Error(`The audio host returned ${contentType} instead of audio. The stream may be expired or restricted; refresh it and retry.`);
+  }
+
+  let decoded: string;
+  try {
+    decoded = atob(response.bodyBase64);
+  } catch {
+    throw new Error('The audio host returned data that could not be decoded. Refresh the stream and retry.');
+  }
   const buffer = new ArrayBuffer(decoded.length);
   const bytes = new Uint8Array(buffer);
   for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
-  return new Blob([buffer], { type: response.headers['content-type'] || 'application/octet-stream' });
+  return new Blob([buffer], { type: contentType || 'application/octet-stream' });
 }
 
 /**
@@ -472,7 +496,18 @@ export async function importYouTubeTrackClient(
   return { success: true, track };
 }
 
-const resolvedStreamUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const resolvedStreamUrlCache = new Map<string, { url: string; mimeType?: string; expiresAt: number }>();
+
+/** Drop a cached signed stream URL after an audio host reports that it expired. */
+export function invalidateResolvedYouTubeAudioStream(videoId: string) {
+  resolvedStreamUrlCache.delete(videoId);
+}
+
+/** Return the codec container reported while resolving the URL, for correctly named desktop exports. */
+export function getResolvedYouTubeAudioMimeType(videoId: string): string | undefined {
+  const cached = resolvedStreamUrlCache.get(videoId);
+  return cached && cached.expiresAt > Date.now() ? cached.mimeType : undefined;
+}
 
 const PIPED_INSTANCES = [
   'https://pipedapi.kavin.rocks',
@@ -494,7 +529,10 @@ const INVIDIOUS_INSTANCES = [
  * In standalone Tauri builds (where `/api/*` is stripped), resolves a direct audio URL via
  * YouTube Innertube / Piped / Invidious through `tauri_http_request`.
  */
-export async function resolveYouTubeAudioStreamUrl(videoId: string): Promise<string> {
+export async function resolveYouTubeAudioStreamUrl(
+  videoId: string,
+  onResolutionFailure?: (reason: string) => void
+): Promise<string> {
   if (!videoId) return '';
   if (!isTauri()) {
     return `/api/youtube/stream?v=${videoId}`;
@@ -504,6 +542,10 @@ export async function resolveYouTubeAudioStreamUrl(videoId: string): Promise<str
   if (cached && cached.expiresAt > Date.now()) {
     return cached.url;
   }
+
+  const providerFailures: string[] = [];
+  const errorSummary = (error: unknown) =>
+    error instanceof Error && error.message ? error.message : 'network request failed';
 
   // 1. Try YouTube Innertube ANDROID client directly
   try {
@@ -541,14 +583,21 @@ export async function resolveYouTubeAudioStreamUrl(videoId: string): Promise<str
       if (chosen?.url) {
         resolvedStreamUrlCache.set(videoId, {
           url: chosen.url,
+          mimeType: chosen.mimeType,
           expiresAt: Date.now() + 2 * 60 * 60 * 1000,
         });
         return chosen.url;
       }
+      providerFailures.push('YouTube returned no directly usable audio URL');
+    } else {
+      providerFailures.push(`YouTube returned HTTP ${resp.status}`);
     }
-  } catch {}
+  } catch (error) {
+    providerFailures.push(`YouTube request failed (${errorSummary(error)})`);
+  }
 
   // 2. Fallback to Piped instances
+  let pipedFailure = '';
   for (const baseUrl of PIPED_INSTANCES) {
     try {
       const resp = await tauriHttpRequest({
@@ -556,7 +605,10 @@ export async function resolveYouTubeAudioStreamUrl(videoId: string): Promise<str
         headers: { 'User-Agent': 'Mozilla/5.0 BajaateRaho/2.0' },
         timeoutMs: 5000,
       });
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        pipedFailure = `Piped returned HTTP ${resp.status}`;
+        continue;
+      }
       const data = JSON.parse(resp.body);
       const audioStreams: any[] = data?.audioStreams || [];
       if (audioStreams.length > 0) {
@@ -566,15 +618,21 @@ export async function resolveYouTubeAudioStreamUrl(videoId: string): Promise<str
         if (chosen?.url) {
           resolvedStreamUrlCache.set(videoId, {
             url: chosen.url,
+            mimeType: chosen.mimeType,
             expiresAt: Date.now() + 60 * 60 * 1000,
           });
           return chosen.url;
         }
       }
-    } catch {}
+      pipedFailure = 'Piped returned no usable audio stream';
+    } catch (error) {
+      pipedFailure = `Piped endpoints were unreachable (${errorSummary(error)})`;
+    }
   }
+  if (pipedFailure) providerFailures.push(pipedFailure);
 
   // 3. Fallback to Invidious instances
+  let invidiousFailure = '';
   for (const baseUrl of INVIDIOUS_INSTANCES) {
     try {
       const resp = await tauriHttpRequest({
@@ -582,22 +640,33 @@ export async function resolveYouTubeAudioStreamUrl(videoId: string): Promise<str
         headers: { 'User-Agent': 'Mozilla/5.0 BajaateRaho/2.0' },
         timeoutMs: 5000,
       });
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        invidiousFailure = `Invidious returned HTTP ${resp.status}`;
+        continue;
+      }
       const data = JSON.parse(resp.body);
       const adaptive: any[] = data?.adaptiveFormats || [];
       const audioOnly = adaptive
         .filter((f) => typeof f?.type === 'string' && f.type.startsWith('audio/') && f.url)
         .sort((a, b) => parseInt(b.bitrate || '0', 10) - parseInt(a.bitrate || '0', 10));
-      const chosen = audioOnly[0];
+      const chosen = audioOnly.find((format) => format.type.includes('audio/mp4')) || audioOnly[0];
       if (chosen?.url) {
         resolvedStreamUrlCache.set(videoId, {
           url: chosen.url,
+          mimeType: chosen.type,
           expiresAt: Date.now() + 60 * 60 * 1000,
         });
         return chosen.url;
       }
-    } catch {}
+      invidiousFailure = 'Invidious returned no usable audio stream';
+    } catch (error) {
+      invidiousFailure = `Invidious endpoints were unreachable (${errorSummary(error)})`;
+    }
   }
+  if (invidiousFailure) providerFailures.push(invidiousFailure);
 
+  onResolutionFailure?.(
+    `No provider returned a downloadable audio stream. ${providerFailures.join('; ')}. The track may be restricted, or these providers may be unavailable on this network. Check your connection or VPN and retry later.`
+  );
   return '';
 }

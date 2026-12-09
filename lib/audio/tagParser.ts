@@ -4,8 +4,8 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
 import { safeEncodeURIComponent } from '@/lib/utils/safeUri';
 import { assertMp3Audio } from '@/lib/audio/browserFileSafety';
-import { fetchBinaryThroughTauri, fetchImageAsDataUrlClient, resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
-import { isTauri } from '@/lib/native/desktopBridge';
+import { fetchBinaryThroughTauri, fetchImageAsDataUrlClient, getResolvedYouTubeAudioMimeType, invalidateResolvedYouTubeAudioStream, resolveYouTubeAudioStreamUrl } from '@/lib/remote/youtubeClient';
+import { isTauri, resolveImageBytes } from '@/lib/native/desktopBridge';
 
 export function parseLrcLyrics(lrcText: string): SyncedLyricLine[] {
   if (!lrcText) return [];
@@ -1210,8 +1210,7 @@ export function writeId3v2TagsToAudio(
 /**
  * Downloads a track ensuring ID3 metadata and embedded cover art image are baked into the audio file
  */
-export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
-  notify.info('Preparing Download', `Packaging "${track.title}" with ID3 metadata & cover art...`);
+async function downloadTrackInBrowser(track: Track): Promise<void> {
 
   let audioArrayBuffer: ArrayBuffer | null = null;
 
@@ -1237,6 +1236,7 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
   }
 
   // 2. Otherwise fetch audio stream buffer
+  let streamFailure = '';
   if (!audioArrayBuffer) {
     try {
       const resolvedStreamUrl = isTauri() && isYoutube
@@ -1247,20 +1247,29 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
         if (blob && blob.size > 50000) audioArrayBuffer = await blob.arrayBuffer();
       } else {
         const res = await fetch(resolvedStreamUrl);
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength > 50000) audioArrayBuffer = buf;
+        if (!res.ok) {
+          if (res.status === 403 || res.status === 410) throw new Error('The temporary audio link expired or the provider restricted this track. Refresh the track and retry.');
+          if (res.status === 404) throw new Error('The provider no longer has this audio stream. Refresh the track and retry.');
+          if (res.status === 429) throw new Error('The provider is limiting requests. Wait a few minutes, then retry.');
+          throw new Error(`The audio provider returned HTTP ${res.status}. Check your connection and retry.`);
         }
+        const contentType = res.headers.get('content-type')?.toLowerCase() || '';
+        if (contentType.includes('text/html') || contentType.includes('application/json')) {
+          throw new Error('The provider returned a web page instead of audio. The stream may have expired or the track may be restricted; refresh it and retry.');
+        }
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength > 50000) audioArrayBuffer = buf;
+        else throw new Error('The provider returned an incomplete audio stream. Check your connection and retry.');
       }
-    } catch {
-      // Direct stream unavailable
+    } catch (error) {
+      // Keep the provider's reason so the final message can guide the user.
+      streamFailure = error instanceof Error ? error.message : String(error);
     }
   }
 
   // Validate audio buffer before proceeding - NEVER download corrupted error blobs
   if (!audioArrayBuffer || audioArrayBuffer.byteLength < 50000) {
-    notify.error('Download Failed', 'Could not retrieve full audio stream. Please verify your connection and try again.');
-    return;
+    throw new Error(streamFailure || 'The audio stream was empty or incomplete. Check your connection, refresh the track, and retry.');
   }
 
   // 3. Fetch cover art picture bytes
@@ -1370,5 +1379,168 @@ export async function downloadTrackWithCoverArt(track: Track): Promise<void> {
   document.body.removeChild(link);
   setTimeout(() => window.URL.revokeObjectURL(blobUrl), 15000);
 
-  notify.success('Download Complete', `"${track.title}" downloaded successfully.`);
+}
+
+type NativeAudioExportResult = { outputFilePath: string; metadataEmbedded: boolean };
+
+const EXPORTABLE_AUDIO_EXTENSIONS = new Set([
+  'mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'webm', 'wma', 'aiff', 'aif', 'alac', 'caf', 'mp4', 'm4b', 'oga',
+]);
+
+/** Keep native exports in the stream's real container so the saved extension matches the audio bytes. */
+function getNativeExportExtension(track: Track, sourceUrl: string, sourceMimeType?: string): string {
+  if (track.filePath) {
+    const pathExtension = track.filePath.split(/[?#]/, 1)[0].split(/[./\\]/).pop()?.toLowerCase() || '';
+    if (EXPORTABLE_AUDIO_EXTENSIONS.has(pathExtension)) return pathExtension;
+  }
+
+  const extensionForMime = (mimeType: string): string | undefined => {
+    const mime = mimeType.toLowerCase();
+    if (mime.includes('audio/mp4')) return 'm4a';
+    if (mime.includes('audio/webm')) return 'webm';
+    if (mime.includes('audio/mpeg')) return 'mp3';
+    if (mime.includes('audio/flac')) return 'flac';
+    if (mime.includes('audio/ogg')) return 'ogg';
+    if (mime.includes('audio/wav') || mime.includes('audio/x-wav')) return 'wav';
+    return undefined;
+  };
+  const mimeExtension = sourceMimeType ? extensionForMime(sourceMimeType) : undefined;
+  if (mimeExtension) return mimeExtension;
+
+  try {
+    const parsed = new URL(sourceUrl);
+    const declaredMime = parsed.searchParams.get('mime') || parsed.searchParams.get('type') || '';
+    const queryExtension = extensionForMime(declaredMime);
+    if (queryExtension) return queryExtension;
+    const urlExtension = parsed.pathname.split('.').pop()?.toLowerCase() || '';
+    if (EXPORTABLE_AUDIO_EXTENSIONS.has(urlExtension)) return urlExtension;
+  } catch {
+    // Relative or malformed URLs are rejected later with a clearer source error.
+  }
+
+  return track.format === 'youtube' ? 'm4a' : track.format;
+}
+
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+/** Save desktop audio directly with Rust so large files never need to pass through WebView memory. */
+async function exportTrackInTauri(track: Track): Promise<NativeAudioExportResult | null> {
+  const videoId = track.youtubeId || (track.id.startsWith('yt_') ? track.id.slice(3) : '');
+  const isYoutube = track.source === 'youtube' || Boolean(videoId);
+  let sourceFilePath = track.filePath || undefined;
+  let sourceUrl: string | undefined;
+  let sourceMimeType: string | undefined;
+  let audioBase64: string | undefined;
+  let resolutionFailure = '';
+
+  // Use the native library path first. It avoids a needless network request for local songs.
+  if (!sourceFilePath && isYoutube) {
+    sourceUrl = await resolveYouTubeAudioStreamUrl(videoId, (reason) => { resolutionFailure = reason; });
+    sourceMimeType = getResolvedYouTubeAudioMimeType(videoId);
+    if (!sourceUrl) sourceUrl = undefined;
+  } else if (!sourceFilePath) {
+    const candidate = track.sourceUrl || track.url;
+    if (/^https?:\/\//i.test(candidate)) sourceUrl = candidate;
+  }
+
+  // A verified offline cache is the last fallback when the track has no local file or direct URL.
+  if (!sourceFilePath && !sourceUrl) {
+    const cachedEntry = await audioStorage.getCachedTrackAudioEntry(track.id).catch(() => null);
+    if (cachedEntry?.verified && cachedEntry.blob.size > 50_000 && !cachedEntry.blob.type.startsWith('text/')) {
+      if (cachedEntry.blob.size > 64 * 1024 * 1024) {
+        throw new Error('The offline copy is larger than the safe desktop transfer limit. Reconnect to the source or add the song to a local folder, then retry.');
+      }
+      sourceMimeType = cachedEntry.blob.type;
+      audioBase64 = toBase64(await cachedEntry.blob.arrayBuffer());
+    } else {
+      throw new Error(resolutionFailure || 'This song has no accessible local file, direct audio link, or verified offline copy. Reconnect its source or scan the library again.');
+    }
+  }
+
+  const extension = getNativeExportExtension(track, sourceUrl || '', sourceMimeType);
+  const safeName = `${track.artist || 'Unknown Artist'} - ${track.title || 'Untitled'}`
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    .replace(/[. ]+$/g, '')
+    .slice(0, 160) || 'Bajaate Raho audio';
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const outputFilePath = await save({
+    title: 'Save audio file',
+    defaultPath: `${safeName}.${extension}`,
+    filters: [{ name: 'Audio', extensions: [extension] }],
+  });
+  if (!outputFilePath) return null;
+
+  const cover = await resolveImageBytes(
+    track.coverArt || (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : undefined)
+  ).catch(() => null);
+  const usableCover = cover && ['image/jpeg', 'image/png', 'image/webp'].includes(cover.mimeType.toLowerCase())
+    && cover.dataBase64.length <= 12 * 1024 * 1024 ? cover : null;
+  const metadata = {
+    title: track.title,
+    artist: track.artist,
+    album: track.album || track.title,
+    year: track.year,
+    genre: track.genre,
+    bpm: track.bpm,
+    musicalKey: track.musicalKey,
+    comment: `Downloaded via Bajaate Raho! (${(track.source || 'local').toUpperCase()})`,
+    lrcLyrics: track.lrcLyrics,
+    coverArtBase64: usableCover?.dataBase64,
+    coverArtMime: usableCover?.mimeType,
+  };
+
+  const { invoke } = await import('@tauri-apps/api/core');
+  const runExport = (currentSourceUrl?: string) => invoke<NativeAudioExportResult>('export_audio_with_tags', {
+    payload: { outputFilePath, sourceFilePath, sourceUrl: currentSourceUrl, audioBase64, metadata },
+  });
+
+  try {
+    return await runExport(sourceUrl);
+  } catch (error) {
+    // Signed YouTube links expire. Refresh once after an explicit authorization/expiry response.
+    const message = error instanceof Error ? error.message : String(error);
+    if (!isYoutube || !sourceUrl || !/HTTP (?:401|403|410)/i.test(message)) throw error;
+    invalidateResolvedYouTubeAudioStream(videoId);
+    resolutionFailure = '';
+    const freshUrl = await resolveYouTubeAudioStreamUrl(videoId, (reason) => { resolutionFailure = reason; });
+    if (!freshUrl) throw new Error(resolutionFailure || 'The audio link expired and a fresh stream could not be found. Retry later.');
+    if (getNativeExportExtension(track, freshUrl, getResolvedYouTubeAudioMimeType(videoId)) !== extension) {
+      throw new Error('The refreshed stream uses a different audio format. Retry the export so the save dialog can choose a matching filename.');
+    }
+    return runExport(freshUrl);
+  }
+}
+
+/** Download one track and show a single truthful result for web and desktop exports. */
+export async function downloadTrackWithCoverArt(track: Track): Promise<boolean> {
+  notify.info('Preparing Download', `Preparing "${track.title}" for export...`);
+  try {
+    if (isTauri()) {
+      const result = await exportTrackInTauri(track);
+      if (!result) return false; // Closing the native save dialog is a normal cancel action.
+      notify.success(
+        'Download Complete',
+        result.metadataEmbedded
+          ? `"${track.title}" was saved with embedded metadata.`
+          : `"${track.title}" was saved in its original format. This format does not support embedded tags in Bajaate Raho.`
+      );
+      return true;
+    }
+
+    await downloadTrackInBrowser(track);
+    notify.success('Download Complete', `"${track.title}" downloaded successfully.`);
+    return true;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    notify.error('Download Failed', reason || 'The audio could not be saved. Check the track source and try again.');
+    return false;
+  }
 }

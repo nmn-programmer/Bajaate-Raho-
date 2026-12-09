@@ -365,7 +365,15 @@ export class SmartIdentificationManager {
     options: {
       concurrency?: number;
       skipCache?: boolean;
-      onProgress?: (completed: number, total: number, current: SmartIdentificationResult) => void;
+      signal?: AbortSignal;
+      onItemStart?: (input: IdentificationInput) => void;
+      onProgress?: (progress: {
+        completed: number;
+        total: number;
+        input: IdentificationInput;
+        result: SmartIdentificationResult | null;
+        error?: unknown;
+      }) => void | Promise<void>;
     } = {}
   ): Promise<SmartIdentificationResult[]> {
     const total = inputs.length;
@@ -375,22 +383,39 @@ export class SmartIdentificationManager {
 
     const queue = [...inputs];
     const workers = Array.from({ length: concurrency }, async () => {
-      while (queue.length > 0) {
+      // Cancellation stops new lookups. Network requests already in flight are
+      // allowed to finish, but their results are ignored after the user stops.
+      while (!options.signal?.aborted && queue.length > 0) {
         const item = queue.shift();
         if (!item) break;
+        options.onItemStart?.(item);
 
+        let result: SmartIdentificationResult | null = null;
+        let itemError: unknown;
         try {
-          const res = await this.identifyTrack(item, {
+          result = await this.identifyTrack(item, {
             skipCache: options.skipCache,
           });
-          results.push(res);
-          completed++;
-          if (options.onProgress) {
-            options.onProgress(completed, total, res);
-          }
         } catch (err) {
           console.error('Batch item identification error:', err);
-          completed++;
+          itemError = err;
+        }
+
+        if (options.signal?.aborted) break;
+        if (result) results.push(result);
+        completed++;
+
+        try {
+          await options.onProgress?.({
+            completed,
+            total,
+            input: item,
+            result,
+            error: itemError,
+          });
+        } catch (progressError) {
+          // A UI/progress listener must not stop other tracks from being identified.
+          console.error('Batch identification progress handler failed:', progressError);
         }
       }
     });

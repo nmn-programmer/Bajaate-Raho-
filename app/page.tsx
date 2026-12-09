@@ -10,6 +10,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { BackgroundFolderScanStatus } from '@/components/BackgroundFolderScanStatus';
+import { BackgroundTagTaskStatus } from '@/components/BackgroundTagTaskStatus';
 import { Header } from '@/components/Header';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
 import { RightContextPanel } from '@/components/RightContextPanel';
@@ -717,6 +718,7 @@ export default function HomePage() {
 
       {/* Shared Floating Bottom-Right Overlay Stack */}
       <div className="fixed bottom-24 sm:bottom-22 right-3 sm:right-6 z-40 flex flex-col items-end gap-3 pointer-events-none w-[calc(100vw-1.5rem)] sm:w-auto max-w-md">
+        <BackgroundTagTaskStatus />
         <BackgroundFolderScanStatus />
         <ResumeLeftOffBanner />
       </div>

@@ -46,7 +46,7 @@ use remote_bridge::{
     fetch_remote_drive_audio, remote_drive_sync, tauri_fetch_image_data_url, tauri_http_request,
     tauri_transcode_audio_bytes,
 };
-use tag_writer::{rewrite_and_archive_track, write_audio_tags};
+use tag_writer::{export_audio_with_tags, rewrite_and_archive_track, write_audio_tags};
 use tray_sleep::{handle_window_event, setup_tray, show_and_focus_main_window, trim_memory};
 
 fn main() {
@@ -123,6 +123,7 @@ fn main() {
             repair_audio_with_ffmpeg,
             write_audio_tags,
             rewrite_and_archive_track,
+            export_audio_with_tags,
             archive_identical_duplicates,
             list_archived_duplicates,
             restore_archived_duplicate,

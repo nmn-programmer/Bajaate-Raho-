@@ -18,6 +18,7 @@ e2e/                         Playwright browser flows
 hooks/                       Shared React hooks
 lib/audio/                   Browser audio engine, DSP, metadata, and visualizers
 lib/ai/                      AI providers, playlist generation, and key handling
+lib/smart-id/                 Music metadata identification and background batch jobs
 lib/native/                  Tauri detection, filesystem/audio bridges, and IPC helpers
 lib/storage/                 IndexedDB and local file persistence
 lib/store/                   In-memory app state and feature action slices
@@ -34,6 +35,8 @@ public/                      Icons, manifest, service worker, and static assets
 - `components/workspace/` renders the active screen. Settings are grouped in `components/settings/` and mounted by the workspace settings view.
 - `lib/store/core.ts` defines app state and update helpers. Domain actions live in `lib/store/slices/`; `lib/store/playerStore.ts` is the UI-facing store entry point.
 - Playback is managed outside workspace screens. Browser playback uses `lib/audio/`; Tauri desktop audio crosses `lib/native/` into commands registered in `src-tauri/src/main.rs` and implemented in Rust modules such as `audio_engine.rs`. Media buttons use explicit play/pause/toggle actions through `media_controls.rs` and `lib/audio/mediaControlActions.ts`.
+- Desktop audio exports use `lib/audio/tagParser.ts` to select a local file, verified offline cache, or direct stream, then call the native `export_audio_with_tags` command in `src-tauri/src/tag_writer.rs`. Native streaming copies in bounded chunks, preserves the source container, embeds tags only in supported containers, and archives an overwritten destination in a sibling `duplicates/` folder. Keep download success, cancellation, and error notifications owned by the shared exporter so callers cannot show a false success.
+- `lib/smart-id/backgroundBatchTasks.ts` owns batch identification and unsaved-tag saves so they continue when the Tag screen unmounts. `components/BackgroundTagTaskStatus.tsx` is mounted by `app/page.tsx` and shows truthful progress and a stop action. Batch saves use `deviceSyncEngine.rewriteBatch`, which archives desktop originals before writing replacements.
 - Browser library data and preferences use `lib/storage/indexedDb.ts`. Keep its database version and upgrade path intact when changing persisted data.
 - The Next.js App Router discovers web handlers only under `app/api/`. These handlers run with a Next.js server and are included in the normal standalone web build.
 - Tauri packages a static frontend. `scripts/build-tauri-frontend.js` temporarily moves `app/api/` out of the route tree for static export, then restores it. If interrupted, the next run recovers the folder. If both `app/api/` and `api_routes_backup/` exist, the script stops rather than overwrite either.
@@ -89,6 +92,8 @@ Tauri packaging needs the Rust stable toolchain and platform development librari
 - Memory Saver is on by default and unmounts inactive workspace screens after 10 seconds. It must not unmount the shared player or stop audio. Transition behavior should continue to honor the animation and reduced-motion settings.
 - Adaptive color mode follows the operating system through `lib/theme/colorMode.ts`; keep the initial HTML theme and runtime media-query updates in sync to prevent a dark-theme flash on Windows light mode.
 - Playback and notification recovery must be idempotent. Device-change events can arrive repeatedly, so user notifications must not be emitted in a loop for one unchanged output device.
+- Native seek commands must report decoder success before the UI treats a seek as complete. Ignore native status polls that started before or during a pending seek so stale positions cannot undo it.
+- Batch identification and tag saving must remain owned by the shared background task manager, not by a workspace component. Stop requests take effect after active lookups or a safe per-file archive/write operation finishes.
 - The static Tauri export does not contain Next.js server routes. Keep server-only API behavior in the web build and use existing native or client-side integrations for desktop. Do not silently move API handlers away from `app/api/`.
 - Tauri local file work uses the app's registered Rust commands. Do not add broad filesystem plugin permissions; change the capability file only when a concrete feature needs them.
 - `ALLOW_LAN_DRIVES` is false unless explicitly enabled on the server. Do not broaden private-network access as part of unrelated work.

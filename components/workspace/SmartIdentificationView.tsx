@@ -6,7 +6,7 @@
  * Used by `components/workspace/TaggingQueueView.tsx`; imports `lib/store/playerStore.ts`, `types/audio.ts`.
  */
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
@@ -19,8 +19,9 @@ import {
   SmartArtwork,
 } from '@/lib/smart-id/types';
 import { audioStorage } from '@/lib/storage/indexedDb';
-import { desktopBridge, isTauri, supportsFileSystemAccess } from '@/lib/native/desktopBridge';
-import { deviceSyncEngine, BatchRewriteProgress } from '@/lib/audio/deviceSyncEngine';
+import { desktopBridge, isTauri } from '@/lib/native/desktopBridge';
+import { deviceSyncEngine } from '@/lib/audio/deviceSyncEngine';
+import { backgroundBatchTasks } from '@/lib/smart-id/backgroundBatchTasks';
 import { SmartIdArtworkPicker } from './SmartIdArtworkPicker';
 import { PageShell, PageHeader, EmptyState, Spinner, Checkbox, Button, Input } from '@/components/ui';
 import { animIndex } from '@/lib/motion/stagger';
@@ -52,10 +53,24 @@ import {
   FolderDown,
 } from 'lucide-react';
 
+// Subscribe to only the task identity so progress ticks do not rerender the full Tag workspace.
+function getActiveBatchTaskKey() {
+  const task = backgroundBatchTasks.getSnapshot();
+  return task.phase === 'running' || task.phase === 'stopping'
+    ? `${task.phase}:${task.kind || ''}`
+    : '';
+}
+
 export function SmartIdentificationView() {
   const [tracks] = usePlayerStore((s) => s.tracks);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
   const [, actions] = usePlayerStore();
+  const activeBatchTaskKey = useSyncExternalStore(
+    backgroundBatchTasks.subscribe,
+    getActiveBatchTaskKey,
+    () => ''
+  );
+  const isBatchTaskBusy = Boolean(activeBatchTaskKey);
 
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [filterDirtyOnly, setFilterDirtyOnly] = useState(false);
@@ -68,14 +83,12 @@ export function SmartIdentificationView() {
   const [activeResult, setActiveResult] = useState<SmartIdentificationResult | null>(null);
   const [isIdentifying, setIsIdentifying] = useState(false);
   const [activeStage, setActiveStage] = useState<IdentificationStage>(1);
-  const [batchProgress, setBatchProgress] = useState<{ completed: number; total: number } | null>(null);
   const [cacheCount, setCacheCount] = useState<number>(0);
 
   // Device Rewriting State
   const [isRewriting, setIsRewriting] = useState(false);
   const [rewriteStep, setRewriteStep] = useState<string | null>(null);
   const [rewriteMessage, setRewriteMessage] = useState<string>('');
-  const [batchRewriteProgress, setBatchRewriteProgress] = useState<BatchRewriteProgress | null>(null);
 
   // Field selection state for selective apply
   const [selectedFields, setSelectedFields] = useState<{
@@ -131,6 +144,11 @@ export function SmartIdentificationView() {
     }
     return list;
   }, [tracks, filterDirtyOnly, searchFilter]);
+  const unsavedTrackCount = useMemo(() => tracks.filter((track) => track.tagsDirty).length, [tracks]);
+  const selectedUnsavedTracks = useMemo(
+    () => tracks.filter((track) => checkedTrackIds.has(track.id) && track.tagsDirty),
+    [tracks, checkedTrackIds]
+  );
 
   // When active track changes, load cached result or clear
   const activeTrackId = activeTrack?.id;
@@ -206,78 +224,16 @@ export function SmartIdentificationView() {
     }
   };
 
-  // Run Batch Identification for all checked tracks
-  const handleBatchIdentify = async () => {
+  // Start identification in the shared task runner so a tab change cannot hide or cancel it.
+  const handleBatchIdentify = () => {
     if (checkedTrackIds.size === 0) {
       notify.info('Select Tracks', 'Please select at least one track to batch identify.');
       return;
     }
 
     const selectedTracksList = tracks.filter((t) => checkedTrackIds.has(t.id));
-    setBatchProgress({ completed: 0, total: selectedTracksList.length });
-    setIsIdentifying(true);
-
-    try {
-      const inputs = selectedTracksList.map((t) => ({
-        trackId: t.id,
-        title: t.title,
-        artist: t.artist,
-        album: t.album,
-        duration: t.duration,
-        existingCoverArt: t.coverArt,
-        filename: t.filePath ? t.filePath.split(/[/\\]/).pop() : undefined,
-      }));
-
-      const results = await smartIdManager.identifyBatch(inputs, {
-        concurrency: 3,
-        onProgress: (completed, total, current) => {
-          setBatchProgress({ completed, total });
-          const original = tracks.find((t) => t.id === current.trackId);
-          if (original) {
-            const updated = smartIdManager.applyResultToTrack(original, current);
-            actions.updateTrack(original.id, updated);
-
-            if ((isTauri() && original.filePath) || original.localFileHandleId) {
-              desktopBridge
-                .writeTagsToDisk(
-                  original,
-                  {
-                    title: updated.title,
-                    artist: updated.artist,
-                    albumArtist: updated.albumArtist,
-                    album: updated.album,
-                    year: updated.year,
-                    genre: updated.genre,
-                    bpm: updated.bpm,
-                    musicalKey: updated.musicalKey,
-                    comment: updated.comment,
-                    trackNumber: updated.trackNumber,
-                    coverArt: updated.coverArt,
-                    lrcLyrics: updated.lrcLyrics,
-                  },
-                  { backupBeforeWrite: true }
-                )
-                .then((res) => {
-                  if (res.success) actions.markTrackTagsSaved(original.id);
-                })
-                .catch(() => {});
-            } else {
-              actions.markTrackTagsSaved(original.id);
-            }
-          }
-        },
-      });
-
-      audioStorage.getSmartIdCacheCount().then(setCacheCount).catch(() => {});
-      notify.success(
-        'Batch Identification Complete',
-        `Successfully processed ${results.length} tracks with YouTube Music + Spotify + Apple Music resolution.`
-      );
-    } catch (err: any) {
-      notify.error('Batch Error', err?.message || 'Some tracks could not be resolved.');
-    } finally {
-      setIsIdentifying(false);
-      setBatchProgress(null);
+    if (!backgroundBatchTasks.startIdentification(selectedTracksList)) {
+      notify.info('Batch Already Running', 'Wait for the current batch to finish or stop it from the progress panel.');
     }
   };
 
@@ -409,64 +365,15 @@ export function SmartIdentificationView() {
     }
   };
 
-  // Batch rewrite all checked tracks to user's device, moving originals to duplicates/
-  const handleBatchRewriteToDevice = async () => {
-    if (checkedTrackIds.size === 0) {
-      notify.info('Select Tracks', 'Please select at least one track to rewrite to device.');
+  // Save only checked unsaved tracks; the shared engine archives desktop originals safely.
+  const handleBatchSaveUnsaved = () => {
+    if (selectedUnsavedTracks.length === 0) {
+      notify.info('Select Unsaved Tracks', 'Choose at least one song marked UNSAVED.');
       return;
     }
 
-    const selectedTracksList = tracks.filter((t) => checkedTrackIds.has(t.id));
-    setIsRewriting(true);
-    setBatchRewriteProgress({
-      completed: 0,
-      total: selectedTracksList.length,
-      currentTrackTitle: selectedTracksList[0]?.title || '',
-      currentStep: 'archiving',
-    });
-
-    try {
-      const items = selectedTracksList.map((t) => ({
-        track: t,
-        updatedMetadata: {
-          title: t.title,
-          artist: t.artist,
-          album: t.album,
-          year: t.year,
-          genre: t.genre,
-          bpm: t.bpm,
-          musicalKey: t.musicalKey,
-          comment: t.comment,
-          lrcLyrics: t.lrcLyrics,
-          coverArt: t.coverArt,
-        },
-        lyrics: t.lrcLyrics,
-        artworkUrl: t.coverArt,
-      }));
-
-      const res = await deviceSyncEngine.rewriteBatch(items, {
-        onProgress: (p) => {
-          setBatchRewriteProgress(p);
-        },
-      });
-
-      for (const item of res.succeeded) {
-        actions.updateTrack(item.updatedTrack.id, item.updatedTrack);
-        if (item.exportType !== 'zip_download') actions.markTrackTagsSaved(item.updatedTrack.id);
-      }
-
-      const exported = res.succeeded.filter((item) => item.exportType === 'zip_download').length;
-      const saved = res.succeeded.length - exported;
-      if (res.failed.length) {
-        notify.error('Some files could not be saved', `${saved} saved, ${exported} export downloads started, ${res.failed.length} failed. Failed files remain unsaved.`);
-      } else {
-        notify.success('Batch save complete', `${saved} files saved; ${exported} export downloads started. Exported originals were not replaced.`);
-      }
-    } catch (err: any) {
-      notify.error('Batch Rewrite Error', err?.message || 'Failed during batch rewrite.');
-    } finally {
-      setIsRewriting(false);
-      setBatchRewriteProgress(null);
+    if (!backgroundBatchTasks.startSavingUnsavedTracks(selectedUnsavedTracks)) {
+      notify.info('Batch Already Running', 'Wait for the current batch to finish or stop it from the progress panel.');
     }
   };
 
@@ -615,13 +522,13 @@ export function SmartIdentificationView() {
               type="button"
               variant="outline"
               size="md"
-              onClick={handleBatchRewriteToDevice}
-              disabled={isRewriting || checkedTrackIds.size === 0}
-              isLoading={isRewriting && Boolean(batchRewriteProgress)}
+              onClick={handleBatchSaveUnsaved}
+              disabled={isRewriting || isBatchTaskBusy || selectedUnsavedTracks.length === 0}
+              isLoading={isBatchTaskBusy && activeBatchTaskKey.endsWith(':save')}
               leftIcon={<FolderDown className="h-4 w-4 text-emerald-400" />}
-              title="Rewrite updated tracks to root music folder and archive original copies to duplicates/"
+              title="Save selected unsaved tags to files. Tauri and writable folders preserve originals in duplicates/."
             >
-              <span>Batch Rewrite ({checkedTrackIds.size})</span>
+              <span>Save Unsaved ({selectedUnsavedTracks.length})</span>
             </Button>
 
             <Button
@@ -629,8 +536,8 @@ export function SmartIdentificationView() {
               variant="primary"
               size="md"
               onClick={handleBatchIdentify}
-              disabled={isIdentifying || checkedTrackIds.size === 0}
-              isLoading={isIdentifying}
+              disabled={isIdentifying || isBatchTaskBusy || checkedTrackIds.size === 0}
+              isLoading={isIdentifying || (isBatchTaskBusy && activeBatchTaskKey.endsWith(':identify'))}
               leftIcon={<Zap className="h-4 w-4 fill-current" />}
             >
               <span>Batch Identify ({checkedTrackIds.size})</span>
@@ -638,54 +545,6 @@ export function SmartIdentificationView() {
           </>
         }
       />
-
-      {/* Batch Rewrite Progress Bar if Active */}
-      {batchRewriteProgress && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-emerald-300">
-            <span className="flex items-center gap-2">
-              <Spinner size="xs" className="text-emerald-400" />
-              <span>
-                Rewriting: <strong>{batchRewriteProgress.currentTrackTitle}</strong> ({batchRewriteProgress.currentStep.replace('_', ' ')})
-              </span>
-            </span>
-            <span className="font-mono tabular-nums">
-              {batchRewriteProgress.completed} of {batchRewriteProgress.total} completed
-            </span>
-          </div>
-          <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
-              style={{ width: `${(batchRewriteProgress.completed / Math.max(1, batchRewriteProgress.total)) * 100}%` }}
-            />
-          </div>
-          <div className="flex items-center justify-between text-2xs text-slate-400">
-            <span>Preserving original copies in duplicates/ · Embedding tags & companion .lrc</span>
-            <span>{isTauri() ? 'Native Disk Core' : supportsFileSystemAccess() ? 'File System Access' : 'Package Export'}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Batch Progress Bar if Active */}
-      {batchProgress && (
-        <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-orange-300">
-            <span className="flex items-center gap-2">
-              <Spinner size="xs" className="text-orange-400" />
-              Resolving via YouTube Music, Spotify & Apple Music...
-            </span>
-            <span>
-              {batchProgress.completed} of {batchProgress.total} completed
-            </span>
-          </div>
-          <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-orange-500 transition-all duration-300 rounded-full"
-              style={{ width: `${(batchProgress.completed / Math.max(1, batchProgress.total)) * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
 
       {/* Main 2-Column Responsive Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -708,14 +567,17 @@ export function SmartIdentificationView() {
                 size="xs"
                 variant="ghost"
                 onClick={() => {
-                  if (checkedTrackIds.size === displayedTracks.length) {
-                    setCheckedTrackIds(new Set());
-                  } else {
-                    setCheckedTrackIds(new Set(displayedTracks.map((t) => t.id)));
-                  }
+                  const allDisplayedSelected = displayedTracks.length > 0 &&
+                    displayedTracks.every((track) => checkedTrackIds.has(track.id));
+                  const next = new Set(checkedTrackIds);
+                  displayedTracks.forEach((track) => {
+                    if (allDisplayedSelected) next.delete(track.id);
+                    else next.add(track.id);
+                  });
+                  setCheckedTrackIds(next);
                 }}
                 leftIcon={
-                  checkedTrackIds.size > 0 && checkedTrackIds.size === displayedTracks.length ? (
+                  displayedTracks.length > 0 && displayedTracks.every((track) => checkedTrackIds.has(track.id)) ? (
                     <CheckSquare className="h-4 w-4 text-orange-400" />
                   ) : (
                     <Square className="h-4 w-4 text-slate-500" />
@@ -730,8 +592,9 @@ export function SmartIdentificationView() {
                 size="xs"
                 variant={filterDirtyOnly ? 'soft' : 'ghost'}
                 onClick={() => setFilterDirtyOnly(!filterDirtyOnly)}
+                title="Show only tracks with tag edits that have not been saved to their audio files"
               >
-                <span>Needs Tagging Only</span>
+                <span>Unsaved Only ({unsavedTrackCount})</span>
               </Button>
             </div>
           </div>
@@ -824,16 +687,20 @@ export function SmartIdentificationView() {
           {activeTrack ? (
             <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 space-y-5">
               {/* Active Track Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3.5 min-w-0">
+              {/* Keep long titles in their own row so they never squeeze the file actions. */}
+              <div className="flex flex-col gap-3 border-b border-slate-800 pb-4">
+                <div className="flex min-w-0 items-center gap-3.5">
                   <img
                     src={chosenArtwork?.url || activeResult?.metadata.artwork?.url || activeTrack.coverArt}
                     alt={activeTrack.title}
                     className="h-14 w-14 rounded-xl object-cover border border-slate-800 shadow-md shrink-0 bg-slate-950"
                   />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-bold text-white truncate">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-start gap-2">
+                      <h2
+                        className="min-w-0 flex-1 break-words line-clamp-2 text-base font-bold text-white"
+                        title={activeResult?.metadata.title || activeTrack.title}
+                      >
                         {activeResult?.metadata.title || activeTrack.title}
                       </h2>
                       {activeResult?.compositeConfidence && (
@@ -849,16 +716,17 @@ export function SmartIdentificationView() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:flex sm:justify-end">
                   <Button
                     type="button"
                     variant="primary"
                     size="md"
                     onClick={handleSaveAndEmbedId3}
                     disabled={isRewriting || isIdentifying}
-                    isLoading={isRewriting && !batchRewriteProgress}
+                    isLoading={isRewriting}
                     leftIcon={<Save className="h-4 w-4" />}
                     title="Save pending metadata to your audio file, with a backup. Browser uploads download an updated MP3 package."
+                    className="w-full justify-center whitespace-nowrap sm:w-auto"
                   >
                     Save to file
                   </Button>
@@ -870,6 +738,7 @@ export function SmartIdentificationView() {
                   disabled={isIdentifying}
                   isLoading={isIdentifying}
                   leftIcon={<Sparkles className="h-4 w-4" />}
+                  className="w-full justify-center whitespace-nowrap sm:w-auto"
                 >
                   <span>{isIdentifying ? 'Identifying...' : 'Identify Track'}</span>
                 </Button>
@@ -1225,7 +1094,7 @@ export function SmartIdentificationView() {
                         size="md"
                         onClick={handleSaveAndEmbedId3}
                         disabled={isRewriting}
-                        isLoading={isRewriting && !batchRewriteProgress}
+                        isLoading={isRewriting}
                         leftIcon={<Save className="h-4 w-4" />}
                         title="Save updated audio and companion files while preserving a backup of the original"
                       >

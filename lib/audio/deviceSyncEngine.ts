@@ -468,20 +468,42 @@ export class DeviceSyncEngine {
     }>,
     options: {
       onProgress?: (progress: BatchRewriteProgress) => void;
+      onItemComplete?: (
+        result: DeviceRewriteResult | null,
+        item: {
+          track: Track;
+          updatedMetadata: Partial<TrackMetadata> & { coverArt?: string };
+          lyrics?: string;
+          artworkUrl?: string;
+        },
+        error?: unknown
+      ) => void | Promise<void>;
       concurrency?: number;
+      signal?: AbortSignal;
     } = {}
   ): Promise<{
     succeeded: DeviceRewriteResult[];
     failed: Array<{ trackId: string; title: string; error: string }>;
+    cancelled: boolean;
   }> {
     const total = items.length;
     const succeeded: DeviceRewriteResult[] = [];
     const failed: Array<{ trackId: string; title: string; error: string }> = [];
 
+    let cancelled = false;
     for (let i = 0; i < total; i++) {
+      // A running file rewrite is allowed to finish its archive/rollback steps;
+      // cancellation takes effect before the next song starts.
+      if (options.signal?.aborted) {
+        cancelled = true;
+        break;
+      }
+
       const item = items[i];
+      let result: DeviceRewriteResult | null = null;
+      let itemError: unknown;
       try {
-        const res = await this.rewriteAndArchiveTrack({
+        result = await this.rewriteAndArchiveTrack({
           track: item.track,
           updatedMetadata: item.updatedMetadata,
           lyrics: item.lyrics,
@@ -495,14 +517,22 @@ export class DeviceSyncEngine {
             });
           },
         });
-        succeeded.push(res);
+        succeeded.push(result);
       } catch (err: any) {
         console.error('Batch track rewrite error:', item.track.title, err);
+        itemError = err;
         failed.push({
           trackId: item.track.id,
           title: item.track.title,
           error: err?.message || 'Failed to rewrite track on device',
         });
+      }
+
+      try {
+        await options.onItemComplete?.(result, item, itemError);
+      } catch (callbackError) {
+        // Keep later files moving if a progress listener has a separate UI error.
+        console.error('Batch rewrite completion handler failed:', callbackError);
       }
 
       options.onProgress?.({
@@ -513,7 +543,7 @@ export class DeviceSyncEngine {
       });
     }
 
-    return { succeeded, failed };
+    return { succeeded, failed, cancelled: cancelled || Boolean(options.signal?.aborted) };
   }
 
   /**

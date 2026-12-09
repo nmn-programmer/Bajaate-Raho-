@@ -370,15 +370,13 @@ export function LibraryView() {
     }
   };
 
-  // Download audio file to device (always as clean tagged mp3 with cover art)
+  // Let the shared exporter report success, cancellation, and actionable failures once.
   const handleDownloadTrack = async (track: Track) => {
     try {
-      notify.info('Exporting MP3 with ID3 metadata & cover art...', track.title);
       await downloadTrackWithCoverArt(track);
-      notify.success('Download complete (.mp3)', track.title);
     } catch (err) {
       console.warn('Download error:', err);
-      notify.error('Failed to export track MP3');
+      notify.error('Download Failed', err instanceof Error ? err.message : String(err));
     }
   };
 

@@ -97,7 +97,7 @@ pub struct TauriHttpResponse {
     pub headers: HashMap<String, String>,
 }
 
-fn validate_remote_http_url(raw: &str, allow_private: bool) -> Result<Url, String> {
+pub(crate) fn validate_remote_http_url(raw: &str, allow_private: bool) -> Result<Url, String> {
     let parsed = Url::parse(raw.trim()).map_err(|_| "Invalid URL".to_string())?;
     let scheme = parsed.scheme();
     if scheme != "http" && scheme != "https" {
@@ -120,11 +120,7 @@ fn validate_remote_http_url(raw: &str, allow_private: bool) -> Result<Url, Strin
             match ip {
                 std::net::IpAddr::V4(v4) => {
                     let o = v4.octets();
-                    if v4.is_loopback()
-                        || v4.is_private()
-                        || v4.is_link_local()
-                        || o[0] == 0
-                    {
+                    if v4.is_loopback() || v4.is_private() || v4.is_link_local() || o[0] == 0 {
                         return Err("Refusing private network URL".to_string());
                     }
                 }
@@ -139,7 +135,7 @@ fn validate_remote_http_url(raw: &str, allow_private: bool) -> Result<Url, Strin
     Ok(parsed)
 }
 
-fn build_client(timeout_secs: u64) -> Result<Client, String> {
+pub(crate) fn build_client(timeout_secs: u64) -> Result<Client, String> {
     Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
         .redirect(reqwest::redirect::Policy::limited(6))
@@ -148,8 +144,8 @@ fn build_client(timeout_secs: u64) -> Result<Client, String> {
 }
 
 fn hmac_sha256(key: &[u8], data: &[u8]) -> Result<Vec<u8>, String> {
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(key)
-        .map_err(|e| format!("HMAC key error: {e}"))?;
+    let mut mac =
+        <HmacSha256 as Mac>::new_from_slice(key).map_err(|e| format!("HMAC key error: {e}"))?;
     mac.update(data);
     Ok(mac.finalize().into_bytes().to_vec())
 }
@@ -279,7 +275,10 @@ fn sign_s3_headers(
         sha256_hex(canonical_req.as_bytes())
     );
 
-    let k_date = hmac_sha256(format!("AWS4{secret_key}").as_bytes(), date_stamp.as_bytes())?;
+    let k_date = hmac_sha256(
+        format!("AWS4{secret_key}").as_bytes(),
+        date_stamp.as_bytes(),
+    )?;
     let k_region = hmac_sha256(&k_date, region.as_bytes())?;
     let k_service = hmac_sha256(&k_region, b"s3")?;
     let k_signing = hmac_sha256(&k_service, b"aws4_request")?;
@@ -414,14 +413,15 @@ fn handle_webdav_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, Stri
     };
 
     let client = build_client(15)?;
-    let apply_auth = |builder: reqwest::blocking::RequestBuilder| -> reqwest::blocking::RequestBuilder {
-        if let (Some(u), Some(p)) = (req.username.as_deref(), req.password.as_deref()) {
-            if !u.is_empty() {
-                return builder.basic_auth(u, Some(p));
+    let apply_auth =
+        |builder: reqwest::blocking::RequestBuilder| -> reqwest::blocking::RequestBuilder {
+            if let (Some(u), Some(p)) = (req.username.as_deref(), req.password.as_deref()) {
+                if !u.is_empty() {
+                    return builder.basic_auth(u, Some(p));
+                }
             }
-        }
-        builder
-    };
+            builder
+        };
 
     let action = req.action.as_deref().unwrap_or("scan");
 
@@ -466,11 +466,16 @@ fn handle_webdav_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, Stri
             let mut accum = target_url.trim_end_matches('/').to_string();
             for folder in &parts[..parts.len() - 1] {
                 accum = format!("{accum}/{}", encode_s3_uri_segment(folder));
-                let _ = apply_auth(client.request(mkcol_method.clone(), format!("{accum}/"))).send();
+                let _ =
+                    apply_auth(client.request(mkcol_method.clone(), format!("{accum}/"))).send();
             }
         }
 
-        let put_url = format!("{}{}", target_url, encode_s3_path(file_name).trim_start_matches('/'));
+        let put_url = format!(
+            "{}{}",
+            target_url,
+            encode_s3_path(file_name).trim_start_matches('/')
+        );
         let resp = apply_auth(
             client
                 .put(&put_url)
@@ -483,8 +488,14 @@ fn handle_webdav_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, Stri
         .send()
         .map_err(|e| format!("WebDAV upload failed: {e}"))?;
 
-        if !resp.status().is_success() && resp.status().as_u16() != 201 && resp.status().as_u16() != 204 {
-            return Err(format!("WebDAV PUT returned HTTP {}", resp.status().as_u16()));
+        if !resp.status().is_success()
+            && resp.status().as_u16() != 201
+            && resp.status().as_u16() != 204
+        {
+            return Err(format!(
+                "WebDAV PUT returned HTTP {}",
+                resp.status().as_u16()
+            ));
         }
         return Ok(RemoteSyncResponse {
             connected: true,
@@ -538,7 +549,10 @@ fn handle_webdav_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, Stri
         };
 
         if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
-            return Err(format!("WebDAV authentication failed ({})", resp.status().as_u16()));
+            return Err(format!(
+                "WebDAV authentication failed ({})",
+                resp.status().as_u16()
+            ));
         }
         let xml_text = resp.text().unwrap_or_default();
         let dir_path_norm = Url::parse(&dir_url)
@@ -590,8 +604,8 @@ fn handle_webdav_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, Stri
             let size = extract_xml_tag_value(resp_block, "getcontentlength")
                 .and_then(|s| s.trim().parse::<u64>().ok())
                 .unwrap_or(0);
-            let last_modified = extract_xml_tag_value(resp_block, "getlastmodified")
-                .unwrap_or_default();
+            let last_modified =
+                extract_xml_tag_value(resp_block, "getlastmodified").unwrap_or_default();
             let mime = extract_xml_tag_value(resp_block, "getcontenttype")
                 .unwrap_or_else(|| "audio/mpeg".to_string());
             let format = ext_of_filename(&file_name);
@@ -624,7 +638,11 @@ fn handle_s3_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, String> 
         .as_deref()
         .filter(|b| !b.is_empty())
         .ok_or("Missing S3 bucket")?;
-    let region = req.region.as_deref().filter(|r| !r.is_empty()).unwrap_or("us-east-1");
+    let region = req
+        .region
+        .as_deref()
+        .filter(|r| !r.is_empty())
+        .unwrap_or("us-east-1");
     let access_key = req
         .access_key_id
         .as_deref()
@@ -645,7 +663,9 @@ fn handle_s3_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, String> 
         for (k, v) in headers {
             rb = rb.header(&k, &v);
         }
-        let resp = rb.send().map_err(|e| format!("S3 connection failed: {e}"))?;
+        let resp = rb
+            .send()
+            .map_err(|e| format!("S3 connection failed: {e}"))?;
         if resp.status().is_success() {
             return Ok(RemoteSyncResponse {
                 connected: true,
@@ -671,10 +691,7 @@ fn handle_s3_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, String> 
             .file_name
             .as_deref()
             .ok_or("Missing fileName for upload")?;
-        let content_b64 = req
-            .content
-            .as_deref()
-            .ok_or("Missing content for upload")?;
+        let content_b64 = req.content.as_deref().ok_or("Missing content for upload")?;
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(content_b64)
             .map_err(|e| format!("Invalid base64 upload content: {e}"))?;
@@ -741,9 +758,14 @@ fn handle_s3_sync(req: RemoteSyncRequest) -> Result<RemoteSyncResponse, String> 
         for (k, v) in headers {
             rb = rb.header(&k, &v);
         }
-        let resp = rb.send().map_err(|e| format!("S3 ListObjects failed: {e}"))?;
+        let resp = rb
+            .send()
+            .map_err(|e| format!("S3 ListObjects failed: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("S3 ListObjectsV2 returned HTTP {}", resp.status().as_u16()));
+            return Err(format!(
+                "S3 ListObjectsV2 returned HTTP {}",
+                resp.status().as_u16()
+            ));
         }
         let xml = resp.text().unwrap_or_default();
         for item in extract_xml_blocks(&xml, "Contents") {
@@ -833,16 +855,16 @@ pub async fn fetch_remote_drive_audio(payload: FetchRemoteAudioPayload) -> Resul
 
         let ext = Url::parse(&payload.url)
             .ok()
-            .and_then(|u| {
-                u.path()
-                    .rsplit('.')
-                    .next()
-                    .map(|e| e.to_ascii_lowercase())
-            })
+            .and_then(|u| u.path().rsplit('.').next().map(|e| e.to_ascii_lowercase()))
             .filter(|e| e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()))
             .unwrap_or_else(|| "mp3".to_string());
         let cached_path = get_remote_cache_dir().join(format!("{:016x}.{}", hash, ext));
-        if cached_path.is_file() && cached_path.metadata().map(|m| m.len() > 256).unwrap_or(false) {
+        if cached_path.is_file()
+            && cached_path
+                .metadata()
+                .map(|m| m.len() > 256)
+                .unwrap_or(false)
+        {
             return Ok(cached_path.to_string_lossy().into_owned());
         }
 
@@ -854,7 +876,11 @@ pub async fn fetch_remote_drive_audio(payload: FetchRemoteAudioPayload) -> Resul
             let region = payload.region.as_deref().unwrap_or("us-east-1");
             let access_key = payload.access_key_id.as_deref().unwrap_or("");
             let secret_key = payload.secret_access_key.as_deref().unwrap_or("");
-            if !endpoint.is_empty() && !bucket.is_empty() && !key.is_empty() && !access_key.is_empty() {
+            if !endpoint.is_empty()
+                && !bucket.is_empty()
+                && !key.is_empty()
+                && !access_key.is_empty()
+            {
                 let base_url = s3_bucket_base_url(endpoint, bucket)?;
                 let get_url_str = format!(
                     "{}/{}",
@@ -862,15 +888,20 @@ pub async fn fetch_remote_drive_audio(payload: FetchRemoteAudioPayload) -> Resul
                     encode_s3_path(key).trim_start_matches('/')
                 );
                 let get_url = Url::parse(&get_url_str).map_err(|e| e.to_string())?;
-                let headers = sign_s3_headers("GET", &get_url, region, access_key, secret_key, b"", &[])?;
+                let headers =
+                    sign_s3_headers("GET", &get_url, region, access_key, secret_key, b"", &[])?;
                 let mut rb = client.get(get_url.as_str());
                 for (k, v) in headers {
                     rb = rb.header(&k, &v);
                 }
-                rb.send().map_err(|e| format!("Failed fetching S3 object: {e}"))?
+                rb.send()
+                    .map_err(|e| format!("Failed fetching S3 object: {e}"))?
             } else {
                 let parsed = validate_remote_http_url(&payload.url, true)?;
-                client.get(parsed).send().map_err(|e| format!("Failed fetching remote audio: {e}"))?
+                client
+                    .get(parsed)
+                    .send()
+                    .map_err(|e| format!("Failed fetching remote audio: {e}"))?
             }
         } else {
             let parsed = validate_remote_http_url(&payload.url, true)?;
@@ -880,13 +911,19 @@ pub async fn fetch_remote_drive_audio(payload: FetchRemoteAudioPayload) -> Resul
                     rb = rb.basic_auth(u, Some(p));
                 }
             }
-            rb.send().map_err(|e| format!("Failed fetching remote audio: {e}"))?
+            rb.send()
+                .map_err(|e| format!("Failed fetching remote audio: {e}"))?
         };
 
         if !resp.status().is_success() {
-            return Err(format!("Remote audio returned HTTP {}", resp.status().as_u16()));
+            return Err(format!(
+                "Remote audio returned HTTP {}",
+                resp.status().as_u16()
+            ));
         }
-        let bytes = resp.bytes().map_err(|e| format!("Failed reading remote stream: {e}"))?;
+        let bytes = resp
+            .bytes()
+            .map_err(|e| format!("Failed reading remote stream: {e}"))?;
         if bytes.is_empty() {
             return Err("Remote audio stream was empty".to_string());
         }
@@ -1007,7 +1044,14 @@ pub async fn tauri_transcode_audio_bytes(
         );
         let dir = std::env::temp_dir().join(&unique);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let in_path = dir.join(format!("in.{}", if safe_src_ext.is_empty() { "bin" } else { &safe_src_ext }));
+        let in_path = dir.join(format!(
+            "in.{}",
+            if safe_src_ext.is_empty() {
+                "bin"
+            } else {
+                &safe_src_ext
+            }
+        ));
         let out_path = dir.join(format!("out.{target}"));
 
         let cleanup_dir = dir.clone();
@@ -1016,7 +1060,12 @@ pub async fn tauri_transcode_audio_bytes(
         std::fs::write(&in_path, &input_bytes).map_err(|e| e.to_string())?;
 
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-y").arg("-v").arg("error").arg("-i").arg(&in_path).arg("-vn");
+        cmd.arg("-y")
+            .arg("-v")
+            .arg("error")
+            .arg("-i")
+            .arg(&in_path)
+            .arg("-vn");
         if target == "wav" {
             cmd.args(["-c:a", "pcm_s16le", "-f", "wav"]);
         } else {
@@ -1055,7 +1104,11 @@ pub async fn tauri_http_request(
         let parsed = validate_remote_http_url(&payload.url, false)?;
         let timeout_secs = payload.timeout_ms.unwrap_or(15_000).clamp(1_000, 60_000) / 1000;
         let client = build_client(timeout_secs)?;
-        let method_str = payload.method.as_deref().unwrap_or("GET").to_ascii_uppercase();
+        let method_str = payload
+            .method
+            .as_deref()
+            .unwrap_or("GET")
+            .to_ascii_uppercase();
         let method = Method::from_bytes(method_str.as_bytes())
             .map_err(|_| format!("Invalid HTTP method: {method_str}"))?;
 
@@ -1082,12 +1135,21 @@ pub async fn tauri_http_request(
                 .max_response_bytes
                 .unwrap_or(64 * 1024 * 1024)
                 .clamp(1, 128 * 1024 * 1024);
-            if resp.content_length().is_some_and(|size| size > limit as u64) {
-                return Err(format!("HTTP response exceeds the {limit}-byte download limit"));
+            if resp
+                .content_length()
+                .is_some_and(|size| size > limit as u64)
+            {
+                return Err(format!(
+                    "HTTP response exceeds the {limit}-byte download limit"
+                ));
             }
-            let bytes = resp.bytes().map_err(|e| format!("HTTP response read failed: {e}"))?;
+            let bytes = resp
+                .bytes()
+                .map_err(|e| format!("HTTP response read failed: {e}"))?;
             if bytes.len() > limit {
-                return Err(format!("HTTP response exceeds the {limit}-byte download limit"));
+                return Err(format!(
+                    "HTTP response exceeds the {limit}-byte download limit"
+                ));
             }
             (
                 String::new(),
@@ -1148,8 +1210,16 @@ mod tests {
     #[test]
     fn s3_signing_produces_valid_aws4_authorization_header() {
         let url = Url::parse("https://s3.us-east-1.amazonaws.com/my-bucket?list-type=2").unwrap();
-        let hdrs = sign_s3_headers("GET", &url, "us-east-1", "AKIAEXAMPLE", "SECRETKEY", b"", &[])
-            .unwrap();
+        let hdrs = sign_s3_headers(
+            "GET",
+            &url,
+            "us-east-1",
+            "AKIAEXAMPLE",
+            "SECRETKEY",
+            b"",
+            &[],
+        )
+        .unwrap();
         let auth = &hdrs[0].1;
         assert!(auth.starts_with("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/"));
         assert!(auth.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"));
@@ -1157,8 +1227,14 @@ mod tests {
 
     #[test]
     fn image_mime_sniffer_detects_png_jpeg_and_webp() {
-        assert_eq!(sniff_image_mime(b"\x89PNG\r\n\x1a\nxxxx", None), Some("image/png"));
-        assert_eq!(sniff_image_mime(&[0xff, 0xd8, 0xff, 0xe0], None), Some("image/jpeg"));
+        assert_eq!(
+            sniff_image_mime(b"\x89PNG\r\n\x1a\nxxxx", None),
+            Some("image/png")
+        );
+        assert_eq!(
+            sniff_image_mime(&[0xff, 0xd8, 0xff, 0xe0], None),
+            Some("image/jpeg")
+        );
         assert_eq!(sniff_image_mime(b"RIFF1234WEBP", None), Some("image/webp"));
         assert_eq!(sniff_image_mime(b"<html>nope</html>", None), None);
     }

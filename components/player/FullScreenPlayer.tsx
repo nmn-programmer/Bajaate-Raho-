@@ -328,9 +328,11 @@ function FullScreenPlayerModal() {
     if (!track || isDownloading) return;
     setIsDownloading(true);
     try {
-      await downloadTrackWithCoverArt(track);
-      setDownloadSuccess(true);
-      setTimeout(() => setDownloadSuccess(false), 3000);
+      const completed = await downloadTrackWithCoverArt(track);
+      if (completed) {
+        setDownloadSuccess(true);
+        setTimeout(() => setDownloadSuccess(false), 3000);
+      }
     } catch (err) {
       console.error('Download error:', err);
     } finally {
@@ -634,7 +636,7 @@ function FullScreenPlayerModal() {
                     </span>
                   </button>
 
-                  {/* Download ID3 MP3 */}
+                  {/* Export in the source format when using the desktop save dialog. */}
                   <button
                     type="button"
                     onClick={() => {
@@ -646,12 +648,12 @@ function FullScreenPlayerModal() {
                   >
                     <div className="flex items-center gap-2">
                       <Download className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>Export ID3 Tagged Audio</span>
+                      <span>Export Audio</span>
                     </div>
                     {isDownloading ? (
                       <Spinner size="xs" className="text-emerald-400" />
                     ) : (
-                      <span className="text-2xs uppercase font-mono text-slate-400">MP3</span>
+                      <span className="text-2xs uppercase font-mono text-slate-400">SOURCE</span>
                     )}
                   </button>
 
@@ -853,9 +855,11 @@ function FullScreenPlayerModal() {
                     if (isDownloading) return;
                     setIsDownloading(true);
                     try {
-                      await downloadTrackWithCoverArt(track);
-                      setDownloadSuccess(true);
-                      setTimeout(() => setDownloadSuccess(false), 2500);
+                      const completed = await downloadTrackWithCoverArt(track);
+                      if (completed) {
+                        setDownloadSuccess(true);
+                        setTimeout(() => setDownloadSuccess(false), 2500);
+                      }
                     } catch (e) {
                       console.error('Download error:', e);
                     } finally {
@@ -864,7 +868,7 @@ function FullScreenPlayerModal() {
                   }}
                   leftIcon={<Download className="h-3.5 w-3.5" />}
                 >
-                  <span>{downloadSuccess ? 'Exported!' : 'Export MP3'}</span>
+                  <span>{downloadSuccess ? 'Exported!' : 'Export Audio'}</span>
                 </Button>
               )}
             </div>

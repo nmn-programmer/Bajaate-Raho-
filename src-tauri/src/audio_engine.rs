@@ -115,6 +115,7 @@ pub enum AudioCommand {
     Resume,
     Seek {
         pos_secs: f64,
+        reply: std::sync::mpsc::Sender<Result<(), String>>,
     },
     SetVolume {
         volume: f32,
@@ -145,7 +146,11 @@ fn audio_read_ahead_capacity(path: &Path, file: &File, seconds: f32) -> usize {
     } else {
         return 8 * 1024;
     };
-    let file_size = file.metadata().ok().map(|metadata| metadata.len()).unwrap_or(0);
+    let file_size = file
+        .metadata()
+        .ok()
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
     let duration = read_audio_meta(path)
         .ok()
         .and_then(|metadata| metadata.duration)
@@ -206,7 +211,10 @@ fn open_output_stream_for(
         return Err("No audio output device available".to_string());
     };
     let dev_name = device.name().ok();
-    let sample_rate = device.default_output_config().ok().map(|c| c.sample_rate().0);
+    let sample_rate = device
+        .default_output_config()
+        .ok()
+        .map(|c| c.sample_rate().0);
     let builder = OutputStreamBuilder::from_device(device)
         .map_err(|e| format!("Failed to prepare audio device: {e}"))?;
     let stream = builder
@@ -398,106 +406,113 @@ impl NativeAudioPlayerState {
                 let mut pending_default_disconnect: Option<Instant> = None;
                 let mut default_disconnect_reported = false;
 
-                let hotswap_stream_and_sink = |target_id: &str,
-                                               stream_ref: &mut Option<OutputStream>,
-                                               sink_ref: &mut Option<Sink>,
-                                               fading_ref: &mut Option<(Sink, f32, Instant, Duration)>,
-                                               fade_in_ref: &mut Option<(Instant, Duration)>,
-                                               cur_file: &Option<String>,
-                                               cur_vol: f32,
-                                               pre_buffer_secs: f32,
-                                               telemetry_ref: &mut Option<Arc<DecoderTelemetry>>,
-                                               progress_ref: &mut Option<Arc<PlaybackProgressTracker>>,
-                                               dur_ref: &mut Option<f64>,
-                                               dev_name_ref: &mut Option<String>,
-                                               sr_ref: &mut Option<u32>,
-                                               def_name_ref: &mut Option<String>,
-                                               progress_instant_ref: &mut Instant|
-                 -> Result<(), String> {
-                    let (resume_pos, was_paused, had_sink) = if let Some(ref s) = sink_ref {
-                        let p = progress_ref
-                            .as_ref()
-                            .map(|pr| pr.position_secs())
-                            .unwrap_or_else(|| s.get_pos().as_secs_f64());
-                        (p, s.is_paused(), !s.empty())
-                    } else {
-                        (0.0, true, false)
-                    };
-
-                    // Open the replacement output before dropping the current one. A short
-                    // Windows endpoint reset must not leave playback without a recoverable sink.
-                    let (new_stream, dev_name, sr, def_name) = open_output_stream_for(target_id)?;
-
-                    let mut prepared_track: Option<(
-                        DspSource,
-                        Arc<DecoderTelemetry>,
-                        Arc<PlaybackProgressTracker>,
-                        Option<f64>,
-                    )> = None;
-                    if had_sink {
-                        if let Some(ref file_path) = cur_file {
-                            let path = Path::new(file_path);
-                            let file = File::open(path).map_err(|e| {
-                                format!("Cannot reopen audio file {}: {e}", path.display())
-                            })?;
-                            let telemetry = Arc::new(DecoderTelemetry::new());
-                            let buffer_capacity =
-                                audio_read_ahead_capacity(path, &file, pre_buffer_secs);
-                            let decoder = open_instrumented_decoder_with_capacity(
-                                file,
-                                Arc::clone(&telemetry),
-                                buffer_capacity,
-                            )
-                            .map_err(|e| format!("Could not restore audio decoder: {e}"))?;
-                            let duration = decoder.total_duration().map(|d| d.as_secs_f64());
-                            let ch = decoder.channels();
-                            let dec_sr = decoder.sample_rate();
-                            let prog = Arc::new(PlaybackProgressTracker::new(ch, dec_sr, resume_pos));
-                            let mut dsp_source =
-                                DspSource::new(decoder, Arc::clone(&thread_dsp), Arc::clone(&prog));
-                            if resume_pos.is_finite() && resume_pos > 0.05 {
-                                let _ = dsp_source.try_seek(Duration::from_secs_f64(resume_pos));
-                            }
-                            prepared_track = Some((dsp_source, telemetry, prog, duration));
-                        }
-                    }
-
-                    if let Some((fs, _, _, _)) = fading_ref.take() {
-                        fs.stop();
-                    }
-                    *fade_in_ref = None;
-                    if let Some(s) = sink_ref.take() {
-                        s.stop();
-                    }
-                    *stream_ref = None;
-
-                    *dev_name_ref = dev_name;
-                    *sr_ref = sr;
-                    if def_name.is_some() {
-                        *def_name_ref = def_name;
-                    }
-
-                    if let Some((dsp_source, telemetry, prog, duration)) = prepared_track {
-                        if dur_ref.is_none() {
-                            *dur_ref = duration;
-                        }
-                        let new_sink = Sink::connect_new(new_stream.mixer());
-                        new_sink.set_volume(cur_vol);
-                        new_sink.append(dsp_source);
-                        if was_paused {
-                            new_sink.pause();
+                let hotswap_stream_and_sink =
+                    |target_id: &str,
+                     stream_ref: &mut Option<OutputStream>,
+                     sink_ref: &mut Option<Sink>,
+                     fading_ref: &mut Option<(Sink, f32, Instant, Duration)>,
+                     fade_in_ref: &mut Option<(Instant, Duration)>,
+                     cur_file: &Option<String>,
+                     cur_vol: f32,
+                     pre_buffer_secs: f32,
+                     telemetry_ref: &mut Option<Arc<DecoderTelemetry>>,
+                     progress_ref: &mut Option<Arc<PlaybackProgressTracker>>,
+                     dur_ref: &mut Option<f64>,
+                     dev_name_ref: &mut Option<String>,
+                     sr_ref: &mut Option<u32>,
+                     def_name_ref: &mut Option<String>,
+                     progress_instant_ref: &mut Instant|
+                     -> Result<(), String> {
+                        let (resume_pos, was_paused, had_sink) = if let Some(ref s) = sink_ref {
+                            let p = progress_ref
+                                .as_ref()
+                                .map(|pr| pr.position_secs())
+                                .unwrap_or_else(|| s.get_pos().as_secs_f64());
+                            (p, s.is_paused(), !s.empty())
                         } else {
-                            new_sink.play();
-                        }
-                        *telemetry_ref = Some(telemetry);
-                        *progress_ref = Some(prog);
-                        *sink_ref = Some(new_sink);
-                        *progress_instant_ref = Instant::now();
-                    }
+                            (0.0, true, false)
+                        };
 
-                    *stream_ref = Some(new_stream);
-                    Ok(())
-                };
+                        // Open the replacement output before dropping the current one. A short
+                        // Windows endpoint reset must not leave playback without a recoverable sink.
+                        let (new_stream, dev_name, sr, def_name) =
+                            open_output_stream_for(target_id)?;
+
+                        let mut prepared_track: Option<(
+                            DspSource,
+                            Arc<DecoderTelemetry>,
+                            Arc<PlaybackProgressTracker>,
+                            Option<f64>,
+                        )> = None;
+                        if had_sink {
+                            if let Some(ref file_path) = cur_file {
+                                let path = Path::new(file_path);
+                                let file = File::open(path).map_err(|e| {
+                                    format!("Cannot reopen audio file {}: {e}", path.display())
+                                })?;
+                                let telemetry = Arc::new(DecoderTelemetry::new());
+                                let buffer_capacity =
+                                    audio_read_ahead_capacity(path, &file, pre_buffer_secs);
+                                let decoder = open_instrumented_decoder_with_capacity(
+                                    file,
+                                    Arc::clone(&telemetry),
+                                    buffer_capacity,
+                                )
+                                .map_err(|e| format!("Could not restore audio decoder: {e}"))?;
+                                let duration = decoder.total_duration().map(|d| d.as_secs_f64());
+                                let ch = decoder.channels();
+                                let dec_sr = decoder.sample_rate();
+                                let prog =
+                                    Arc::new(PlaybackProgressTracker::new(ch, dec_sr, resume_pos));
+                                let mut dsp_source = DspSource::new(
+                                    decoder,
+                                    Arc::clone(&thread_dsp),
+                                    Arc::clone(&prog),
+                                );
+                                if resume_pos.is_finite() && resume_pos > 0.05 {
+                                    let _ =
+                                        dsp_source.try_seek(Duration::from_secs_f64(resume_pos));
+                                }
+                                prepared_track = Some((dsp_source, telemetry, prog, duration));
+                            }
+                        }
+
+                        if let Some((fs, _, _, _)) = fading_ref.take() {
+                            fs.stop();
+                        }
+                        *fade_in_ref = None;
+                        if let Some(s) = sink_ref.take() {
+                            s.stop();
+                        }
+                        *stream_ref = None;
+
+                        *dev_name_ref = dev_name;
+                        *sr_ref = sr;
+                        if def_name.is_some() {
+                            *def_name_ref = def_name;
+                        }
+
+                        if let Some((dsp_source, telemetry, prog, duration)) = prepared_track {
+                            if dur_ref.is_none() {
+                                *dur_ref = duration;
+                            }
+                            let new_sink = Sink::connect_new(new_stream.mixer());
+                            new_sink.set_volume(cur_vol);
+                            new_sink.append(dsp_source);
+                            if was_paused {
+                                new_sink.pause();
+                            } else {
+                                new_sink.play();
+                            }
+                            *telemetry_ref = Some(telemetry);
+                            *progress_ref = Some(prog);
+                            *sink_ref = Some(new_sink);
+                            *progress_instant_ref = Instant::now();
+                        }
+
+                        *stream_ref = Some(new_stream);
+                        Ok(())
+                    };
 
                 loop {
                     let poll_interval = if fading_sink.is_some() || fade_in_state.is_some() {
@@ -581,13 +596,11 @@ impl NativeAudioPlayerState {
                                     }
 
                                     // Consume preloaded decoder when it matches file_path & starts from beginning
-                                    let taken_preload = preloaded
-                                        .take()
-                                        .filter(|p| {
-                                            p.file_path == file_path
-                                                && start_secs <= 0.05
-                                                && (p.pre_buffer_secs - pre_buffer_secs).abs() < 0.5
-                                        });
+                                    let taken_preload = preloaded.take().filter(|p| {
+                                        p.file_path == file_path
+                                            && start_secs <= 0.05
+                                            && (p.pre_buffer_secs - pre_buffer_secs).abs() < 0.5
+                                    });
 
                                     let (mut decoder, telemetry, probed_dur, track_lufs) =
                                         if let Some(pre) = taken_preload {
@@ -609,27 +622,31 @@ impl NativeAudioPlayerState {
                                                 }
                                             };
                                             let telemetry = Arc::new(DecoderTelemetry::new());
-                                            let buffer_capacity =
-                                                audio_read_ahead_capacity(path, &file, pre_buffer_secs);
-                                            let source = match open_instrumented_decoder_with_capacity(
-                                                file,
-                                                Arc::clone(&telemetry),
-                                                buffer_capacity,
-                                            ) {
-                                                Ok(s) => s,
-                                                Err(e) => {
-                                                    eprintln!(
+                                            let buffer_capacity = audio_read_ahead_capacity(
+                                                path,
+                                                &file,
+                                                pre_buffer_secs,
+                                            );
+                                            let source =
+                                                match open_instrumented_decoder_with_capacity(
+                                                    file,
+                                                    Arc::clone(&telemetry),
+                                                    buffer_capacity,
+                                                ) {
+                                                    Ok(s) => s,
+                                                    Err(e) => {
+                                                        eprintln!(
                                                         "[NativeAudio] Decoder error for {}: {}",
                                                         path.display(),
                                                         e
                                                     );
-                                                    last_decode_error = Some(e.clone());
-                                                    break 'play Err(format!(
-                                                        "Decoder error: {}",
-                                                        e
-                                                    ));
-                                                }
-                                            };
+                                                        last_decode_error = Some(e.clone());
+                                                        break 'play Err(format!(
+                                                            "Decoder error: {}",
+                                                            e
+                                                        ));
+                                                    }
+                                                };
                                             let dur = source
                                                 .total_duration()
                                                 .map(|d| d.as_secs_f64())
@@ -715,11 +732,13 @@ impl NativeAudioPlayerState {
                                                 &file,
                                                 pre_buffer_secs,
                                             );
-                                            if let Ok(source) = open_instrumented_decoder_with_capacity(
-                                                file,
-                                                Arc::clone(&telemetry),
-                                                buffer_capacity,
-                                            ) {
+                                            if let Ok(source) =
+                                                open_instrumented_decoder_with_capacity(
+                                                    file,
+                                                    Arc::clone(&telemetry),
+                                                    buffer_capacity,
+                                                )
+                                            {
                                                 let dur = source
                                                     .total_duration()
                                                     .map(|d| d.as_secs_f64())
@@ -778,18 +797,36 @@ impl NativeAudioPlayerState {
                                     last_progress_instant = Instant::now();
                                 }
                             }
-                            AudioCommand::Seek { pos_secs } => {
-                                if let Some(ref s) =
-                                    sink.as_ref().filter(|_| pos_secs.is_finite() && pos_secs >= 0.0)
-                                {
-                                    let _ = s.try_seek(Duration::from_secs_f64(pos_secs));
-                                    if let Some(ref prog) = current_progress {
-                                        prog.set_position_secs(pos_secs);
+                            AudioCommand::Seek { pos_secs, reply } => {
+                                // Acknowledge only after the decoder accepts the seek. The UI can
+                                // then recover cleanly instead of believing an ignored seek worked.
+                                let result = if !pos_secs.is_finite() || pos_secs < 0.0 {
+                                    Err("Seek position must be a finite, non-negative time"
+                                        .to_string())
+                                } else if let Some(ref active_sink) = sink {
+                                    match Duration::try_from_secs_f64(pos_secs) {
+                                        Ok(position) => {
+                                            active_sink.try_seek(position).map_err(|error| {
+                                                format!("Audio seek failed: {error:?}")
+                                            })
+                                        }
+                                        Err(error) => {
+                                            Err(format!("Seek position is out of range: {error}"))
+                                        }
+                                    }
+                                } else {
+                                    Err("There is no active audio track to seek".to_string())
+                                };
+
+                                if result.is_ok() {
+                                    if let Some(ref progress) = current_progress {
+                                        progress.set_position_secs(pos_secs);
                                     }
                                     crossfade_triggered = false;
                                     last_pos_seen = pos_secs;
                                     last_progress_instant = Instant::now();
                                 }
+                                let _ = reply.send(result);
                             }
                             AudioCommand::SetVolume { volume } => {
                                 current_volume = volume.clamp(0.0, 1.0);
@@ -975,7 +1012,9 @@ impl NativeAudioPlayerState {
                                 .output_devices()
                                 .ok()
                                 .map(|mut devs| {
-                                    devs.any(|d| d.name().ok().as_deref() == Some(active_name.as_str()))
+                                    devs.any(|d| {
+                                        d.name().ok().as_deref() == Some(active_name.as_str())
+                                    })
                                 })
                                 .unwrap_or(true);
                             if !still_present {
@@ -1048,7 +1087,8 @@ impl NativeAudioPlayerState {
                                     let speed = f32::from_bits(
                                         thread_dsp.playback_speed_bits.load(Ordering::Relaxed),
                                     )
-                                    .max(0.5) as f64;
+                                    .max(0.5)
+                                        as f64;
                                     let remaining_real_secs = (dur - pos_secs) / speed;
                                     if remaining_real_secs > 0.05
                                         && remaining_real_secs <= configured_cf as f64
@@ -1129,8 +1169,10 @@ impl NativeAudioPlayerState {
                         }
                     } else if is_ended && was_playing {
                         was_playing = false;
-                        let eof_reached =
-                            current_telemetry.as_ref().map(|t| t.is_eof()).unwrap_or(true);
+                        let eof_reached = current_telemetry
+                            .as_ref()
+                            .map(|t| t.is_eof())
+                            .unwrap_or(true);
                         let early_by_duration = current_duration_secs
                             .map(|d| d > 5.0 && pos_secs > 0.25 && pos_secs < d - 2.5)
                             .unwrap_or(false);
@@ -1225,8 +1267,12 @@ pub async fn native_audio_play(
     smart_pre_buffer_seconds: Option<f32>,
     measured_lufs: Option<f32>,
 ) -> Result<(), String> {
-    let resolved = resolve_audio_file_path(&file_path)
-        .ok_or_else(|| format!("Audio file not found on disk or mounted partition: {}", file_path))?;
+    let resolved = resolve_audio_file_path(&file_path).ok_or_else(|| {
+        format!(
+            "Audio file not found on disk or mounted partition: {}",
+            file_path
+        )
+    })?;
 
     let resolved_str = resolved.to_string_lossy().to_string();
     let ext = resolved
@@ -1339,13 +1385,24 @@ pub fn native_audio_resume(state: tauri::State<NativeAudioPlayerState>) -> Resul
 }
 
 #[tauri::command]
-pub fn native_audio_seek(
-    state: tauri::State<NativeAudioPlayerState>,
+pub async fn native_audio_seek(
+    state: tauri::State<'_, NativeAudioPlayerState>,
     position_secs: f64,
 ) -> Result<(), String> {
+    if !position_secs.is_finite() || position_secs < 0.0 {
+        return Err("Seek position must be a finite, non-negative time".to_string());
+    }
+
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     state.send_cmd(AudioCommand::Seek {
         pos_secs: position_secs,
-    })
+        reply: reply_tx,
+    })?;
+
+    match reply_rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(result) => result,
+        Err(_) => Err("Timed out waiting for the audio engine to seek".to_string()),
+    }
 }
 
 #[tauri::command]
