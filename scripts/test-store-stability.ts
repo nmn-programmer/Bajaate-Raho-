@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { globalState, updateState, setCurrentTimeSilently, getCurrentTime } from '../lib/store/core';
 import { shallowEqual, usePlayerStore } from '../lib/store/playerStore';
 import { shouldPrecache } from '../lib/audio/precache';
+import { setBackgroundGovernorFlags, shouldSavePower } from '../lib/power/backgroundGovernor';
 import type { Track } from '../types/audio';
 
 // 1. shallowEqual invariants
@@ -38,7 +39,19 @@ assert.equal(usePlayerStore.getState().tracks, prevTracks);
 updateState({ isPlaying: false });
 setCurrentTimeSilently(0);
 
-// 5. Local tracks and virtual schemes never trigger remote network precaching
+// 5. Unfocused windows enable power-saving state for non-essential renderers.
+setBackgroundGovernorFlags({
+  isDocHidden: false,
+  isNativeMinimized: false,
+  isWindowUnfocused: true,
+  isExplicitBackgroundMode: false,
+  lowPowerMode: false,
+});
+assert.equal(shouldSavePower(), true);
+setBackgroundGovernorFlags({ isWindowUnfocused: false });
+assert.equal(shouldSavePower(), false);
+
+// 6. Local tracks and virtual schemes never trigger remote network precaching
 (async () => {
   const originalWindow = (globalThis as any).window;
   (globalThis as any).window = {};

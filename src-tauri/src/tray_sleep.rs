@@ -131,4 +131,9 @@ fn trim_current_process_working_set() {
             windows::Win32::System::Threading::GetCurrentProcess(),
         );
     }
+
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        let _ = libc::malloc_trim(0);
+    }
 }
