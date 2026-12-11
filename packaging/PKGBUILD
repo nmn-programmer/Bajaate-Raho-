@@ -1,6 +1,6 @@
 # Maintainer: Bajaate Raho Team <nmn.varshney019@gmail.com>
 pkgname=bajaate-raho
-pkgver=5.0.0
+pkgver=1.18.0
 pkgrel=1
 pkgdesc="Ultra power-efficient high-fidelity desktop music player & tagging studio for Windows & CachyOS/Arch"
 arch=('x86_64')

@@ -10,7 +10,7 @@ import React from 'react';
 import { Track } from '@/types/audio';
 import { ArtworkImage, IconButton } from '@/components/ui';
 import { openContextMenuGlobal } from '@/components/ui/UniversalContextMenu';
-import { GripVertical, MoreVertical } from 'lucide-react';
+import { GripVertical, MoreVertical, Trash2 } from 'lucide-react';
 
 export interface QueueRowProps {
   track: Track;
@@ -92,7 +92,7 @@ export function QueueRow({
             onClick={(e) => e.stopPropagation()}
             aria-label={`Reorder ${track.title}`}
             title="Drag or use Space/Arrows to reorder"
-            className="focus-ring hit-44 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-[var(--accent-strong)] focus-visible:text-[var(--accent-strong)] cursor-grab active:cursor-grabbing touch-none select-none transition-colors -ml-1"
+            className="focus-ring hit-44 -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 active:opacity-100 hover:text-[var(--accent-strong)] focus-visible:text-[var(--accent-strong)] cursor-grab active:cursor-grabbing touch-none select-none motion-reduce:transition-none"
           >
             <GripVertical className="h-4 w-4 pointer-events-none" aria-hidden="true" />
           </button>
@@ -162,6 +162,22 @@ export function QueueRow({
         <span className="text-2xs font-mono text-slate-400 tabular-nums min-w-[2.2rem] text-right">
           {formatDuration(track.duration)}
         </span>
+
+        {!isCurrent && onRemove && (
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(track.id);
+            }}
+            aria-label={`Remove ${track.title} from queue`}
+            tooltip="Remove from queue"
+            icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+            className="opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto motion-reduce:transition-none"
+          />
+        )}
 
         <IconButton
           type="button"

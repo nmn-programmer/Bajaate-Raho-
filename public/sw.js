@@ -4,7 +4,7 @@
  * Loaded by browser code or referenced from the root layout and web manifest.
  */
 
-const CACHE_NAME = 'bajaate-raho-v5.1.0';
+const CACHE_NAME = 'bajaate-raho-v1.18.0';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',

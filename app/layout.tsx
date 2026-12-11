@@ -68,7 +68,7 @@ const jsonLd = {
   name: 'Bajaate Raho!',
   operatingSystem: 'Windows, Linux, macOS, Android, iOS, Web',
   applicationCategory: 'MultimediaApplication',
-  softwareVersion: '5.2.2',
+  softwareVersion: '1.18.0',
   offers: {
     '@type': 'Offer',
     price: '0',
