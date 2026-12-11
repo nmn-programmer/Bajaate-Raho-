@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
@@ -27,6 +27,38 @@ fn is_audio_playing(app: &AppHandle) -> bool {
         .is_some_and(|state| state.is_actively_playing())
 }
 
+pub struct TrayMenuState {
+    play_pause: MenuItem<tauri::Wry>,
+    mute: MenuItem<tauri::Wry>,
+}
+
+pub fn update_tray_labels(app: &AppHandle, is_playing: Option<bool>, is_muted: Option<bool>) {
+    let Some(state) = app.try_state::<TrayMenuState>() else {
+        return;
+    };
+    if let Some(is_playing) = is_playing {
+        if let Err(error) = state
+            .play_pause
+            .set_text(if is_playing { "Pause" } else { "Play" })
+        {
+            eprintln!("Could not update tray playback label: {error}");
+        }
+    }
+    if let Some(is_muted) = is_muted {
+        if let Err(error) = state
+            .mute
+            .set_text(if is_muted { "Unmute" } else { "Mute" })
+        {
+            eprintln!("Could not update tray mute label: {error}");
+        }
+    }
+}
+
+#[tauri::command]
+pub fn native_tray_update_state(app: AppHandle, is_playing: Option<bool>, is_muted: Option<bool>) {
+    update_tray_labels(&app, is_playing, is_muted);
+}
+
 pub fn show_and_focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -38,17 +70,40 @@ pub fn show_and_focus_main_window(app: &AppHandle) {
 
 pub fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Bajaate Raho", true, None::<&str>)?;
+    let play_pause = MenuItem::with_id(app, "play-pause", "Play", true, None::<&str>)?;
+    let previous = MenuItem::with_id(app, "previous", "Previous", true, None::<&str>)?;
+    let next = MenuItem::with_id(app, "next", "Next", true, None::<&str>)?;
+    let mute = MenuItem::with_id(app, "mute-toggle", "Mute", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open,
+            &play_pause,
+            &previous,
+            &next,
+            &mute,
+            &separator,
+            &quit,
+        ],
+    )?;
+    app.manage(TrayMenuState { play_pause, mute });
 
     let mut tray = TrayIconBuilder::with_id("bajaate-raho")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .tooltip("Bajaate Raho")
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_and_focus_main_window(app),
-            "quit" => app.exit(0),
-            _ => {}
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            match id {
+                "open" => show_and_focus_main_window(app),
+                "quit" => app.exit(0),
+                "play-pause" | "previous" | "next" | "mute-toggle" => {
+                    let _ = app.emit("native-tray-action", id.to_string());
+                }
+                _ => {}
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if matches!(

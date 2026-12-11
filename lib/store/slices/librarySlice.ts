@@ -9,6 +9,7 @@ import { Track, TrackMetadata, RemoteDriveConfig, LocalFolderConfig } from '@/ty
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import { notify } from '@/lib/toast';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
 import { desktopBridge, fileRegistry, isTauri, removePersistedDirectoryHandle } from '@/lib/native/desktopBridge';
 import { normalizeLocalPath, reconcileLocalTracks } from '@/lib/native/localImportIdentity';
 import { importFolderPlaylists } from '@/lib/playlists/folderImport';
@@ -842,6 +843,7 @@ export const libraryActions = {
   },
 
   async addRemoteDrive(driveConfig: RemoteDriveConfig | Omit<RemoteDriveConfig, 'id'>) {
+    if (!requireOnlineFeature(globalState.isOnline, 'remote-storage')) return;
     const newDrive: RemoteDriveConfig = {
       ...driveConfig,
       id: 'id' in driveConfig ? driveConfig.id : `drive-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -860,6 +862,7 @@ export const libraryActions = {
     if (!track) return;
 
     const drive = globalState.remoteDrives.find((d) => d.id === track.sourceDriveId);
+    if (drive && !requireOnlineFeature(globalState.isOnline, 'remote-storage')) return;
 
     if (!drive && (track.source === 'local_dir' || track.filePath || track.isOfflineCached)) {
       updateState({ isAiProcessing: true, aiStatusMessage: `Writing updated ID3 tags to local audio file for "${track.title}"...` });
@@ -969,6 +972,7 @@ export const libraryActions = {
   },
 
   async syncRemoteDrive(driveId: string) {
+    if (!requireOnlineFeature(globalState.isOnline, 'remote-storage')) return;
     const drive = globalState.remoteDrives.find((d) => d.id === driveId);
     if (!drive) return;
 
@@ -1028,6 +1032,11 @@ export const libraryActions = {
   },
 
   async testDriveConnection(driveConfig: Partial<RemoteDriveConfig>): Promise<import('@/lib/remote/remoteDriveClient').RemoteSyncClientResponse> {
+    if (!globalState.isOnline) {
+      const message = offlineFeatureReason('remote-storage');
+      notify.info('Internet Connection Required', message);
+      return { success: false, error: message, message };
+    }
     try {
       return await remoteDriveSyncClient({
         action: 'test_connection',

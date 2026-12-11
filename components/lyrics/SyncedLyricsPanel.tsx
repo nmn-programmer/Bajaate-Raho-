@@ -13,6 +13,7 @@ import { searchLrclibWithArtistVerification, computeAlgorithmicLrcTimestamps } f
 import { computeActiveLyricIndex, subscribeCurrentTime, getCurrentTime } from '@/lib/store/core';
 import { Button, IconButton } from '@/components/ui';
 import { notify } from '@/lib/toast';
+import { offlineFeatureReason } from '@/lib/network/onlineAvailability';
 import {
   Sparkles,
   Mic2,
@@ -40,10 +41,11 @@ interface SyncedLyricsPanelProps {
 type LyricFontSize = 'compact' | 'standard' | 'large' | 'karaoke';
 
 export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
-  const [{ currentTrack, activeLyricIndex, isAiProcessing }, actions] = usePlayerStore((s) => ({
+  const [{ currentTrack, activeLyricIndex, isAiProcessing, isOnline }, actions] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
     activeLyricIndex: s.activeLyricIndex,
     isAiProcessing: s.isAiProcessing,
+    isOnline: s.isOnline,
   }));
   const activeLineRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -151,7 +153,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
   // Auto-fetch synced lyrics from LRCLIB if current track lacks lyrics
   useEffect(() => {
-    if (!trackId) return;
+    if (!trackId || !isOnline) return;
     const hasLyrics = Boolean(
       (trackParsedLyrics && trackParsedLyrics.length > 0) ||
       (trackLrcLyrics && trackLrcLyrics.trim().length > 0)
@@ -188,7 +190,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
         isCancelled = true;
       };
     }
-  }, [trackId, trackArtist, trackTitle, trackDuration, trackParsedLyrics, trackLrcLyrics, actions]);
+  }, [trackId, trackArtist, trackTitle, trackDuration, trackParsedLyrics, trackLrcLyrics, actions, isOnline]);
 
   const currentOffsetMs = currentTrack?.lyricsSyncOffsetMs || 0;
   const currentOffsetSec = (currentOffsetMs / 1000).toFixed(1);
@@ -323,6 +325,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   };
 
   const handleFetchLyrics = () => {
+    if (!isOnline) return;
     if (currentTrack) {
       actions.openSongAssistant(currentTrack);
     }
@@ -429,7 +432,8 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
             size="xs"
             variant="soft"
             onClick={handleFetchLyrics}
-            title="Open Smart Song Assistant (LRCLIB & AI Synced Karaoke)"
+            disabled={!isOnline}
+            title={!isOnline ? offlineFeatureReason('synced-lyrics') : 'Open Smart Song Assistant (LRCLIB & AI Synced Karaoke)'}
             leftIcon={<Sparkles className="h-3 w-3 shrink-0" />}
             className="whitespace-nowrap"
           >
@@ -827,11 +831,18 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
           <div className="flex flex-col items-center justify-center h-48 text-center space-y-3.5">
             <p className="text-xs text-slate-400 font-medium">No synchronized lyrics loaded for this track.</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
+              {!isOnline && (
+                <p className="basis-full text-xs text-amber-300" role="status">
+                  {offlineFeatureReason('synced-lyrics')}
+                </p>
+              )}
               <Button
                 type="button"
                 size="sm"
                 variant="primary"
                 onClick={handleFetchLyrics}
+                disabled={!isOnline}
+                title={!isOnline ? offlineFeatureReason('synced-lyrics') : undefined}
                 aria-label="Use Smart Assistant to generate synchronized lyrics"
                 leftIcon={<Sparkles className="h-3.5 w-3.5" />}
               >

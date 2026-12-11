@@ -570,6 +570,31 @@ html[data-theme="adaptive_atmosphere"] {
   animation: none !important;
 }
 
+/* Favor short compositor-only transitions; remove them in constrained modes. */
+.reduce-motion :is(.transition-all, .transition-colors, .transition-opacity, .transition-transform),
+.battery-saver-active :is(.transition-all, .transition-colors, .transition-opacity, .transition-transform),
+.window-hidden :is(.transition-all, .transition-colors, .transition-opacity, .transition-transform) {
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-entering="true"] [data-anim],
+  .animate-spin-slow,
+  .animate-artwork-breathe,
+  .animate-ambient-breathe,
+  [class*="animate-wave-"],
+  .animate-pulse,
+  .animate-ping,
+  .animate-bounce,
+  .animate-spin {
+    animation: none !important;
+  }
+
+  :is(.transition-all, .transition-colors, .transition-opacity, .transition-transform) {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* Accessible keyboard focus indicator across all interactive elements */
 :focus-visible {
   outline: 2px solid var(--track-accent-color, #f97316);

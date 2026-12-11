@@ -10,6 +10,7 @@ import React, { useState, useRef } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { ApiKeyConfig } from '@/types/audio';
 import { notify } from '@/lib/toast';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
 import { Dialog, PageShell, PageHeader, Button, IconButton, Input, Field } from '@/components/ui';
 import { ModelSummaryCard } from '@/components/ai/model-picker';
 import { animIndex } from '@/lib/motion/stagger';
@@ -33,9 +34,10 @@ import {
 } from 'lucide-react';
 
 export function ApiKeyManagerView() {
-  const [{ apiKeyConfig, failoverLogs }, actions] = usePlayerStore((s) => ({
+  const [{ apiKeyConfig, failoverLogs, isOnline }, actions] = usePlayerStore((s) => ({
     apiKeyConfig: s.apiKeyConfig,
     failoverLogs: s.failoverLogs,
+    isOnline: s.isOnline,
   }));
   const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
   const [newFallbackLabel, setNewFallbackLabel] = useState('');
@@ -64,6 +66,7 @@ export function ApiKeyManagerView() {
   };
 
   const handleTestKey = async (keyStr: string, keyId?: string) => {
+    if (!requireOnlineFeature(isOnline, 'api-verification')) return;
     setTestingKeyId(keyId || 'primary');
     try {
       const res = await actions.testKey(keyStr, keyId);
@@ -80,6 +83,7 @@ export function ApiKeyManagerView() {
   };
 
   const handleTestAllKeys = async () => {
+    if (!requireOnlineFeature(isOnline, 'api-verification')) return;
     setIsTestingAll(true);
     try {
       await actions.testAllKeys();
@@ -223,6 +227,11 @@ export function ApiKeyManagerView() {
 
   return (
     <PageShell>
+      {!isOnline && (
+        <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200" role="status">
+          {offlineFeatureReason('api-verification')} Saved keys and local key management remain available.
+        </p>
+      )}
       {/* Header Banner */}
       <PageHeader
         icon={<ShieldCheck className="h-5 w-5" />}
@@ -236,7 +245,8 @@ export function ApiKeyManagerView() {
                 size="sm"
                 variant="secondary"
                 onClick={handleTestAllKeys}
-                disabled={isTestingAll}
+                disabled={!isOnline || isTestingAll}
+                title={!isOnline ? offlineFeatureReason('api-verification') : undefined}
                 leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${isTestingAll ? 'animate-spin text-orange-400' : ''}`} />}
               >
                 <span>{isTestingAll ? 'Verifying...' : 'Verify All Keys'}</span>
@@ -345,7 +355,8 @@ export function ApiKeyManagerView() {
               size="md"
               variant="primary"
               onClick={() => handleTestKey(primaryKeyInput)}
-              disabled={testingKeyId === 'primary' || !primaryKeyInput}
+              disabled={!isOnline || testingKeyId === 'primary' || !primaryKeyInput}
+              title={!isOnline ? offlineFeatureReason('api-verification') : undefined}
               leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${testingKeyId === 'primary' ? 'animate-spin' : ''}`} />}
               className="flex-1 sm:flex-none"
             >
@@ -443,7 +454,7 @@ export function ApiKeyManagerView() {
                     aria-label={`Test connectivity for ${fb.label}`}
                     tooltip="Test Key Connectivity"
                     onClick={() => handleTestKey(fb.key, fb.id)}
-                    disabled={isTesting}
+                    disabled={!isOnline || isTesting}
                     className="hover:text-orange-400"
                     icon={<RefreshCw className={`h-4 w-4 ${isTesting ? 'animate-spin text-orange-400' : ''}`} />}
                   />

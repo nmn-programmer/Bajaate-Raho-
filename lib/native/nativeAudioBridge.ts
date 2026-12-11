@@ -95,6 +95,22 @@ export const nativeAudioBridge = {
     return isTauri();
   },
 
+  async setStartupOptions(launchOnStartup: boolean, startHiddenInTray: boolean): Promise<void> {
+    if (!isTauri()) throw new Error('Startup options are available only in the desktop app.');
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_startup_options', { launchOnStartup, startHiddenInTray });
+  },
+
+  async updateTrayState(state: { isPlaying?: boolean; isMuted?: boolean }): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('native_tray_update_state', state);
+    } catch (error) {
+      console.warn('[NativeAudio] tray state update failed:', error);
+    }
+  },
+
   async play(
     filePath: string,
     startSecs: number = 0,

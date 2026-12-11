@@ -17,6 +17,7 @@ import {
 } from '@/lib/ai/playlist/engine';
 import { buildCatalog, CompactCatalog } from '@/lib/ai/playlist/catalog';
 import { basicKeywordMatch } from '@/lib/ai/playlist/basic';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
 import { PlaylistEngineError, mapToPlaylistError } from '@/lib/ai/playlist/errors';
 import { AiKeyRequiredCard } from '@/components/ai/AiKeyRequiredCard';
 import { ModelPickerModal } from '@/components/ai/model-picker';
@@ -217,7 +218,7 @@ function SortableTrackRow({
 
 export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistStudioProps) {
   const [
-    { tracks, playlists, apiKeyConfig, aiModelConfig, isAiProcessing },
+    { tracks, playlists, apiKeyConfig, aiModelConfig, isAiProcessing, isOnline },
     actions,
   ] = usePlayerStore((s) => ({
     tracks: s.tracks,
@@ -225,6 +226,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
     apiKeyConfig: s.apiKeyConfig,
     aiModelConfig: s.aiModelConfig,
     isAiProcessing: s.isAiProcessing,
+    isOnline: s.isOnline,
   }));
 
   // Form State
@@ -310,6 +312,7 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
   };
 
   const executeGeneration = async (isRefine = false) => {
+    if (!requireOnlineFeature(isOnline, 'ai-playlist')) return;
     if (!prompt.trim()) {
       notify.warn('Prompt Required', 'Please enter a playlist vibe, theme, or mood.');
       return;
@@ -721,13 +724,17 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
             size="lg"
             variant="primary"
             onClick={() => executeGeneration(false)}
-            disabled={isAiProcessing || !prompt.trim() || progressStage !== null}
+            disabled={!isOnline || isAiProcessing || !prompt.trim() || progressStage !== null}
+            title={!isOnline ? offlineFeatureReason('ai-playlist') : undefined}
             className="w-full sm:w-auto"
             leftIcon={<Sparkles className="w-4 h-4" />}
           >
             Curate Playlist
           </Button>
         </div>
+        {!isOnline && (
+          <p className="text-xs text-amber-300" role="status">{offlineFeatureReason('ai-playlist')}</p>
+        )}
       </div>
 
       {/* Error Card */}
@@ -864,7 +871,8 @@ export function PlaylistStudio({ onPlaylistCreated, compact = false }: PlaylistS
               size="sm"
               variant="soft"
               onClick={() => executeGeneration(true)}
-              disabled={!refineFeedback.trim() || progressStage !== null}
+              disabled={!isOnline || !refineFeedback.trim() || progressStage !== null}
+              title={!isOnline ? offlineFeatureReason('ai-playlist') : undefined}
               className="w-full sm:w-auto"
             >
               Regenerate

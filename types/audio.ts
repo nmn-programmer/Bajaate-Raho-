@@ -217,6 +217,8 @@ export interface CustomizationSettings {
   bootAnimationArchetype?: BootAnimationArchetype;
   enablePullToRefresh?: boolean;
   restoreTabScroll?: boolean; // Remember and restore scroll position on core tabs (default true)
+  launchOnStartup?: boolean;
+  startHiddenInTray?: boolean;
 }
 
 export interface EqualizerPreset {

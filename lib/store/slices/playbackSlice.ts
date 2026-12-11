@@ -93,6 +93,15 @@ let currentPlaySessionId = 0;
 let nativeSeekRevision = 0;
 let nativePendingSeekCount = 0;
 let lastRecordedPlay = { trackId: '', timestamp: 0 };
+let onlineListenersAttached = false;
+
+function attachOnlineStatusListeners() {
+  if (onlineListenersAttached || typeof window === 'undefined' || typeof navigator === 'undefined') return;
+  onlineListenersAttached = true;
+  updateState({ isOnline: navigator.onLine });
+  window.addEventListener('online', () => updateState({ isOnline: true }));
+  window.addEventListener('offline', () => updateState({ isOnline: false }));
+}
 
 function ensureTauriPlaybackListeners() {
   if (tauriPlaybackListenersAttached || typeof window === 'undefined' || !isTauri()) return;
@@ -140,16 +149,15 @@ function ensureTauriPlaybackListeners() {
 
         listen('native-tray-action', (event: any) => {
           const action = event?.payload as string | undefined;
-          const curTrack = globalState.currentTrack;
 
           if (action === 'play-pause') {
-            // Older native builds sent a plain toggle event. Keep the event
-            // compatible but route it through the action that controls the engine.
             playerStoreActions.togglePlayPause?.();
           } else if (action === 'next') {
             playerStoreActions.nextTrack?.();
-          } else if (action === 'prev') {
+          } else if (action === 'prev' || action === 'previous') {
             playerStoreActions.prevTrack?.();
+          } else if (action === 'mute-toggle') {
+            playerStoreActions.toggleMute?.();
           }
         }),
 
@@ -416,10 +424,8 @@ export const playbackActions = {
     }, 2500);
 
     try {
-      // Connect online/offline listeners
-      updateState({ isOnline: navigator.onLine });
-      window.addEventListener('online', () => updateState({ isOnline: true }));
-      window.addEventListener('offline', () => updateState({ isOnline: false }));
+      // Keep one shared connectivity state for both browser and Tauri surfaces.
+      attachOnlineStatusListeners();
 
       // The UI watchdog can release the loading screen independently. Never
       // treat a slow or failed database read as a new, empty installation.
@@ -837,6 +843,7 @@ export const playbackActions = {
       }
       youtubePlayer.setPlaybackRate(effectiveSpeed);
       nativeAudioBridge.setVolume(effectiveGain).catch(() => {});
+      void nativeAudioBridge.updateTrayState({ isMuted: globalState.isMuted });
       nativeAudioBridge
         .syncPlaybackBehaviorConfig({
           closeToTray: effectiveAudioSettings.closeToTray ?? true,
@@ -1599,6 +1606,7 @@ export const playbackActions = {
     nativeAudioBridge.setVolume(clamped).catch(() => {});
     writePersistedVolumeState(clamped, nextMuted);
     updateState({ volume: clamped, isMuted: nextMuted });
+    void nativeAudioBridge.updateTrayState({ isMuted: nextMuted });
   },
 
   toggleMute() {
@@ -1618,6 +1626,7 @@ export const playbackActions = {
     nativeAudioBridge.setVolume(effectiveGain).catch(() => {});
     writePersistedVolumeState(globalState.volume, nextMuted);
     updateState({ isMuted: nextMuted });
+    void nativeAudioBridge.updateTrayState({ isMuted: nextMuted });
   },
 
   toggleShuffle() {
