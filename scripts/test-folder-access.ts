@@ -71,6 +71,20 @@ async function run() {
   assert.equal(unknown, null, 'a missing folder ID never falls back to an identically named folder');
   const ambiguous = await desktopBridge.resolveTrackAudioUrl({ ...first.tracks[0], id: 'ambiguous', localFolderId: undefined });
   assert.equal(ambiguous, null, 'legacy tracks do not choose arbitrarily between identical folder names');
+
+  const releasedUrls: string[] = [];
+  const revokeObjectURL = URL.revokeObjectURL;
+  URL.revokeObjectURL = ((url: string) => { releasedUrls.push(url); }) as typeof URL.revokeObjectURL;
+  try {
+    fileRegistry.releaseTrack('legacy-id');
+    assert.equal(fileRegistry.getFileHandle('legacy-id'), undefined, 'deleting a track releases its file handle');
+    assert.equal(fileRegistry.getFileParent('legacy-id'), undefined, 'deleting a track releases its parent directory handle');
+    assert.equal(releasedUrls.length, 1, 'deleting a track revokes its active blob URL');
+    fileRegistry.releaseDirectory('disk-one');
+    assert.equal(fileRegistry.getDirHandle('disk-one'), undefined, 'disconnecting a folder releases its directory handle');
+  } finally {
+    URL.revokeObjectURL = revokeObjectURL;
+  }
   console.log('Folder access and reconnect tests passed');
 }
 run().catch((error) => { console.error(error); process.exitCode = 1; });

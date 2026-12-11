@@ -90,6 +90,16 @@ class FileHandleRegistry {
     }
   }
 
+  releaseTrack(trackId: string) {
+    this.fileHandles.delete(trackId);
+    this.fileParents.delete(trackId);
+    this.revokeBlobUrl(trackId);
+  }
+
+  releaseDirectory(folderId: string) {
+    this.dirHandles.delete(folderId);
+  }
+
   revokeAll() {
     this.activeBlobUrls.forEach((url) => {
       try { URL.revokeObjectURL(url); } catch {}

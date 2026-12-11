@@ -9,7 +9,7 @@
 import React, { useRef, useEffect } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
 import { audioEngine } from '@/lib/audio/audioEngine';
-import { isUiSuspended, subscribeBackgroundGovernor } from '@/lib/power/backgroundGovernor';
+import { shouldSavePower, subscribeBackgroundGovernor } from '@/lib/power/backgroundGovernor';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { nativeAudioBridge, type VisualizerFrame } from '@/lib/native/nativeAudioBridge';
 
@@ -184,7 +184,7 @@ export function AudioVisualizer({
       !isBackgroundMode &&
       !lowPowerMode &&
       !reduceMotion &&
-      !isUiSuspended();
+      !shouldSavePower();
 
     const stopLoopAndDetachDsp = () => {
       if (animationFrameRef.current !== null) {

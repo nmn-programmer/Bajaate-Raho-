@@ -9,7 +9,7 @@ import { Track, TrackMetadata, RemoteDriveConfig, LocalFolderConfig } from '@/ty
 import { audioStorage } from '@/lib/storage/indexedDb';
 import { objectUrlRegistry } from '@/lib/storage/objectUrlRegistry';
 import { notify } from '@/lib/toast';
-import { desktopBridge, fileRegistry, isTauri } from '@/lib/native/desktopBridge';
+import { desktopBridge, fileRegistry, isTauri, removePersistedDirectoryHandle } from '@/lib/native/desktopBridge';
 import { normalizeLocalPath, reconcileLocalTracks } from '@/lib/native/localImportIdentity';
 import { importFolderPlaylists } from '@/lib/playlists/folderImport';
 import {
@@ -48,6 +48,21 @@ export interface FolderScanDelta {
 let lastFolderScanDelta: FolderScanDelta = { addedCount: 0, updatedCount: 0, removedCount: 0, playlistUpdated: false };
 let activeFolderScan: { folderId: string; cancel: AbortController } | null = null;
 
+function releaseRemovedTrackHandles(removedTracks: Track[], retainedTracks: Track[]) {
+  const retainedHandleIds = new Set<string>();
+  for (const track of retainedTracks) {
+    retainedHandleIds.add(track.id);
+    if (track.localFileHandleId) retainedHandleIds.add(track.localFileHandleId);
+  }
+
+  for (const track of removedTracks) {
+    if (!retainedHandleIds.has(track.id)) fileRegistry.releaseTrack(track.id);
+    if (track.localFileHandleId && !retainedHandleIds.has(track.localFileHandleId)) {
+      fileRegistry.releaseTrack(track.localFileHandleId);
+    }
+  }
+}
+
 async function runFolderRescan(folderId: string, background: boolean, onProgress?: (count: number, name: string) => void): Promise<FolderScanStatus> {
   if (activeFolderScan) return 'busy';
   const folder = globalState.localFolders.find((entry) => entry.id === folderId);
@@ -69,6 +84,12 @@ async function runFolderRescan(folderId: string, background: boolean, onProgress
     }
     if (!isCurrent()) return cancel.signal.aborted || !globalState.localFolders.some((entry) => entry.id === folderId) ? 'disconnected' : 'busy';
     const { tracks: updatedTracks, folderTracks: scannedFolderTracks, addedCount, updatedCount, removedCount } = reconcileLocalTracks(initialTracks, scanned.tracks, folderId);
+    const scannedTrackIds = new Set(scannedFolderTracks.map((track) => track.id));
+    const removedTracks = initialTracks.filter(
+      (track) =>
+        (track.localFolderId === folderId || (!track.localFolderId && track.localFolderName === folder.name)) &&
+        !scannedTrackIds.has(track.id)
+    );
     restoreScannedHandleAliases(scannedFolderTracks);
     const updatedFolders = initialFolders.map((entry) => entry.id === folderId
       ? { ...entry, trackCount: scanned.tracks.length, lastScannedAt: new Date().toISOString() } : entry);
@@ -108,6 +129,7 @@ async function runFolderRescan(folderId: string, background: boolean, onProgress
       playlistUpdated: changedPlaylists.length > 0,
     };
     updateState({ tracks: updatedTracks, localFolders: updatedFolders, playlists: mergedPlaylists });
+    releaseRemovedTrackHandles(removedTracks, updatedTracks);
     if (!background) notify.success('Folder Rescanned', `Synchronized ${scanned.tracks.length} tracks and imported ${imported.length} playlists from "${folder.name}"`);
     return 'synced';
   } finally { if (activeFolderScan?.cancel === cancel) activeFolderScan = null; }
@@ -1054,6 +1076,7 @@ export const libraryActions = {
   async deleteBatchTracks(trackIds: string[]) {
     if (!trackIds.length) return;
     const idsSet = new Set(trackIds);
+    const removedTracks = globalState.tracks.filter((track) => idsSet.has(track.id));
 
     for (const id of trackIds) {
       objectUrlRegistry.revokeTrackUrls(id);
@@ -1096,6 +1119,7 @@ export const libraryActions = {
       selectedTaggingTrackIds: nextSelected,
       currentTrack: isCurrentDeleted ? (nextQueue[0] || null) : globalState.currentTrack,
     });
+    releaseRemovedTrackHandles(removedTracks, nextTracks);
   },
 
   consumeLastFolderScanDelta(): FolderScanDelta {
@@ -1253,6 +1277,8 @@ export const libraryActions = {
     if (trackIdsToRemove.length > 0) {
       await libraryActions.deleteBatchTracks(trackIdsToRemove);
     }
+    fileRegistry.releaseDirectory(folderId);
+    await removePersistedDirectoryHandle(folderId);
 
     // Remove playlists imported from or linked to this folder; unrelated user playlists remain.
     const folderPath = (folder?.path || '').replace(/\\/g, '/').replace(/\/$/, '');
