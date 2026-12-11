@@ -11,6 +11,8 @@ import { usePlayerStore } from '@/lib/store/playerStore';
 import { isTauri } from '@/lib/native/desktopBridge';
 import { checkKey } from '@/lib/ai/gemini/keyCheck';
 import { notify } from '@/lib/toast';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
+import { nativeAudioBridge } from '@/lib/native/nativeAudioBridge';
 import { Button, Input, Field, Dialog, Kbd, Switch, SettingRow } from '@/components/ui';
 import {
   KeyRound,
@@ -38,17 +40,22 @@ interface SystemTabProps {
 
 export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
   const [
-    { apiKeyConfig, isAiProcessing, audioSettings, customization },
+    { apiKeyConfig, isAiProcessing, audioSettings, customization, isOnline },
     actions,
   ] = usePlayerStore((s) => ({
     apiKeyConfig: s.apiKeyConfig,
     isAiProcessing: s.isAiProcessing,
     audioSettings: s.audioSettings,
     customization: s.customization,
+    isOnline: s.isOnline,
   }));
 
   const isDesktop = isTauri();
+  const supportsStartupOptions =
+    typeof navigator !== 'undefined' && /Windows|Linux/i.test(`${navigator.platform} ${navigator.userAgent}`);
   const closeToTray = audioSettings.closeToTray !== false;
+  const launchOnStartup = Boolean(customization.launchOnStartup);
+  const startHiddenInTray = Boolean(customization.startHiddenInTray);
   const isLowResourceMode = Boolean(
     customization.lowPowerMode || customization.powerSaverMode || customization.batterySaverPreset
   );
@@ -56,6 +63,7 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
   const [primaryKeyInput, setPrimaryKeyInput] = useState(apiKeyConfig.primaryKey || '');
   const [isTestingKey, setIsTestingKey] = useState(false);
   const [keyStatus, setKeyStatus] = useState<string | null>(apiKeyConfig.primaryKeyStatus || null);
+  const [isSavingStartup, setIsSavingStartup] = useState(false);
 
   // Factory Reset Modal State
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
@@ -70,6 +78,7 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
   };
 
   const handleTestKey = async () => {
+    if (!requireOnlineFeature(isOnline, 'api-verification')) return;
     const keyToTest = primaryKeyInput.trim() || apiKeyConfig.primaryKey;
     if (!keyToTest) {
       notify.error('Missing Key', 'Please enter a Gemini API key first.');
@@ -92,6 +101,21 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
       notify.error('Connection Error', err.message || 'Could not verify API key');
     } finally {
       setIsTestingKey(false);
+    }
+  };
+
+  const configureStartup = async (launch: boolean, startHidden: boolean) => {
+    setIsSavingStartup(true);
+    try {
+      await nativeAudioBridge.setStartupOptions(launch, startHidden);
+      actions.setCustomization({ launchOnStartup: launch, startHiddenInTray: startHidden });
+    } catch (error) {
+      notify.error(
+        'Startup Settings Failed',
+        error instanceof Error ? error.message : 'Could not update operating-system startup settings.'
+      );
+    } finally {
+      setIsSavingStartup(false);
     }
   };
 
@@ -170,6 +194,34 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
               aria-label="Close to System Tray"
             />
           </div>
+          {supportsStartupOptions && (
+            <div className="space-y-1 divide-y divide-slate-800/60 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3.5">
+              <SettingRow
+                label="Launch on Startup"
+                description="Open Bajaate Raho automatically when you sign in to Windows or Linux."
+                control={
+                  <Switch
+                    checked={launchOnStartup}
+                    disabled={isSavingStartup}
+                    onCheckedChange={(checked) => void configureStartup(checked, startHiddenInTray)}
+                    aria-label="Launch on Startup"
+                  />
+                }
+              />
+              <SettingRow
+                label="Start Hidden in Tray"
+                description="Start without opening a window. Use the tray icon to show the player."
+                control={
+                  <Switch
+                    checked={startHiddenInTray}
+                    disabled={isSavingStartup}
+                    onCheckedChange={(checked) => void configureStartup(launchOnStartup, checked)}
+                    aria-label="Start Hidden in Tray"
+                  />
+                }
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -250,15 +302,20 @@ export function SystemTab({ audioCtxDiagnostics }: SystemTabProps) {
                 <Button
                   variant="soft"
                   size="sm"
+                  disabled={!isOnline}
                   loading={isTestingKey}
                   onClick={handleTestKey}
                   leftIcon={<Zap className="h-3.5 w-3.5 text-amber-400" />}
+                  title={!isOnline ? offlineFeatureReason('api-verification') : undefined}
                 >
                   Test Connection
                 </Button>
               </div>
             </div>
           </Field>
+          {!isOnline && (
+            <p className="text-xs text-amber-300" role="status">{offlineFeatureReason('api-verification')}</p>
+          )}
 
           {keyStatus && (
             <div className="flex items-center gap-2 text-xs font-semibold">

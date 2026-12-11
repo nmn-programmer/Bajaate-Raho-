@@ -9,6 +9,7 @@ import { audioStorage } from '@/lib/storage/indexedDb';
 import { notify } from '@/lib/toast';
 import { globalState, updateState } from '../core';
 import { checkKey } from '@/lib/ai/gemini/keyCheck';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
 
 export const keysActions = {
   async setApiKeyConfig(config: ApiKeyConfig) {
@@ -161,6 +162,13 @@ export const keysActions = {
   },
 
   async testKey(keyStr: string, keyId?: string) {
+    if (!requireOnlineFeature(globalState.isOnline, 'api-verification')) {
+      return {
+        success: false,
+        status: 'error',
+        error: offlineFeatureReason('api-verification'),
+      };
+    }
     try {
       const result = await checkKey(keyStr);
       const isWorking = result.status === 'working';
@@ -193,6 +201,7 @@ export const keysActions = {
   },
 
   async testAllKeys() {
+    if (!requireOnlineFeature(globalState.isOnline, 'api-verification')) return;
     const config = globalState.apiKeyConfig;
     const allKeysToTest: Array<{ id?: string; key: string; isPrimary: boolean; label: string }> = [];
 

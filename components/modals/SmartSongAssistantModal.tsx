@@ -16,6 +16,8 @@ import { computeAlgorithmicLrcTimestamps } from '@/lib/audio/lyricsService';
 import { extractArtworkColors, applyThemeVariablesToDocument, DynamicThemeColors } from '@/lib/audio/colorExtractor';
 import { desktopBridge } from '@/lib/native/desktopBridge';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
+import { coverKeyFor, ensureCover } from '@/lib/audio/covers';
 import { resolveSongCandidates, enrichSongAssets, SongCandidate, EnrichedSongAssets } from '@/lib/ai/songAssistantClient';
 import { notify } from '@/lib/toast';
 import {
@@ -84,12 +86,14 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
       currentTrack,
       isPlaying,
       dynamicColors,
+      isOnline,
     },
     actions,
   ] = usePlayerStore((s) => ({
     currentTrack: s.currentTrack,
     isPlaying: s.isPlaying,
     dynamicColors: s.dynamicColors,
+    isOnline: s.isOnline,
   }));
 
   const currentTime = useCurrentTime();
@@ -131,9 +135,18 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
   const [isCommitting, setIsCommitting] = useState(false);
   const [isSmartIdentifying, setIsSmartIdentifying] = useState(false);
+  const uploadedArtworkUrlRef = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (uploadedArtworkUrlRef.current) {
+      URL.revokeObjectURL(uploadedArtworkUrlRef.current);
+      uploadedArtworkUrlRef.current = null;
+    }
+  }, []);
 
   // Instant 1-Click Zero-Cost Smart Identification Pipeline
   const handleRunSmartIdentification = async () => {
+    if (!requireOnlineFeature(isOnline, 'smart-identification')) return;
     setIsSmartIdentifying(true);
     try {
       const smartRes = await smartIdManager.identifyTrack({
@@ -207,6 +220,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
   // Perform Catalog Search for Candidates
   const handleSearchCandidates = async (queryText?: string) => {
+    if (!requireOnlineFeature(isOnline, 'artwork-lookup')) return;
     const term = (queryText !== undefined ? queryText : searchQuery).trim();
     if (!term) return;
 
@@ -235,7 +249,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   useEffect(() => {
     let active = true;
     const initialQuery = `${track.artist} ${track.title}`.trim();
-    if (!initialQuery) return;
+    if (!isOnline || !initialQuery) return;
 
     resolveSongCandidates({
       currentTitle: initialQuery,
@@ -258,7 +272,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
     return () => {
       active = false;
     };
-  }, [track.artist, track.title, track.duration]);
+  }, [track.artist, track.title, track.duration, isOnline]);
 
   // Audio Preview Player
   useEffect(() => {
@@ -274,6 +288,10 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   }, [originalColors]);
 
   const toggleCandidateAudioPreview = (candidate: SongCandidate) => {
+    if (!isOnline) {
+      requireOnlineFeature(isOnline, 'smart-identification');
+      return;
+    }
     if (!candidate.previewAudioUrl) {
       notify.info('No Audio Sample', 'Audio preview sample is not available for this candidate.');
       return;
@@ -309,6 +327,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
   // Proceed from Candidate to Enrichment
   const handleProceedWithCandidate = async (candidate: SongCandidate) => {
+    if (!requireOnlineFeature(isOnline, 'smart-identification')) return;
     setSelectedCandidate(candidate);
     setIsEnriching(true);
     setStep(3);
@@ -357,7 +376,15 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
   // Artwork selection
   const handleSelectArtworkOption = (url: string, source: string, dimensions: string) => {
+    if (!isOnline && source !== 'Local File Upload') {
+      requireOnlineFeature(isOnline, 'artwork-lookup');
+      return;
+    }
     if (!result) return;
+    if (uploadedArtworkUrlRef.current && url !== uploadedArtworkUrlRef.current) {
+      URL.revokeObjectURL(uploadedArtworkUrlRef.current);
+      uploadedArtworkUrlRef.current = null;
+    }
     setResult({
       ...result,
       artwork: {
@@ -373,6 +400,7 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
 
   // Custom Image URL
   const handleApplyCustomImageUrl = () => {
+    if (!requireOnlineFeature(isOnline, 'artwork-lookup')) return;
     if (!customImageUrl.trim() || !result) return;
     handleSelectArtworkOption(customImageUrl.trim(), 'Custom Image URL', 'External');
     setCustomImageUrl('');
@@ -382,7 +410,9 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !result) return;
+    if (uploadedArtworkUrlRef.current) URL.revokeObjectURL(uploadedArtworkUrlRef.current);
     const objectUrl = URL.createObjectURL(file);
+    uploadedArtworkUrlRef.current = objectUrl;
     handleSelectArtworkOption(objectUrl, 'Local File Upload', 'Custom');
     notify.success('Local Image Loaded', file.name);
   };
@@ -446,7 +476,17 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
         updates.genre = result.metadata.genre;
       }
       if (selectedFields.artwork && result.artwork?.url) {
-        updates.coverArt = result.artwork.url;
+        if (result.artwork.url.startsWith('blob:')) {
+          const response = await fetch(result.artwork.url);
+          if (!response.ok) throw new Error('Could not read the selected artwork file.');
+          const image = await response.blob();
+          const coverKey = await coverKeyFor(track, image);
+          await ensureCover(image, coverKey);
+          updates.coverKey = coverKey;
+          updates.coverArt = '';
+        } else {
+          updates.coverArt = result.artwork.url;
+        }
       }
       if (selectedFields.lyrics && result.lyrics) {
         if (result.lyrics.syncedLyrics) {
@@ -620,13 +660,19 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                     variant="primary"
                     size="md"
                     onClick={handleRunSmartIdentification}
-                    disabled={isSmartIdentifying}
+                    disabled={isSmartIdentifying || !isOnline}
+                    title={!isOnline ? offlineFeatureReason('smart-identification') : undefined}
                     isLoading={isSmartIdentifying}
                     leftIcon={<Sparkles className="h-4 w-4" />}
                     className="shrink-0"
                   >
                     {isSmartIdentifying ? 'Resolving Pipeline...' : 'Run Auto ID Now'}
                   </Button>
+                  {!isOnline && (
+                    <p className="mt-2 text-xs text-amber-300" role="status">
+                      {offlineFeatureReason('smart-identification')}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -660,7 +706,8 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                     variant="secondary"
                     size="md"
                     onClick={() => handleSearchCandidates()}
-                    disabled={isSearchingCandidates}
+                    disabled={isSearchingCandidates || !isOnline}
+                    title={!isOnline ? offlineFeatureReason('artwork-lookup') : undefined}
                     isLoading={isSearchingCandidates}
                     leftIcon={<Search className="h-3.5 w-3.5" />}
                     className="shrink-0"
@@ -668,6 +715,9 @@ function SmartSongAssistantModalContent({ track, onClose }: ModalContentProps) {
                     {isSearchingCandidates ? 'Searching...' : 'Search'}
                   </Button>
                 </div>
+                {!isOnline && (
+                  <p className="text-xs text-amber-300" role="status">{offlineFeatureReason('artwork-lookup')}</p>
+                )}
 
                 {/* Candidate List */}
                 <div className="space-y-2 pt-2">

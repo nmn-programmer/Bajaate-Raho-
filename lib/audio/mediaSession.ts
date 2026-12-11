@@ -143,6 +143,7 @@ class MediaSessionManager {
   ) {
     this.currentTrack = track;
     this.lastIsPlaying = isPlaying;
+    void nativeAudioBridge.updateTrayState({ isPlaying });
 
     if (!track) {
       if (this.isSupported) {
@@ -152,6 +153,7 @@ class MediaSessionManager {
         } catch {}
       }
       this.currentTrackId = null;
+      void nativeAudioBridge.updateTrayState({ isPlaying: false });
       if (isTauri()) {
         nativeAudioBridge.updateOsMediaState({ playbackState: 'none' }).catch(() => {});
       }

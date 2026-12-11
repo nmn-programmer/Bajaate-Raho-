@@ -23,6 +23,7 @@ mod media_controls;
 mod native_decoder;
 mod remote_bridge;
 mod sidecars;
+mod startup;
 mod tag_writer;
 mod tray_sleep;
 
@@ -47,8 +48,12 @@ use remote_bridge::{
     fetch_remote_drive_audio, remote_drive_sync, tauri_fetch_image_data_url, tauri_http_request,
     tauri_transcode_audio_bytes,
 };
+use startup::{set_startup_options, should_start_hidden};
 use tag_writer::{export_audio_with_tags, rewrite_and_archive_track, write_audio_tags};
-use tray_sleep::{handle_window_event, setup_tray, show_and_focus_main_window, trim_memory};
+use tray_sleep::{
+    handle_window_event, native_tray_update_state, setup_tray, show_and_focus_main_window,
+    trim_memory,
+};
 
 fn main() {
     #[cfg(target_os = "windows")]
@@ -109,6 +114,12 @@ fn main() {
                 .attach_app_handle(app.handle().clone());
             attach_os_media_controls(app);
             setup_tray(app)?;
+            let start_hidden = should_start_hidden(app.handle()).map_err(std::io::Error::other)?;
+            if !start_hidden {
+                if let Some(window) = app.get_webview_window("main") {
+                    window.show()?;
+                }
+            }
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -148,6 +159,8 @@ fn main() {
             set_audio_output_device,
             set_playback_behavior_config,
             native_media_update_state,
+            native_tray_update_state,
+            set_startup_options,
             remote_drive_sync,
             fetch_remote_drive_audio,
             tauri_fetch_image_data_url,

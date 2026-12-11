@@ -39,6 +39,7 @@ public/                      Icons, manifest, service worker, and static assets
 - Desktop audio exports use `lib/audio/tagParser.ts` to select a local file, verified offline cache, or direct stream, then call the native `export_audio_with_tags` command in `src-tauri/src/tag_writer.rs`. Native streaming copies in bounded chunks, preserves the source container, embeds tags only in supported containers, and archives an overwritten destination in a sibling `duplicates/` folder. Keep download success, cancellation, and error notifications owned by the shared exporter so callers cannot show a false success.
 - `lib/smart-id/backgroundBatchTasks.ts` owns batch identification and unsaved-tag saves so they continue when the Tag screen unmounts. `components/BackgroundTagTaskStatus.tsx` is mounted by `app/page.tsx` and shows truthful progress and a stop action. Batch saves use `deviceSyncEngine.rewriteBatch`, which archives desktop originals before writing replacements.
 - Browser library data and preferences use `lib/storage/indexedDb.ts`. Keep its database version and upgrade path intact when changing persisted data.
+- `lib/network/onlineAvailability.ts` provides shared offline explanations and guards; `playbackSlice` owns the single browser/Tauri online-state listener. Keep local playback, cached artwork, saved lyrics, and the offline vault available when network-only actions are disabled. `src-tauri/src/startup.rs` owns persistent Windows/Linux sign-in registration and hidden-start preferences, while `tray_sleep.rs` builds stable tray action IDs and syncs its playback/mute labels from the UI.
 - The Next.js App Router discovers web handlers only under `app/api/`. These handlers run with a Next.js server and are included in the normal standalone web build.
 - Tauri packages a static frontend. `scripts/build-tauri-frontend.js` temporarily moves `app/api/` out of the route tree for static export, then restores it. If interrupted, the next run recovers the folder. If both `app/api/` and `api_routes_backup/` exist, the script stops rather than overwrite either.
 
@@ -57,6 +58,7 @@ npm audit                      # Check direct and transitive dependency advisori
 npm run check:design           # Design-token and style checks
 npm run test:ai                # AI and playlist core tests
 npm run test:media-controls    # Browser and OS play/pause action routing
+npm run test:network           # Shared online-only feature policies and offline explanations
 npm run test:store             # Store selector stability and action-hook regression checks
 npm run test:imports           # Storage, import, scanning, and playlist checks
 npx playwright install chromium

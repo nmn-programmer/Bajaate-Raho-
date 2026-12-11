@@ -43,14 +43,16 @@ import {
 } from 'lucide-react';
 import { FolderPlaylistSortOption } from '@/lib/audio/folderPlaylist';
 import { animIndex } from '@/lib/motion/stagger';
+import { offlineFeatureReason, requireOnlineFeature } from '@/lib/network/onlineAvailability';
 
 export function RemoteDrivesView() {
-  const [{ remoteDrives, localFolders, tracks, playlists, isAiProcessing }, actions] = usePlayerStore((s) => ({
+  const [{ remoteDrives, localFolders, tracks, playlists, isAiProcessing, isOnline }, actions] = usePlayerStore((s) => ({
     remoteDrives: s.remoteDrives,
     localFolders: s.localFolders,
     tracks: s.tracks,
     playlists: s.playlists,
     isAiProcessing: s.isAiProcessing,
+    isOnline: s.isOnline,
   }));
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHelpGuide, setShowHelpGuide] = useState(true);
@@ -166,6 +168,7 @@ export function RemoteDrivesView() {
   };
 
   const handleRunDiagnosticTest = async () => {
+    if (!requireOnlineFeature(isOnline, 'remote-storage')) return;
     setTestStatus('testing');
     setTestLogs([
       `Initiating remote connection handshake to ${newDrive.baseUrl || newDrive.bucket || 'endpoint'}...`,
@@ -204,6 +207,7 @@ export function RemoteDrivesView() {
   };
 
   const handleAddDrive = async () => {
+    if (!requireOnlineFeature(isOnline, 'remote-storage')) return;
     if (!newDrive.name) return;
 
     const driveConfig: RemoteDriveConfig = {
@@ -262,6 +266,11 @@ export function RemoteDrivesView() {
               onClick={() => actions.importDeviceMusicFolder()}
               leftIcon={<FolderPlus className="h-4 w-4" />}
             >
+              {!isOnline && (
+                <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200" role="status">
+                  {offlineFeatureReason('remote-storage')} Local folders and imported tracks remain available.
+                </p>
+              )}
               <span>Connect Device Folder</span>
             </Button>
 
@@ -364,6 +373,11 @@ export function RemoteDrivesView() {
           </div>
         )}
       </PageHeader>
+      {!isOnline && (
+        <p className="my-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200" role="status">
+          {offlineFeatureReason('remote-storage')} Local folders and imported tracks remain available.
+        </p>
+      )}
 
       {/* Header Info */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-4">
@@ -561,7 +575,8 @@ export function RemoteDrivesView() {
                   size="sm"
                   variant="secondary"
                   onClick={() => actions.syncRemoteDrive(drive.id)}
-                  disabled={isSyncing}
+                  disabled={!isOnline || isSyncing}
+                  title={!isOnline ? offlineFeatureReason('remote-storage') : undefined}
                   leftIcon={<RefreshCw className={`h-3.5 w-3.5 text-orange-400 ${isSyncing ? 'animate-spin' : ''}`} />}
                 >
                   <span>Rescan ID3</span>
@@ -659,7 +674,8 @@ export function RemoteDrivesView() {
               variant="primary"
               size="sm"
               onClick={handleAddDrive}
-              disabled={!newDrive.name}
+              disabled={!isOnline || !newDrive.name}
+              title={!isOnline ? offlineFeatureReason('remote-storage') : undefined}
             >
               Connect & Scan
             </Button>
