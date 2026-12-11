@@ -52,11 +52,28 @@ export function ServiceWorkerListener() {
 
     if (!('serviceWorker' in navigator)) return;
 
-    let refreshing = false;
+    // Never register a caching Service Worker in development mode; doing so
+    // caches half-compiled Next.js dev chunks and causes SyntaxError / reload loops.
+    if (process.env.NODE_ENV !== 'production') {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => {
+          for (const reg of registrations) {
+            reg.unregister().catch(() => {});
+          }
+        })
+        .catch(() => {});
+      return;
+    }
 
-    // Detect controller change: when a new SW takes control, reload the page
+    let refreshing = false;
+    // Only reload when replacing an existing controller; initial first-visit claim
+    // fires controllerchange too and must not reload the page mid-interaction.
+    const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
+
+    // Detect controller change: when a new SW takes control over an older one, reload cleanly
     const handleControllerChange = () => {
-      if (!refreshing) {
+      if (hadControllerAtBoot && !refreshing) {
         refreshing = true;
         console.log('[SW Listener] New Service Worker activated. Reloading page...');
         window.location.reload();

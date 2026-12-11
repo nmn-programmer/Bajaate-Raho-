@@ -6,8 +6,9 @@
  * Used by `components/ui/index.ts`, `components/workspace/ArtistsView.tsx`; imports `components/ui/Sheet.tsx`, `components/ui/Button.tsx`.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsClient } from '@/lib/hooks/useIsClient';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Play,
@@ -87,13 +88,9 @@ export function BatchSelectionDock({
   onClearSelection,
   customActions,
 }: BatchSelectionDockProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
   const [isMoreSheetOpen, setIsMoreSheetOpen] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (selectedCount === 0) return null;
 

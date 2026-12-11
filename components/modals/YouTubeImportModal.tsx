@@ -7,7 +7,7 @@
  */
 
 import React, { useState, useMemo, useRef } from 'react';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerActions } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { importYouTubeTrackClient } from '@/lib/remote/youtubeClient';
 import { notify } from '@/lib/toast';
@@ -33,7 +33,7 @@ interface YouTubeImportModalProps {
 }
 
 export function YouTubeImportModal({ isOpen, onClose }: YouTubeImportModalProps) {
-  const actions = usePlayerStore((s) => s)[1];
+  const actions = usePlayerActions();
 
   const [inputUrl, setInputUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);

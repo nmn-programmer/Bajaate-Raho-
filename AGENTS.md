@@ -31,10 +31,11 @@ public/                      Icons, manifest, service worker, and static assets
 
 ### Main Data Flow
 
-- `app/layout.tsx` owns document metadata, global providers, theme startup, and service worker setup. `app/page.tsx` coordinates the workspace, navigation, and global overlays.
+- `app/layout.tsx` owns document metadata, global providers, theme startup, and service worker setup (`components/ServiceWorkerListener.tsx` skips registration outside production and avoids reloading on first-time `clients.claim()`). `app/error.tsx` and `app/global-error.tsx` provide resilient recovery boundaries. `app/page.tsx` coordinates the workspace, navigation, and global overlays.
 - `components/workspace/` renders the active screen. Settings are grouped in `components/settings/` and mounted by the workspace settings view.
-- `lib/store/core.ts` defines app state and update helpers. Domain actions live in `lib/store/slices/`; `lib/store/playerStore.ts` is the UI-facing store entry point.
-- Playback is managed outside workspace screens. Browser playback uses `lib/audio/`; Tauri desktop audio crosses `lib/native/` into commands registered in `src-tauri/src/main.rs` and implemented in Rust modules such as `audio_engine.rs`. Media buttons use explicit play/pause/toggle actions through `media_controls.rs` and `lib/audio/mediaControlActions.ts`.
+- `lib/store/core.ts` defines app state, pending-play cancellation (`cancelPendingPlayAttempts`), and update helpers. Domain actions live in `lib/store/slices/`; `lib/store/playerStore.ts` is the UI-facing store entry point (exporting `usePlayerStore` and `usePlayerActions` so action-only callers do not trigger unnecessary state re-renders, and SSR-safe client hydration checks use `lib/hooks/useIsClient.ts`).
+- Library imports (`lib/store/slices/librarySlice.ts`, `lib/library/importProgress.ts`) commit changes directly to IndexedDB and the live store without reloading the page (`forceReload` defaults to `false`), keeping active playback and workspace state intact. `src-tauri/src/folder_watcher.rs` blocks with zero idle wakeups between filesystem events.
+- Playback is managed outside workspace screens. Browser playback uses `lib/audio/`; Tauri desktop audio crosses `lib/native/` into commands registered in `src-tauri/src/main.rs` and implemented in Rust modules such as `audio_engine.rs` and `buffered_source.rs` (`BufferedDspSource` runs disk I/O, decoding, and DSP on a background producer thread feeding a bounded PCM ring buffer so the real-time audio callback never blocks). `tray_sleep.rs` emits `"desktop-window-state"` so `useBackgroundPowerOptimizer` suspends WebView timers/visualizers when minimized or hidden to tray, and skips memory-trim calls while native audio is actively playing. `startNativeAudioSync` stops polling when paused so idle sessions make zero IPC calls. Local Tauri files (`filePath`, `local_dir`, `local://`, `device://`) bypass WebView precaching (`lib/audio/precache.ts`) and use native LUFS/gapless preload paths. Cover LRU lookups (`lib/audio/covers.ts`) deduplicate concurrent loads, artwork palettes (`lib/audio/colorExtractor.ts`) are LRU-bounded, and synthetic waveform envelopes stay in memory (`lib/audio/waveformCache.ts`) rather than bloating `localStorage`. Media buttons use explicit play/pause/toggle actions through `media_controls.rs` and `lib/audio/mediaControlActions.ts`.
 - Desktop audio exports use `lib/audio/tagParser.ts` to select a local file, verified offline cache, or direct stream, then call the native `export_audio_with_tags` command in `src-tauri/src/tag_writer.rs`. Native streaming copies in bounded chunks, preserves the source container, embeds tags only in supported containers, and archives an overwritten destination in a sibling `duplicates/` folder. Keep download success, cancellation, and error notifications owned by the shared exporter so callers cannot show a false success.
 - `lib/smart-id/backgroundBatchTasks.ts` owns batch identification and unsaved-tag saves so they continue when the Tag screen unmounts. `components/BackgroundTagTaskStatus.tsx` is mounted by `app/page.tsx` and shows truthful progress and a stop action. Batch saves use `deviceSyncEngine.rewriteBatch`, which archives desktop originals before writing replacements.
 - Browser library data and preferences use `lib/storage/indexedDb.ts`. Keep its database version and upgrade path intact when changing persisted data.
@@ -56,10 +57,11 @@ npm audit                      # Check direct and transitive dependency advisori
 npm run check:design           # Design-token and style checks
 npm run test:ai                # AI and playlist core tests
 npm run test:media-controls    # Browser and OS play/pause action routing
+npm run test:store             # Store selector stability and action-hook regression checks
 npm run test:imports           # Storage, import, scanning, and playlist checks
 npx playwright install chromium
-npm run test:e2e               # Browser playback, metadata, and queue flows
-npm run verify                 # Type check, lint, design checks, AI/media-control tests, and web build
+npm run test:e2e               # Browser boot, playback, metadata, and queue flows (fails on page/console errors)
+npm run verify                 # Typegen, type check, lint, design checks, AI/media-control/store tests, and web build
 npm run tauri:dev              # Run the native desktop app in development
 npm run tauri:build            # Build the native package for the current host
 ```
@@ -99,8 +101,8 @@ Tauri packaging needs the Rust stable toolchain and platform development librari
 - `ALLOW_LAN_DRIVES` is false unless explicitly enabled on the server. Do not broaden private-network access as part of unrelated work.
 - The settings UI uses the existing Playback, Audio Engine, Appearance, Local Data, and System categories. Put each control in the category that matches what it changes.
 - `app/layout.tsx`, `package.json`, and `src-tauri/tauri.conf.json` each contain release metadata. Keep displayed and native versions aligned when preparing a release.
-- CI currently checks the web app, focused import tests, Playwright browser flows, and Rust compilation. Keep GitHub Actions permissions read-only unless a workflow step needs more.
-- The latest local Playwright run failed all three browser flows while waiting for imported tracks to appear. The helper now scopes its file input and title assertion to the Library view because outgoing tabs remain mounted during transitions; rerun the browser flows before treating this fix or browser coverage as verified.
+- CI currently checks the web app, focused import tests, Playwright browser flows, and Rust `cargo check` + `cargo test`. Keep GitHub Actions permissions read-only unless a workflow step needs more.
+- Local Playwright browser flows (`npm run test:e2e`) fail the test if any `pageerror` or `console.error` occurs and verify boot navigation across workspace views, keyboard/playback controls, metadata editing, and queue reordering.
 
 ## Maintenance Rule
 

@@ -38,7 +38,7 @@ import { DiagnosticsLogsSection } from '@/components/settings/DiagnosticsLogsSec
 export function MediaHealthModal() {
   const [{ isMediaInspectorOpen, tracks }, actions] = usePlayerStore((s) => ({
     isMediaInspectorOpen: Boolean(s.isMediaInspectorOpen),
-    tracks: s.tracks || [],
+    tracks: s.tracks,
   }));
 
   const tracksRef = useRef<Track[]>(tracks);

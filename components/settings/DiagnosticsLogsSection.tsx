@@ -44,7 +44,7 @@ import { generateLibraryMemoryReport, LibraryMemoryReport } from '@/lib/debug/li
 import { migrateCovers, subscribeCoverMigration, CoverMigrationProgress } from '@/lib/audio/covers';
 
 export function DiagnosticsLogsSection() {
-  const [{ tracks }, actions] = usePlayerStore((s) => ({ tracks: s.tracks || [] }));
+  const [{ tracks }, actions] = usePlayerStore((s) => ({ tracks: s.tracks }));
   const [logs, setLogs] = useState<PlaybackLogEntry[]>([]);
   const [filter, setFilter] = useState<'all' | 'error' | 'warn' | 'success'>('all');
   const [searchQuery, setSearchQuery] = useState('');

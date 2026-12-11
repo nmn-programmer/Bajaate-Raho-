@@ -71,10 +71,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libssl-dev libsoup3-dev pkg-config
 
-      - name: Cargo Check
+      - name: Cargo Check & Test
         run: |
           if [ -d "src-tauri" ]; then
-            cd src-tauri && cargo check
+            cd src-tauri && cargo check && cargo test
           else
             echo "No src-tauri directory found, skipping cargo check."
           fi

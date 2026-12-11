@@ -31,7 +31,18 @@ export interface DynamicThemeColors {
   isLightArtwork?: boolean;
 }
 
+const MAX_COLOR_CACHE = 150;
 const colorCache = new Map<string, DynamicThemeColors>();
+
+function setBoundedColorCache(key: string, palette: DynamicThemeColors) {
+  if (colorCache.size >= MAX_COLOR_CACHE) {
+    const oldestKey = colorCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      colorCache.delete(oldestKey);
+    }
+  }
+  colorCache.set(key, palette);
+}
 
 interface RGB {
   r: number;
@@ -385,7 +396,7 @@ export async function extractArtworkColors(coverArtUrl: string, coverKey?: strin
           isLightArtwork: lum > 0.65,
         };
 
-        colorCache.set(coverArtUrl, palette);
+        setBoundedColorCache(coverArtUrl, palette);
         resolve(palette);
       } catch {
         fallbackToHash();
@@ -394,7 +405,7 @@ export async function extractArtworkColors(coverArtUrl: string, coverKey?: strin
 
     const fallbackToHash = () => {
       const palette = hashPalette(coverArtUrl);
-      colorCache.set(coverArtUrl, palette);
+      setBoundedColorCache(coverArtUrl, palette);
       resolve(palette);
     };
 

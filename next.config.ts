@@ -4,13 +4,14 @@
  * Read by the matching framework or package script.
  */
 
+import path from 'node:path';
 import type {NextConfig} from 'next';
 
 const isTauriExport = process.env.NEXT_EXPORT === 'true';
 
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: path.join(__dirname),
   reactStrictMode: true,
-  outputFileTracingRoot: process.cwd(),
   devIndicators: false,
   allowedDevOrigins: [
     'localhost:3000',

@@ -39,11 +39,13 @@ export function SettingsView() {
 
   useEffect(() => {
     if (!settingsNavigationTarget) return;
-    setActiveTab(settingsNavigationTarget.tab);
+    const rafId = requestAnimationFrame(() => {
+      setActiveTab(settingsNavigationTarget.tab);
+    });
     const targetId = settingsNavigationTarget.settingId;
     if (!targetId) {
       actions.clearSettingsNavigationTarget();
-      return;
+      return () => cancelAnimationFrame(rafId);
     }
 
     const scrollTimer = setTimeout(() => {
@@ -58,7 +60,10 @@ export function SettingsView() {
       actions.clearSettingsNavigationTarget();
     }, 80);
 
-    return () => clearTimeout(scrollTimer);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(scrollTimer);
+    };
   }, [settingsNavigationTarget, actions]);
 
   // Storage and Audio Diagnostics
@@ -128,20 +133,25 @@ export function SettingsView() {
 
   // Sleep Timer Countdown State
   const [remainingSleepSeconds, setRemainingSleepSeconds] = useState<number | null>(null);
+  const hasSleepTimer = Boolean(audioSettings.sleepTimerDuration && audioSettings.sleepTimerEndAt);
 
   useEffect(() => {
     if (!audioSettings.sleepTimerDuration || !audioSettings.sleepTimerEndAt) {
-      setRemainingSleepSeconds(null);
       return;
     }
     const updateRemaining = () => {
       const remaining = Math.max(0, Math.ceil((audioSettings.sleepTimerEndAt! - Date.now()) / 1000));
       setRemainingSleepSeconds(remaining);
     };
-    updateRemaining();
+    const rafId = requestAnimationFrame(updateRemaining);
     const dispose = setVisibleInterval(updateRemaining, 1000);
-    return dispose;
+    return () => {
+      cancelAnimationFrame(rafId);
+      dispose();
+    };
   }, [audioSettings.sleepTimerDuration, audioSettings.sleepTimerEndAt]);
+
+  const displayedSleepSeconds = hasSleepTimer ? remainingSleepSeconds : null;
 
   const tabs = [
     { id: 'playback', label: 'Playback', icon: PlayCircle },
@@ -193,7 +203,7 @@ export function SettingsView() {
       {/* 5 Tab Panes */}
       <div className="pt-2">
         {activeTab === 'playback' && (
-          <PlaybackTab remainingSleepSeconds={remainingSleepSeconds} />
+          <PlaybackTab remainingSleepSeconds={displayedSleepSeconds} />
         )}
         {activeTab === 'audio_engine' && (
           <AudioEngineTab audioCtxDiagnostics={audioCtxDiagnostics} />

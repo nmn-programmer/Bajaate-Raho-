@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
 import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
+import { useIsClient } from '@/lib/hooks/useIsClient';
 
 export interface SheetProps {
   isOpen: boolean;
@@ -59,7 +60,7 @@ export function Sheet({
   initialFocusRef,
   restoreFocus = true,
 }: SheetProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
   const sheetId = useId();
   const titleId = title ? `${sheetId}-title` : undefined;
   const descId = description ? `${sheetId}-desc` : undefined;
@@ -73,15 +74,14 @@ export function Sheet({
   const [isDraggingHandle, setIsDraggingHandle] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
     if (!isOpen) {
       dragStartRef.current = null;
       pointerCapturedRef.current = false;
-      setIsDraggingHandle(false);
-      setDragY(0);
+      const rafId = requestAnimationFrame(() => {
+        setIsDraggingHandle(false);
+        setDragY(0);
+      });
+      return () => cancelAnimationFrame(rafId);
     }
   }, [isOpen]);
 

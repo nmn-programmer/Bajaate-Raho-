@@ -203,8 +203,14 @@ impl Drop for StagedFile {
 
 fn stage_audio(path: &Path) -> Result<StagedFile, String> {
     let parent = path.parent().ok_or("File has no parent directory")?;
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
     for version in 1u64.. {
-        let staged = parent.join(format!(".bajaate-{}-{version}.tmp", std::process::id()));
+        let filename = if ext.is_empty() {
+            format!(".bajaate-{}-{version}.tmp", std::process::id())
+        } else {
+            format!(".bajaate-{}-{version}.tmp.{ext}", std::process::id())
+        };
+        let staged = parent.join(filename);
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -286,7 +292,7 @@ fn audio_payload_offset(path: &Path, ext: &str) -> Result<u64, String> {
         } else {
             0
         };
-        if offset.checked_add(4).map_or(true, |n| n > length) {
+        if offset.checked_add(4).is_none_or(|n| n > length) {
             return Err("ID3 tag leaves no audio payload; original preserved".into());
         }
         file.seek(SeekFrom::Start(offset))
@@ -1319,11 +1325,11 @@ mod tests {
         std::fs::write(&source, b"second").unwrap();
         backup_existing(&source).unwrap();
         assert_eq!(
-            std::fs::read(dir.0.join("duplicates/song.mp3.1.bak")).unwrap(),
+            std::fs::read(dir.0.join("duplicates/song.mp3")).unwrap(),
             b"first"
         );
         assert_eq!(
-            std::fs::read(dir.0.join("duplicates/song.mp3.2.bak")).unwrap(),
+            std::fs::read(dir.0.join("duplicates/song (2).mp3")).unwrap(),
             b"second"
         );
     }
@@ -1366,7 +1372,7 @@ mod tests {
             Some("New title")
         );
         assert_eq!(
-            std::fs::read(dir.0.join("duplicates/song.mp3.1.bak")).unwrap(),
+            std::fs::read(dir.0.join("duplicates/song.mp3")).unwrap(),
             before
         );
         assert_eq!(

@@ -71,13 +71,16 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
 
   useEffect(() => {
     if (!isOpen) {
-      setRecordingId(null);
-      setPendingConflict(null);
-      return;
+      const rafId = requestAnimationFrame(() => {
+        setRecordingId(null);
+        setPendingConflict(null);
+      });
+      return () => cancelAnimationFrame(rafId);
     }
-    syncFromStorage();
+    const rafId = requestAnimationFrame(syncFromStorage);
     window.addEventListener(KEYMAP_UPDATED_EVENT, syncFromStorage);
     return () => {
+      cancelAnimationFrame(rafId);
       window.removeEventListener(KEYMAP_UPDATED_EVENT, syncFromStorage);
     };
   }, [isOpen]);

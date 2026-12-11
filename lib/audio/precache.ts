@@ -111,8 +111,18 @@ export async function shouldPrecache(track: Track, signal?: AbortSignal): Promis
     return false;
   }
 
-  // 5. Local / Blob URLs don't need network pre-caching
-  if (!track.url || track.url.startsWith('blob:')) {
+  // 5. Local files and virtual/blob schemes are already on device and never need network pre-caching
+  if (
+    track.filePath ||
+    track.source === 'local_dir' ||
+    !track.url ||
+    track.url.startsWith('blob:') ||
+    track.url.startsWith('data:') ||
+    track.url.startsWith('local://') ||
+    track.url.startsWith('device://') ||
+    track.url.startsWith('asset://') ||
+    track.url.startsWith('file://')
+  ) {
     return false;
   }
 
@@ -211,6 +221,7 @@ export async function precacheUpcomingTrack(currentTrack: Track | null, queue: T
   const nextIdx = currIdx + 1 < queue.length ? currIdx + 1 : 0;
   const nextTrack = queue[nextIdx];
   if (!nextTrack || nextTrack.id === currentTrack.id) return;
+  if (nextTrack.filePath || nextTrack.source === 'local_dir') return;
 
   // Cancel any prior in-flight request
   cancelPrecache();

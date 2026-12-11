@@ -160,21 +160,24 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
   const [origin, setOrigin] = useState<{ x: number; y: number } | undefined>(undefined);
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const navBtn = document.getElementById(`nav-tab-${viewKey}`);
-    const stageEl = document.getElementById(`workspace-view-${viewKey}`);
-    if (navBtn && stageEl) {
-      const navRect = navBtn.getBoundingClientRect();
-      const stageRect = stageEl.getBoundingClientRect();
-      if (stageRect.width > 0 && stageRect.height > 0) {
-        const centerX = navRect.left + navRect.width / 2;
-        const centerY = navRect.top + navRect.height / 2;
-        const ox = Math.round(((centerX - stageRect.left) / stageRect.width) * 100);
-        const oy = Math.round(((centerY - stageRect.top) / stageRect.height) * 100);
-        setOrigin({ x: ox, y: oy });
-        return;
+    const rafId = requestAnimationFrame(() => {
+      const navBtn = document.getElementById(`nav-tab-${viewKey}`);
+      const stageEl = document.getElementById(`workspace-view-${viewKey}`);
+      if (navBtn && stageEl) {
+        const navRect = navBtn.getBoundingClientRect();
+        const stageRect = stageEl.getBoundingClientRect();
+        if (stageRect.width > 0 && stageRect.height > 0) {
+          const centerX = navRect.left + navRect.width / 2;
+          const centerY = navRect.top + navRect.height / 2;
+          const ox = Math.round(((centerX - stageRect.left) / stageRect.width) * 100);
+          const oy = Math.round(((centerY - stageRect.top) / stageRect.height) * 100);
+          setOrigin({ x: ox, y: oy });
+          return;
+        }
       }
-    }
-    setOrigin({ x: 50, y: 20 });
+      setOrigin({ x: 50, y: 20 });
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [viewKey]);
 
   const ctx: SceneCtx = { dir, speed, origin };
@@ -224,36 +227,35 @@ export function WorkspaceViewTransition({ viewKey, renderView, children }: Works
     [isBackgroundMode, isLowResource, isMemorySaverEnabled]
   );
 
-  // Mount entering view, stamp lastVisitedAt, and enforce LRU cap
+  // Synchronize entering/exiting keys during render so transitions start without effect cascades.
+  if (!mountedKeys.has(viewKey)) {
+    const next = new Set(mountedKeys);
+    next.add(viewKey);
+    setMountedKeys(next);
+  }
+  if (viewKey !== prevViewKey) {
+    setPrevViewKey(viewKey);
+    setExitingKey(prevViewKey);
+    setIsEntering(true);
+  }
+
+  // Stamp lastVisitedAt for LRU eviction when viewKey changes
   useEffect(() => {
     lastVisitedAtRef.current.set(viewKey, Date.now());
-    setMountedKeys((prev) => {
-      if (prev.has(viewKey)) return prev;
-      const next = new Set(prev);
-      next.add(viewKey);
-      return next;
-    });
   }, [viewKey]);
 
-  // Smooth concurrent tab transition management with exit duration scaling
+  // Clear outgoing exitingKey once the exit animation duration finishes
   useEffect(() => {
-    if (viewKey !== prevViewKey) {
-      const oldKey = prevViewKey;
-      lastVisitedAtRef.current.set(oldKey, Date.now());
-      lastVisitedAtRef.current.set(viewKey, Date.now());
-      setPrevViewKey(viewKey);
-      setExitingKey(oldKey);
-      setIsEntering(true);
+    if (!exitingKey) return;
+    lastVisitedAtRef.current.set(exitingKey, Date.now());
+    const exitMs = isCrossfade ? Math.round(120 / speed) : Math.round(200 / speed);
+    const timer = setTimeout(() => {
+      setExitingKey(null);
+      pruneDormantViews(viewKey, null);
+    }, exitMs);
 
-      const exitMs = isCrossfade ? Math.round(120 / speed) : Math.round(200 / speed);
-      const timer = setTimeout(() => {
-        setExitingKey(null);
-        pruneDormantViews(viewKey, null);
-      }, exitMs);
-
-      return () => clearTimeout(timer);
-    }
-  }, [viewKey, prevViewKey, isCrossfade, speed, pruneDormantViews]);
+    return () => clearTimeout(timer);
+  }, [exitingKey, viewKey, isCrossfade, speed, pruneDormantViews]);
 
   // Evict dormant tabs at their actual idle deadline, then schedule the next one.
   // This avoids keeping heavy tab trees mounted just because a long polling interval has not run.

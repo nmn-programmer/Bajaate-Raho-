@@ -115,7 +115,6 @@ export function useModelValidation(modelId: string, autoCheck: boolean = true) {
 
   useEffect(() => {
     if (!autoCheck || !modelId || !hasKey) {
-      if (!modelId) setState({ status: 'idle' });
       return;
     }
 
@@ -133,8 +132,10 @@ export function useModelValidation(modelId: string, autoCheck: boolean = true) {
     };
   }, [modelId, autoCheck, hasKey, validate]);
 
+  const effectiveState: ModelValidationState = !modelId ? { status: 'idle' } : state;
+
   return {
-    ...state,
+    ...effectiveState,
     validateNow: () => validate(modelId),
     hasKey,
   };

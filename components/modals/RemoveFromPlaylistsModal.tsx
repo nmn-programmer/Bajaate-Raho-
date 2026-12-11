@@ -53,10 +53,12 @@ export function RemoveFromPlaylistsModal() {
 
   // Reset local selection state when modal opens/closes or target changes
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const rafId = requestAnimationFrame(() => {
       setSearchQuery('');
       setSelectedPlaylistIds([]);
-    }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOpen, targetTrackIds]);
 
   const togglePlaylistSelection = (playlistId: string) => {

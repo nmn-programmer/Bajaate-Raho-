@@ -57,12 +57,14 @@ export function ModelPickerModal({
 
   // Sync draft when modal opens
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const rafId = requestAnimationFrame(() => {
       setDraftDefaultModel(aiModelConfig.defaultModel);
       setDraftThinking(aiModelConfig.thinking || 'auto');
       setDraftOverrides(aiModelConfig.featureOverrides || {});
       setConfirmDiscard(false);
-    }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOpen, aiModelConfig]);
 
   // Model Validation for draft

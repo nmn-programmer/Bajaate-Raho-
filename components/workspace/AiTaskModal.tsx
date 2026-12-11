@@ -31,8 +31,8 @@ export function AiTaskModal() {
     isAiTaskModalOpen: s.isAiTaskModalOpen,
     isAiProcessing: s.isAiProcessing,
     aiTask: s.aiTask,
-    aiTaskHistory: s.aiTaskHistory || [],
-    failoverLogs: s.failoverLogs || [],
+    aiTaskHistory: s.aiTaskHistory,
+    failoverLogs: s.failoverLogs,
   }));
 
   const isRunning = aiTask?.status === 'running' || isAiProcessing;

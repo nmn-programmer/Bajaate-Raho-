@@ -78,13 +78,15 @@ impl FolderWatcherState {
                 let debounce_window = Duration::from_millis(950);
 
                 loop {
-                    let wait = if last_event_at.is_some() {
-                        Duration::from_millis(250)
+                    // Block on the channel with zero wakeups while idle; poll on a short timeout
+                    // only while waiting for the post-event debounce window to expire.
+                    let recv_res = if last_event_at.is_some() {
+                        msg_rx.recv_timeout(Duration::from_millis(250))
                     } else {
-                        Duration::from_secs(2)
+                        msg_rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
                     };
 
-                    match msg_rx.recv_timeout(wait) {
+                    match recv_res {
                         Ok(WatcherMsg::SetFolders(next_list)) => {
                             let Some(ref mut watcher) = watcher_opt else {
                                 continue;
@@ -107,12 +109,19 @@ impl FolderWatcherState {
 
                             // Watch added roots
                             for (p, id) in next_map {
-                                if !watched_roots.contains_key(&p) {
-                                    if p.is_dir() && watcher.watch(&p, RecursiveMode::Recursive).is_ok() {
-                                        watched_roots.insert(p, id);
+                                match watched_roots.entry(p) {
+                                    std::collections::hash_map::Entry::Occupied(mut entry) => {
+                                        entry.insert(id);
                                     }
-                                } else {
-                                    watched_roots.insert(p, id);
+                                    std::collections::hash_map::Entry::Vacant(entry) => {
+                                        if entry.key().is_dir()
+                                            && watcher
+                                                .watch(entry.key(), RecursiveMode::Recursive)
+                                                .is_ok()
+                                        {
+                                            entry.insert(id);
+                                        }
+                                    }
                                 }
                             }
                         }

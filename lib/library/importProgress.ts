@@ -131,10 +131,13 @@ export const importProgress = {
   async finishAndReload(options: {
     isManual: boolean;
     hasChanges: boolean;
+    forceReload?: boolean;
     summary?: Partial<ImportProgressSnapshot>;
   }): Promise<void> {
     clearTimers();
-    const shouldReload = Boolean(options.isManual || options.hasChanges);
+    // All library mutations commit directly to IndexedDB and the live store;
+    // avoid full-page reloads by default so playback and active workspace state stay intact.
+    const shouldReload = Boolean(options.forceReload);
 
     snapshot = {
       ...snapshot,
@@ -147,7 +150,6 @@ export const importProgress = {
     emit();
 
     if (!shouldReload) {
-      // Zero-change startup syncs never enter a reload loop; stay cleanly dismissible and auto-clear after a few seconds.
       autoDismissTimer = setTimeout(() => {
         if (snapshot.phase === 'complete' && !snapshot.willReload) {
           importProgress.dismiss();

@@ -53,30 +53,33 @@ export function ModelIdBuilder({
 
   // Sync from props if external selection changes
   useEffect(() => {
-    const p = parseModelId(modelId);
-    if (p.valid) {
-      setFamily(p.tier || 'flash');
-      if (p.version) {
-        const parts = p.version.split('.');
-        setMajor(parseInt(parts[0], 10) || 3);
-        if (parts.length > 1) {
-          setMinor(parseInt(parts[1], 10) || 0);
-          setNoMinor(false);
+    const rafId = requestAnimationFrame(() => {
+      const p = parseModelId(modelId);
+      if (p.valid) {
+        setFamily(p.tier || 'flash');
+        if (p.version) {
+          const parts = p.version.split('.');
+          setMajor(parseInt(parts[0], 10) || 3);
+          if (parts.length > 1) {
+            setMinor(parseInt(parts[1], 10) || 0);
+            setNoMinor(false);
+          } else {
+            setMinor(null);
+            setNoMinor(true);
+          }
+        }
+        if (p.isPreview) {
+          setSuffixType('preview');
+        } else if (p.suffix) {
+          setSuffixType('custom');
+          setCustomSuffix(p.suffix);
         } else {
-          setMinor(null);
-          setNoMinor(true);
+          setSuffixType('none');
         }
       }
-      if (p.isPreview) {
-        setSuffixType('preview');
-      } else if (p.suffix) {
-        setSuffixType('custom');
-        setCustomSuffix(p.suffix);
-      } else {
-        setSuffixType('none');
-      }
-    }
-    setRawInput(modelId);
+      setRawInput(modelId);
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [modelId]);
 
   // Validation Hook

@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
+use crate::buffered_source::BufferedDspSource;
 use crate::dsp_engine::{
     compute_file_lufs, DspConfigPayload, DspSharedState, DspSource, PlaybackProgressTracker,
     VisualizerFrame,
@@ -193,9 +194,15 @@ pub fn enumerate_cpal_output_devices(active_name: Option<&str>) -> Vec<AudioOutp
     devices
 }
 
-fn open_output_stream_for(
-    device_id: &str,
-) -> Result<(OutputStream, Option<String>, Option<u32>, Option<String>), String> {
+type OpenedOutputStream = (OutputStream, Option<String>, Option<u32>, Option<String>);
+type PreparedPlaybackTrack = (
+    DspSource,
+    Arc<DecoderTelemetry>,
+    Arc<PlaybackProgressTracker>,
+    Option<f64>,
+);
+
+fn open_output_stream_for(device_id: &str) -> Result<OpenedOutputStream, String> {
     let host = rodio::cpal::default_host();
     let default_name = default_cpal_output_name(&host);
     let target_device = if device_id.is_empty() || device_id == "system-default" {
@@ -293,6 +300,7 @@ pub struct NativeAudioPlayerState {
     pause_on_output_disconnect: Arc<AtomicBool>,
     crossfade_duration_bits: Arc<AtomicU32>,
     gapless_playback: Arc<AtomicBool>,
+    is_playing_flag: Arc<AtomicBool>,
 }
 
 impl NativeAudioPlayerState {
@@ -329,6 +337,10 @@ impl NativeAudioPlayerState {
         self.gapless_playback.store(enabled, Ordering::Relaxed);
     }
 
+    pub fn is_actively_playing(&self) -> bool {
+        self.is_playing_flag.load(Ordering::Relaxed)
+    }
+
     pub fn new() -> Self {
         let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
         let initial_status = NativeAudioStatus {
@@ -357,6 +369,8 @@ impl NativeAudioPlayerState {
         let crossfade_duration_bits = Arc::new(AtomicU32::new(1.0f32.to_bits()));
         let thread_crossfade_bits = Arc::clone(&crossfade_duration_bits);
         let gapless_playback = Arc::new(AtomicBool::new(true));
+        let is_playing_flag = Arc::new(AtomicBool::new(false));
+        let thread_is_playing_flag = Arc::clone(&is_playing_flag);
 
         let _ = std::thread::Builder::new()
             .name("bajaate-native-audio".to_string())
@@ -438,12 +452,7 @@ impl NativeAudioPlayerState {
                         let (new_stream, dev_name, sr, def_name) =
                             open_output_stream_for(target_id)?;
 
-                        let mut prepared_track: Option<(
-                            DspSource,
-                            Arc<DecoderTelemetry>,
-                            Arc<PlaybackProgressTracker>,
-                            Option<f64>,
-                        )> = None;
+                        let mut prepared_track: Option<PreparedPlaybackTrack> = None;
                         if had_sink {
                             if let Some(ref file_path) = cur_file {
                                 let path = Path::new(file_path);
@@ -498,7 +507,7 @@ impl NativeAudioPlayerState {
                             }
                             let new_sink = Sink::connect_new(new_stream.mixer());
                             new_sink.set_volume(cur_vol);
-                            new_sink.append(dsp_source);
+                            new_sink.append(BufferedDspSource::new(dsp_source));
                             if was_paused {
                                 new_sink.pause();
                             } else {
@@ -698,7 +707,7 @@ impl NativeAudioPlayerState {
                                         new_sink.set_volume(current_volume);
                                         fade_in_state = None;
                                     }
-                                    new_sink.append(dsp_source);
+                                    new_sink.append(BufferedDspSource::new(dsp_source));
                                     new_sink.play();
 
                                     sink = Some(new_sink);
@@ -936,8 +945,14 @@ impl NativeAudioPlayerState {
                         }
                     }
 
-                    // Periodic OS audio topology check (~600ms) for Bluetooth / device hot-swap & disconnects
-                    if last_topology_check.elapsed() >= Duration::from_millis(600) {
+                    // Periodic OS audio topology check (~2.5s steady-state, 750ms while recovering)
+                    // Avoids hammering Windows WASAPI COM enumeration on the audio command thread.
+                    let topology_interval = if pending_default_disconnect.is_some() {
+                        Duration::from_millis(750)
+                    } else {
+                        Duration::from_millis(2500)
+                    };
+                    if last_topology_check.elapsed() >= topology_interval {
                         last_topology_check = Instant::now();
                         let host = rodio::cpal::default_host();
                         let new_default = default_cpal_output_name(&host);
@@ -1195,6 +1210,8 @@ impl NativeAudioPlayerState {
                         );
                     }
 
+                    thread_is_playing_flag.store(is_playing, Ordering::Relaxed);
+
                     if let Ok(mut st) = thread_status.lock() {
                         st.is_active = sink.is_some();
                         st.is_playing = is_playing;
@@ -1221,6 +1238,7 @@ impl NativeAudioPlayerState {
             pause_on_output_disconnect,
             crossfade_duration_bits,
             gapless_playback,
+            is_playing_flag,
         }
     }
 
@@ -1257,6 +1275,7 @@ impl NativeAudioPlayerState {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn native_audio_play(
     state: tauri::State<'_, NativeAudioPlayerState>,
     file_path: String,

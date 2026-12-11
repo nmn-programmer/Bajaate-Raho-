@@ -23,18 +23,24 @@ export function SiteBootTransition() {
   }, []);
 
   useEffect(() => {
+    let rafId: number | null = null;
     try {
       if (typeof window === 'undefined') return;
       const hasBootedEver = localStorage.getItem('br_boot_seen');
       if (!hasBootedEver) {
         localStorage.setItem('br_boot_seen', 'true');
         if (!physics.isReducedMotion && physics.enableBootAnimation) {
-          setIsVisible(true);
+          rafId = requestAnimationFrame(() => {
+            setIsVisible(true);
+          });
         }
       }
     } catch {
       // Storage unavailable in sandbox/incognito
     }
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, [physics.isReducedMotion, physics.enableBootAnimation]);
 
   useEffect(() => {

@@ -85,9 +85,11 @@ export function AudioOutputModal() {
   }, []);
 
   useEffect(() => {
-    if (isOutputDeviceModalOpen) {
+    if (!isOutputDeviceModalOpen) return;
+    const rafId = requestAnimationFrame(() => {
       void refreshDevices();
-    }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOutputDeviceModalOpen, refreshDevices]);
 
   const handleSelectDevice = async (deviceId: string, label: string) => {

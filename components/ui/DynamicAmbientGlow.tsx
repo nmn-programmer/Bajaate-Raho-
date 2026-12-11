@@ -6,8 +6,9 @@
  * Used by `app/page.tsx`, `components/player/FullScreenPlayer.tsx`; imports `lib/store/playerStore.ts`, `lib/audio/colorExtractor.ts`.
  */
 
-import React, { useState, useEffect, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { usePlayerStore } from '@/lib/store/playerStore';
+import { useIsClient } from '@/lib/hooks/useIsClient';
 import { DynamicThemeColors } from '@/lib/audio/colorExtractor';
 import { DEFAULT_THEME_COLORS } from '@/lib/audio/themeStorage';
 
@@ -16,8 +17,6 @@ interface DynamicAmbientGlowProps {
   intensity?: 'subtle' | 'vibrant' | 'deep';
   fullscreen?: boolean;
 }
-
-const emptySubscribe = () => () => {};
 
 function buildChromaticMesh(colors: DynamicThemeColors, isDeep = false): string {
   const p = colors.primary || 'var(--accent, #f97316)';
@@ -41,11 +40,7 @@ export function DynamicAmbientGlow({
   intensity = 'subtle',
   fullscreen = false,
 }: DynamicAmbientGlowProps) {
-  const isClient = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
+  const isClient = useIsClient();
 
   const [
     { dynamicColors, customization, isBackgroundMode },
@@ -72,7 +67,7 @@ export function DynamicAmbientGlow({
 
   // Use DEFAULT_THEME_COLORS during initial SSR/hydration to guarantee 100% hydration consistency
   const activeColors = isClient ? dynamicColors : DEFAULT_THEME_COLORS;
-  const currentGradient = buildChromaticMesh(activeColors, isDeep);
+  const currentGradient = useMemo(() => buildChromaticMesh(activeColors, isDeep), [activeColors, isDeep]);
   const currentColorKey = `${activeColors.primary}-${activeColors.secondary}-${activeColors.tertiary || ''}`;
 
   const [gradientState, setGradientState] = useState<{
@@ -87,20 +82,27 @@ export function DynamicAmbientGlow({
     crossfadeActive: false,
   }));
 
+  // Synchronize crossfade buffer asynchronously via animation frame when colors change
   useEffect(() => {
     if (!isClient) return;
-    setGradientState((prev) => {
-      if (prev.colorKey === currentColorKey && prev.currentGradient === currentGradient) {
-        return prev;
-      }
-      return {
-        prevGradient: prev.currentGradient,
-        currentGradient,
-        colorKey: currentColorKey,
-        crossfadeActive: transitionDurationMs > 50,
-      };
+    if (gradientState.colorKey === currentColorKey && gradientState.currentGradient === currentGradient) {
+      return;
+    }
+    const rafId = requestAnimationFrame(() => {
+      setGradientState((prev) => {
+        if (prev.colorKey === currentColorKey && prev.currentGradient === currentGradient) {
+          return prev;
+        }
+        return {
+          prevGradient: prev.currentGradient,
+          currentGradient,
+          colorKey: currentColorKey,
+          crossfadeActive: transitionDurationMs > 50,
+        };
+      });
     });
-  }, [isClient, currentColorKey, currentGradient, transitionDurationMs]);
+    return () => cancelAnimationFrame(rafId);
+  }, [isClient, currentColorKey, currentGradient, transitionDurationMs, gradientState.colorKey, gradientState.currentGradient]);
 
   // After transition completes, deactivate crossfade layer
   useEffect(() => {

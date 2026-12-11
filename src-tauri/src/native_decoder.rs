@@ -15,11 +15,18 @@ pub fn open_decoder_with_capacity(
     file: File,
     buffer_capacity: usize,
 ) -> Result<Decoder<BufReader<File>>, String> {
+    let byte_len = file.metadata().ok().map(|m| m.len());
     // A malformed file must not terminate the native audio command thread.
     let reader = BufReader::with_capacity(buffer_capacity.max(8 * 1024), file);
-    std::panic::catch_unwind(|| Decoder::try_from(reader))
-        .map_err(|_| "Audio decoder failed while opening this file; try a separate converted copy".to_string())?
-        .map_err(|error| error.to_string())
+    std::panic::catch_unwind(|| {
+        let mut builder = Decoder::builder().with_data(reader).with_seekable(true);
+        if let Some(len) = byte_len {
+            builder = builder.with_byte_len(len);
+        }
+        builder.build()
+    })
+    .map_err(|_| "Audio decoder failed while opening this file; try a separate converted copy".to_string())?
+    .map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Default)]

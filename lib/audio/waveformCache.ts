@@ -123,14 +123,6 @@ export function getTrackWaveform(track: Track | null | undefined, barCount = 64)
   const generated = synthesizeRealisticWaveform(track, barCount);
   setMemoryCache(cacheKey, generated);
 
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(`bajaate_wf_${track.id}_${barCount}`, JSON.stringify(generated));
-    } catch {
-      // quota or private browsing
-    }
-  }
-
   return generated;
 }
 

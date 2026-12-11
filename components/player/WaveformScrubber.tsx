@@ -8,7 +8,7 @@
 
 import React, { useRef, useMemo, useCallback, useEffect, useId } from 'react';
 import { Track } from '@/types/audio';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerActions } from '@/lib/store/playerStore';
 import { getCurrentTime, subscribeCurrentTime } from '@/lib/store/core';
 import { getTrackWaveform } from '@/lib/audio/waveformCache';
 
@@ -44,7 +44,7 @@ export function WaveformScrubber({
   className = '',
   showTimeTooltip = true,
 }: WaveformScrubberProps) {
-  const [, actions] = usePlayerStore(() => ({}));
+  const actions = usePlayerActions();
 
   const uniqueId = useId().replace(/:/g, '_');
   const gradientId = `waveform-grad-${uniqueId}`;

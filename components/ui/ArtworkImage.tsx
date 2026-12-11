@@ -76,8 +76,8 @@ export function ArtworkImage({
   fallbackIcon,
   draggable = false,
 }: ArtworkImageProps) {
-  const [hasError, setHasError] = useState(false);
-  const [useProxyFallback, setUseProxyFallback] = useState(false);
+  const [errorSrc, setErrorSrc] = useState<string | null>(null);
+  const [proxyFallbackSrc, setProxyFallbackSrc] = useState<string | null>(null);
 
   // Determine requested thumbnail size: sm for <= 160px or non-fill small, lg for large display
   const targetDim = Math.max(width || 0, height || 0);
@@ -92,6 +92,8 @@ export function ArtworkImage({
   const activeSrc = rawActive && typeof rawActive === 'string' && rawActive.trim() !== '' && rawActive !== 'null' && rawActive !== 'undefined'
     ? rawActive.trim()
     : null;
+  const hasError = Boolean(activeSrc && errorSrc === activeSrc);
+  const useProxyFallback = Boolean(activeSrc && proxyFallbackSrc === activeSrc);
   const isTauriDesktop = isTauri();
   const isDirectImg = Boolean(activeSrc && (
     activeSrc.startsWith('data:') ||
@@ -102,22 +104,17 @@ export function ArtworkImage({
     activeSrc.startsWith('/') ||
     activeSrc.includes(':\\')
   ));
-  const [nativeProxySrc, setNativeProxySrc] = useState<string | null>(null);
-
-  // Automatically reset error states whenever the image source changes
-  useEffect(() => {
-    setHasError(false);
-    setUseProxyFallback(false);
-    setNativeProxySrc(null);
-  }, [activeSrc]);
+  const [nativeProxyEntry, setNativeProxyEntry] = useState<{ src: string; dataUrl: string } | null>(null);
+  const nativeProxySrc =
+    activeSrc && nativeProxyEntry?.src === activeSrc ? nativeProxyEntry.dataUrl : null;
 
   useEffect(() => {
     if (!isTauriDesktop || !useProxyFallback || isDirectImg || !activeSrc?.startsWith('http')) return;
     let isCurrent = true;
     void fetchImageAsDataUrlClient(activeSrc).then((dataUrl) => {
       if (!isCurrent) return;
-      if (dataUrl) setNativeProxySrc(dataUrl);
-      else setHasError(true);
+      if (dataUrl) setNativeProxyEntry({ src: activeSrc, dataUrl });
+      else setErrorSrc(activeSrc);
     });
     return () => {
       isCurrent = false;
@@ -178,11 +175,11 @@ export function ArtworkImage({
 
   const handleImageError = () => {
     if (!useProxyFallback && !isDirectImg && activeSrc.startsWith('http')) {
-      setUseProxyFallback(true);
+      setProxyFallbackSrc(activeSrc);
     } else if (isTauriDesktop && useProxyFallback && !nativeProxySrc) {
       // Wait for the native image proxy result before showing the fallback card.
     } else {
-      setHasError(true);
+      setErrorSrc(activeSrc);
     }
   };
 

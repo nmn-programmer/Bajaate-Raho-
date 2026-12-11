@@ -758,6 +758,7 @@ export class WebAudioEngine {
     }
   }
 
+  private static readonly EMPTY_UINT8_ARRAY = new Uint8Array(0);
   private cachedFreqArray: Uint8Array<ArrayBuffer> | null = null;
   private cachedWaveArray: Uint8Array<ArrayBuffer> | null = null;
 
@@ -767,8 +768,10 @@ export class WebAudioEngine {
 
   public getVisualizerData(_overrideIsPlaying?: boolean): { frequencyData: Uint8Array; waveData: Uint8Array } {
     if (!this.analyserNode || this.isBackgroundMode || this.visualizerConsumerCount === 0) {
-      const dummy = new Uint8Array(0);
-      return { frequencyData: dummy, waveData: dummy };
+      return {
+        frequencyData: WebAudioEngine.EMPTY_UINT8_ARRAY,
+        waveData: WebAudioEngine.EMPTY_UINT8_ARRAY,
+      };
     }
     try {
       const binCount = this.analyserNode.frequencyBinCount;
@@ -780,10 +783,15 @@ export class WebAudioEngine {
       if (this.cachedWaveArray) {
         this.analyserNode.getByteTimeDomainData(this.cachedWaveArray as unknown as Uint8Array<ArrayBuffer>);
       }
-      return { frequencyData: this.cachedFreqArray, waveData: this.cachedWaveArray || new Uint8Array(0) };
+      return {
+        frequencyData: this.cachedFreqArray,
+        waveData: this.cachedWaveArray || WebAudioEngine.EMPTY_UINT8_ARRAY,
+      };
     } catch {
-      const dummy = new Uint8Array(0);
-      return { frequencyData: dummy, waveData: dummy };
+      return {
+        frequencyData: WebAudioEngine.EMPTY_UINT8_ARRAY,
+        waveData: WebAudioEngine.EMPTY_UINT8_ARRAY,
+      };
     }
   }
 

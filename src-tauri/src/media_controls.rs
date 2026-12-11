@@ -4,7 +4,6 @@
  * Commands are registered by Tauri and called through `lib/native/`.
  */
 
-use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -59,7 +58,7 @@ pub fn attach_os_media_controls(app: &mut tauri::App) {
             let Ok(hwnd) = window.hwnd() else {
                 return;
             };
-            Some(hwnd.0 as *mut c_void)
+            Some(hwnd.0)
         }
         #[cfg(not(target_os = "windows"))]
         {

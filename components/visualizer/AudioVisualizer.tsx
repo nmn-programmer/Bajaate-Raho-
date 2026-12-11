@@ -343,6 +343,10 @@ export function AudioVisualizer({
         unregisterConsumer();
         unregisterConsumer = null;
       }
+      if (unregisterNativeConsumer) {
+        unregisterNativeConsumer();
+        unregisterNativeConsumer = null;
+      }
     };
   }, [
     isPlaying,

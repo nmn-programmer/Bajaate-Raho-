@@ -7,7 +7,7 @@
  */
 
 import React, { useState, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerActions, usePlayerStore } from '@/lib/store/playerStore';
 import { Track } from '@/types/audio';
 import { notify } from '@/lib/toast';
 import { smartIdManager } from '@/lib/smart-id/SmartIdentificationManager';
@@ -64,7 +64,7 @@ function getActiveBatchTaskKey() {
 export function SmartIdentificationView() {
   const [tracks] = usePlayerStore((s) => s.tracks);
   const [currentTrack] = usePlayerStore((s) => s.currentTrack);
-  const [, actions] = usePlayerStore();
+  const actions = usePlayerActions();
   const activeBatchTaskKey = useSyncExternalStore(
     backgroundBatchTasks.subscribe,
     getActiveBatchTaskKey,

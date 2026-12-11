@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "check:design": "node scripts/check-design.mjs",
-    "verify": "next typegen && tsc --noEmit && npm run lint && npm run check:design && npm run test:ai && npm run test:media-controls && npm run build",
+    "verify": "next typegen && tsc --noEmit && npm run lint && npm run check:design && npm run test:ai && npm run test:media-controls && npm run test:store && npm run build",
     "test:ai": "tsx scripts/test-ai-core.ts",
     "eval:playlist": "tsx scripts/eval-playlist.ts",
     "build:tauri": "node scripts/build-tauri-frontend.js",
@@ -28,7 +28,8 @@
     "tauri:build:fedora": "tauri build --bundles rpm",
     "test:imports": "node scripts/test-import-storage.cjs && node --import tsx scripts/test-local-imports.ts && node --import tsx scripts/test-scanned-playlists.mjs && node --import tsx scripts/test-cover-identity.ts && node scripts/test-media-health.cjs && node --import tsx scripts/test-folder-access.ts && node --import tsx scripts/test-tag-write-safety.ts && node --import tsx scripts/test-background-folder-scan.ts && node scripts/test-background-folder-scan.cjs && node scripts/test-relink-local.cjs",
     "test:e2e": "playwright test",
-    "test:media-controls": "tsx scripts/test-media-control-actions.ts"
+    "test:media-controls": "tsx scripts/test-media-control-actions.ts",
+    "test:store": "tsx scripts/test-store-stability.ts"
   },
   "allowScripts": {
     "@google/genai": true,

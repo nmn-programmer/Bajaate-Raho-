@@ -8,7 +8,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Slider } from '@/components/ui/Slider';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerActions, usePlayerStore } from '@/lib/store/playerStore';
 import { usePlaybackTime } from '@/lib/hooks/usePlaybackTime';
 import { WaveformScrubber } from './WaveformScrubber';
 import { cn } from '@/lib/utils';
@@ -70,24 +70,16 @@ function LinearSeekBar({
   className?: string;
 }) {
   const currentTime = usePlaybackTime();
-  const [, actions] = usePlayerStore(() => ({}));
+  const actions = usePlayerActions();
 
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const displayTime = scrubTime !== null ? scrubTime : currentTime;
+  const effectiveScrubTime =
+    scrubTime !== null && Math.abs(currentTime - scrubTime) < 0.6 ? null : scrubTime;
+  const displayTime = effectiveScrubTime !== null ? effectiveScrubTime : currentTime;
   const safeDuration = Math.max(0, duration || 0);
   const ariaValueText = `${formatPlaybackTime(displayTime)} of ${formatPlaybackTime(safeDuration)}`;
-
-  useEffect(() => {
-    if (scrubTime !== null && Math.abs(currentTime - scrubTime) < 0.6) {
-      setScrubTime(null);
-      if (releaseTimerRef.current) {
-        clearTimeout(releaseTimerRef.current);
-        releaseTimerRef.current = null;
-      }
-    }
-  }, [currentTime, scrubTime]);
 
   useEffect(() => {
     return () => {

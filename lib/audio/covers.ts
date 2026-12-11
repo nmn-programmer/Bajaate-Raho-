@@ -320,6 +320,7 @@ interface LruEntry {
 class CoverUrlLruManager {
   private static instance: CoverUrlLruManager;
   private entries = new Map<string, LruEntry>();
+  private inflightLoads = new Map<string, Promise<string | null>>();
   private readonly maxEntries = 200;
   private pinnedKeys = new Set<string>();
 
@@ -336,7 +337,7 @@ class CoverUrlLruManager {
    */
   pinTracks(pinnedCoverKeys: string[]) {
     this.pinnedKeys = new Set(pinnedCoverKeys.filter(Boolean));
-    for (const [k, entry] of this.entries.entries()) {
+    for (const [, entry] of this.entries.entries()) {
       entry.pinned = this.pinnedKeys.has(entry.coverKey);
     }
   }
@@ -351,26 +352,46 @@ class CoverUrlLruManager {
       return existing.url;
     }
 
-    // Retrieve blob from IndexedDB
-    const blob = await audioStorage.getCoverBlob(coverKey, size);
-    if (!blob) return null;
+    const inflight = this.inflightLoads.get(cacheKey);
+    if (inflight) {
+      return inflight;
+    }
 
-    // Evict if cache exceeds maxEntries
-    this.evictIfNeeded();
+    const loadPromise = (async () => {
+      try {
+        // Retrieve blob from IndexedDB once across concurrent component mounts
+        const blob = await audioStorage.getCoverBlob(coverKey, size);
+        if (!blob) return null;
 
-    const objUrl = URL.createObjectURL(blob);
-    const isPinned = this.pinnedKeys.has(coverKey);
+        const cachedAfterAwait = this.entries.get(cacheKey);
+        if (cachedAfterAwait) {
+          cachedAfterAwait.lastUsed = Date.now();
+          return cachedAfterAwait.url;
+        }
 
-    this.entries.set(cacheKey, {
-      key: cacheKey,
-      url: objUrl,
-      coverKey,
-      size,
-      lastUsed: Date.now(),
-      pinned: isPinned,
-    });
+        // Evict if cache exceeds maxEntries
+        this.evictIfNeeded();
 
-    return objUrl;
+        const objUrl = URL.createObjectURL(blob);
+        const isPinned = this.pinnedKeys.has(coverKey);
+
+        this.entries.set(cacheKey, {
+          key: cacheKey,
+          url: objUrl,
+          coverKey,
+          size,
+          lastUsed: Date.now(),
+          pinned: isPinned,
+        });
+
+        return objUrl;
+      } finally {
+        this.inflightLoads.delete(cacheKey);
+      }
+    })();
+
+    this.inflightLoads.set(cacheKey, loadPromise);
+    return loadPromise;
   }
 
   private evictIfNeeded() {
@@ -434,40 +455,43 @@ export function useCoverUrl(
   const coverKey = trackLike?.coverKey;
   const legacyArt = trackLike?.coverArt;
 
-  const [url, setUrl] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(Boolean(coverKey));
+  const [resolved, setResolved] = useState<{
+    requestId: string;
+    url: string | null;
+  } | null>(null);
+
+  const requestId = coverKey ? `${coverKey}:${size}` : '';
 
   useEffect(() => {
+    if (!coverKey) return;
     let isCancelled = false;
 
-    if (!coverKey) {
-      setUrl(legacyArt || null);
-      setIsLoading(false);
-      return;
-    }
-
-    setUrl(legacyArt || null);
-    setIsLoading(true);
     getCoverUrl(coverKey, size)
       .then((resolvedUrl) => {
         if (!isCancelled) {
-          setUrl(resolvedUrl || legacyArt || null);
-          setIsLoading(false);
+          setResolved({ requestId, url: resolvedUrl || null });
         }
       })
       .catch(() => {
         if (!isCancelled) {
-          setUrl(legacyArt || null);
-          setIsLoading(false);
+          setResolved({ requestId, url: null });
         }
       });
 
     return () => {
       isCancelled = true;
     };
-  }, [coverKey, legacyArt, size]);
+  }, [coverKey, size, requestId]);
 
-  return { url, isLoading };
+  if (!coverKey) {
+    return { url: legacyArt || null, isLoading: false };
+  }
+
+  const isCurrentResolved = resolved?.requestId === requestId;
+  return {
+    url: (isCurrentResolved ? resolved.url : null) || legacyArt || null,
+    isLoading: !isCurrentResolved,
+  };
 }
 
 // ============================================================================

@@ -47,7 +47,7 @@ import { animIndex } from '@/lib/motion/stagger';
 export function RemoteDrivesView() {
   const [{ remoteDrives, localFolders, tracks, playlists, isAiProcessing }, actions] = usePlayerStore((s) => ({
     remoteDrives: s.remoteDrives,
-    localFolders: s.localFolders || [],
+    localFolders: s.localFolders,
     tracks: s.tracks,
     playlists: s.playlists,
     isAiProcessing: s.isAiProcessing,

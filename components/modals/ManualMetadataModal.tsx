@@ -85,18 +85,21 @@ export function ManualMetadataModal() {
 
   useEffect(() => {
     if (!isOpen || !track) return;
-    setTitle(track.title || '');
-    setArtist(track.artist || '');
-    setAlbum(track.album || '');
-    setAlbumArtist(track.albumArtist || '');
-    setYear(track.year ? String(track.year) : '');
-    setGenre(track.genre || '');
-    setTrackNumber(track.trackNumber ? String(track.trackNumber) : '');
-    setBpm(track.bpm ? String(track.bpm) : '');
-    setMusicalKey(track.musicalKey || '');
-    setComment(track.comment || '');
-    setCoverArt(track.coverArt || '');
-    setLrcLyrics(track.lrcLyrics || track.lyrics || '');
+    const rafId = requestAnimationFrame(() => {
+      setTitle(track.title || '');
+      setArtist(track.artist || '');
+      setAlbum(track.album || '');
+      setAlbumArtist(track.albumArtist || '');
+      setYear(track.year ? String(track.year) : '');
+      setGenre(track.genre || '');
+      setTrackNumber(track.trackNumber ? String(track.trackNumber) : '');
+      setBpm(track.bpm ? String(track.bpm) : '');
+      setMusicalKey(track.musicalKey || '');
+      setComment(track.comment || '');
+      setCoverArt(track.coverArt || '');
+      setLrcLyrics(track.lrcLyrics || track.lyrics || '');
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOpen, track]);
 
   useEffect(() => {

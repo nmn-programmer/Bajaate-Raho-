@@ -15,6 +15,6 @@ import { usePlayerStore } from '@/lib/store/playerStore';
  * Views show a skeleton ONLY when !ready.
  */
 export function useViewReady(extra?: boolean): boolean {
-  const isStorageLoaded = usePlayerStore((s) => s.isStorageLoaded);
+  const [isStorageLoaded] = usePlayerStore((s) => s.isStorageLoaded);
   return Boolean(isStorageLoaded && (extra ?? true));
 }

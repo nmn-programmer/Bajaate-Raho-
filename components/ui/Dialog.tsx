@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
 import { useReducedMotion } from '@/lib/hooks/useReducedMotion';
+import { useIsClient } from '@/lib/hooks/useIsClient';
 
 export interface DialogProps {
   isOpen: boolean;
@@ -59,16 +60,12 @@ export function Dialog({
   initialFocusRef,
   restoreFocus = true,
 }: DialogProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
   const dialogId = useId();
   const titleId = title ? `${dialogId}-title` : undefined;
   const descId = description ? `${dialogId}-desc` : undefined;
   const contentRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const { handleKeyDown } = useFocusTrap({
     isOpen,

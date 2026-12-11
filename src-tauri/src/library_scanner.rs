@@ -483,18 +483,17 @@ pub struct FfAudioDiagnostic {
 }
 
 pub fn same_file_snapshot(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    if !a.is_file() || !b.is_file() || a.len() != b.len() || a.modified().ok() != b.modified().ok()
-    {
-        return false;
-    }
+    let base_match =
+        a.is_file() && b.is_file() && a.len() == b.len() && a.modified().ok() == b.modified().ok();
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if a.dev() != b.dev() || a.ino() != b.ino() {
-            return false;
-        }
+        return base_match && a.dev() == b.dev() && a.ino() == b.ino();
     }
-    true
+    #[cfg(not(unix))]
+    {
+        base_match
+    }
 }
 
 pub fn regular_file_snapshot(path: &Path) -> Result<std::fs::Metadata, String> {
@@ -839,8 +838,9 @@ fn read_playlist_text(path: &Path) -> Result<String, String> {
             return Err("Truncated UTF-16 playlist".into());
         }
         let little = bytes[0] == 0xff;
-        let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
+        let (chunks, _) = bytes[2..].as_chunks::<2>();
+        let units: Vec<u16> = chunks
+            .iter()
             .map(|pair| {
                 if little {
                     u16::from_le_bytes([pair[0], pair[1]])

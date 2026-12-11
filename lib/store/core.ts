@@ -320,7 +320,18 @@ export function ensureSystemFavoritesPlaylist(playlists: Playlist[], tracks: Tra
   return [favPl, ...customPlaylists];
 }
 
+let playAttemptSeq = 0;
+
+/**
+ * Invalidate any in-flight `safePlayAudio` call awaiting `canplay` so a quick
+ * user pause or track switch cannot be resumed asynchronously once ready.
+ */
+export function cancelPendingPlayAttempts(): void {
+  playAttemptSeq += 1;
+}
+
 export async function safePlayAudio(audioEl: HTMLAudioElement): Promise<boolean> {
+  const attemptId = ++playAttemptSeq;
   try {
     audioEngine.resume();
     if (audioEl.readyState < 2 && audioEl.src && audioEl.src !== '' && audioEl.src !== 'about:blank') {
@@ -342,7 +353,15 @@ export async function safePlayAudio(audioEl: HTMLAudioElement): Promise<boolean>
       });
     }
 
+    if (attemptId !== playAttemptSeq) {
+      return false;
+    }
+
     await audioEl.play();
+    if (attemptId !== playAttemptSeq) {
+      audioEl.pause();
+      return false;
+    }
     updateState({ isPlaying: true, isBuffering: false, playbackError: null });
     return true;
   } catch (err: any) {

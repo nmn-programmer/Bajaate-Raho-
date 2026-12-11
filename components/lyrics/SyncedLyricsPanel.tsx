@@ -54,7 +54,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [focusVocalMode, setFocusVocalMode] = useState<boolean>(false);
   const [fontSize, setFontSize] = useState<LyricFontSize>('standard');
-  const [isAutoScrollPaused, setIsAutoScrollPaused] = useState<boolean>(false);
+  const [pausedTrackKey, setPausedTrackKey] = useState<string | null>(null);
   const [copiedLineIdx, setCopiedLineIdx] = useState<number | null>(null);
 
   // Manual Paste LRC State
@@ -83,15 +83,18 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   }, [showMoreMenu]);
 
   useEffect(() => {
-    try {
-      if (localStorage.getItem('bajaate_focus_vocal_mode') === 'true') {
-        setFocusVocalMode(true);
-      }
-      const savedFontSize = localStorage.getItem('bajaate_lyrics_font_size') as LyricFontSize;
-      if (savedFontSize && ['compact', 'standard', 'large', 'karaoke'].includes(savedFontSize)) {
-        setFontSize(savedFontSize);
-      }
-    } catch {}
+    const rafId = requestAnimationFrame(() => {
+      try {
+        if (localStorage.getItem('bajaate_focus_vocal_mode') === 'true') {
+          setFocusVocalMode(true);
+        }
+        const savedFontSize = localStorage.getItem('bajaate_lyrics_font_size') as LyricFontSize;
+        if (savedFontSize && ['compact', 'standard', 'large', 'karaoke'].includes(savedFontSize)) {
+          setFontSize(savedFontSize);
+        }
+      } catch {}
+    });
+    return () => cancelAnimationFrame(rafId);
   }, []);
 
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(() => getCurrentTime());
@@ -138,6 +141,8 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
   }, [parsedLyrics, lrcLyrics]);
 
   const trackId = currentTrack?.id;
+  const activeTrackPauseKey = trackId ?? '__none__';
+  const isAutoScrollPaused = pausedTrackKey === activeTrackPauseKey;
   const trackArtist = currentTrack?.artist;
   const trackTitle = currentTrack?.title;
   const trackDuration = currentTrack?.duration;
@@ -218,7 +223,7 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
 
   // Resume auto-scroll helper
   const resumeAutoScroll = useCallback(() => {
-    setIsAutoScrollPaused(false);
+    setPausedTrackKey(null);
     if (autoResumeTimerRef.current) {
       clearTimeout(autoResumeTimerRef.current);
       autoResumeTimerRef.current = null;
@@ -232,12 +237,12 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
     if (!container) return;
 
     const scheduleAutoResume = () => {
-      setIsAutoScrollPaused(true);
+      setPausedTrackKey(activeTrackPauseKey);
       if (autoResumeTimerRef.current) {
         clearTimeout(autoResumeTimerRef.current);
       }
       autoResumeTimerRef.current = setTimeout(() => {
-        setIsAutoScrollPaused(false);
+        setPausedTrackKey(null);
         scrollActiveLineIntoContainer('smooth');
       }, 6000);
     };
@@ -266,12 +271,11 @@ export function SyncedLyricsPanel({ compact = false }: SyncedLyricsPanelProps) {
         clearTimeout(autoResumeTimerRef.current);
       }
     };
-  }, [scrollActiveLineIntoContainer]);
+  }, [scrollActiveLineIntoContainer, activeTrackPauseKey]);
 
   // Reset scroll tracking when switching tracks
   useEffect(() => {
     prevLyricIndexRef.current = -1;
-    setIsAutoScrollPaused(false);
     if (containerRef.current) {
       programmaticScrollUntilRef.current = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 120;
       containerRef.current.scrollTo({ top: 0, behavior: 'auto' });

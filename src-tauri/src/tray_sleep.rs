@@ -8,15 +8,31 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 use crate::audio_engine::NativeAudioPlayerState;
+
+fn emit_window_state(app: &AppHandle, is_minimized: bool, is_focused: bool) {
+    let _ = app.emit(
+        "desktop-window-state",
+        serde_json::json!({
+            "isMinimized": is_minimized,
+            "isFocused": is_focused
+        }),
+    );
+}
+
+fn is_audio_playing(app: &AppHandle) -> bool {
+    app.try_state::<NativeAudioPlayerState>()
+        .is_some_and(|state| state.is_actively_playing())
+}
 
 pub fn show_and_focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        emit_window_state(app, false, true);
     }
 }
 
@@ -67,14 +83,33 @@ pub fn handle_window_event(
         {
             api.prevent_close();
             let _ = window.hide();
-            trim_current_process_working_set();
+            prev_minimized.store(true, Ordering::Relaxed);
+            prev_focused.store(false, Ordering::Relaxed);
+            emit_window_state(window.app_handle(), true, false);
+            if !is_audio_playing(window.app_handle()) {
+                trim_current_process_working_set();
+            }
         }
         WindowEvent::Focused(focused) => {
-            prev_focused.store(*focused, Ordering::Relaxed);
+            let was_focused = prev_focused.swap(*focused, Ordering::Relaxed);
             let minimized = window.is_minimized().unwrap_or(false);
             let was_minimized = prev_minimized.swap(minimized, Ordering::Relaxed);
-            if minimized && !was_minimized {
+            if minimized != was_minimized || *focused != was_focused {
+                emit_window_state(window.app_handle(), minimized, *focused);
+            }
+            if minimized && !was_minimized && !is_audio_playing(window.app_handle()) {
                 trim_current_process_working_set();
+            }
+        }
+        WindowEvent::Resized(_) => {
+            let minimized = window.is_minimized().unwrap_or(false);
+            let was_minimized = prev_minimized.swap(minimized, Ordering::Relaxed);
+            if minimized != was_minimized {
+                let focused = prev_focused.load(Ordering::Relaxed);
+                emit_window_state(window.app_handle(), minimized, focused);
+                if minimized && !is_audio_playing(window.app_handle()) {
+                    trim_current_process_working_set();
+                }
             }
         }
         _ => {}
@@ -82,8 +117,11 @@ pub fn handle_window_event(
 }
 
 #[tauri::command]
-pub fn trim_memory() {
-    trim_current_process_working_set();
+pub fn trim_memory(state: tauri::State<'_, NativeAudioPlayerState>) {
+    // Avoid paging out live decoded PCM ring buffers while native playback is active.
+    if !state.is_actively_playing() {
+        trim_current_process_working_set();
+    }
 }
 
 fn trim_current_process_working_set() {

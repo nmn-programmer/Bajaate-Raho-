@@ -81,7 +81,19 @@ async function expectPressed(locator: Locator, pressed: boolean) {
 }
 
 test.describe('critical playback and library flows', () => {
+  const runtimeErrors: string[] = [];
+
   test.beforeEach(async ({ page }) => {
+    runtimeErrors.length = 0;
+    page.on('pageerror', (err) => {
+      runtimeErrors.push(`pageerror: ${err.name}: ${err.message}`);
+    });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        runtimeErrors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
     // Keep these UI tests deterministic across headless audio backends while
     // still exercising the app's playback state and keyboard integration.
     await page.addInitScript(() => {
@@ -106,6 +118,27 @@ test.describe('critical playback and library flows', () => {
         },
       });
     });
+  });
+
+  test.afterEach(async () => {
+    expect(runtimeErrors, `Unexpected runtime/React errors:\n${runtimeErrors.join('\n')}`).toEqual([]);
+  });
+
+  test('boots cleanly across workspace views without React or console errors', async ({ page }) => {
+    await page.goto('/');
+    const skipBoot = page.getByRole('button', { name: /Skip boot transition/i });
+    if (await skipBoot.isVisible().catch(() => false)) {
+      await skipBoot.click();
+    }
+    for (const tabId of ['library', 'artists', 'playlists', 'ai_magic', 'tagging', 'drives', 'settings', 'home']) {
+      const btn = page.locator(`#nav-tab-${tabId}`);
+      await expect.poll(async () => {
+        if ((await btn.getAttribute('aria-current')) !== 'page') {
+          await btn.click();
+        }
+        return btn.getAttribute('aria-current');
+      }, { timeout: 20_000, intervals: [100, 250, 500] }).toBe('page');
+    }
   });
 
   test('toggles playback and handles Space and arrow seek shortcuts from the workspace', async ({ page }) => {

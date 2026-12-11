@@ -13,6 +13,7 @@ use tauri::{Emitter, Manager};
 
 mod audio_engine;
 mod audio_payload;
+mod buffered_source;
 mod dsp_engine;
 mod duplicate_archiver;
 mod folder_watcher;

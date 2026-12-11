@@ -30,6 +30,7 @@ import {
   updateState,
   setCurrentTimeSilently,
   getGlobalAudioElement,
+  cancelPendingPlayAttempts,
   safePlayAudio,
   preCacheUpcomingTracks,
   cancelPrecache,
@@ -157,6 +158,7 @@ function ensureTauriPlaybackListeners() {
           const curTrack = globalState.currentTrack;
           if (globalState.isPlaying) {
             if (globalState.activePlaybackEngine === 'native-rust') {
+              stopNativeAudioSync();
               updateState({ isPlaying: false });
               if (curTrack) {
                 mediaSessionManager.updateMetadata(curTrack, false, globalState.duration, globalState.currentTime);
@@ -333,6 +335,10 @@ function startNativeAudioSync(track: Track) {
             stopNativeAudioSync();
             playerStoreActions.nextTrack?.(true);
           }
+        } else if (!status.isPlaying && status.isPaused && !globalState.isPlaying) {
+          // Stop periodic IPC status polling once native playback settles into pause;
+          // togglePlayPause / resumeIfPaused restarts sync when playback resumes.
+          stopNativeAudioSync();
         }
       } else {
         // If native player engine didn't become active within 3 polls (~750ms), fallback to HTML5 WebKit
@@ -723,7 +729,8 @@ export const playbackActions = {
         }
 
         const audioEl = getGlobalAudioElement();
-        if (audioEl && !isAlreadyPlaying) {
+        const isNativeLocalTrack = isTauri() && Boolean(activeTrack?.filePath);
+        if (audioEl && !isAlreadyPlaying && !isNativeLocalTrack) {
           audioEl.pause();
           if (activeTrack && activeTrack.url) {
             const isLocalBlob =
@@ -878,6 +885,7 @@ export const playbackActions = {
     if (!audioEl) return;
 
     const playSessionId = ++currentPlaySessionId;
+    cancelPendingPlayAttempts();
     const isNativeTarget = isTauri() && Boolean(track.filePath);
     if (!isNativeTarget) {
       audioEngine.init(audioEl);
@@ -1044,6 +1052,8 @@ export const playbackActions = {
       currentTime: initialSeekTime,
     }).catch(silentCatch);
 
+    const isLocalNative = isTauri() && Boolean(track.filePath);
+
     // Real LUFS volume normalization
     if (globalState.audioSettings.volumeNormalization) {
       if (track.replayGainLUFS !== undefined) {
@@ -1051,6 +1061,15 @@ export const playbackActions = {
       } else if (track.source === 'youtube' || track.youtubeId) {
         track.replayGainLUFS = -14;
         audioEngine.setTrackMeasuredLUFS(-14);
+      } else if (isLocalNative && track.filePath) {
+        // Scan LUFS via streaming Rust decoder instead of decoding the entire track in WebView RAM
+        nativeAudioBridge.analyzeLufs(track.filePath).then(async (lufs) => {
+          if (typeof lufs === 'number' && Number.isFinite(lufs)) {
+            track.replayGainLUFS = lufs;
+            audioEngine.setTrackMeasuredLUFS(lufs);
+            await audioStorage.updateTrack(track);
+          }
+        }).catch(silentCatch);
       } else {
         audioEngine.analyzeLUFS(playUrl).then(async (lufs) => {
           track.replayGainLUFS = lufs;
@@ -1065,15 +1084,30 @@ export const playbackActions = {
       const currIdx = targetQueue.findIndex((t) => t.id === track.id);
       const nextIdx = currIdx + 1 < targetQueue.length ? currIdx + 1 : 0;
       const nextTrack = targetQueue[nextIdx];
-      if (nextTrack && nextTrack.url && nextTrack.source !== 'youtube' && !nextTrack.youtubeId) {
-        audioEngine.preBufferTrack(nextTrack.url);
+      if (nextTrack && nextTrack.id !== track.id) {
+        if (isTauri() && nextTrack.filePath) {
+          nativeAudioBridge
+            .preloadNext(nextTrack.filePath, nextTrack.replayGainLUFS, {
+              smartPreBufferEnabled: globalState.audioSettings.smartPreBufferEnabled,
+              smartPreBufferSeconds: globalState.audioSettings.smartPreBufferSeconds,
+            })
+            .catch(silentCatch);
+        } else if (
+          !isLocalNative &&
+          nextTrack.url &&
+          !nextTrack.url.startsWith('local://') &&
+          !nextTrack.url.startsWith('device://') &&
+          nextTrack.source !== 'youtube' &&
+          !nextTrack.youtubeId
+        ) {
+          audioEngine.preBufferTrack(nextTrack.url);
+        }
       }
     }
 
     // Cancel any previous in-flight precache requests on track change (P14c)
     cancelPrecache();
 
-    const isLocalNative = isTauri() && Boolean(track.filePath);
     // YouTube iframe playback disabled to prevent external subframes and background processes
     const isYouTubeTrack = false;
 
@@ -1215,6 +1249,7 @@ export const playbackActions = {
     if (globalState.activePlaybackEngine === 'native-rust') {
       if (globalState.isPlaying) {
         nativeAudioBridge.pause();
+        stopNativeAudioSync();
         updateState({ isPlaying: false });
         if (curTrack) {
           mediaSessionManager.updateMetadata(curTrack, false, globalState.duration, globalState.currentTime);
@@ -1258,6 +1293,7 @@ export const playbackActions = {
     youtubePlayer.pause();
 
     if (globalState.isPlaying) {
+      cancelPendingPlayAttempts();
       audioEl.pause();
       updateState({ isPlaying: false });
     } else {

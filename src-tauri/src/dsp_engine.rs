@@ -844,9 +844,7 @@ impl Iterator for DspSource {
         }
 
         self.sync_params_if_changed();
-        if self.next_stretched_frame().is_none() {
-            return None;
-        }
+        self.next_stretched_frame()?;
         self.process_staged_frame();
         let sample = self.staged_frame[0];
         self.staged_frame_idx = 1;
@@ -917,8 +915,7 @@ pub fn compute_file_lufs(path: &Path) -> Result<f32, String> {
     let mut count = 0usize;
 
     // Decimate by 2 for 2x faster scanning while keeping accurate RMS estimate
-    let mut step = 0usize;
-    for sample in decoder {
+    for (step, sample) in decoder.enumerate() {
         if count >= max_samples {
             break;
         }
@@ -927,7 +924,6 @@ pub fn compute_file_lufs(path: &Path) -> Result<f32, String> {
             sum_sq += s * s;
             count += 1;
         }
-        step += 1;
     }
 
     if count == 0 {
@@ -1054,8 +1050,8 @@ mod tests {
         let tone_hz = target_bin as f32 * sr / FFT_SIZE as f32;
         let mut re = [0.0f32; FFT_SIZE];
         let mut im = [0.0f32; FFT_SIZE];
-        for i in 0..FFT_SIZE {
-            re[i] = (2.0 * PI * tone_hz * i as f32 / sr).sin();
+        for (i, slot) in re.iter_mut().enumerate().take(FFT_SIZE) {
+            *slot = (2.0 * PI * tone_hz * i as f32 / sr).sin();
         }
         radix2_fft(&mut re, &mut im);
         let peak_bin = (1..FFT_SIZE / 2)

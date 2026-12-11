@@ -231,7 +231,8 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Lazy-mount state keepers (mount on first request, remain mounted for exit animations)
+  // Lazy-mount state keepers (mount on first request, remain mounted for exit animations).
+  // Latch synchronously during render once opened instead of cascading through useEffect.
   const [hasOpenedFullPlayer, setHasOpenedFullPlayer] = useState(false);
   const [hasOpenedEqualizerModal, setHasOpenedEqualizerModal] = useState(false);
   const [hasOpenedShortcuts, setHasOpenedShortcuts] = useState(false);
@@ -243,45 +244,16 @@ export default function HomePage() {
   const [hasOpenedOutputModal, setHasOpenedOutputModal] = useState(false);
   const [hasOpenedMetadataEditor, setHasOpenedMetadataEditor] = useState(false);
 
-  useEffect(() => {
-    if (isFullPlayerOpen) setHasOpenedFullPlayer(true);
-  }, [isFullPlayerOpen]);
-
-  useEffect(() => {
-    if (isEqualizerModalOpen) setHasOpenedEqualizerModal(true);
-  }, [isEqualizerModalOpen]);
-
-  useEffect(() => {
-    if (isShortcutsOpen) setHasOpenedShortcuts(true);
-  }, [isShortcutsOpen]);
-
-  useEffect(() => {
-    if (isCommandSearchOpen) setHasOpenedSearch(true);
-  }, [isCommandSearchOpen]);
-
-  useEffect(() => {
-    if (isSongAssistantModalOpen) setHasOpenedAssistant(true);
-  }, [isSongAssistantModalOpen]);
-
-  useEffect(() => {
-    if (isAddToPlaylistModalOpen) setHasOpenedAddToPlaylist(true);
-  }, [isAddToPlaylistModalOpen]);
-
-  useEffect(() => {
-    if (isRemoveFromPlaylistsModalOpen) setHasOpenedRemoveFromPlaylists(true);
-  }, [isRemoveFromPlaylistsModalOpen]);
-
-  useEffect(() => {
-    if (isMediaInspectorOpen) setHasOpenedMediaHealth(true);
-  }, [isMediaInspectorOpen]);
-
-  useEffect(() => {
-    if (isOutputDeviceModalOpen) setHasOpenedOutputModal(true);
-  }, [isOutputDeviceModalOpen]);
-
-  useEffect(() => {
-    if (isMetadataEditorModalOpen) setHasOpenedMetadataEditor(true);
-  }, [isMetadataEditorModalOpen]);
+  if (isFullPlayerOpen && !hasOpenedFullPlayer) setHasOpenedFullPlayer(true);
+  if (isEqualizerModalOpen && !hasOpenedEqualizerModal) setHasOpenedEqualizerModal(true);
+  if (isShortcutsOpen && !hasOpenedShortcuts) setHasOpenedShortcuts(true);
+  if (isCommandSearchOpen && !hasOpenedSearch) setHasOpenedSearch(true);
+  if (isSongAssistantModalOpen && !hasOpenedAssistant) setHasOpenedAssistant(true);
+  if (isAddToPlaylistModalOpen && !hasOpenedAddToPlaylist) setHasOpenedAddToPlaylist(true);
+  if (isRemoveFromPlaylistsModalOpen && !hasOpenedRemoveFromPlaylists) setHasOpenedRemoveFromPlaylists(true);
+  if (isMediaInspectorOpen && !hasOpenedMediaHealth) setHasOpenedMediaHealth(true);
+  if (isOutputDeviceModalOpen && !hasOpenedOutputModal) setHasOpenedOutputModal(true);
+  if (isMetadataEditorModalOpen && !hasOpenedMetadataEditor) setHasOpenedMetadataEditor(true);
 
   // Idle prefetching for modal chunks after initial paint
   useEffect(() => {

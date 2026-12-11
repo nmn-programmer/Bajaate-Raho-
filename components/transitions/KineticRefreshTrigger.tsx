@@ -6,24 +6,21 @@
  * Used by `app/page.tsx`; imports `lib/hooks/useMotionPhysics.ts`, `lib/store/playerStore.ts`.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useMotionPhysics } from '@/lib/hooks/useMotionPhysics';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { useIsClient } from '@/lib/hooks/useIsClient';
+import { usePlayerActions } from '@/lib/store/playerStore';
 import { triggerHaptic } from '@/lib/store/core';
 import { RotateCw, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export function KineticRefreshTrigger() {
   const physics = useMotionPhysics();
-  const [, actions] = usePlayerStore((s) => s.activeTab);
-  const [hasMounted, setHasMounted] = useState(false);
+  const actions = usePlayerActions();
+  const hasMounted = useIsClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [justRefreshed, setJustRefreshed] = useState(false);
-
-  useEffect(() => {
-    setHasMounted(true);
-  }, []);
 
   if (!hasMounted || !physics.enablePullToRefresh || physics.isReducedMotion) {
     return null;

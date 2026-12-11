@@ -190,21 +190,20 @@ export function CommandSearchModal({ isOpen, onClose }: CommandSearchModalProps)
 
   // Load recent searches from IndexedDB on open & preserve active playback
   useEffect(() => {
-    if (isOpen) {
-      audioStorage.getRecentSearches().then((saved) => {
-        if (saved && Array.isArray(saved)) {
-          setRecentSearches(saved);
-        }
-      }).catch(() => {});
+    if (!isOpen) return;
+    audioStorage.getRecentSearches().then((saved) => {
+      if (saved && Array.isArray(saved)) {
+        setRecentSearches(saved);
+      }
+    }).catch(() => {});
+
+    const rafId = requestAnimationFrame(() => {
       setRawInput('');
       setDebouncedQuery('');
       setSelectedIndex(0);
-
-      // Focus input cleanly without stealing or toggling audio state
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-    }
+      inputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [isOpen]);
 
   // Debounce input by 80 ms

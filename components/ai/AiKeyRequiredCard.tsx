@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { usePlayerStore } from '@/lib/store/playerStore';
+import { usePlayerActions } from '@/lib/store/playerStore';
 import { Button } from '@/components/ui';
 import { KeyRound, Sparkles, ExternalLink, ShieldCheck } from 'lucide-react';
 
@@ -20,7 +20,7 @@ export function AiKeyRequiredCard({
   featureName = 'AI features',
   className = '',
 }: AiKeyRequiredCardProps) {
-  const [, actions] = usePlayerStore((s) => s);
+  const actions = usePlayerActions();
 
   return (
     <div

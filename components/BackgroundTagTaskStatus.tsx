@@ -88,7 +88,7 @@ export function BackgroundTagTaskStatus() {
                       type="button"
                       onClick={backgroundBatchTasks.cancel}
                       disabled={task.phase === 'stopping'}
-                      className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] font-semibold text-slate-300 transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-wait disabled:opacity-60"
+                      className="rounded-lg border border-slate-700 px-2 py-1 text-2xs font-semibold text-slate-300 transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-wait disabled:opacity-60"
                       aria-label="Stop the background batch after the current safe operation"
                     >
                       {task.phase === 'stopping' ? 'Stopping…' : 'Stop'}
@@ -109,7 +109,7 @@ export function BackgroundTagTaskStatus() {
               <p className="mt-0.5 truncate text-[11px] text-slate-400" title={task.currentTrackTitle || task.currentStep}>
                 {task.currentTrackTitle || task.currentStep || countLabel}
               </p>
-              <p className="mt-0.5 truncate text-[10px] capitalize text-slate-500" title={task.currentStep}>
+              <p className="mt-0.5 truncate text-2xs capitalize text-slate-500" title={task.currentStep}>
                 {task.currentStep}
               </p>
 
@@ -128,12 +128,12 @@ export function BackgroundTagTaskStatus() {
                 />
               </div>
 
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-2xs text-slate-500">
                 <span className="truncate">{countLabel}</span>
                 {isSave && <span className="shrink-0">Originals preserved</span>}
               </div>
               {task.message && (
-                <p className="mt-1 line-clamp-2 text-[10px] text-amber-300/90" title={task.message}>
+                <p className="mt-1 line-clamp-2 text-2xs text-amber-300/90" title={task.message}>
                   {task.message}
                 </p>
               )}

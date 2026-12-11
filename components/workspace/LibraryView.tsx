@@ -289,32 +289,43 @@ export function LibraryView() {
     overscan: 3,
   });
 
-  // Preserve & restore virtualized scroll position across tab switching
+  // Preserve & restore virtualized scroll position across tab switching without
+  // re-running the effect every time scrollOffset updates.
+  const initialScrollOffsetRef = useRef(libraryViewState.scrollOffset);
+  const lastSavedScrollOffsetRef = useRef(libraryViewState.scrollOffset);
+
   useEffect(() => {
     const el = listParentRef.current;
-    if (el && libraryViewState.scrollOffset > 0) {
+    if (!el) return;
+
+    if (initialScrollOffsetRef.current > 0) {
+      const targetOffset = initialScrollOffsetRef.current;
       requestAnimationFrame(() => {
-        if (el) el.scrollTop = libraryViewState.scrollOffset;
+        if (el) el.scrollTop = targetOffset;
       });
     }
-    let scrollDebounceTimer: any = null;
+
+    let scrollDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const commitScrollOffset = () => {
+      const rounded = Math.round(el.scrollTop);
+      if (rounded !== lastSavedScrollOffsetRef.current) {
+        lastSavedScrollOffsetRef.current = rounded;
+        actionsRef.current.setLibraryViewState({ scrollOffset: rounded });
+      }
+    };
+
     const handleScroll = () => {
-      if (el) {
-        clearTimeout(scrollDebounceTimer);
-        scrollDebounceTimer = setTimeout(() => {
-          actionsRef.current.setLibraryViewState({ scrollOffset: el.scrollTop });
-        }, 150);
-      }
+      if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
+      scrollDebounceTimer = setTimeout(commitScrollOffset, 150);
     };
-    el?.addEventListener('scroll', handleScroll, { passive: true });
+
+    el.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
-      clearTimeout(scrollDebounceTimer);
-      if (el) {
-        actionsRef.current.setLibraryViewState({ scrollOffset: el.scrollTop });
-      }
-      el?.removeEventListener('scroll', handleScroll);
+      if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
+      commitScrollOffset();
+      el.removeEventListener('scroll', handleScroll);
     };
-  }, [libraryViewState.scrollOffset]);
+  }, []);
 
   const formatDuration = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -417,9 +428,19 @@ export function LibraryView() {
     notify.success(`Shuffled & Playing ${shuffled.length} tracks`);
   };
 
+  const selectedIdSet = useMemo(
+    () => new Set(selectedTaggingTrackIds),
+    [selectedTaggingTrackIds]
+  );
+
+  const cachedOfflineIdSet = useMemo(
+    () => new Set(cachedOfflineTrackIds),
+    [cachedOfflineTrackIds]
+  );
+
   const selectedLibraryTracks = useMemo(
-    () => sortedTracks.filter((t) => selectedTaggingTrackIds.includes(t.id)),
-    [sortedTracks, selectedTaggingTrackIds]
+    () => sortedTracks.filter((t) => selectedIdSet.has(t.id)),
+    [sortedTracks, selectedIdSet]
   );
 
   const isAllSelectedFavorites = useMemo(
@@ -430,9 +451,9 @@ export function LibraryView() {
   const selectedOfflineCachedCount = useMemo(
     () =>
       selectedLibraryTracks.filter(
-        (t) => Boolean(t.isOfflineCached) || cachedOfflineTrackIds.includes(t.id)
+        (t) => Boolean(t.isOfflineCached) || cachedOfflineIdSet.has(t.id)
       ).length,
-    [selectedLibraryTracks, cachedOfflineTrackIds]
+    [selectedLibraryTracks, cachedOfflineIdSet]
   );
 
   const handleBulkPlay = () => {
