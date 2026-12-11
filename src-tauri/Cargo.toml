@@ -1,6 +1,6 @@
 [package]
 name = "bajaate-raho"
-version = "5.2.2"
+version = "1.18.0"
 description = "Bajaate Raho - High-Fidelity Desktop Audio Player & Tagging Engine"
 authors = ["Bajaate Raho"]
 edition = "2021"

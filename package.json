@@ -1,6 +1,6 @@
 {
   "name": "bajaate-raho",
-  "version": "5.2.2",
+  "version": "1.18.0",
   "private": true,
   "engines": {
     "node": ">=20"

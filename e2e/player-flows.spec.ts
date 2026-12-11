@@ -189,7 +189,7 @@ test.describe('critical playback and library flows', () => {
     await expect(page.getByText('Saved metadata title', { exact: true }).first()).toBeVisible();
   });
 
-  test('reorders upcoming queue tracks through the accessible drag handles', async ({ page }) => {
+  test('reorders upcoming tracks directly and removes a row without playing it', async ({ page }) => {
     await openLibrary(page);
     await importAudioFiles(page, [
       createWavFilePayload('e2e-queue-alpha.wav'),
@@ -202,10 +202,11 @@ test.describe('critical playback and library flows', () => {
     const nextUp = page.getByRole('list', { name: 'Next up queue tracks' });
     await expect(nextUp.locator('[data-track-id]')).toHaveCount(2);
 
-    await page.getByRole('button', { name: 'More queue options' }).click();
-    await page.getByRole('menuitem', { name: 'Reorder Tracks' }).click();
     const handles = nextUp.getByRole('button', { name: /^Reorder / });
     await expect(handles).toHaveCount(2);
+    await expect(handles.first()).toHaveCSS('opacity', '0');
+    await nextUp.locator('[data-track-id]').first().hover();
+    await expect(handles.first()).toHaveCSS('opacity', '1');
 
     const before = await nextUp.locator('[data-track-id]').evaluateAll((rows) =>
       rows.map((row) => row.getAttribute('data-track-id'))
@@ -222,6 +223,26 @@ test.describe('critical playback and library flows', () => {
     await expect.poll(() => nextUp.locator('[data-track-id]').evaluateAll((rows) =>
       rows.map((row) => row.getAttribute('data-track-id'))
     )).not.toEqual(before);
-    await expect(nextUp.getByRole('button', { name: /^Reorder / }).first()).toBeVisible();
+
+    const afterPointerReorder = await nextUp.locator('[data-track-id]').evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute('data-track-id'))
+    );
+    const keyboardHandle = nextUp.getByRole('button', { name: /^Reorder / }).first();
+    await keyboardHandle.focus();
+    await expect(keyboardHandle).toHaveCSS('opacity', '1');
+    await keyboardHandle.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await keyboardHandle.press('Space');
+    await expect.poll(() => nextUp.locator('[data-track-id]').evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute('data-track-id'))
+    )).not.toEqual(afterPointerReorder);
+
+    const removeButton = nextUp.getByRole('button', { name: 'Remove e2e-queue-bravo from queue' });
+    const bravoRow = nextUp.locator('[data-track-id]').filter({ hasText: 'e2e-queue-bravo' });
+    await removeButton.focus();
+    await expect(removeButton).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Enter');
+    await expect(bravoRow).toHaveCount(0);
+    await expect(page.locator('#mini-audio-player')).toBeVisible();
   });
 });

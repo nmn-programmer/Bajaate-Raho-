@@ -17,7 +17,7 @@ const cachyosBundleDir = path.join(bundleDir, 'cachyos');
 const packagingDir = path.join(rootDir, 'packaging');
 const binaryPath = path.join(targetReleaseDir, 'bajaate-raho');
 
-const pkgVersion = '5.0.0';
+const pkgVersion = '1.18.0';
 const pkgRelease = '1';
 const pkgArch = 'x86_64';
 const pkgFileName = `bajaate-raho-${pkgVersion}-${pkgRelease}-${pkgArch}.pkg.tar.zst`;

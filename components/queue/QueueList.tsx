@@ -20,8 +20,6 @@ import {
   Radio,
   ChevronDown,
   MoreHorizontal,
-  GripVertical,
-  Check,
 } from 'lucide-react';
 
 export interface QueueListProps {
@@ -66,7 +64,6 @@ export function QueueList({
   const isCompact = compact || compactDensity;
 
   const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
-  const [isReorderMode, setIsReorderMode] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
@@ -210,18 +207,6 @@ export function QueueList({
             Radio
           </Button>
 
-          {isReorderMode && (
-            <Button
-              type="button"
-              size="xs"
-              variant="soft"
-              onClick={() => setIsReorderMode(false)}
-              leftIcon={<Check className="h-3 w-3" aria-hidden="true" />}
-            >
-              Done
-            </Button>
-          )}
-
           <div ref={moreMenuRef} className="relative ml-auto">
             <Button
               type="button"
@@ -242,23 +227,6 @@ export function QueueList({
                 role="menu"
                 className="absolute right-0 top-8 z-40 w-48 rounded-2xl border border-slate-700/80 bg-slate-900/98 p-1.5 text-xs text-slate-200 shadow-2xl space-y-0.5"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsReorderMode((prev) => !prev);
-                    setShowMoreMenu(false);
-                  }}
-                  disabled={upcomingTracks.length <= 1}
-                  className="focus-ring flex w-full items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-800 disabled:opacity-40 transition-colors text-left cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 font-medium">
-                    <GripVertical className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
-                    <span>Reorder Tracks</span>
-                  </span>
-                  {isReorderMode && <Check className="h-3.5 w-3.5 text-[var(--accent-strong)]" />}
-                </button>
-
                 <button
                   type="button"
                   role="menuitem"
@@ -314,7 +282,7 @@ export function QueueList({
           </div>
         )}
 
-        {/* Section 2: Next Up (Sortable with Accessible Drag-and-Drop) */}
+        {/* Section 2: Next Up (directly sortable with accessible drag-and-drop) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-1">
             <span className="text-2xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -336,7 +304,7 @@ export function QueueList({
                   index={ctx.index}
                   isCurrent={false}
                   isPlaying={false}
-                  isSortable={isReorderMode}
+                  isSortable
                   isOverlay={ctx.isOverlay}
                   isDragging={ctx.isDragging}
                   compact={isCompact}
